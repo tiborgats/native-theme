@@ -5929,6 +5929,12 @@ fn tab(
     let close_button = RuleBuilder::new(PartStyle::default())
         .base([
             close_fill(SUBTLE_FILL_TRANSPARENT),
+            // `tab.close_button` stroke, shadows, focus: none: TabViewCloseButtonStyle draws no line
+            // but under high contrast, and no shadow; no key reaches the button (IsTabStop False on
+            // CloseButton), so no ring is drawn (windows-rows.md W-134)
+            PartProp::Stroke(Stroke::None),
+            PartProp::Shadows(None),
+            PartProp::Focus(None),
             corners(TAB_CLOSE_BUTTON_CORNER_RADIUS),
             PartProp::MinSize(TAB_CLOSE_BUTTON_SIZE),
             PartProp::MaxSize(TAB_CLOSE_BUTTON_SIZE),

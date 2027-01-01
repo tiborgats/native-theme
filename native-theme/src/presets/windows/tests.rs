@@ -3957,7 +3957,7 @@ fn the_scroll_bar_s_parts_stand_and_end_as_winui_s() {
     }
 }
 
-/// What a part does not draw is stated as none (windows.md E133 to E141; windows-rows.md W-53):
+/// What a part does not draw is stated as none (windows.md E133 to E141; windows-rows.md W-53, W-134):
 /// left unstated, a toolkit would draw its own fill, line, shadow or ring there.
 #[test]
 fn a_part_that_draws_nothing_says_so() {
@@ -4014,6 +4014,11 @@ fn a_part_that_draws_nothing_says_so() {
             ("scroll bar's handle", theme.scrollbar.thumb(REST)),
             ("progress bar", theme.progress_bar.fill(REST)),
             ("badge", theme.badge.container(StatusKind::Information)),
+            ("tab's close button", theme.tab.close_button(REST)),
+            (
+                "tab's close button hovered",
+                theme.tab.close_button(WidgetState::HOVER),
+            ),
         ] {
             nothing(name, &part, PartStated::STROKE);
         }
@@ -4024,10 +4029,17 @@ fn a_part_that_draws_nothing_says_so() {
             ("knob", theme.switch.thumb(REST)),
             ("slider's handle", theme.slider.thumb(REST)),
             ("scroll bar's handle", theme.scrollbar.thumb(REST)),
+            ("tab's close button", theme.tab.close_button(REST)),
         ] {
             nothing(name, &part, PartStated::SHADOWS);
         }
         for (name, part) in [
+            (
+                "tab's close button",
+                theme
+                    .tab
+                    .close_button(WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE),
+            ),
             ("check box", theme.checkbox.indicator(REST)),
             ("radio button", theme.radio.indicator(REST)),
             ("slider's handle", theme.slider.thumb(REST)),

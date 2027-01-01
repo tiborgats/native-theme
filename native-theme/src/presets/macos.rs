@@ -6591,6 +6591,9 @@ fn list(
             )),
             // `list.row.focus` (measured, measured/macos-rows.md MAC-30.3)
             PartProp::Focus(None),
+            // `list.row.corners`: an alternate row's fill is square, from edge to edge (measured,
+            // measured/macos-rows.md MAC-60.58)
+            PartProp::Corners(Corners::NONE),
         ])
         .rule(alternate, [fill(c.list_alternate)])
         .build();

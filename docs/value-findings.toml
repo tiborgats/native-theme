@@ -90510,3 +90510,111 @@ scheme = "dark"
 at = "scrollbar.thumb(NONE; orientation=Horizontal).margin.right"
 value = 15.0
 source = "measured/windows-rows.md W-133: the arrow's 12 and the 3 of the thumb's stroke"
+
+[[entry]]
+row = "Windows E25"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.close_button(NONE).stroke"
+value = "none"
+source = "measured/windows-rows.md W-134: no border in the template, thickness 0 in the newer one"
+
+[[entry]]
+row = "Windows E25"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.close_button(NONE).stroke"
+value = "none"
+source = "measured/windows-rows.md W-134: no border in the template, thickness 0 in the newer one"
+
+[[entry]]
+row = "Windows E25"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.close_button(NONE).shadows"
+value = "none"
+source = "measured/windows-rows.md W-134: neither template names one"
+
+[[entry]]
+row = "Windows E25"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.close_button(NONE).shadows"
+value = "none"
+source = "measured/windows-rows.md W-134: neither template names one"
+
+[[entry]]
+row = "Windows E25"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.close_button(NONE).focus"
+value = "none"
+source = "measured/windows-rows.md W-134: IsTabStop False"
+
+[[entry]]
+row = "Windows E25"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.close_button(NONE).focus"
+value = "none"
+source = "measured/windows-rows.md W-134: IsTabStop False"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.row(NONE).corners"
+value = "none"
+source = "measured/macos-rows.md MAC-60.58: square, from the table's edge"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.row(NONE).corners"
+value = "none"
+source = "measured/macos-rows.md MAC-60.58: square, from the table's edge"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.row(NONE).corners"
+value = "none"
+source = "measured/macos-rows.md MAC-60.58: square, from the table's edge"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.row(NONE).corners"
+value = "none"
+source = "measured/macos-rows.md MAC-60.58: square, from the table's edge"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.row(NONE).corners"
+value = "none"
+source = "measured/macos-rows.md MAC-60.58: square, from the table's edge"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.row(NONE).corners"
+value = "none"
+source = "measured/macos-rows.md MAC-60.58: square, from the table's edge"

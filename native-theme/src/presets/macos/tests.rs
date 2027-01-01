@@ -7079,6 +7079,23 @@ fn a_line_lies_under_the_title_bar() {
     }
 }
 
+/// An alternate row's fill is square (MAC-60.58), unlike the selection's:
+/// unstated, a toolkit would give the stripe corners of its own.
+#[test]
+fn a_stripe_s_ends_are_square() {
+    for (preset, theme) in every_theme() {
+        let row = theme
+            .list
+            .row(ListQuery::new(WidgetState::NONE).alternate(true));
+        assert!(
+            matches!(row.fill, Paint::Solid(fill) if fill.a > 0.0),
+            "{preset:?}"
+        );
+        assert!(row.stated.contains(PartStated::CORNERS), "{preset:?}");
+        assert_eq!(row.corners, Corners::NONE, "{preset:?}");
+    }
+}
+
 /// A list's first row lies 10 below its top, at no room at the sides, and a
 /// table's header at its top: with the list's room it stood 10 too low. A side
 /// bar's room is left unstated: only a source list's was read, and the part is
