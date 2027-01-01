@@ -1,7 +1,8 @@
 //! A list's keys and presses under GTK's and AppKit's models (`list.interaction` `GtkListBox`,
-//! GN-29, and `NsTableView`, F2I-3; WinUI's in `win_ui`) and the focus a press on a row takes
-//! (`list.takes_focus_at_press`).
+//! GN-29, GN-89's in `gtk`, and `NsTableView`, F2I-3; WinUI's in `win_ui`) and the focus a press
+//! on a row takes (`list.takes_focus_at_press`).
 
+mod gtk;
 mod rows;
 mod win_ui;
 
@@ -33,6 +34,8 @@ struct Window {
     /// The list's view's height.
     high: f32,
     out: RefCell<ListOutput>,
+    /// The rows activated so far.
+    activated: RefCell<Vec<usize>>,
     before: Cell<Option<egui::Id>>,
     after: Cell<Option<egui::Id>>,
     /// Whether a popup is open over the list.
@@ -53,6 +56,7 @@ impl Window {
             shown: Cell::new(None),
             high,
             out: RefCell::new(ListOutput::default()),
+            activated: RefCell::default(),
             before: Cell::new(None),
             after: Cell::new(None),
             menu: Cell::new(false),
@@ -85,6 +89,7 @@ impl Window {
             if let Some((row, _)) = out.clicked {
                 self.shown.set(Some(row));
             }
+            self.activated.borrow_mut().extend(out.activated);
             *self.out.borrow_mut() = out;
             self.after.set(Some(ui.button("after").id));
         });
@@ -148,6 +153,18 @@ impl Window {
         let out = self.out.borrow();
         out.rows.iter().any(|(_, response)| response.has_focus())
     }
+}
+
+/// A press of `key` with `held`, and its release in a pass after it.
+fn tapped(window: &Window, held: egui::Modifiers, key: egui::Key) {
+    window.with(held, pressed(key));
+    let mut input = pressed(key);
+    for event in &mut input.events {
+        if let egui::Event::Key { pressed, .. } = event {
+            *pressed = false;
+        }
+    }
+    window.settle(input);
 }
 
 /// Each key from the row 4, clicked before, with the row it leaves selected (GN-29; F2I-3.1,
@@ -290,8 +307,13 @@ fn the_keys_start_from_the_row_the_application_selected() {
         assert!(window.in_list(), "{model}: Tab goes into the list");
         window.settle(pressed(egui::Key::ArrowDown));
         assert_eq!(window.shown.get(), Some(7), "{model}");
-        // and out of it, in one step (F2F-1.1; GNOME's a side bar's, GN-83.19)
-        window.settle(pressed(egui::Key::Tab));
+        // and out of it, in one step (F2F-1.1), on GNOME with Ctrl (GN-89.7)
+        let held = if model == GTK {
+            egui::Modifiers::CTRL
+        } else {
+            egui::Modifiers::NONE
+        };
+        window.with(held, pressed(egui::Key::Tab));
         assert_eq!(window.focused(), window.after.get(), "{model}: Tab leaves");
     }
 }

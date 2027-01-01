@@ -1,0 +1,336 @@
+//! A list's and a table's keys and presses under GTK's models (`list.interaction` `GtkListBox`;
+//! gnome-rows.md GN-89.1 to GN-89.10): the `GtkListBox` of one selectable row, and the
+//! `GtkListView` and the `GtkColumnView` a list of several and a table follow.
+
+use super::*;
+use crate::table::{Column, Table};
+
+/// A list's height that holds every one of [`ROWS`].
+const HIGH: f32 = 800.0;
+
+/// The row `row`'s centre.
+fn centre(window: &Window, row: usize) -> Result<egui::Pos2, String> {
+    Ok(window.row(row)?.center())
+}
+
+/// `button` pressed or let go at `pos`.
+fn button(pos: egui::Pos2, which: egui::PointerButton, down: bool) -> egui::RawInput {
+    let mut input = pointer(pos, down);
+    for event in &mut input.events {
+        if let egui::Event::PointerButton { button, .. } = event {
+            *button = which;
+        }
+    }
+    input
+}
+
+/// GN-89.4, GN-89.5: from the row 5, which Ctrl+Down moved the focus to, the row 4 selected,
+/// each key's selection and the row it activates. Without the arms Enter would do nothing and
+/// Ctrl+Space select.
+#[test]
+fn space_and_enter_select_and_activate_the_focused_row() -> TestResult {
+    use egui::{Key, Modifiers};
+    let (none, ctrl, shift) = (Modifiers::NONE, Modifiers::CTRL, Modifiers::SHIFT);
+    for (key, held, want, activated) in [
+        (Key::Space, none, 5, vec![5]),
+        (Key::Enter, none, 5, vec![5]),
+        (Key::Space, ctrl, 5, vec![]),
+        (Key::Space, shift, 4, vec![]),
+        (Key::Enter, ctrl, 4, vec![]),
+        (Key::Enter, shift, 4, vec![]),
+    ] {
+        let window = Window::new(GTK, Some(Selection::Row), HIGH);
+        window.click(4, none)?;
+        tapped(&window, ctrl, Key::ArrowDown);
+        window.activated.borrow_mut().clear();
+        tapped(&window, held, key);
+        assert_eq!(window.selected(), [want], "{key:?} with {held:?}");
+        assert_eq!(*window.activated.borrow(), activated, "{key:?}, {held:?}");
+    }
+    // on the selected row Ctrl+Space takes its selection away, and Space never does
+    let window = Window::new(GTK, Some(Selection::Row), HIGH);
+    window.click(4, none)?;
+    tapped(&window, none, Key::Space);
+    assert_eq!(window.selected(), [4], "Space");
+    tapped(&window, ctrl, Key::Space);
+    assert!(window.selected().is_empty(), "Ctrl+Space");
+    Ok(())
+}
+
+/// GN-89.2: Ctrl with the other moving keys moves the focus alone, as Space then shows. Were the
+/// focus not moved, Space would select the row 4 again.
+#[test]
+fn ctrl_moves_the_focus_alone_with_every_moving_key() -> TestResult {
+    use egui::{Key, Modifiers};
+    for (key, want) in [
+        (Key::ArrowUp, 3),
+        (Key::Home, 0),
+        (Key::End, 11),
+        (Key::PageDown, 11),
+        (Key::PageUp, 0),
+    ] {
+        let window = Window::new(GTK, Some(Selection::Row), HIGH);
+        window.click(4, Modifiers::NONE)?;
+        tapped(&window, Modifiers::CTRL, key);
+        assert_eq!(window.selected(), [4], "{key:?}");
+        tapped(&window, Modifiers::NONE, Key::Space);
+        assert_eq!(window.selected(), [want], "{key:?}");
+    }
+    Ok(())
+}
+
+/// GN-89.7: Tab and Shift+Tab select the next and the previous row, off the last and the first
+/// they leave the list, and with Ctrl at once; into the list Tab goes to the selected row, with
+/// none to the first and Shift+Tab to the last, which is then selected. Were Tab left to egui, it
+/// would leave the list at the row 4.
+#[test]
+fn tab_goes_through_the_rows_of_a_list_box() -> TestResult {
+    use egui::{Key, Modifiers};
+    let (none, ctrl, shift) = (Modifiers::NONE, Modifiers::CTRL, Modifiers::SHIFT);
+    let window = Window::new(GTK, Some(Selection::Row), HIGH);
+    window.click(4, none)?;
+    tapped(&window, none, Key::Tab);
+    assert_eq!(window.selected(), [5], "Tab");
+    tapped(&window, shift, Key::Tab);
+    assert_eq!(window.selected(), [4], "Shift+Tab");
+    assert!(window.in_list());
+    tapped(&window, ctrl, Key::ArrowDown);
+    tapped(&window, ctrl, Key::Tab);
+    assert_eq!(window.focused(), window.after.get(), "Ctrl+Tab leaves");
+    assert_eq!(window.selected(), [4], "Ctrl+Tab");
+    tapped(&window, shift, Key::Tab);
+    assert!(window.in_list(), "Shift+Tab comes back");
+    tapped(&window, none, Key::ArrowDown);
+    assert_eq!(window.selected(), [5], "from the selected row");
+    for (row, held, out) in [
+        (11, none, window.after.get()),
+        (0, shift, window.before.get()),
+    ] {
+        window.click(row, none)?;
+        tapped(&window, held, Key::Tab);
+        assert_eq!(window.focused(), out, "off the row {row}");
+        assert_eq!(window.selected(), [row], "off the row {row}");
+    }
+    for (held, want) in [(none, 0), (shift, 11)] {
+        let window = Window::new(GTK, Some(Selection::Row), HIGH);
+        let from = if held == none {
+            window.before.get()
+        } else {
+            window.after.get()
+        };
+        if let Some(from) = from {
+            window.ctx.memory_mut(|m| m.request_focus(from));
+        }
+        window.settle(idle());
+        tapped(&window, held, Key::Tab);
+        assert!(window.in_list(), "{held:?}: into the list");
+        assert_eq!(window.selected(), [want], "{held:?}: with none selected");
+    }
+    Ok(())
+}
+
+/// GN-89.8, GN-89.9: the release of a click selects, gives the focus and activates, the press
+/// alone nothing; let go on another row, or dragged off and back, nothing; the other buttons
+/// nothing; a press held for 3 s as a short one, other than GTK's, the model holding no time for
+/// it. Were the focus given at the press, the first assertion would find it in the list.
+#[test]
+fn a_list_box_answers_the_release_of_the_left_button() -> TestResult {
+    use egui::PointerButton::{Middle, Primary, Secondary};
+    let window = Window::new(GTK, Some(Selection::Row), HIGH);
+    let (at, other) = (centre(&window, 4)?, centre(&window, 7)?);
+    window.settle(button(at, Primary, true));
+    assert!(!window.in_list() && window.selected().is_empty(), "held");
+    assert!(window.activated.borrow().is_empty(), "held");
+    window.settle(button(at, Primary, false));
+    assert!(window.in_list(), "the focus");
+    assert_eq!(window.selected(), [4], "the release");
+    assert_eq!(*window.activated.borrow(), [4]);
+    window.settle(button(other, Primary, true));
+    window.settle(button(at, Primary, false));
+    assert_eq!(window.selected(), [4], "let go on another row");
+    window.settle(button(other, Primary, true));
+    window.settle(moved(at));
+    window.settle(moved(other));
+    window.settle(button(other, Primary, false));
+    assert_eq!(window.selected(), [4], "off and back");
+    for which in [Secondary, Middle] {
+        let window = Window::new(GTK, Some(Selection::Row), HIGH);
+        window.settle(button(at, which, true));
+        window.settle(button(at, which, false));
+        assert!(window.selected().is_empty(), "{which:?}");
+        assert!(!window.in_list(), "{which:?}");
+    }
+    let held = |down, time| egui::RawInput {
+        time: Some(time),
+        ..button(other, Primary, down)
+    };
+    window.pass(held(true, 20.0));
+    window.pass(held(false, 23.0));
+    window.settle(idle());
+    assert_eq!(window.selected(), [7], "held for 3 s");
+    Ok(())
+}
+
+/// GN-89.3, GN-89.4, GN-89.6, GN-89.8: in a list of several selectable rows Ctrl, Shift and both
+/// with a click, Shift with a moving key, Space, and Ctrl+A, twice, and Ctrl+Shift+A. Were the
+/// clicks the table's own rule, Ctrl+Shift would do nothing; were Ctrl+A WinUI's, the second
+/// would select none.
+#[test]
+fn several_rows_are_selected_as_gtks_list_view() -> TestResult {
+    use egui::{Key, Modifiers};
+    let (none, ctrl, shift) = (Modifiers::NONE, Modifiers::CTRL, Modifiers::SHIFT);
+    let both = Modifiers::CTRL | Modifiers::SHIFT;
+    let window = Window::new(GTK, Some(Selection::Rows), HIGH);
+    window.click(2, none)?;
+    window.click(4, ctrl)?;
+    assert_eq!(window.selected(), [2, 4], "Ctrl adds");
+    window.click(4, ctrl)?;
+    assert_eq!(window.selected(), [2], "and takes away");
+    window.click(1, none)?;
+    assert_eq!(window.selected(), [1], "a click alone");
+    window.click(8, ctrl)?;
+    window.click(6, shift)?;
+    assert_eq!(window.selected(), [6, 7, 8], "Shift, in place of the rest");
+    window.click(10, ctrl)?;
+    window.click(11, both)?;
+    assert_eq!(window.selected(), [6, 7, 8, 10, 11], "Ctrl and Shift");
+    window.click(2, none)?;
+    tapped(&window, shift, Key::ArrowDown);
+    tapped(&window, shift, Key::ArrowDown);
+    assert_eq!(window.selected(), [2, 3, 4], "Shift+Down twice");
+    tapped(&window, both, Key::ArrowUp);
+    assert_eq!(window.selected(), [2, 3], "Ctrl+Shift+Up");
+    for held in [none, ctrl] {
+        tapped(&window, held, Key::Space);
+        assert_eq!(window.selected(), [2], "{held:?}: Space takes away");
+        tapped(&window, held, Key::Space);
+        assert_eq!(window.selected(), [2, 3], "{held:?}: and adds");
+    }
+    for _ in 0..2 {
+        tapped(&window, ctrl, Key::A);
+        assert_eq!(window.selected().len(), ROWS.len(), "Ctrl+A");
+    }
+    tapped(&window, both, Key::A);
+    assert!(window.selected().is_empty(), "Ctrl+Shift+A");
+    tapped(&window, shift, Key::Space);
+    assert_eq!(window.selected(), [3], "Shift+Space adds");
+    Ok(())
+}
+
+/// GN-89.5, GN-89.7, GN-89.8: in a list of several selectable rows the press gives the focus and
+/// its row the keys, the selection comes at the release; Tab moves the focus alone and Enter
+/// activates it, the selection as it was. Were the list a `GtkListBox`, the press would give no
+/// focus and Tab and Enter select.
+#[test]
+fn a_list_views_press_takes_the_focus_and_enter_activates() -> TestResult {
+    use egui::{Key, Modifiers, PointerButton::Primary};
+    let window = Window::new(GTK, Some(Selection::Rows), HIGH);
+    window.click(1, Modifiers::NONE)?;
+    let at = centre(&window, 4)?;
+    window.ctx.memory_mut(|memory| {
+        if let Some(before) = window.before.get() {
+            memory.request_focus(before);
+        }
+    });
+    window.settle(idle());
+    window.settle(button(at, Primary, true));
+    assert!(window.in_list(), "the press gives the focus");
+    assert_eq!(window.selected(), [1], "the press");
+    window.settle(button(at, Primary, false));
+    assert_eq!(window.selected(), [4], "the release");
+    assert!(window.activated.borrow().is_empty(), "a click");
+    tapped(&window, Modifiers::NONE, Key::Tab);
+    tapped(&window, Modifiers::NONE, Key::Enter);
+    assert_eq!(window.selected(), [4], "Tab and Enter");
+    assert_eq!(*window.activated.borrow(), [5], "Enter");
+    Ok(())
+}
+
+/// A table follows the `GtkColumnView` where one row is selected too (GN-89.4, GN-89.5,
+/// GN-89.7): Tab moves the focus alone, Ctrl+Space selects and never takes away, Enter activates.
+/// Were it a list box, Tab would select and Ctrl+Space take away.
+#[test]
+fn a_table_of_one_selectable_row_is_a_column_view() -> TestResult {
+    use egui::{Key, Modifiers};
+    let ctx = installed_still(&patched_theme(Preset::Adwaita, GTK));
+    let (rows, selected, activated) = (
+        RefCell::new(Vec::<egui::Rect>::new()),
+        RefCell::new(Vec::<usize>::new()),
+        RefCell::new(Vec::<usize>::new()),
+    );
+    let settle = |input: egui::RawInput| {
+        for input in [input, idle(), idle()] {
+            let _ = pass(&ctx, input, |ui| {
+                let table = Table::new(ui)
+                    .row_count(ROWS.len())
+                    .selection(Selection::Row);
+                table.show(|builder, look| {
+                    let builder = builder.sense(egui::Sense::click());
+                    rows.borrow_mut().clear();
+                    look.columns(builder, [Column::remainder()])
+                        .body(|mut body| {
+                            let laid = look.body(&mut body);
+                            body.rows(look.row_height(), ROWS.len(), |row| {
+                                let index = row.index();
+                                let response = laid.row(row, false, |row| {
+                                    let _ = row.col(|ui| {
+                                        ui.label(text(index));
+                                    });
+                                });
+                                rows.borrow_mut().push(response.rect);
+                            });
+                        });
+                    *selected.borrow_mut() = look.selected_rows();
+                    activated.borrow_mut().extend(look.activated());
+                });
+            });
+        }
+    };
+    let key = |key: egui::Key, held: egui::Modifiers| {
+        for down in [true, false] {
+            let mut input = pressed(key);
+            for event in &mut input.events {
+                if let egui::Event::Key {
+                    pressed, modifiers, ..
+                } = event
+                {
+                    (*pressed, *modifiers) = (down, held);
+                }
+            }
+            settle(input);
+        }
+    };
+    settle(idle());
+    let at = rows.borrow().get(2).ok_or("no row 2")?.center();
+    settle(pointer(at, true));
+    settle(pointer(at, false));
+    assert_eq!(*selected.borrow(), [2], "the click");
+    key(Key::Tab, Modifiers::NONE);
+    assert_eq!(*selected.borrow(), [2], "Tab");
+    key(Key::Enter, Modifiers::NONE);
+    assert_eq!(*activated.borrow(), [3], "Enter");
+    assert_eq!(*selected.borrow(), [2], "Enter");
+    for _ in 0..2 {
+        key(Key::Space, Modifiers::CTRL);
+        assert_eq!(*selected.borrow(), [3], "Ctrl+Space");
+    }
+    Ok(())
+}
+
+/// Another theme's list keeps its own rules: kde-breeze's passes Tab on and activates nothing.
+#[test]
+fn a_kde_list_passes_tab_on() -> TestResult {
+    let window = Window {
+        ctx: installed_still(&NtTheme::preset(Preset::KdeBreeze)),
+        ..Window::new(GTK, Some(Selection::Row), HIGH)
+    };
+    window.settle(idle());
+    window.click(4, egui::Modifiers::NONE)?;
+    window.activated.borrow_mut().clear();
+    tapped(&window, egui::Modifiers::NONE, egui::Key::Enter);
+    assert!(window.activated.borrow().is_empty());
+    tapped(&window, egui::Modifiers::NONE, egui::Key::Tab);
+    assert_eq!(window.focused(), window.after.get());
+    assert_eq!(window.selected(), [4]);
+    Ok(())
+}

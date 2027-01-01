@@ -34,6 +34,12 @@ struct Window {
     view: Cell<egui::Rect>,
     bar: Cell<Option<egui::Id>>,
     button: Cell<Option<egui::Id>>,
+    /// Whether a button stands before the side bar, and that button.
+    led: Cell<bool>,
+    before: Cell<Option<egui::Id>>,
+    /// The items activated so far, and those whose menu was asked for, with the point.
+    activated: RefCell<Vec<usize>>,
+    menus: RefCell<Vec<(usize, egui::Pos2)>>,
 }
 
 impl Window {
@@ -51,6 +57,10 @@ impl Window {
             view: Cell::new(egui::Rect::NOTHING),
             bar: Cell::new(None),
             button: Cell::new(None),
+            led: Cell::new(false),
+            before: Cell::new(None),
+            activated: RefCell::default(),
+            menus: RefCell::default(),
         };
         window.settle(idle());
         window
@@ -59,6 +69,9 @@ impl Window {
     fn pass(&self, input: egui::RawInput) {
         let _ = pass(&self.ctx, input, |ui| {
             ui.set_max_width(200.0);
+            if self.led.get() {
+                self.before.set(Some(ui.button("Before").id));
+            }
             let id = ui.make_persistent_id(egui::IdSalt::new("pages"));
             let area = egui::ScrollArea::vertical()
                 .max_height(self.high)
@@ -73,6 +86,8 @@ impl Window {
             if let Some(chosen) = shown.chosen {
                 self.page.set(chosen);
             }
+            self.activated.borrow_mut().extend(shown.activated);
+            self.menus.borrow_mut().extend(shown.menu_item);
             let size = egui::vec2(200.0, self.high);
             self.view.set(egui::Rect::from_min_size(top, size));
             *self.rows.borrow_mut() = (0..PAGES.len())
@@ -121,21 +136,24 @@ impl Window {
     }
 }
 
-/// Each key from the page 3 with the page it leaves shown (GN-83.19; F2I-3.1, F2I-3.2; E45 to
-/// E47). Were the keys not bound, each would leave the page 3; were GTK's Space a list's,
-/// Ctrl+Down and Space would show the page 4; were WinUI's Down GTK's, it would show the page 4.
+/// Each key from the page 3 with the page it leaves shown (GN-83.19, GN-89.13; F2I-3.1, F2I-3.2;
+/// E45 to E47). Were the keys not bound, each would leave the page 3; were WinUI's Down GTK's, it
+/// would show the page 4.
 #[test]
 fn each_key_selects_as_its_model_measured() {
     use egui::{Key, Modifiers};
     let (none, ctrl, shift) = (Modifiers::NONE, Modifiers::CTRL, Modifiers::SHIFT);
-    let cases: [(&str, &[(Key, Modifiers)], usize); 22] = [
+    let cases: [(&str, &[(Key, Modifiers)], usize); 25] = [
         (GTK, &[(Key::ArrowDown, none)], 4),
         (GTK, &[(Key::ArrowUp, none)], 2),
         (GTK, &[(Key::ArrowDown, shift)], 4),
         (GTK, &[(Key::Home, none)], 0),
         (GTK, &[(Key::End, none)], 7),
         (GTK, &[(Key::ArrowDown, ctrl)], 3),
-        (GTK, &[(Key::ArrowDown, ctrl), (Key::Space, none)], 3),
+        (GTK, &[(Key::Home, ctrl), (Key::Space, none)], 0),
+        (GTK, &[(Key::End, ctrl), (Key::Space, none)], 7),
+        (GTK, &[(Key::ArrowDown, ctrl), (Key::Space, shift)], 3),
+        (GTK, &[(Key::ArrowDown, ctrl), (Key::Space, none)], 4),
         (GTK, &[(Key::ArrowDown, ctrl), (Key::Space, ctrl)], 4),
         (GTK, &[(Key::ArrowDown, ctrl), (Key::Enter, none)], 4),
         (APP_KIT, &[(Key::ArrowDown, none)], 4),
@@ -168,6 +186,108 @@ fn each_key_selects_as_its_model_measured() {
         window.key(Key::Tab, none);
         assert_eq!(window.focused(), window.button.get(), "{model}: Tab");
     }
+}
+
+/// GN-89.13: a moving key past an end gives the focus to the control after GTK's side bar or
+/// before it and leaves the page, from where Tab comes back to the selected item. KDE's page list
+/// stays. Without the arm the side bar would keep the focus.
+#[test]
+fn a_key_past_an_end_leaves_gtks_side_bar() {
+    use egui::{Key, Modifiers};
+    const KDE: &str = "[widgets.sidebar]\ninteraction = \"k_page_view\"\n";
+    for (key, page, back) in [
+        (Key::ArrowDown, 7, false),
+        (Key::PageDown, 7, false),
+        (Key::ArrowUp, 0, true),
+        (Key::PageUp, 0, true),
+    ] {
+        for model in [GTK, KDE] {
+            let window = Window::new(model, 400.0);
+            window.led.set(true);
+            window.page.set(page);
+            window.settle(idle());
+            window.focus();
+            window.key(key, Modifiers::NONE);
+            let beside = if back {
+                window.before.get()
+            } else {
+                window.button.get()
+            };
+            let want = if model == GTK {
+                beside
+            } else {
+                window.bar.get()
+            };
+            assert_eq!(window.focused(), want, "{model}: {key:?}");
+            assert_eq!(window.page.get(), page, "{model}: {key:?}");
+        }
+    }
+    let window = Window::new(GTK, 400.0);
+    window.focus();
+    window.key(Key::ArrowDown, Modifiers::CTRL);
+    window.key(Key::Tab, Modifiers::NONE);
+    window.key(Key::Tab, Modifiers::SHIFT);
+    assert_eq!(window.focused(), window.bar.get(), "Shift+Tab comes back");
+    window.key(Key::ArrowDown, Modifiers::NONE);
+    assert_eq!(window.page.get(), 4, "from the selected item");
+}
+
+/// GN-89.13, GN-89.14: Space, Ctrl+Space and Enter activate an unselected item they select and
+/// nothing on the selected one, and a click activates its item, the selected one again. Without
+/// the arm none is told.
+#[test]
+fn what_selects_an_item_of_gtks_side_bar_activates_it() -> TestResult {
+    use egui::{Key, Modifiers};
+    let (none, ctrl) = (Modifiers::NONE, Modifiers::CTRL);
+    for (key, held) in [(Key::Space, none), (Key::Space, ctrl), (Key::Enter, none)] {
+        let window = Window::new(GTK, 400.0);
+        window.focus();
+        window.key(key, held);
+        assert!(window.activated.borrow().is_empty(), "{key:?}, {held:?}");
+        window.key(Key::ArrowDown, ctrl);
+        window.key(key, held);
+        assert_eq!(*window.activated.borrow(), [4], "{key:?}, {held:?}");
+    }
+    let window = Window::new(GTK, 400.0);
+    let at = window.row(1)?.center();
+    for _ in 0..2 {
+        window.settle(pointer(at, true));
+        window.settle(pointer(at, false));
+    }
+    assert_eq!(*window.activated.borrow(), [1, 1]);
+    Ok(())
+}
+
+/// GN-89.14: the secondary button asks for the pressed item's menu at its press, at the pointer,
+/// and the Menu key and Shift+F10 for the selected item's, the focus being on another; none of
+/// them selects, and the secondary button gives no focus. Were the keys' item the focused one, it
+/// would be the page 4's.
+#[test]
+fn gtks_side_bar_asks_for_an_items_menu() -> TestResult {
+    use egui::{Key, Modifiers};
+    let window = Window::new(GTK, 400.0);
+    let at = window.row(5)?.center();
+    let mut input = pointer(at, true);
+    for event in &mut input.events {
+        if let egui::Event::PointerButton { button, .. } = event {
+            *button = egui::PointerButton::Secondary;
+        }
+    }
+    window.pass(input);
+    assert_eq!(*window.menus.borrow(), [(5, at)], "the press");
+    window.settle(idle());
+    assert_ne!(window.focused(), window.bar.get(), "no focus");
+    window.focus();
+    window.key(Key::ArrowDown, Modifiers::CTRL);
+    for (key, held) in [(Key::Menu, Modifiers::NONE), (Key::F10, Modifiers::SHIFT)] {
+        window.menus.borrow_mut().clear();
+        window.key(key, held);
+        let menus = window.menus.borrow();
+        let (item, point) = menus.first().copied().ok_or("no menu")?;
+        assert!(item == 3 && window.row(3)?.contains(point), "{key:?}");
+    }
+    assert_eq!(window.page.get(), 3);
+    Ok(())
 }
 
 /// F2I-3.2: End shows the last item and leaves the page; without the arm it stays out of view.

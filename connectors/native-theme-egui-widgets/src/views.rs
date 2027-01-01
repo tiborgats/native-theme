@@ -345,6 +345,15 @@ pub(crate) fn menu_key_taken(ctx: &egui::Context) -> bool {
     ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Menu))
 }
 
+/// Whether a key asks for a context menu as GNOME's side bar has it, the Menu key and Shift+F10
+/// at their press (gnome-rows.md GN-89.14), taken from egui's input so that nothing else reads it.
+pub(crate) fn menu_keys_pressed(ctx: &egui::Context) -> bool {
+    ctx.input_mut(|i| {
+        i.consume_key(egui::Modifiers::NONE, egui::Key::Menu)
+            || i.consume_key(egui::Modifiers::SHIFT, egui::Key::F10)
+    })
+}
+
 /// Whether a key asks for a context menu as Windows has it, Shift+F10 at its press and the Menu
 /// key at its release (windows.md E44), taken from egui's input so that nothing else reads it.
 #[cfg(feature = "tables")]

@@ -16,7 +16,7 @@ use native_theme_egui::{
 use crate::highlight::Highlight;
 use crate::indicator::item_focus_shapes;
 use crate::row_walk::Walk;
-use crate::{fade, reads, scope, text, views};
+use crate::{fade, popups, reads, scope, text, views};
 
 mod walked;
 
@@ -119,7 +119,9 @@ pub struct SidebarResponse {
     /// [`Self::chosen`]: it is activated, and nothing is chosen or deselected (kde-more.md
     /// K360: KDE's page list emits `activated` and changes neither its selection nor its page);
     /// the key is left in egui's input for what stands round the side bar, as KDE's goes on to
-    /// its dialog's default button (K364).
+    /// its dialog's default button (K364). Where the theme states `GtkListBox`, the item Space,
+    /// Ctrl+Space or Enter selected, and the one clicked, the selected one again too (GN-89.13,
+    /// GN-89.14), told as [`Self::chosen`] as well.
     pub activated: Option<usize>,
     /// The item a double click's second press went down on in this pass, by its place as
     /// [`Self::chosen`], and its button, as KDE's page list tells `doubleClicked` (K552):
@@ -140,6 +142,14 @@ pub struct SidebarResponse {
     /// ([`ContextMenu::by_key`](crate::menu::ContextMenu::by_key)). Where the theme states
     /// `sidebar.interaction` `KPageView`; `None` in every other pass.
     pub menu_key: Option<egui::Pos2>,
+    /// The item whose context menu is asked for in this pass, by its place as [`Self::chosen`],
+    /// and the point in the window to open it at, which
+    /// [`ContextMenu::by_key`](crate::menu::ContextMenu::by_key) takes, where the theme states
+    /// `sidebar.interaction` `GtkListBox`: the one a secondary press went down on, at the
+    /// pointer, which selects nothing; or at the press of the Menu key or Shift+F10 on the
+    /// focused side bar the selected one, its row's middle (the place not measured), also where
+    /// Ctrl moved the focus to another (gnome-rows.md GN-89.14). `None` in every other pass.
+    pub menu_item: Option<(usize, egui::Pos2)>,
     /// The whole side bar, which holds the keyboard focus.
     pub response: egui::Response,
 }
@@ -200,16 +210,20 @@ pub struct SidebarResponse {
 ///   the three buttons, told at the second click's release
 ///   ([`SidebarResponse::double_clicked`]); nothing is deselected, no press starts a wait, and
 ///   no item is kept current from pass to pass: the current item is the selected one.
-/// - *GTK's and AppKit's* (`sidebar.interaction` `GtkListBox`, an `AdwSidebar`'s keys, GN-83.19;
-///   `NsOutlineView`, F2I-3) are two more, no preset stating them yet. Under both the side bar
+/// - *GTK's and AppKit's* (`sidebar.interaction` `GtkListBox`, an `AdwSidebar`'s, GN-83.19,
+///   GN-89.13, GN-89.14; `NsOutlineView`, F2I-3) are two more. Under both the side bar
 ///   is one Tab stop and the left button alone chooses, which gives the focus: GTK's at its
 ///   release (GN-29), an item shown in part then shown whole at once (GN-83.22); AppKit's at
 ///   its press (MAC-57.22), such an item shown whole after the theme's
 ///   time (MAC-48.1). GTK's: Up, Down, Home, End and the page keys select the item they go to,
-///   Ctrl moves the focus alone, Enter, Return and Ctrl+Space select the item with the focus,
-///   Space does nothing. AppKit's: Up and Down select, End shows the last item and leaves the
-///   selection, typed letters select the first item that begins with them. Not measured: a move
-///   past an end, which stays here. The rest of this list is KDE's model.
+///   Ctrl moves the focus alone, and past an end Down, Up and the page keys give the focus to the
+///   control after the side bar or before it and leave the selection; Enter, Return, Space and
+///   Ctrl+Space select the item with the focus and activate it, as a click does
+///   ([`SidebarResponse::activated`]); Tab goes to the selected item; the secondary button, the
+///   Menu key and Shift+F10 ask for an item's menu ([`SidebarResponse::menu_item`]). AppKit's: Up
+///   and Down select, End shows the last item and leaves the selection, typed letters select the
+///   first item that begins with them. Not measured under AppKit's: a move past an end, which
+///   stays here. The rest of this list is KDE's model.
 /// - *WinUI's* (`sidebar.interaction` `WinUiNavigationView`, windows.md E45 to E49) too is one Tab
 ///   stop: Up, Down, Home and End move the focus alone and stay at the ends, Enter and Space
 ///   answer the item with the focus as chosen, not again while held, and the left button at its
@@ -380,8 +394,8 @@ impl<'a> Sidebar<'a> {
         };
         // under GTK's model Ctrl moves the focus off the selected item (GN-83.19), under WinUI's
         // every key that moves (E45), and it stays there while the side bar has it
-        let apart =
-            matches!(model, Some(Walk::Gtk | Walk::WinUiPane)) && ui.memory(|m| m.has_focus(id));
+        let apart = matches!(model, Some(Walk::GtkPane | Walk::WinUiPane))
+            && ui.memory(|m| m.has_focus(id));
         let current = if apart {
             kept.or(chosen)
         } else {
@@ -454,7 +468,9 @@ impl<'a> Sidebar<'a> {
         if keys.space && moved.is_none() && !shown_selected {
             moved = current;
         }
-        let activated = current.filter(|_| keys.enter && moved.is_none());
+        let activated = current
+            .filter(|_| keys.enter && moved.is_none())
+            .or(walks.activated.filter(|&at| Some(at) != chosen));
         if moved.is_some() {
             deselected = None;
         }
@@ -530,6 +546,21 @@ impl<'a> Sidebar<'a> {
             let view = rect.intersect(ui.clip_rect());
             views::menu_key_point(view, current, view.min)
         });
+        // under GTK's model the secondary button asks for the menu of the item pressed, at the
+        // press, and the Menu key and Shift+F10 for the selected item's, wherever the focus is
+        // (GN-89.14)
+        let gtk = model == Some(Walk::GtkPane);
+        let menu_item = if !gtk || popups::open_over(ui) {
+            None
+        } else if let Some(pressed) = laid.secondary {
+            let at = ui.input(|i| i.pointer.interact_pos());
+            at.map(|at| (pressed, at))
+        } else if held && let Some(at) = chosen {
+            let item = laid.items.get(at).map(|rect| (at, rect.center()));
+            item.filter(|_| views::menu_keys_pressed(ui.ctx()))
+        } else {
+            None
+        };
         let response = ui.interact(rect, id, egui::Sense::focusable_noninteractive());
         let kept = laid.released.is_some() && held;
         // a press on the side bar where no item lies, a section's heading or the room between
@@ -607,9 +638,11 @@ impl<'a> Sidebar<'a> {
         });
         let shown = SidebarResponse {
             chosen: pressed.or(moved),
-            activated,
+            // a click activates its item too under GTK's model, the selected one again (GN-89.14)
+            activated: activated.or(pressed.filter(|_| gtk)),
             double_clicked: wait.doubled,
             menu_key,
+            menu_item,
             response,
         };
         (shown, wait, qt, widest)
@@ -784,6 +817,8 @@ struct Laid {
     pressed: Option<usize>,
     /// The item a press of the left button went down on in this pass.
     primary: Option<usize>,
+    /// The item a press of the secondary button went down on in this pass.
+    secondary: Option<usize>,
     /// The item a click of the left button ended on in this pass.
     clicked: Option<usize>,
     /// The item egui tells a double click of in this pass (`Response::double_clicked_by`), and
@@ -843,6 +878,9 @@ impl Laid {
             let primary = response.ctx.input(|i| i.pointer.primary_pressed());
             if primary {
                 self.primary = Some(index);
+            }
+            if response.ctx.input(|i| i.pointer.secondary_pressed()) {
+                self.secondary = Some(index);
             }
         }
         use egui::PointerButton::{Middle, Primary, Secondary};

@@ -314,10 +314,18 @@ impl CheckRow<'_> {
 /// `list.interaction`, the rows [`List::selected`] gives are drawn selected and the application
 /// selects at a row's click ([`ListOutput::clicked`]).
 ///
-/// Under `list.interaction` `GtkListBox` the keys and the presses are a `GtkListBox`'s (GN-29):
-/// Down, Up, Home, End, PageDown and PageUp select the row they go to, with Ctrl they move the
-/// focus alone, Space selects the focused row, Left and Right do nothing, and the left button
-/// chooses at its release. Under `NsTableView` an `NSTableView`'s (F2I-3): Down and Up select,
+/// Under `list.interaction` `GtkListBox` the keys and the presses are a `GtkListBox`'s of one
+/// selectable row (GN-29, GN-89.1 to GN-89.9): Down, Up, Home, End, PageDown and PageUp select
+/// the row they go to, with Ctrl they move the focus alone, Space and Enter select the focused
+/// row and activate it ([`ListOutput::activated`]), Ctrl+Space turns it over, told as
+/// [`ListOutput::clicked`] with `true`, Left and Right do nothing; Tab and Shift+Tab go to the
+/// next and the previous row and select it, off the last and the first they leave the list, and
+/// with Ctrl at once; into the list Tab goes to the selected row, with none to the first
+/// (Shift+Tab: the last), which is then selected. The left button selects, activates and gives
+/// the focus at its release, the others do nothing. A list of several selectable rows
+/// (`Selection::Rows`) is a `GtkListView`: the focus comes at the press, Ctrl, Shift and Space are
+/// [`Table::selection`](crate::table::Table::selection)'s, Enter activates and leaves the
+/// selection, and Tab moves the focus alone. Under `NsTableView` an `NSTableView`'s (F2I-3): Down and Up select,
 /// End shows the last row and leaves the selection, letters select the first row beginning with
 /// the word typed ([`List::row_text`]), which another key, a press, the focus leaving the list
 /// or a letter no row goes on with ends, and the left button chooses at its press (MAC-57.22). Under `WinUiListView` a WinUI `ListView`'s (E35 to E44): Down, Up, Home,
@@ -327,8 +335,8 @@ impl CheckRow<'_> {
 /// `true`; the left button chooses at its release, the right one gives its row the focus; Tab
 /// goes to the selected row; Shift+F10 and the Menu key's release ask for the menu
 /// ([`ListOutput::menu_key_point`]). Under the three the keys pass over a disabled row, stay at
-/// the ends and start from the row shown selected, and Tab leaves the list; the keys not
-/// measured are egui's own, and none reaches the list while a menu is open over it. Whether a
+/// the ends and start from the row shown selected, and under the last two Tab leaves the list;
+/// the keys not measured are egui's own, and none reaches the list while a menu is open over it. Whether a
 /// press on a row gives the list the focus is `list.takes_focus_at_press`'s under every model but
 /// Qt's; where the theme states nothing of it, it does under these three and not under egui's own.
 ///
@@ -372,6 +380,9 @@ pub struct ListOutput {
     /// press not), and whether Ctrl was held for it: where the list keeps no selection, the
     /// application selects it.
     pub clicked: Option<(usize, bool)>,
+    /// The row activated in this pass, which an application opens
+    /// ([`Look::activated`](crate::table::Look::activated)).
+    pub activated: Option<usize>,
     /// The rows selected where the list keeps its selection ([`List::selection`]), in order;
     /// else the rows [`List::selected`] gave.
     pub selected: Vec<usize>,
@@ -573,6 +584,7 @@ impl<'a> List<'a> {
                     out.rows.push((index, response));
                 });
             });
+            out.activated = look.activated();
             out.keeps_selection = look.keeps_selection();
             out.selected = if out.keeps_selection {
                 look.selected_rows()

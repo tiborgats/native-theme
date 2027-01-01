@@ -5,18 +5,6 @@ use super::*;
 
 const WIN_UI: &str = "[widgets.list]\ninteraction = \"win_ui_list_view\"\n";
 
-/// A press of `key` with `held`, and its release in a pass after it.
-fn tapped(window: &Window, held: egui::Modifiers, key: egui::Key) {
-    window.with(held, pressed(key));
-    let mut input = pressed(key);
-    for event in &mut input.events {
-        if let egui::Event::Key { pressed, .. } = event {
-            *pressed = false;
-        }
-    }
-    window.settle(input);
-}
-
 /// Each key from the row 4, clicked before, one row selected at a time (E36, E38, E39). Without
 /// the arm every key leaves the row 4, or none, selected.
 #[test]
