@@ -282,6 +282,57 @@ fn ctrl_tab_keeps_the_focus_and_ends_the_wait() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K277, K282, K290, in K290's list (12 rows, 6.5 of them in view), from row 5
+/// current, selected and not: PageDown to row 10 and PageUp to row 0, a page being the rows in
+/// view less one (K275 (3); a table's whole page reached row 11), Home and End to the ends, Down
+/// and Up one row, the row reached selected, with Ctrl as without; Left and Right do nothing,
+/// with Ctrl too. The row then current is told by the next key.
+#[test]
+fn the_keys_of_a_list_reach_kdes_rows_with_ctrl_as_without() -> TestResult {
+    use egui::{Key, Modifiers as M};
+    let start = 5;
+    for (key, reached) in [
+        (Key::PageDown, 10),
+        (Key::PageUp, 0),
+        (Key::Home, 0),
+        (Key::End, ROWS - 1),
+        (Key::ArrowDown, 6),
+        (Key::ArrowUp, 4),
+        (Key::ArrowLeft, start),
+        (Key::ArrowRight, start),
+    ] {
+        for held in [M::NONE, M::CTRL] {
+            for selected in [true, false] {
+                let case = format!("{held:?} {key:?}, selected {selected}");
+                let mut window = Window::new(Some(Selection::Row));
+                window.high.set(156.0);
+                window.settle(idle());
+                window.click(start, M::NONE)?;
+                if !selected {
+                    window.key_with(M::CTRL, Key::Space);
+                }
+                let before = window.selected();
+                assert_eq!(before.len(), usize::from(selected), "{case}: set up");
+                window.key_with(held, key);
+                let want = if reached == start {
+                    before
+                } else {
+                    vec![reached]
+                };
+                assert_eq!(window.selected(), want, "{case}");
+                assert!(window.list_focused(), "{case}: the focus kept");
+                let (next, beside) = match reached.checked_sub(1) {
+                    Some(above) => (Key::ArrowUp, above),
+                    None => (Key::ArrowDown, 1),
+                };
+                window.key(next);
+                assert_eq!(window.selected(), [beside], "{case}: {next:?} from it");
+            }
+        }
+    }
+    Ok(())
+}
+
 /// K275 (2), K277: Home, End, PageDown and PageUp do nothing where their row is disabled,
 /// from a disabled current row too; Down passes over a disabled row.
 #[test]

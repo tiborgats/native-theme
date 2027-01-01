@@ -304,7 +304,7 @@ impl CheckRow<'_> {
 /// `QListWidget` takes no Tab, and Ctrl+Tab and Ctrl+Shift+Tab do nothing (K293), but that they
 /// end the wait a press starts, as any key (K363; a list of no rows passes them on as Tab, not
 /// measured); Home and End go to the first and the last row, PageDown and
-/// PageUp a page down and up, each doing nothing where that row is disabled, from a disabled
+/// PageUp a page down and up, the rows the view holds whole less one (K275 (3), K472), each doing nothing where that row is disabled, from a disabled
 /// current row too. The Menu key asks for the menu at the current row's centre
 /// ([`ListOutput::menu_key_point`]; K300, KQ-72.2), as the table's.
 ///

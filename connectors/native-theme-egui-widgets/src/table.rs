@@ -1191,8 +1191,8 @@ fn short_of(target: usize, from: usize, disabled: &[usize]) -> Option<usize> {
 /// disabled no key makes one current, and Tab leaves. A `list` (a `QListWidget`, which takes
 /// no Tab) leaves Tab and Shift+Tab to the focus (with Ctrl, where it has rows, [`take_keys`]
 /// takes them and they do nothing, K293), and its Home, End, PageDown and PageUp go to
-/// the first row, the last, and a page down and up, nothing where that row is disabled, from a
-/// disabled current row too (K275 (2), K277).
+/// the first row, the last, and a page down and up, the rows in view less one (K275 (3), K472),
+/// nothing where that row is disabled, from a disabled current row too (K275 (2), K277).
 fn moved(
     step: Step,
     current: Option<(usize, usize)>,
@@ -1222,7 +1222,7 @@ fn moved(
     };
     let dead = !enabled(&row);
     let next = |column: usize| column.saturating_add(1).min(last_column);
-    let page = page.max(1);
+    let page = page.saturating_sub(usize::from(list)).max(1);
     // a list's own target, nothing where it is disabled
     let target = |row: usize| enabled(&row).then_some((row, column));
     let to = match (step, rtl) {
