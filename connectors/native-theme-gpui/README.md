@@ -569,7 +569,9 @@ application's own widgets: the theme's drawing for that size (looked up at the
 logical size, rasterized at the window's scale), a one-colour icon as a mask
 in its `.text_color(...)`, an icon of several colours, or of one that is not the
 text's in the theme's colour scheme (Breeze's red trash can), as an image in its
-own colours, `.selected(true)` in the selection's colours. `icons.reload(cx)`
+own colours, `.selected(true)` in the selection's colours; `.on_fill(true)`, for
+an icon on a coloured fill, draws the second in `.text_color(...)` too, as the
+theme-drawn primary and destructive buttons and the badge do. `icons.reload(cx)`
 loads the icons again; `apply` does it where the icon theme's `index.theme` or
 `icon-theme.cache` changed since they were loaded.
 

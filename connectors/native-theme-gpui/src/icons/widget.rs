@@ -526,7 +526,7 @@ struct Drawn {
 /// What a drawing is loaded for: the name's asset path, its logical and its
 /// device size, the table it comes from (its load number, which names the
 /// set, the icon theme, the colours and the load), and whether it is on a
-/// selected row, in its greys and lightened.
+/// selected row, in its greys, lightened and on a coloured fill.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct DrawnKey {
     name: SharedString,
@@ -536,6 +536,7 @@ struct DrawnKey {
     selected: bool,
     gray: bool,
     lightened: bool,
+    on_fill: bool,
 }
 
 /// How a part's icon is drawn where it keeps colours of its own (kde-more.md
@@ -550,6 +551,9 @@ pub(crate) struct OwnColours {
     pub(crate) lightened: bool,
     /// At this opacity, where stated.
     pub(crate) opacity: Option<f32>,
+    /// On a coloured fill, where a name's one colour gives way to the text's
+    /// ([`WidgetIcon::on_fill`]).
+    pub(crate) on_fill: bool,
 }
 
 impl OwnColours {
@@ -566,6 +570,7 @@ impl OwnColours {
             lightened: mode == Some(IconRenderingMode::Lightened),
             opacity: (icon.stated.contains(IconStated::OPACITY) && icon.opacity.is_finite())
                 .then_some(icon.opacity),
+            on_fill: false,
         }
     }
 
@@ -1416,6 +1421,7 @@ impl WidgetIcons {
             selected: icon.selected,
             gray: icon.own.gray,
             lightened: icon.own.lightened,
+            on_fill: icon.own.on_fill,
         };
         if let Some(drawing) = self.shared.drawn().drawings.get(&key) {
             return Some(drawing.clone());
@@ -1438,7 +1444,9 @@ impl WidgetIcons {
         };
         let mut mask_bytes = None;
         let drawing = match look(logical, IconUse::Mask) {
-            Some(GpuiIcon { data, .. }) if super::has_own_colour(&data) => image(data),
+            Some(GpuiIcon { data, .. }) if !icon.own.on_fill && super::has_own_colour(&data) => {
+                image(data)
+            }
             Some(GpuiIcon {
                 data: IconData::Svg(bytes),
                 ..
@@ -1620,10 +1628,22 @@ impl WidgetIcon {
 
     /// The colour a mask of one colour is drawn in; by default the window's
     /// text colour, as gpui-component's `Icon`. An icon of several colours,
-    /// or of one that is its own, keeps its own.
+    /// or of one that is its own, keeps its own, the second but
+    /// [`on_fill`](Self::on_fill).
     #[must_use]
     pub fn text_color(mut self, color: impl Into<Hsla>) -> Self {
         self.color = Some(color.into());
+        self
+    }
+
+    /// Whether the icon stands on a coloured fill, as a destructive button's
+    /// does: a name whose one colour is its own is then drawn in the
+    /// element's [`text_color`](Self::text_color), which is that fill's, as
+    /// its own may be the fill itself (Breeze's red trash can on a red
+    /// button). One of several colours keeps them.
+    #[must_use]
+    pub fn on_fill(mut self, on_fill: bool) -> Self {
+        self.own.on_fill = on_fill;
         self
     }
 
@@ -2695,8 +2715,9 @@ mod tests {
         /// An icon of one colour that is not the text's, as Breeze's trash
         /// can in the scheme's negative text, is drawn in that colour
         /// (backlog 536), not as a mask in the text's; on a selected row,
-        /// where the scheme's classes are all the selection's text, it is a
-        /// mask. gpui-component's own widgets get the mask, all they draw.
+        /// where the scheme's classes are all the selection's text, and on a
+        /// coloured fill, which may be that red, it is a mask.
+        /// gpui-component's own widgets get the mask, all they draw.
         #[gpui::test]
         fn an_icon_of_its_own_colour_is_an_image(cx: &mut TestAppContext) {
             const NAME: &str =
@@ -2728,6 +2749,17 @@ mod tests {
                 assert!(
                     matches!(selected, Some(Drawing::Mask(_))),
                     "on a selected row"
+                );
+                let filled = window.update(|window, cx| {
+                    handle.drawing(
+                        &WidgetIcons::icon(IconName::Delete, gpui::px(16.)).on_fill(true),
+                        window,
+                        cx,
+                    )
+                });
+                assert!(
+                    matches!(filled, Some(Drawing::Mask(_))),
+                    "on a coloured fill"
                 );
                 return;
             }
