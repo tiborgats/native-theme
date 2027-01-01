@@ -1743,7 +1743,8 @@ fn every_tab_has_round_upper_corners() {
 
 /// The line between two tabs is hidden beside the selected tab and the
 /// hovered one (backlog 118); without the rule it would run down both sides of
-/// the selected tab's outline.
+/// the selected tab's outline. A disabled tab does not answer the pointer, so
+/// the line stays beside it.
 #[test]
 fn no_line_between_tabs_beside_the_selected_or_hovered_one() {
     for theme in both_schemes() {
@@ -1756,6 +1757,7 @@ fn no_line_between_tabs_beside_the_selected_or_hovered_one() {
         for state in [SELECTED, HOVER, SELECTED | HOVER] {
             assert_eq!(alpha(state), Some(0), "{state:?}");
         }
+        assert_eq!(alpha(DISABLED | HOVER), alpha(REST));
     }
 }
 

@@ -5275,7 +5275,7 @@ fn tab(
         .rules(
             [
                 RuleSelector::on(WidgetState::SELECTED),
-                RuleSelector::on(WidgetState::HOVER),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             ],
             [fill(SUBTLE_FILL_TRANSPARENT)],
         )
