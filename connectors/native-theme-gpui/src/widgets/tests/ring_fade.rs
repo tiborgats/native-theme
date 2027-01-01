@@ -276,3 +276,43 @@ fn a_ring_whose_time_has_passed_goes_over_its_transition(cx: &mut TestAppContext
     pass(cx, LASTS / 2);
     stands_at(cx, 1.0, "back");
 }
+
+/// The Tab that takes the focus from a control whose ring has gone draws no
+/// ring on it again: one key press moves the focus on and is the last one
+/// the ring's time counts from. Read as of that press, the ring the focus
+/// left would be whole in the next frame and go over its 200 ms.
+#[gpui::test]
+fn a_ring_gone_by_its_time_stays_gone_as_tab_leaves(cx: &mut TestAppContext) {
+    let r = ringed(linear(), Some(STAYS));
+    let after = cx.update(|cx| cx.focus_handle().tab_stop(true));
+    let next = after.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            div()
+                .on_key_down(|event, window, cx| {
+                    if event.keystroke.key == "tab" {
+                        window.focus_next(cx);
+                    }
+                })
+                .child(Checkbox::new("c").label("Label"))
+                .child(div().id("after").track_focus(&next).size(px(20.)))
+                .into_any_element()
+        }),
+    );
+    enters(cx);
+    pass(cx, u64::from(STAYS));
+    pass(cx, LASTS);
+    stands_at(cx, 0.0, "precondition: gone by its time");
+
+    activate_key(cx, "tab");
+    redraw(cx);
+    assert!(
+        cx.update(|window, _| after.is_focused(window)),
+        "precondition: the key moved the focus"
+    );
+    stands_at(cx, 0.0, "as the focus leaves");
+    pass(cx, LASTS / 4);
+    stands_at(cx, 0.0, "after it has left");
+}

@@ -140,7 +140,12 @@ impl RenderOnce for Staying {
         {
             last.update(cx, |last, cx| last.focused(by_key, cx));
         }
-        let gone = last.read(cx).gone;
+        let gone = last.update(cx, |last, _| {
+            if stay.by_key.is_some() {
+                last.drawn_gone = last.gone;
+            }
+            last.drawn_gone
+        });
         let share = match motion {
             Some(_) => {
                 // A ring whose time had passed before it was drawn has not
@@ -170,6 +175,10 @@ struct LastKey {
     after: Duration,
     by_key: bool,
     gone: bool,
+    /// Whether it was gone as it was last drawn for a control in focus: the
+    /// key that takes the focus away is a key press too, and brings back no
+    /// ring of the control it left.
+    drawn_gone: bool,
     /// The wait for the ring's end, begun anew at each key press.
     _wait: Option<Task<()>>,
     _keys: Subscription,
@@ -191,6 +200,7 @@ impl LastKey {
             after: Duration::from_millis(stay.after.into()),
             by_key,
             gone: false,
+            drawn_gone: false,
             _wait: None,
             _keys: keys,
         };
