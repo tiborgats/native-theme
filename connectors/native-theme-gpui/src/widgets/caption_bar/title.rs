@@ -1,5 +1,5 @@
 //! The title of a [`TitleBar`](super::TitleBar) where the theme places it
-//! (`window.title_place`).
+//! (`window.title_align`).
 
 use gpui::{
     AnyElement, Div, InteractiveElement as _, ParentElement as _, Pixels, Styled as _, div, px,

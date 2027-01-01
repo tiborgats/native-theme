@@ -1,4 +1,4 @@
-//! The window's title where the theme places it (`window.title_place`).
+//! The window's title where the theme places it (`window.title_align`).
 
 use native_theme::{Direction, ResolvedTheme, TitleAlign};
 
@@ -29,7 +29,7 @@ const FRAMES: &[Frame] = &[
 fn placed(direction: Direction, place: Option<TitleAlign>) -> ResolvedTheme {
     let ctx = ThemeContext::light().with_direction(direction);
     let mut r = preset_resolved(Preset::KdeBreeze, &ctx);
-    r.window.title_place = place;
+    r.window.title_align = place;
     r
 }
 
@@ -141,7 +141,7 @@ fn a_title_stands_in_the_middle_of_the_bar(cx: &mut TestAppContext) {
 fn a_title_without_a_place_is_a_child(cx: &mut TestAppContext) {
     for &preset in Preset::ALL {
         let mut r = preset_resolved(preset, &ThemeContext::light());
-        r.window.title_place = None;
+        r.window.title_align = None;
         for &frame in FRAMES {
             let boxes = |cx: &mut TestAppContext, titled| {
                 let cx = drawn(cx, &r, frame, titled);

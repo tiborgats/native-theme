@@ -450,7 +450,7 @@ type OnClose = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// The children stand between the two ends, spaced as gpui-component's bar
 /// spaces them (`justify_between`): one group at the start and one at the
 /// end, so the icon and the title are given as one child. A title given
-/// with [`title`](Self::title) stands where `window.title_place` says.
+/// with [`title`](Self::title) stands where `window.title_align` says.
 ///
 /// Each button's size, margin and fill at rest, under the pointer and
 /// pressed are `window.caption_button(kind, state)`'s, its icon's colour
@@ -561,7 +561,7 @@ impl TitleBar {
     }
 
     /// The window's title, where the theme places it
-    /// (`window.title_place`): at the leading end, after the caption buttons
+    /// (`window.title_align`): at the leading end, after the caption buttons
     /// there and the children given before this call; in the middle of the
     /// bar; or at the trailing end, before the buttons there. The children
     /// given after this call stand at the trailing end. Between
@@ -634,7 +634,7 @@ impl RenderOnce for TitleBar {
             .and_then(|t| {
                 t.look(|r| {
                     let rtl = r.context.title_bar_direction() == Direction::Rtl;
-                    Ok(r.window.title_place.map(|place| (place, rtl)))
+                    Ok(r.window.title_align.map(|place| (place, rtl)))
                 })
             })
             .flatten();

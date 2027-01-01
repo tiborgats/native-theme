@@ -10,9 +10,9 @@ use std::time::Duration;
 
 use native_theme::icons::IconSet;
 use native_theme::{
-    ArcMotion, ArcTurns, BusyMotion, BusySegment, Color, Corners, Paint, PartPatch,
-    ProgressBarPatch, ProgressBarRule, SpinnerKind, SpinnerPatch, SpinnerSpokes, ThemePatch,
-    Timing, WidgetPatchMap, WidgetState,
+    ArcMotion, ArcTurns, Color, Corners, IndeterminateMotion, IndeterminateSegment, Paint,
+    PartPatch, ProgressBarPatch, ProgressBarRule, SpinnerKind, SpinnerPatch, SpinnerSpokes,
+    ThemePatch, Timing, WidgetPatchMap, WidgetState,
 };
 
 use super::*;
@@ -320,7 +320,7 @@ const GROOVE: Color = Color::new(0.0, 1.0, 0.0, 1.0);
 /// none while it is busy.
 fn busy_window(
     cx: &mut TestAppContext,
-    motion: Option<(BusyMotion, u32)>,
+    motion: Option<(IndeterminateMotion, u32)>,
     ignores_motion: bool,
     bare: bool,
 ) -> &mut VisualTestContext {
@@ -335,7 +335,9 @@ fn busy_window(
     };
     let mut bar = ProgressBarPatch::new().indeterminate_ignores_motion(ignores_motion);
     if let Some((motion, cycle)) = motion {
-        bar = bar.busy_motion(motion).indeterminate_period_ms(cycle);
+        bar = bar
+            .indeterminate_motion(motion)
+            .indeterminate_period_ms(cycle);
     }
     let patch = ThemePatch::new()
         .widget_rules(WidgetPatchMap::new().progress_bar(bar))
@@ -346,7 +348,7 @@ fn busy_window(
         Preset::Adwaita,
         ThemeContext::light(),
         |r| {
-            r.progress_bar.busy_motion = None;
+            r.progress_bar.indeterminate_motion = None;
             r.progress_bar.indeterminate_period_ms = None;
             r.apply_patch(&patch);
         },
@@ -401,7 +403,7 @@ fn a_busy_bar_slides_as_the_theme_states(cx: &mut TestAppContext) {
         if rtl {
             app.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
         }
-        let slide = BusyMotion::Slide { length: 0.2 };
+        let slide = IndeterminateMotion::Slide { length: 0.2 };
         let cx = busy_window(&mut app, Some((slide, 3100)), false, false);
         let at = |start: f32| {
             if rtl {
@@ -425,7 +427,12 @@ fn a_busy_bar_slides_as_the_theme_states(cx: &mut TestAppContext) {
 /// comes back (macos.md E50, a cycle of 1900 ms).
 #[gpui::test]
 fn a_busy_fill_grows_and_shrinks_as_the_theme_states(cx: &mut TestAppContext) {
-    let cx = busy_window(cx, Some((BusyMotion::GrowShrink, 1900)), false, false);
+    let cx = busy_window(
+        cx,
+        Some((IndeterminateMotion::GrowShrink, 1900)),
+        false,
+        false,
+    );
     assert_pieces(cx, &[], "nothing as it starts");
     pass(cx, 237);
     for want in [[0., 0.5], [0.5, 1.], [0.5, 1.], [0., 0.5]] {
@@ -439,10 +446,10 @@ fn a_busy_fill_grows_and_shrinks_as_the_theme_states(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_busy_bars_segments_go_in_their_own_times(cx: &mut TestAppContext) {
     let ease = Timing::CubicBezier(0.4, 0., 0.6, 1.);
-    let segments = BusyMotion::Segments(
+    let segments = IndeterminateMotion::Segments(
         [
-            BusySegment::new(0.4, -0.4, 1.2, 0, 1500, ease),
-            BusySegment::new(0.6, -0.9, 0.996, 750, 2000, ease),
+            IndeterminateSegment::new(0.4, -0.4, 1.2, 0, 1500, ease),
+            IndeterminateSegment::new(0.6, -0.9, 0.996, 750, 2000, ease),
         ]
         .into(),
     );
@@ -469,7 +476,7 @@ fn a_busy_fill_is_still_under_reduced_motion_unless_the_theme_says_otherwise(
 ) {
     for ignores in [false, true] {
         let mut app = cx.clone();
-        let slide = BusyMotion::Slide { length: 0.2 };
+        let slide = IndeterminateMotion::Slide { length: 0.2 };
         let cx = busy_window(&mut app, Some((slide, 3100)), ignores, false);
         cx.update(|window, cx| {
             cx.set_reduce_motion(true);
@@ -497,7 +504,7 @@ fn a_busy_fill_is_still_under_reduced_motion_unless_the_theme_says_otherwise(
 fn a_busy_fill_without_a_cycle_stands_still(cx: &mut TestAppContext) {
     for ignores in [false, true] {
         let mut app = cx.clone();
-        let slide = BusyMotion::Slide { length: 0.2 };
+        let slide = IndeterminateMotion::Slide { length: 0.2 };
         let cx = busy_window(&mut app, Some((slide, 0)), ignores, false);
         pass(cx, 0);
         for _ in 0..2 {
@@ -507,7 +514,7 @@ fn a_busy_fill_without_a_cycle_stands_still(cx: &mut TestAppContext) {
     }
 }
 
-/// Without `busy_motion` the bar is gpui-component's sweep over the groove,
+/// Without `indeterminate_motion` the bar is gpui-component's sweep over the groove,
 /// whatever else the busy bar's parts state, and the whole fill in the known
 /// value's colour, as before.
 #[gpui::test]

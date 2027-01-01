@@ -1,5 +1,5 @@
 //! A busy bar whose theme states how its fill moves
-//! (`progress_bar.busy_motion`; 0.8.4 spec, K2), at a moment of the clock.
+//! (`progress_bar.indeterminate_motion`; 0.8.4 spec, K2), at a moment of the clock.
 
 use std::time::Duration;
 
@@ -8,7 +8,7 @@ use gpui::{
     Styled as _, Window, div, prelude::FluentBuilder as _, px, relative,
 };
 use gpui_base::ProgressIndicator;
-use native_theme::{BusyMotion, Color, PartStated, PartStyle, ResolvedTheme, WidgetState};
+use native_theme::{Color, IndeterminateMotion, PartStated, PartStyle, ResolvedTheme, WidgetState};
 
 use super::{Dim, ProgressBarLook};
 use crate::Mapped;
@@ -46,10 +46,10 @@ impl Busy {
         let moves = ThemeSource::of(cx)?.look(|r| {
             let p = &r.progress_bar;
             Ok(
-                if p.busy_motion.is_some() && p.indeterminate_period_ms == Some(0) {
+                if p.indeterminate_motion.is_some() && p.indeterminate_period_ms == Some(0) {
                     Some(false)
                 } else {
-                    p.busy_spans(Duration::ZERO)
+                    p.indeterminate_spans(Duration::ZERO)
                         .map(|_| !reduced || p.indeterminate_ignores_motion == Some(true))
                 },
             )
@@ -73,7 +73,7 @@ impl Busy {
     ) -> Mapped<Option<Self>> {
         let p = &r.progress_bar;
         let spans = match elapsed {
-            Some(elapsed) => p.busy_spans(elapsed),
+            Some(elapsed) => p.indeterminate_spans(elapsed),
             None => Some(vec![[0., 1.]]),
         };
         let Some(spans) = spans else {
@@ -83,8 +83,10 @@ impl Busy {
         let dim = Dim::of(r);
         let radius = f32::from(look.radius);
         let colour = crate::fill_color(&dim.part(state, |s| p.track(s)));
-        let shown = !matches!(p.busy_motion, Some(BusyMotion::Segments(_)))
-            || colour.is_some_and(|colour| colour.a > 0.);
+        let shown = !matches!(
+            p.indeterminate_motion,
+            Some(IndeterminateMotion::Segments(_))
+        ) || colour.is_some_and(|colour| colour.a > 0.);
         Ok(Some(Self {
             spans,
             fill: or_rounded(dim.part_over(state, ground, |s| p.fill(s)), radius),
