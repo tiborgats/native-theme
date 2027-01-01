@@ -419,12 +419,14 @@ const LIGHT: SchemeColors = SchemeColors {
     // `defaults.success_text_color`: platform-facts.md (§2.1.4): success_fg_color white
     // (libadwaita 1.10.0 _colors.scss:17)
     success_foreground: srgb8(0xffff_ffff),
-    // a pressed activatable row's fill, a list's and a boxed list's (the expander's header):
-    // $view_active_color and %boxed_list_row's :active, the text at 8 % (_lists.scss:75-78,
-    // :352-360, :524-526, _colors.scss:275)
+    // `list.highlight` PRESSED, `expander.header` PRESSED: gnome-rows.md GN-49 (measured): a pressed
+    // row #00000610; $view_active_color and %boxed_list_row's :active, the text at 8 %
+    // (_lists.scss:75-78, :352-360, :524-526, _colors.scss:275)
     view_active: srgb8(0x0000_0610),
-    // a pressed sidebar row's fill: $active_color, the text at 16 % (_sidebars.scss:126-129,
-    // _colors.scss:269, :49)
+    // `tab.close_button` PRESSED, `tab.scroll_button` PRESSED: gnome.md E19; gnome-rows.md GN-77
+    // (measured): #00000621
+    // `sidebar.item` PRESSED: $active_color, the text at 16 % (_sidebars.scss:126-129,
+    // _colors.scss:269, :49), the same #00000621
     active_layer: srgb8(0x0000_0621),
     // `tab.hover_background`: a notebook tab hovered or pressed, `&:hover, &:active {
     // background-color: $hover_color }`, the text at 7 % (_notebook.scss:127-129,
@@ -594,12 +596,14 @@ const DARK: SchemeColors = SchemeColors {
     success: srgb8(0x26a2_69ff),
     // `defaults.success_text_color`: success_fg_color white (libadwaita 1.10.0 _colors.scss:17)
     success_foreground: srgb8(0xffff_ffff),
-    // a pressed activatable row's fill, a list's and a boxed list's (the expander's header):
-    // $view_active_color and %boxed_list_row's :active, the text at 8 % (_lists.scss:75-78,
-    // :352-360, :524-526, _colors.scss:275)
+    // `list.highlight` PRESSED, `expander.header` PRESSED: gnome-rows.md GN-49 (measured): a pressed
+    // row at 8 % of the text, here #ffffff14 (0.08 × 255 = 20.4, 0x14); $view_active_color and
+    // %boxed_list_row's :active (_lists.scss:75-78, :352-360, :524-526, _colors.scss:275)
     view_active: srgb8(0xffff_ff14),
-    // a pressed sidebar row's fill: $active_color, the text at 16 % (_sidebars.scss:126-129,
-    // _colors.scss:269, :111)
+    // `tab.close_button` PRESSED, `tab.scroll_button` PRESSED: gnome.md E19; gnome-rows.md GN-77
+    // (measured): #ffffff29
+    // `sidebar.item` PRESSED: $active_color, the text at 16 % (_sidebars.scss:126-129,
+    // _colors.scss:269, :111), the same #ffffff29
     active_layer: srgb8(0xffff_ff29),
     // `tab.hover_background`: a notebook tab hovered or pressed, `&:hover, &:active {
     // background-color: $hover_color }`, the text at 7 % (_notebook.scss:127-129,
@@ -828,6 +832,7 @@ const DISABLED_OPACITY: f32 = 0.5;
 /// The opacity of a disabled control under `Contrast::High`: libadwaita's
 /// `--disabled-opacity: 40%` under `prefers-contrast: more` (libadwaita
 /// 1.10.0 `_colors.scss:323-328`).
+// `defaults.disabled_opacity` under high contrast: gnome-rows.md GN-4 (measured): 0.4, from 0.5
 const DISABLED_OPACITY_HIGH: f32 = 0.4;
 
 /// The focus ring's width.
@@ -843,6 +848,8 @@ const FOCUS_RING_OFFSET: f32 = -2.0;
 /// The primary (suggested-action) button's ring offset: `%opaque_button`
 /// includes `focus-ring($outer: true, $offset: 1px)` (_buttons.scss:158 at
 /// libadwaita 1.10.0), which `.suggested-action` extends (:220-221).
+// `button.body` `variant=Primary` focus: gnome-rows.md GN-15 (measured): offset +1, the ring's
+// outer edge 3 px outside
 const PRIMARY_BUTTON_FOCUS_RING_OFFSET: f32 = 1.0;
 
 /// How long the focus ring stays after the last key.
@@ -853,6 +860,8 @@ const FOCUS_RING_TIMEOUT_MS: u32 = 3000;
 /// The alpha of `currentColor` in the layer over a hovered checked or mixed
 /// check, radio or switch: `color-mix(in srgb, currentColor 10%,
 /// transparent)` (_checks.scss:58, _switch.scss:45 at libadwaita 1.10.0).
+// `checkbox.indicator`, `radio.indicator`, `switch.track` CHECKED and HOVER: gnome-rows.md GN-41,
+// GN-42 (measured): the accent under white at 10 %
 const CHECKED_HOVER_LAYER_ALPHA: f32 = 0.1;
 
 /// The alpha of the window text an off switch's track is filled with:
@@ -879,6 +888,8 @@ const TROUGH_HOVER_ALPHA: f32 = 0.2;
 /// an off switch's track are filled with when pressed:
 /// `$trough_active_color`, currentColor 25 % (_checks.scss:42-44,
 /// _switch.scss:9, _colors.scss:282 at libadwaita 1.10.0).
+// `checkbox.indicator`, `radio.indicator`, `switch.track` PRESSED: gnome-rows.md GN-41, GN-42
+// (measured): 25 %
 const TROUGH_PRESSED_ALPHA: f32 = 0.25;
 
 /// The alpha of the window text a hovered toolbar or flat button is filled
@@ -902,6 +913,8 @@ const TOOLBAR_BUTTON_CHECKED_ALPHA: f32 = 0.1;
 /// libadwaita 1.10.0), `color-mix(in srgb, currentColor 13%, transparent)`
 /// (_colors.scss:271;
 /// `docs/facts/gnome/button.toml` on `v0.8.0-rc1` at `78ee0efd`).
+// `toolbar.button`, `button.body` `variant=Flat` CHECKED and HOVER: gnome.md 1.36; gnome-rows.md
+// GN-51, GN-76 (measured): 13 %
 const FLAT_CHECKED_HOVER_ALPHA: f32 = 0.13;
 
 /// The alpha of the window text a pressed checked flat button is filled
@@ -909,6 +922,8 @@ const FLAT_CHECKED_HOVER_ALPHA: f32 = 0.13;
 /// libadwaita 1.10.0), `color-mix(in srgb, currentColor 19%, transparent)`
 /// (_colors.scss:272;
 /// `docs/facts/gnome/button.toml` on `v0.8.0-rc1` at `78ee0efd`).
+// `toolbar.button`, `button.body` `variant=Flat` CHECKED and PRESSED: gnome.md 1.36;
+// gnome-rows.md GN-51, GN-76 (measured): 19 %
 const FLAT_CHECKED_PRESSED_ALPHA: f32 = 0.19;
 
 /// The alpha of the window text a push button is filled with at rest:
@@ -934,6 +949,7 @@ const BUTTON_HOVER_ALPHA: f32 = 0.15;
 /// :39-41 at libadwaita 1.10.0; `docs/facts/gnome/button.toml` on
 /// `v0.8.0-rc1` at `78ee0efd`); also the pressed drop-down's trigger, a
 /// raised button (_dropdowns.scss:1-12 adds no fill).
+// `button.body` PRESSED: gnome-rows.md GN-38 (measured): 30 %
 const BUTTON_PRESSED_ALPHA: f32 = 0.3;
 
 /// The alpha of the window text a checked push button is filled with:
@@ -948,6 +964,7 @@ const BUTTON_CHECKED_ALPHA: f32 = 0.3;
 /// 35%, transparent)`, on `&:checked { &:hover` (_buttons.scss:5, :47-48 at
 /// libadwaita 1.10.0; `docs/facts/gnome/button.toml` on `v0.8.0-rc1` at
 /// `78ee0efd`).
+// `button.body` CHECKED and HOVER: gnome-rows.md GN-38 (measured): 35 %
 const BUTTON_CHECKED_HOVER_ALPHA: f32 = 0.35;
 
 /// The alpha of the window text a pressed checked push button is filled
@@ -955,11 +972,15 @@ const BUTTON_CHECKED_HOVER_ALPHA: f32 = 0.35;
 /// 40%, transparent)`, on `&:checked { &.keyboard-activating, &:active`
 /// (_buttons.scss:6, :51-53 at libadwaita 1.10.0; `docs/facts/gnome/button.toml`
 /// on `v0.8.0-rc1` at `78ee0efd`).
+// `button.body` CHECKED and PRESSED: $button_checked_active_color, currentColor 40 %
+// (`docs/facts/gnome/button.toml` on `v0.8.0-rc1` at `78ee0efd`)
 const BUTTON_CHECKED_PRESSED_ALPHA: f32 = 0.4;
 
 /// The layer over a pressed checked or mixed check, radio or switch:
 /// `RGB(0 0 6 / 20%)` (_checks.scss:59, _switch.scss:46 at libadwaita
 /// 1.10.0), 20 % of 255 being 51 exactly.
+// `checkbox.indicator`, `radio.indicator`, `switch.track` CHECKED and PRESSED: gnome-rows.md
+// GN-41, GN-42 (measured): black at 20 %, their dumps' rgba(0,0,6,0.2), #00000633
 const CHECKED_PRESSED_LAYER: Color = srgb8(0x0000_0633);
 
 /// The alpha of its text a destructive button is filled with at rest.
@@ -1134,20 +1155,27 @@ const DIALOG_SHADOWS: [ShadowLayer; 3] = [
 ];
 /// The switch's ring offset: `switch` includes `focus-ring($offset: 1px,
 /// $outer: true)` (_switch.scss:18 at libadwaita 1.10.0), outside the track.
+// `switch.track` focus: gnome-rows.md GN-15 (measured): offset +1, 52 x 32 round the 46 x 26
 const SWITCH_FOCUS_RING_OFFSET: f32 = 1.0;
 
 /// The slider thumb's ring offset: `scale` includes `focus-ring("> trough >
 /// slider", $offset: 0)` (_scale.scss:29 at libadwaita 1.10.0).
+// `slider.thumb` focus: gnome-rows.md GN-15, GN-43 (measured): 24 x 24 round the thumb of 20, so
+// 2 px of ring on each side and 0 between
 const SLIDER_THUMB_FOCUS_RING_OFFSET: f32 = 0.0;
 
 /// A segment's ring offset: a toggle group's `> toggle` includes
 /// `focus-ring($outer: true, $offset: 0)` (_toggle-group.scss:28, :63 at
 /// libadwaita 1.10.0).
+// `segmented_control.segment` focus: gnome-rows.md GN-15 (measured): radius 8 round the toggle's 6,
+// so 2 px of ring and 0 between
 const SEGMENT_FOCUS_RING_OFFSET: f32 = 0.0;
 
 /// The expander header's ring offset: the header is a `%boxed_list_row`
 /// (_lists.scss:524-526 at libadwaita 1.10.0), which includes
 /// `focus-ring($offset: -1px)` (:343-344).
+// `expander.header` focus: %boxed_list_row's ring, offset -1 (_lists.scss at libadwaita 1.10.0); no
+// run drew it yet
 const EXPANDER_HEADER_FOCUS_RING_OFFSET: f32 = -1.0;
 
 /// An activatable card's ring offset: the ring's outer edge 1 px outside the
@@ -1159,6 +1187,7 @@ const CARD_FOCUS_RING_OFFSET: f32 = -1.0;
 /// standalone accent at 50 % (libadwaita 1.10.0 `_colors.scss:260`, `:307`;
 /// `_drawing.scss:20`), as 0.7.2's GNOME reader states it for the system's
 /// accent (`src/gnome/accent.rs`, `focus_ring`).
+// `defaults.focus_ring_color`: gnome-rows.md GN-15 (measured): #0461be80, #81d0ff80 dark: 50 %
 const FOCUS_RING_ALPHA: f32 = 0.5;
 
 /// The focus ring's alpha under `Contrast::High`: libadwaita's
@@ -1168,6 +1197,7 @@ const FOCUS_RING_ALPHA: f32 = 0.5;
 /// (`src/gnome/accent.rs`, `focus_ring`). It applies to the default accent
 /// too: the ring is `var(--accent-color)`, the standalone colour of whatever
 /// `--accent-bg-color` is (libadwaita 1.10.0 `_colors.scss:166-170`).
+// `defaults.focus_ring_color` under high contrast: gnome-rows.md GN-4, GN-15 (measured): 80 %
 const FOCUS_RING_ALPHA_HIGH: f32 = 0.8;
 
 /// The icon set.
@@ -2441,6 +2471,7 @@ const PRESSED_HOVER: &[&[WidgetState]] = &[&[WidgetState::PRESSED, WidgetState::
 /// The font DPI a point size converts at: 0.7.2's on every desktop but
 /// macOS (`ResolutionContext::from_system`, `src/resolve/context.rs`; spec
 /// §4, `Typography::font_dpi`).
+// `typography.font_dpi`: gnome-rows.md GN-7 (measured): body 14.667 px, 11 pt at 96 dpi
 const FONT_DPI: f32 = 96.0;
 
 /// The colour of `rgba`, 8-bit sRGB `0xRRGGBBAA`, each channel over 255 as
