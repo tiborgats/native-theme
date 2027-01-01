@@ -484,6 +484,48 @@ fn the_bottom_scroller_steps_and_takes_no_click() -> TestResult {
     Ok(())
 }
 
+/// A theme that states no `menu.scroll_step_ms`, under `QMenu`, or no
+/// `menu.page_scroll`, under `GtkPopoverMenu`, keeps no row out of reach: a
+/// wheel's line, Down past the view and End still scroll the menu, and Home
+/// takes it back. Were either asked by the wheel or those keys, the first
+/// row would stay where it is.
+#[test]
+fn the_wheel_and_the_keys_scroll_a_menu_of_no_stated_step() -> TestResult {
+    let mut qt = kde();
+    qt.menu.scroll_step_ms = None;
+    let mut gtk = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    gtk.menu.interaction = Some(native_theme::MenuInteraction::GtkPopoverMenu);
+    gtk.menu.page_scroll = None;
+    for (what, r) in [("QMenu", qt), ("GtkPopoverMenu", gtk)] {
+        let mut window = long_window(&r)?;
+        right_click(&mut window);
+        let (menu, _) = open(&mut window).ok_or("open")?;
+        let first = |window: &mut Window<'_>| {
+            open(window).and_then(|(_, rows)| rows.first().map(|row| row.y))
+        };
+        let start = first(&mut window).ok_or("no rows")?;
+        let over = Point::new(menu.x + menu.width / 2.0, menu.y + menu.height / 2.0);
+        let wheel = mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Lines { x: 0.0, y: -1.0 },
+        };
+        let _ = send(&mut window, Event::Mouse(wheel), at(over));
+        let now = first(&mut window).ok_or("closed by the wheel")?;
+        assert!(now < start, "{what}, the wheel: {now}");
+        key(&mut window, Named::Home);
+        assert_eq!(first(&mut window), Some(start), "{what}, Home");
+        for _ in 1..ROWS {
+            key(&mut window, Named::ArrowDown);
+        }
+        let now = first(&mut window).ok_or("closed by Down")?;
+        assert!(now < start, "{what}, Down: {now}");
+        key(&mut window, Named::Home);
+        key(&mut window, Named::End);
+        let now = first(&mut window).ok_or("closed by End")?;
+        assert!(now < start, "{what}, End: {now}");
+    }
+    Ok(())
+}
+
 /// Under adwaita, which states no scrollers, a long context menu is cut to
 /// its window and a wheel's line scrolls it as `iced_aw`'s `Menu` scrolls.
 #[test]

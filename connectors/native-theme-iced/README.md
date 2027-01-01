@@ -327,7 +327,8 @@ let controls: Column<'_, Message> = column![
   (GN-89.26). Under `WinUiButton` Down and Up do so too, Right and Left go to
   the button that lies beside the focused one there, the nearest that shares
   a part of its height, with Ctrl each moves the
-  focus alone, and the group is one Tab stop, at its chosen button. Under any
+  focus alone, and the group is one Tab stop, at its chosen button, Alt and
+  the letter of another choosing it and giving it the focus. Under any
   other theme it is its content as it is.
 - `widgets::Segmented` — the segmented control: one segment chosen, each
   enabled segment a Tab stop of its own where the theme states
@@ -580,12 +581,14 @@ let controls: Column<'_, Message> = column![
   `menu.scroller`), with a scroller at each end in `menu.scroller`'s
   fill and `menu.scroller_arrow`'s arrow: a pointer resting on one steps
   a row every `menu.scroll_step_ms` (none where the theme states no such
-  time), the first step to the partly shown row's edge, the
+  time: the wheel and the keys still move the menu), the first step to the
+  partly shown row's edge, the
   wheel a row a line, Page Up and Page Down a page, and a key that moves
   the current row scrolls it into view (K1005, K1090, K1091); without
   them it scrolls by the wheel as `iced_aw` does, and under
   `GtkPopoverMenu` Page Up and Page Down scroll it by `menu.page_scroll`
-  of its view, by nothing where the theme states no part. A bar's menus scroll by
+  of its view, by nothing where the theme states no part: the wheel, the
+  arrows, Home and End still move it. A bar's menus scroll by
   `iced_aw`'s wheel alone, with no scrollers (Limits).
 - Mnemonics (opt-in): `widgets::menu::mnemonic_bar` takes its titles and
   `Entry::mnemonic` a row's label as Qt reads them, `&File` marking the F
@@ -758,11 +761,12 @@ let controls: Column<'_, Message> = column![
   pointer and the keys meet are the whole panel's from the first frame.
   Each menu fades in over `menu.panel`'s transition and out over
   `menu.exit_transition`, taking no input on its way out.
-- Where the theme states `timings.menu_linger_ms`, the menus of
-  `widgets::menu::bar` and `widgets::menu::context` and the list of
+- Where the theme states `timings.menu_linger_ms`, a menu of
+  `widgets::menu::bar` and of `widgets::menu::context` and the list of
   `widgets::DropDown` stay that long after a click ran a row, from the next
   frame on, and take no key, no second click and no move of the pointer
-  until they go. The row runs at the release. A key that runs a row closes
+  until they go; the menu's open submenus go at once, though the row was
+  one of theirs. The row runs at the release. A key that runs a row closes
   them at once, as does every other closing; the list of
   `widgets::ComboBox`, a text field's, and the menu of `panel` in an
   application's own bar do not wait.
@@ -1528,7 +1532,8 @@ let controls: Column<'_, Message> = column![
   value at the pointer and holding it, the arrows move it by `single_step`
   (`step` where unset), Home and End to its ends, and the page keys and the
   wheel nothing. Under `NsSlider` Tab alone focuses it, Right, alone or with
-  Option, then raises it by 5 % of the range and Page Up and Page Down go to its ends; the
+  Option, then raises a horizontal one by 5 % of the range and Page Up and
+  Page Down go to its ends; the
   rest is iced's own. Under `GtkScale` (adwaita, GN-93.1 to GN-93.3) Tab and a
   press of any of the three buttons focus it, the press's focus showing its
   ring only where a key was pressed last before it. The arrows, `+` and `-` move it
@@ -3007,7 +3012,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   under `dialog.interaction`, and `widgets::Slider` is iced's own slider
   without `slider.interaction`, and under `NsSlider` in what was not measured
   of it: the wheel, a press and a drag, Left, Up and Down, Right from right
-  to left, and a key with a modifier but Option with Right. Under `GtkScale` a
+  to left and on a vertical slider, and a key with a modifier but Option with
+  Right. Under `GtkScale` a
   touchpad's smooth scrolling, not measured, goes on to the view round it.
 - **A view's current row after its rows change:** without row keys a
   `widgets::List` or `widgets::Table` is told only its rows as they are

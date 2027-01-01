@@ -17,7 +17,8 @@ use iced_core::{
 };
 use iced_widget::text_input::{self, Status, TextInput, Value, cursor};
 use native_theme::{
-    CaretDirectionMark, CaretTyping, ResolvedTheme, ShadowLayer, TextStated, TextStyle, WidgetState,
+    CaretDirectionMark, CaretTyping, Corners, PartStated, PartStyle, ResolvedTheme, ShadowLayer,
+    TextStated, TextStyle, WidgetState,
 };
 
 use super::baseline::FieldText;
@@ -28,6 +29,7 @@ use super::text_area::on_device_columns;
 use crate::LineAlign;
 use crate::fade::{PartFade, PartMoves};
 use crate::focus_ring::{FocusRing, RingLook};
+use crate::mapping::borders::corner_radii;
 use crate::mapping::ramp::Ramp;
 use crate::opacity::{Faded as _, ink};
 use crate::paint::form::Form;
@@ -373,48 +375,59 @@ const AREA_STATES: [(WidgetState, &str); 5] = [
     (WidgetState::DISABLED, "text_area.field(DISABLED).stroke"),
 ];
 
-/// Where `input.field`'s line lies at each of [`BOX_STATES`], which says
-/// where the field's fill ends under an opaque one: kde-breeze's at the
-/// pen's centre line (kde-more.md K215), and how far inside the edge that
-/// centre lies where the part states it (`PartStyle::stroke_inset`: probe
-/// FP's 0.5005); its [`Form`], the line under WinUI's focused field
-/// among it; and its shadows.
-///
-/// # Errors
-///
-/// [`Unmapped`] where the theme states an alignment iced has no form for,
-/// an inset core refuses or a shadow the painter cannot draw.
-fn box_aligns(r: &ResolvedTheme) -> Mapped<[BoxLine; 5]> {
-    frame_lines(&r.input, BOX_STATES)
+/// `part` with `corners` in place of its own where given, which the theme
+/// states at the home beside them.
+pub(crate) fn with_corners(
+    mut part: PartStyle,
+    corners: Option<(Corners, &'static str)>,
+) -> PartStyle {
+    if let Some((corners, _)) = corners {
+        part.corners = corners;
+        part.stated |= PartStated::CORNERS;
+    }
+    part
 }
 
-/// What [`box_aligns`] gives of `text_area.field`, where iced's editor
+/// What [`frame_lines`] gives of `text_area.field`, where iced's editor
 /// cannot draw the frame by itself at some state: a side of its own, the
 /// continuous corner or a shadow; else `None`.
 ///
 /// # Errors
 ///
-/// As [`box_aligns`].
+/// As [`frame_lines`].
 pub(crate) fn area_lines(r: &ResolvedTheme) -> Mapped<Option<[BoxLine; 5]>> {
-    let lines = frame_lines(&r.text_area, AREA_STATES)?;
+    let a = &r.text_area;
+    let lines = frame_lines(|state| a.field(state), a.disabled_opacity, AREA_STATES)?;
     Ok((!lines.iter().all(BoxLine::is_iceds)).then_some(lines))
 }
 
-/// The [`BoxLine`]s of `input`'s field at `states`.
+/// Where the line of a field whose part in a state is `field`'s lies at each
+/// of `states`, which says where the field's fill ends under an opaque one:
+/// kde-breeze's at the pen's centre line (kde-more.md K215), and how far
+/// inside the edge that centre lies where the part states it
+/// (`PartStyle::stroke_inset`: probe FP's 0.5005); its [`Form`], the line
+/// under WinUI's focused field among it; and its shadows; a disabled field's
+/// at `opacity`.
+///
+/// # Errors
+///
+/// [`Unmapped`] where the theme states an alignment iced has no form for,
+/// an inset core refuses or a shadow the painter cannot draw.
 fn frame_lines(
-    input: &native_theme::InputWidget,
+    field: impl Fn(WidgetState) -> PartStyle,
+    opacity: Option<f32>,
     states: [(WidgetState, &'static str); 5],
 ) -> Mapped<[BoxLine; 5]> {
     let [rest, hover, focus, both, disabled] =
-        states.map(|(state, home)| BoxLine::of(&input.field(state), home));
+        states.map(|(state, home)| BoxLine::of(&field(state), home));
     let rest = rest?;
-    let disabled = disabled?.dimmed(&rest, input.disabled_opacity);
+    let disabled = disabled?.dimmed(&rest, opacity);
     Ok([rest, hover?, focus?, both?, disabled])
 }
 
 /// A field's fill and line at `state` in `theme`: `style`'s, by the fades'
 /// progress in `progress`, the fill ending under an opaque line where
-/// `aligns` ([`box_aligns`]) lay the line at that state.
+/// `aligns` ([`frame_lines`]) lay the line at that state.
 pub(crate) fn box_look(
     style: &StyleFn<'_>,
     fades: &FieldFades,
@@ -452,7 +465,7 @@ pub(crate) fn frame_look(
     })
 }
 
-/// Of `aligns` ([`box_aligns`]), the one at `state`.
+/// Of `aligns` ([`frame_lines`]), the one at `state`.
 fn box_align(aligns: &[BoxLine; 5], state: WidgetState) -> &BoxLine {
     let [rest, hover, focus, both, disabled] = aligns;
     match field_status(state) {
@@ -604,12 +617,40 @@ where
     /// [`Unmapped`] where the theme states the field, its caret width or
     /// its focus ring in a form iced cannot draw.
     pub fn new(r: &ResolvedTheme, placeholder: &str, value: &str) -> Mapped<Self> {
-        let style: StyleFn<'a> = Rc::new(crate::styles::text_input(r)?);
-        let (ring, key_ring) = field_rings(r, |state| r.input.field(state), RingHomes::INPUT)?;
+        Self::cornered(r, placeholder, value, |_| None)
+    }
+
+    /// [`Self::new`] of a field with the corners `corners` gives in a state,
+    /// `input.field`'s where it gives none.
+    pub(crate) fn cornered(
+        r: &ResolvedTheme,
+        placeholder: &str,
+        value: &str,
+        corners: impl Fn(WidgetState) -> Option<(Corners, &'static str)>,
+    ) -> Mapped<Self> {
+        let own = crate::styles::text_input(r)?;
+        let style: StyleFn<'a> = match corners(WidgetState::NONE) {
+            None => Rc::new(own),
+            Some((corners, home)) => {
+                let radius = corner_radii(&corners, home)?;
+                Rc::new(move |theme: &Theme, status| {
+                    let own = own(theme, status);
+                    text_input::Style {
+                        border: Border {
+                            radius,
+                            ..own.border
+                        },
+                        ..own
+                    }
+                })
+            }
+        };
+        let field = |state| with_corners(r.input.field(state), corners(state));
+        let (ring, key_ring) = field_rings(r, field, RingHomes::INPUT)?;
         let fades = Box::new(FieldFades::input(r));
         Ok(Self {
             input: input_of_style(placeholder, value, &style),
-            aligns: Box::new(box_aligns(r)?),
+            aligns: Box::new(frame_lines(field, r.input.disabled_opacity, BOX_STATES)?),
             placeholder: placeholder.to_owned(),
             value: Value::new(value),
             secure: false,

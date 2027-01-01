@@ -26,7 +26,7 @@ use iced_core::{
 use iced_widget::button::{Status, Style};
 use native_theme::fonts::{MnemonicControl, MnemonicControlKind, MnemonicEffect};
 use native_theme::{
-    ButtonQuery, IconStated, IconStyle, PartStated, PartStyle, ResolvedTheme, ShadowLayer,
+    ButtonQuery, IconStated, IconStyle, PartStated, PartStyle, ResolvedTheme, ShadowLayer, Stroke,
     StyleQuery, ToolbarButtonFocus, WidgetState,
 };
 
@@ -716,10 +716,16 @@ pub(crate) fn header_look(
 /// [`crate::Unmapped`] where the theme states a shadow the painter cannot
 /// draw, a focused stroke or a focus ring in a form iced cannot draw.
 pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonLook> {
+    lined_look(r, kind, None)
+}
+
+/// [`button_look`] of a button whose body has `line` in each state without
+/// the focus in which the theme states none ([`titled::lined`]).
+fn lined_look(r: &ResolvedTheme, kind: ButtonKind, line: Option<&Stroke>) -> Mapped<ButtonLook> {
     let source = kind.source();
     let homes = kind.homes();
     let state = |flags: WidgetState| -> Mapped<StateLook> {
-        let body = source.body(r, flags, WidgetState::NONE);
+        let body = titled::lined(source.body(r, flags, WidgetState::NONE), line);
         let focused = source.body(r, flags | WidgetState::FOCUS_VISIBLE, WidgetState::FOCUSED);
         let focus_line = if focused.from_state.contains(PartStated::STROKE) {
             Some((
@@ -777,7 +783,7 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
     let body_opacity = |state| match source {
         Source::Button(..) => Ok(1.0),
         Source::Toolbar => {
-            let body = |state| source.body(r, state, WidgetState::NONE);
+            let body = |state| titled::lined(source.body(r, state, WidgetState::NONE), line);
             part_opacity(r, off, state, body, homes.body)
         }
     };
@@ -1259,10 +1265,8 @@ impl<'a> KindForm<'a> {
         }
         // The line a tool button's text gives it takes no room: its padding
         // and its sizes are `toolbar.button`'s.
-        let own = r;
-        let with_line =
-            (kind == ButtonKind::Toolbar && labelled).then(|| titled::with_text_line(r));
-        let r = with_line.as_deref().unwrap_or(r);
+        let line = (r.toolbar.text_button_stroke.as_ref())
+            .filter(|_| kind == ButtonKind::Toolbar && labelled);
         let (style, checked_style) = match kind {
             ButtonKind::Plain => (
                 boxed(crate::styles::button(r))?,
@@ -1272,10 +1276,14 @@ impl<'a> KindForm<'a> {
                 boxed(crate::styles::button_flat(r, false))?,
                 boxed(crate::styles::button_flat(r, true))?,
             ),
-            ButtonKind::Toolbar => (
-                boxed(crate::styles::toolbar_button_undimmed(r, false))?,
-                boxed(crate::styles::toolbar_button_undimmed(r, true))?,
-            ),
+            ButtonKind::Toolbar => {
+                let rest = kind.source().body(r, WidgetState::NONE, WidgetState::NONE);
+                let rest = titled::lined(rest, line);
+                (
+                    boxed(crate::styles::toolbar_button_outlined(r, false, &rest))?,
+                    boxed(crate::styles::toolbar_button_outlined(r, true, &rest))?,
+                )
+            }
             ButtonKind::Primary => (
                 boxed(crate::styles::button_primary(r))?,
                 boxed(crate::styles::button_primary(r))?,
@@ -1301,8 +1309,7 @@ impl<'a> KindForm<'a> {
                 boxed(crate::styles::button_link(r))?,
             ),
         };
-        let look = Box::new(button_look(r, kind)?);
-        let r = own;
+        let look = Box::new(lined_look(r, kind, line)?);
         // Breeze gives a push button a least width only where it has text
         // (`Style::pushButtonSizeFromContents`, Breeze 6.8.4); a tool button
         // keeps both axes, as GTK's toolbar image button is 34 x 34 round

@@ -60,7 +60,9 @@ pub(super) struct Scrollers {
     /// The arrow's size where stated, for the renderer's own chevron.
     size: Option<f32>,
     /// How often the pointer resting on a scroller scrolls the rows a step:
-    /// `menu.scroll_step_ms`.
+    /// `menu.scroll_step_ms`. `None` where the theme states no such time:
+    /// the resting pointer scrolls nothing, and the wheel and the keys still
+    /// move the menu.
     every: Option<Duration>,
 }
 
@@ -136,7 +138,9 @@ pub(super) struct Laid {
 }
 
 /// The part of its view Page Up and Page Down scroll a menu of `r` by:
-/// `menu.page_scroll`.
+/// `menu.page_scroll`. `None` where the theme states no such part:
+/// [`Scroll::turn`] moves nothing, and the wheel and the other keys still
+/// move the menu.
 pub(super) fn page_scroll(r: &ResolvedTheme) -> Option<f32> {
     r.menu
         .page_scroll

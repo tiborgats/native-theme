@@ -405,8 +405,9 @@ pub(crate) struct MenuLook {
     rings: [Option<crate::RingLook>; 2],
     /// What a menu and a submenu come and go by ([`Motions`]).
     comings: [Comings; 2],
-    /// `timings.menu_linger_ms`: how long the menus stay after a click ran a
-    /// row; none where unstated.
+    /// `timings.menu_linger_ms`: how long the first menu stays after a click
+    /// ran a row, its own or an open submenu's, which goes at once; none
+    /// where unstated.
     linger: Option<Duration>,
 }
 
@@ -717,6 +718,10 @@ struct Shared {
     shift: Option<Shift>,
     /// How many menus lie above this one: 0 for a title's.
     depth: usize,
+    /// The row of the menu above whose submenu a bar's menu is; none for a
+    /// title's, and for a context menu's, which knows its own
+    /// ([`branches::Branch`]).
+    opener: Option<usize>,
     /// The padding `iced_aw` gives the menu above and below its entries.
     pad: [f32; 2],
     /// The room above the first entry inside its node
@@ -745,7 +750,8 @@ struct Shared {
 /// ([`winui`]). And what is cut off each open menu while it unrolls, by
 /// depth, and its opacity while it fades in ([`Motions::drawn`]), and where
 /// the menus leave what they draw, for the time a frame is drawn
-/// ([`Motions::drawings`]).
+/// ([`Motions::drawings`]). And, recorded as a bar's submenus are laid out,
+/// the row each one opened from, by its depth ([`Shared::opener`]).
 #[derive(Default)]
 struct Record {
     /// Whether Alt is held, which shows a mnemonic's line under
@@ -774,12 +780,24 @@ struct Record {
     cuts: Vec<Option<Cut>>,
     opacities: Vec<Option<f32>>,
     drawings: Option<Drawings>,
+    from: Vec<Option<usize>>,
 }
 
 /// A bar's [`Record`], shared by its menus and its overlay.
 type Spots = Rc<RefCell<Record>>;
 
 impl Record {
+    /// The submenu laid out at `depth` opened from the row at `opener` of the
+    /// menu above it.
+    fn opened(&mut self, depth: usize, opener: usize) {
+        if self.from.len() <= depth {
+            self.from.resize(depth.saturating_add(1), None);
+        }
+        if let Some(from) = self.from.get_mut(depth) {
+            *from = Some(opener);
+        }
+    }
+
     /// The open menus of a frame about to be drawn, each one's entries' box
     /// in `panels` by depth: each panel as `look` lays it as a window, how
     /// far that moved it, and none painted yet.
@@ -2038,6 +2056,11 @@ where
         limits: &layout::Limits,
     ) -> layout::Node {
         let mut shared = self.shared.borrow_mut();
+        if self.index == 0
+            && let (Some(spots), Some(opener)) = (&shared.spots, shared.opener)
+        {
+            spots.borrow_mut().opened(shared.depth, opener);
+        }
         let width = match shared.width {
             Some(width) if self.index != 0 => width,
             _ => {
@@ -2380,12 +2403,13 @@ where
 
 /// `entries` as one `iced_aw` menu of `look`, `offset` from the item that
 /// opens it where set (`iced_aw`'s own, none, where not), `depth` menus
-/// below a title's, its rows recorded in `spots` as drawn where set.
+/// below a title's, the submenu of the row at `opener` of the menu above it,
+/// its rows recorded in `spots` as drawn where set.
 fn menu_of<'a, Message, Renderer>(
     look: &Rc<MenuLook>,
     entries: Vec<Entry<'a, Message, Renderer>>,
     offset: Option<f32>,
-    (depth, spots): (usize, Option<&Spots>),
+    (depth, opener, spots): (usize, Option<usize>, Option<&Spots>),
 ) -> Menu<'a, Message, Theme, Renderer>
 where
     Message: Clone + 'a,
@@ -2423,6 +2447,7 @@ where
         last: None,
         shift: None,
         depth,
+        opener,
         pad: [pad_top, bottom],
         lead,
         spots: spots.cloned(),
@@ -2478,7 +2503,7 @@ where
                         look,
                         entries,
                         submenu_offset,
-                        (depth.saturating_add(1), spots),
+                        (depth.saturating_add(1), Some(index), spots),
                     ),
                 ),
                 None => Item::new(widget),
@@ -2540,7 +2565,7 @@ where
 {
     let look = Rc::new(menu_look(r)?);
     let [top, _] = look.vertical;
-    Ok((!entries.is_empty()).then(|| menu_of(&look, entries, Some(top), (0, None))))
+    Ok((!entries.is_empty()).then(|| menu_of(&look, entries, Some(top), (0, None, None))))
 }
 
 /// The `MenuBar` style to pair with [`panel`]: `crate::styles::aw::menu`'s
@@ -2953,7 +2978,8 @@ where
         roots.push(if entries.is_empty() {
             Item::new(title)
         } else {
-            Item::with_menu(title, menu_of(&look, entries, Some(top), (0, Some(&spots))))
+            let menu = menu_of(&look, entries, Some(top), (0, None, Some(&spots)));
+            Item::with_menu(title, menu)
         });
     }
     let part = r.menu_bar.bar(WidgetState::NONE);
@@ -3509,7 +3535,7 @@ struct Wait {
     returns: bool,
     /// How far the open menus have come, and those closed have gone.
     motions: Motions,
-    /// A click ran a row, and the menus stay a while
+    /// A click ran a row, and the first menu stays a while
     /// ([`MenuLook::linger`]).
     linger: Linger,
 }
@@ -4420,8 +4446,9 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
     }
 
     /// The menus open in `layout`, by depth: the title's by the title, below
-    /// the bar or above it, a submenu by where it stands, from the row of the
-    /// menu before it, as the last draw recorded them, that it is level with.
+    /// the bar or above it, a submenu by the row it opened from, as its layout
+    /// recorded it ([`Record::opened`]), up or down from the row of the menu
+    /// before it, as the last draw recorded them, that it is level with.
     fn openings(&self, layout: Layout<'_>) -> Vec<Option<Opening>> {
         let bar = layout.children().next().map(|bar| bar.bounds());
         let record = self.spots.borrow();
@@ -4430,7 +4457,7 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
                 let items = items?;
                 let Some(opener) = depth.checked_sub(1) else {
                     return Some(Opening {
-                        of: (self.title?, Point::ORIGIN),
+                        of: self.title?,
                         down: bar.is_none_or(|bar| items.center_y() >= bar.center_y()),
                     });
                 };
@@ -4438,7 +4465,7 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
                     .filter(|spot| spot.depth == opener && spot.submenu)
                     .map(|spot| spot.bounds);
                 Some(Opening {
-                    of: (depth, items.position()),
+                    of: record.from.get(depth).copied().flatten()?,
                     down: opens_down(items, rows),
                 })
             })
@@ -4615,8 +4642,24 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         acted
     }
 
+    /// Starts the wait a click leaves ([`MenuLook::linger`]): the title's
+    /// menu stays, and the submenus go at once, closed by the pointer as
+    /// [`Self::close_deepest`] closes one, which closes those below it too.
+    fn linger(
+        &mut self,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        if self.close_deepest(1, layout, renderer, clipboard, shell) {
+            self.wait.keyed = None;
+        }
+        self.wait.linger.begin(shell);
+    }
+
     /// Triggers the row at `at` as [`Self::trigger`] does, by a click: the
-    /// menus stay `timings.menu_linger_ms` where the theme states it.
+    /// title's menu stays `timings.menu_linger_ms` where the theme states it.
     /// Whether it published.
     fn click(
         &mut self,
@@ -4632,7 +4675,7 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         }
         let acted = self.publish(at, layout, renderer, clipboard, shell);
         if acted {
-            self.wait.linger.begin(shell);
+            self.linger(layout, renderer, clipboard, shell);
             shell.capture_event();
         }
         acted
@@ -5537,7 +5580,7 @@ where
             std::mem::take(&mut record.acted)
         };
         if acted && self.look.linger.is_some() {
-            self.wait.linger.begin(shell);
+            self.linger(layout, renderer, clipboard, shell);
         } else if acted && self.wait.returns {
             self.close_all(layout, cursor, renderer, clipboard, shell);
         } else if acted || release == Release::Close {
@@ -6011,6 +6054,7 @@ impl<Message: Clone> ContextRows<Message> {
             last: None,
             shift: None,
             depth,
+            opener: None,
             pad: [top, bottom],
             lead,
             spots: Some(Rc::clone(&self.spots)),
@@ -6601,10 +6645,7 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
                     }
                     None => (0, items.center_y() >= self.pointer.y),
                 };
-                Some(Opening {
-                    of: (of, Point::ORIGIN),
-                    down,
-                })
+                Some(Opening { of, down })
             })
             .collect()
     }
@@ -6976,6 +7017,15 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
         acted
     }
 
+    /// [`Delayed::linger`].
+    fn linger(&mut self, shell: &mut Shell<'_, Message>) {
+        if !self.wait.branches.is_empty() {
+            self.close_to(0, shell);
+            self.wait.keyed = None;
+        }
+        self.wait.linger.begin(shell);
+    }
+
     /// [`Delayed::click`].
     fn click(
         &mut self,
@@ -6991,7 +7041,7 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
         }
         let acted = self.publish(at, layout, renderer, clipboard, shell);
         if acted {
-            self.wait.linger.begin(shell);
+            self.linger(shell);
             shell.capture_event();
         }
         acted
@@ -7598,7 +7648,7 @@ where
         };
         // A finger's tap, at whose end `iced_aw` leaves its menu open.
         if acted && !left_release && self.look.linger.is_some() {
-            self.wait.linger.begin(shell);
+            self.linger(shell);
         } else if acted {
             self.close_all(layout, cursor, renderer, clipboard, shell);
         } else if (left_release && !on_branch)

@@ -27,8 +27,9 @@ use super::checkbox::{Arrival, RadioSpot};
 /// arrow with Ctrl alone moves the focus and chooses nothing, and the group
 /// is one Tab stop: the button that holds the focus, else the chosen one,
 /// else, which no source says, its first; iced's focus operations, one that
-/// asks for an id too, meet that one alone. Under any other
-/// interaction, and under none, `content` as it is.
+/// asks for an id too, meet that one alone, while Alt and a button's letter
+/// ([`Radio::mnemonic`](super::Radio::mnemonic)) give any of them the
+/// focus. Under any other interaction, and under none, `content` as it is.
 ///
 /// ```rust,no_run
 /// use native_theme_iced::native_theme::ResolvedTheme;

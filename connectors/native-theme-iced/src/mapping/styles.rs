@@ -758,6 +758,21 @@ pub(crate) fn toolbar_button_undimmed(
     Ok(ButtonShown::tool(r, checked).with(style))
 }
 
+/// [`toolbar_button_undimmed`] of a button whose line and corners at rest,
+/// and in each state the theme states no line for, are `rest`'s.
+pub(crate) fn toolbar_button_outlined(
+    r: &ResolvedTheme,
+    checked: bool,
+    rest: &PartStyle,
+) -> Mapped<
+    impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
+> {
+    let mut source = toolbar_button_source(r)?;
+    source.outline.rest = part_outline!(*rest, "toolbar.button(NONE)")?;
+    let style = old::toolbar_button_from(&button_source(r)?, &source, checked);
+    Ok(ButtonShown::tool(r, checked).with(style))
+}
+
 /// The platform's own primary button, for `button(..).style(..)`.
 ///
 /// Replaces `iced_widget::button::primary`, which is also iced's *default*

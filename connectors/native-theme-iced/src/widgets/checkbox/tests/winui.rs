@@ -257,6 +257,54 @@ fn a_winui_group_is_one_tab_stop() -> TestResult {
     Ok(())
 }
 
+/// In a group of WinUI's Alt and a button's letter choose the button and
+/// give it the focus, whichever the group's Tab stop is, before it or after
+/// it, and take the focus from the button that had it; the chosen one's
+/// letter gives it the focus alone. Without the focus of a button that is
+/// not the Tab stop, it would stay where it was.
+#[test]
+fn a_letter_focuses_its_button_in_a_winui_group() -> TestResult {
+    let ids = ["first", "second", "third"];
+    for (chosen, entered, letter, to, sent) in [
+        (0, true, "t", "third", 1),
+        (2, true, "f", "first", 1),
+        (1, false, "t", "third", 1),
+        (1, true, "s", "second", 0),
+    ] {
+        let what = format!("Alt+{letter}, {chosen} chosen, focused {entered}");
+        let r = winui();
+        let mut column = iced_widget::Column::new();
+        for (i, (id, label)) in ids
+            .into_iter()
+            .zip(["&First", "&Second", "&Third"])
+            .enumerate()
+        {
+            let line = MnemonicLine::new(&r, &r.radio.label(WidgetState::NONE), label);
+            let radio = Radio::mnemonic(&r, line, i == chosen)?
+                .on_press_maybe(Some(()))
+                .id(widget::Id::new(id));
+            column = column.push(radio);
+        }
+        let group = crate::widgets::window_scale(Some(1.0), radio_group(&r, column));
+        let mut window = Window::new(group, Size::new(240.0, 160.0))?;
+        if entered {
+            window.operate_chained(focusable::focus_next());
+        }
+        let pressed = window.event(
+            crate::widgets::drop_down::tests::held_key(
+                keyboard::Key::Character(letter.into()),
+                Some(letter),
+                false,
+                keyboard::Modifiers::ALT,
+            ),
+            mouse::Cursor::Unavailable,
+        );
+        assert_eq!(pressed.published, sent, "{what}");
+        assert_eq!(window.focused(), Some(widget::Id::new(to)), "{what}");
+    }
+    Ok(())
+}
+
 /// In a group of WinUI's an arrow moves the focus and chooses, with Ctrl it
 /// moves the focus alone, and at the group's end it goes on, without going
 /// round. Were Ctrl not read the key would go on, as GTK's.

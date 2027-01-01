@@ -20035,8 +20035,9 @@ fn slider_keys(r: &native_theme::ResolvedTheme) -> &'static str {
             "the arrows by its single step, Home and End to its ends, as WinUI's Slider"
         }
         Some(Moves::NsSlider) => {
-            "Left and Right by 5 % of its range, Page Up to its greatest value and Page Down to \
-             its least, as AppKit's NSSlider; Up and Down with the pointer over it, as iced's own"
+            "Right, alone or with Option, by 5 % of its range, from left to right on a horizontal \
+             slider, Page Up to its greatest value and Page Down to its least, as AppKit's \
+             NSSlider; Up and Down with the pointer over it, as iced's own"
         }
         Some(Moves::GtkScale) => {
             "the arrows, + and - by its step, with Ctrl by its page step, Page Up and Page Down \
@@ -45056,6 +45057,19 @@ mod tests {
             let lines = iced_not_themeable(&state, slider);
             assert!(lines.is_empty(), "{theme}: {lines:?}");
         }
+    }
+
+    /// The slider's info names AppKit's keys as the widget moves by them:
+    /// Right alone, which no vertical slider has; Left, which AppKit's leaves
+    /// alone, in none of them.
+    #[test]
+    fn the_sliders_info_names_appkits_keys() {
+        let mut state = loaded("macos-tahoe", false);
+        state.resolved.slider.interaction = Some(native_theme::SliderInteraction::NsSlider);
+        let keys = slider_keys(&state.resolved);
+        assert!(keys.starts_with("Right, alone or with Option"), "{keys}");
+        assert!(keys.contains("on a horizontal slider"), "{keys}");
+        assert!(!keys.contains("Left"), "{keys}");
     }
 
     /// RV-iced3 S1: a switch's "Not themeable" names iced's toggler gap only

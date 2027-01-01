@@ -123,6 +123,65 @@ fn a_menu_fades_in_and_out() -> TestResult {
     Ok(())
 }
 
+/// A submenu of a bar's menu that opens where the one before it stood fades
+/// in as its own: of two rows one under the other, the upper one above the
+/// window's middle opens its two rows downward and the lower one upward, so
+/// both stand at one place. Told by where it stands, the second would be
+/// there whole in its first frame.
+#[test]
+fn a_submenu_fades_in_at_the_place_of_another() -> TestResult {
+    let mut r = fading();
+    r.menu.exit_transition = None;
+    r.menu.submenu_offset = None;
+    // The pointer alone then opens the second in the place of the first, in
+    // one move.
+    r.menu.interaction = None;
+    r.timings.menu_hover_open_ms = None;
+    r.timings.menu_hover_close_ms = None;
+    let window_of = |high: f32| -> Result<Window<'static>, Box<dyn std::error::Error>> {
+        let submenu = |label| {
+            let rows = ["One", "Two"].map(|label| row(&r, label)).into();
+            Entry::new(&r, label).submenu(rows)
+        };
+        let menus = vec![(title("File"), vec![submenu("Upper"), submenu("Lower")])];
+        let size = Size::new(SIZE.width, high);
+        let mut window = Window::new(framed(bar(&r, menus)?, None), size)?;
+        let file = *titles(&window).first().ok_or("no title")?;
+        let _ = click(&mut window, file.center());
+        let _ = shot(&mut window, mouse::Cursor::Unavailable);
+        Ok(window)
+    };
+    let rows = |window: &mut Window<'_>| -> Result<[Rectangle; 2], &'static str> {
+        let menu = open(window).into_iter().next().ok_or("not open")?;
+        <[Rectangle; 2]>::try_from(menu.rows).map_err(|_| "not two rows")
+    };
+    let [_, lower] = rows(&mut window_of(SIZE.height)?)?;
+    let mut window = window_of((2.0 * lower.y).round())?;
+    let [upper, lower] = rows(&mut window)?;
+
+    hover(&mut window, upper.center());
+    let menus = open(&mut window);
+    let first = menus.get(1).ok_or("no submenu")?;
+    let on = past_text(*first.rows.last().ok_or("no row")?);
+    let mut timed = Timed::new(window, upper.center());
+    let _ = timed.at(0, on)?;
+    assert_between(timed.at(300, on)?, WHITE, RED, 1.0, "the first");
+
+    timed.pointer = lower.center();
+    let position = lower.center();
+    let moved = Event::Mouse(mouse::Event::CursorMoved { position });
+    let _ = send(&mut timed.window, moved, at(position));
+    let menus = open(&mut timed.window);
+    let second = menus.get(1).ok_or("no second submenu")?;
+    let off = second.items.position() - first.items.position();
+    assert!(off.x.abs() < 0.01 && off.y.abs() < 0.01, "{off:?} apart");
+    for (ms, part) in [(1000, 0.0), (1100, 0.5), (1200, 1.0)] {
+        let what = format!("the second, {ms} ms in");
+        assert_between(timed.at(ms, on)?, WHITE, RED, part, &what);
+    }
+    Ok(())
+}
+
 /// A submenu closed by Left fades out beside its menu, which stays whole.
 /// Were what the menus draw kept for all of them alone, the submenu would be
 /// gone at once.

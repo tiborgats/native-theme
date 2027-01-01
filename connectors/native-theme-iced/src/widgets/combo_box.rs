@@ -27,12 +27,13 @@ use super::drop_down::{
 };
 use super::mark::faded_paint;
 use super::text_field::{
-    ICED_FIELD_RADIUS, TextField, input_of, state_mut, state_of, theme_text_line,
+    ICED_FIELD_RADIUS, TextField, field_rings, input_of, state_mut, state_of, theme_text_line,
+    with_corners,
 };
-use crate::Mapped;
 use crate::fade::{Fades, PartFade};
 use crate::focus_ring::{Focus, FocusRing, RingLook, Side, rings_stay};
 use crate::opacity::ink;
+use crate::{Mapped, RingHomes};
 
 mod corners;
 #[cfg(test)]
@@ -182,7 +183,7 @@ where
         value: &str,
         on_select: impl Fn(T) -> Message + 'a,
     ) -> Mapped<Self> {
-        let r = &*corners::with_edit_corners(r);
+        let corners = |state| corners::edit_corners(r, state);
         let mut look = Box::new(drop_down_look(r)?);
         if r.combo_box.edit_list_as_plain == Some(true) {
             look.margin = field_margin(r)?;
@@ -204,13 +205,19 @@ where
         } else {
             base.right(end(base.right))
         };
-        let radius =
-            crate::radius_of(&r.input.field(WidgetState::NONE)).unwrap_or(ICED_FIELD_RADIUS);
-        let rings = crate::mapping::edit_focus_rings(r, radius)?.unwrap_or(look.rings);
+        let rest = with_corners(r.input.field(WidgetState::NONE), corners(WidgetState::NONE));
+        let radius = crate::radius_of(&rest).unwrap_or(ICED_FIELD_RADIUS);
+        let rings = match crate::mapping::edit_focus_rings(r, radius)? {
+            Some(rings) => rings,
+            None => {
+                let field = |state| with_corners(r.combo_box.field(state), corners(state));
+                field_rings(r, field, RingHomes::COMBO_BOX)?
+            }
+        };
         let parts = crate::mapping::edit_arrow_ring(r, radius)?
             .map(|arrow| PartRings::new(rings, arrow, look.rtl));
         let rings = if parts.is_some() { (None, None) } else { rings };
-        let field = TextField::new(r, "", value)?
+        let field = TextField::cornered(r, "", value, corners)?
             .with_rings(rings)
             .in_theme_text(r, padding)
             .placeholder_in(r, |state| r.combo_box.placeholder(state));

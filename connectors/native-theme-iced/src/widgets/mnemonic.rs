@@ -445,7 +445,7 @@ fn place_of(state: &dyn Focusable) -> usize {
 }
 
 /// Whether `effect` gives a widget the focus.
-fn focuses(effect: MnemonicEffect) -> bool {
+pub(crate) fn focuses(effect: MnemonicEffect) -> bool {
     matches!(
         effect,
         MnemonicEffect::ToggleAndFocus
