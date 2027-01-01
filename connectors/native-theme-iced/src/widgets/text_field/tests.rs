@@ -1184,6 +1184,55 @@ fn caret_follows_the_themes_blink_where_iceds_differs() -> TestResult {
     caret_at_times(&r, &[(750, false), (1750, true)])
 }
 
+/// A blink of 600 ms on and off with a fade of 300 (GN-33, GN-74): whole at
+/// 260 ms, the next frame asked for where the fade sets off; half way to
+/// the field at 450 and 1050, each asking for the next frame. With no fade
+/// drawn the caret would be whole at 450 and gone at 1050.
+#[test]
+fn the_fields_caret_fades_in_and_out() -> TestResult {
+    let mut r = kde();
+    r.caret.blink_on_ms = Some(600);
+    r.caret.blink_off_ms = Some(600);
+    r.caret.fade_ms = Some(300);
+    let mut window = Window::new(ours(&r, "", |f| f)?, SIZE)?;
+    window.focus(ID);
+    let changed = state_of::<State<Paragraph>>(&window.tree)
+        .ok_or("no state")?
+        .changed;
+    let text = Layout::new(&window.node)
+        .children()
+        .next()
+        .ok_or("no text box")?
+        .bounds();
+    let (x, y) = (text.x.floor() as u32, (text.y + text.height / 2.0) as u32);
+    let at = |ms| changed + Duration::from_millis(ms);
+    // The field's line fades in first.
+    for ms in [10, 250] {
+        let _ = window.redraw_at(at(ms));
+    }
+    let mut pixels = Vec::new();
+    for (ms, asked) in [
+        (260, window::RedrawRequest::At(at(300))),
+        (700, window::RedrawRequest::At(at(900))),
+        (450, window::RedrawRequest::NextFrame),
+        (1050, window::RedrawRequest::NextFrame),
+    ] {
+        let handled = window.redraw_at(at(ms));
+        assert_eq!(handled.asked, asked, "at {ms}");
+        let shot = window.shot(1.0);
+        pixels.push(window.pixel(&shot, 1.0, x, y).ok_or("outside")?);
+    }
+    let [shown, hidden, out, back] = pixels[..] else {
+        return Err("four frames".into());
+    };
+    let caret = text_look(&r)?.caret.into_rgba8();
+    assert_eq!(shown, [caret[0], caret[1], caret[2]]);
+    assert_ne!(hidden, shown);
+    assert_between(out, hidden, shown, 0.5, "fading out");
+    assert_between(back, hidden, shown, 0.5, "fading in");
+    Ok(())
+}
+
 /// The press and the release of Home, a key a field takes.
 pub(crate) fn home_key(pressed: bool) -> Event {
     let key = keyboard::Key::Named(keyboard::key::Named::Home);

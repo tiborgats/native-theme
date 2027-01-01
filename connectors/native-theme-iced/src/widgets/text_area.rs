@@ -609,7 +609,9 @@ impl Operation for Focusing {
 /// `caret.blink_on_ms` and `blink_off_ms` (iced's 500 ms each where
 /// unstated) from the last change of text, cursor or focus, steady where
 /// `blink_off_ms` is 0, and shown for good once `blink_timeout_ms` has
-/// passed. Where the theme states `text_area.caret_typing`, typing holds
+/// passed; it fades out over the last `caret.fade_ms` of the time it shows
+/// and in over the last of the time it hides, where the theme states that
+/// and both times. Where the theme states `text_area.caret_typing`, typing holds
 /// the caret as it states (kde-breeze's `ShownAtPress`, K807: a key's
 /// press shows it, the blink keeping its phase). [`Self::read_only`] keeps
 /// the text from every edit, its caret not drawn where the theme states
@@ -1971,16 +1973,10 @@ where
         let shown = field_state(self.enabled, focused, cursor.is_over(layout.bounds()));
         state.shown = Some(shown);
         self.fades.frame(&mut state.fades, shown, now, shell);
-        if focused
-            && state.window
-            && self.draws_caret()
-            && let Some(next) = self
-                .look
+        if focused && state.window && self.draws_caret() {
+            self.look
                 .blink
-                .next_change_at(state.changed, state.typed, now)
-            && let Some(at) = now.checked_add(next)
-        {
-            shell.request_redraw_at(at);
+                .ask_redraw(state.changed, state.typed, now, shell);
         }
     }
 
@@ -2005,13 +2001,12 @@ where
         ) else {
             return;
         };
-        let shown = focused(tree)
-            && state.window
-            && self.draws_caret()
-            && self
-                .look
-                .blink
-                .shown_at(state.changed, state.typed, state.now);
+        let opacity = self
+            .look
+            .blink
+            .opacity_at(state.changed, state.typed, state.now);
+        let shown = focused(tree) && state.window && self.draws_caret() && opacity > 0.0;
+        let caret_color = self.look.caret.scale_alpha(opacity);
         self.selection
             .set((!state.window).then_some(self.look.unfocused_background));
         self.fades.draw(
@@ -2062,7 +2057,7 @@ where
                         bounds: bar,
                         ..Quad::default()
                     },
-                    ink(self.look.caret),
+                    ink(caret_color),
                 );
                 // At the stem's own top, cut as the stem is, where its line
                 // is partly scrolled out.
@@ -2072,7 +2067,7 @@ where
                             renderer,
                             stem,
                             flag.left,
-                            self.look.caret,
+                            caret_color,
                             crate::scale::current(),
                         );
                     });

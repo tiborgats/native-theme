@@ -6,7 +6,8 @@ use iced_widget::text_editor::{Action, Motion};
 use super::*;
 use crate::widgets::drop_down::tests::{key_event, not_static_noto_sans};
 use crate::widgets::text_field::tests::{
-    InputMethodShown, TestResult, Window, assert_focus_fades_from_the_hovered_line, kde, lined,
+    InputMethodShown, TestResult, Window, assert_between, assert_focus_fades_from_the_hovered_line,
+    kde, lined,
 };
 
 const SIZE: Size = Size::new(320.0, 120.0);
@@ -269,6 +270,41 @@ fn area_caret_follows_the_themes_blink_where_iceds_differs() -> TestResult {
     let mut r = kde();
     r.caret.blink_timeout_ms = Some(1000);
     area_caret_at_times(&r, &[(750, false), (1750, true)])
+}
+
+/// A blink of 600 ms on and off with a fade of 300 (GN-33, GN-74): half way
+/// between shown and hidden at 450 and 1050 ms. With no fade drawn the
+/// caret would be whole at 450 and gone at 1050.
+#[test]
+fn the_areas_caret_fades_in_and_out() -> TestResult {
+    let mut r = kde();
+    r.caret.blink_on_ms = Some(600);
+    r.caret.blink_off_ms = Some(600);
+    r.caret.fade_ms = Some(300);
+    let content = Content::with_text("");
+    let mut window = Window::new(area(&r, &content)?, SIZE)?;
+    window.focus(ID);
+    let changed = state_of::<State>(&window.tree).ok_or("no state")?.changed;
+    let text = window
+        .node
+        .bounds()
+        .shrink(Padding::new(ICED_EDITOR_PADDING));
+    let (x, y) = (text.x as u32, (text.y + 7.0) as u32);
+    let mut pixels = Vec::new();
+    for ms in [260, 700, 450, 1050] {
+        let _ = window.redraw_at(changed + Duration::from_millis(ms));
+        let shot = window.shot(1.0);
+        pixels.push(window.pixel(&shot, 1.0, x, y).ok_or("outside")?);
+    }
+    let [shown, hidden, out, back] = pixels[..] else {
+        return Err("four frames".into());
+    };
+    let caret = text_look(&r)?.caret.into_rgba8();
+    assert_eq!(shown, [caret[0], caret[1], caret[2]]);
+    assert_ne!(hidden, shown);
+    assert_between(out, hidden, shown, 0.5, "fading out");
+    assert_between(back, hidden, shown, 0.5, "fading in");
+    Ok(())
 }
 
 /// Whether the area in `window` shows its caret at the start of its text

@@ -58,7 +58,7 @@ pub(crate) struct TextLook {
     pub(crate) caret: Color,
     /// `caret.width`; iced's own 1 where unstated.
     pub(crate) caret_width: f32,
-    /// `caret.blink_on_ms`, `blink_off_ms`, `blink_timeout_ms`.
+    /// `caret.blink_on_ms`, `blink_off_ms`, `blink_timeout_ms`, `fade_ms`.
     pub(crate) blink: Blink,
     /// `caret.direction_mark`; iced's own caret, with no flag, where
     /// `None`.
@@ -418,7 +418,9 @@ where
 /// blinking by `caret.blink_on_ms` and `blink_off_ms` (iced's 500 ms each
 /// where unstated) from the last change of text, cursor or focus, steady
 /// where `blink_off_ms` is 0, and shown for good once `blink_timeout_ms`
-/// has passed, as GTK keeps it. Where the theme states `input.caret_typing`
+/// has passed, as GTK keeps it; it fades out over the last `caret.fade_ms`
+/// of the time it shows and in over the last of the time it hides, where the
+/// theme states that and both times. Where the theme states `input.caret_typing`
 /// (kde-breeze's `SolidUntilRelease`, K806, K954, K955), typing holds the
 /// caret as it states: the blink starting again, shown, at each key's
 /// press, a repeat's too, and at each release, a modifier's press leaving
@@ -844,9 +846,9 @@ impl<P: text::Paragraph> State<P> {
         self.seen = seen;
     }
 
-    /// Whether the blink shows the caret at the frame's time.
-    fn caret_shown(&self, blink: Blink) -> bool {
-        blink.shown_at(self.changed, self.typed, self.now)
+    /// The opacity the blink gives the caret at the frame's time.
+    fn caret_opacity(&self, blink: Blink) -> f32 {
+        blink.opacity_at(self.changed, self.typed, self.now)
     }
 }
 
@@ -1210,17 +1212,10 @@ where
         state.shown = Some(shown);
         self.fades.frame(&mut state.fades, shown, *now, shell);
         let index = matches!(caret.state(&value), cursor::State::Index(_));
-        if focused
-            && state.window
-            && enabled
-            && index
-            && let Some(next) = self
-                .look
+        if focused && state.window && enabled && index {
+            self.look
                 .blink
-                .next_change_at(state.changed, state.typed, *now)
-            && let Some(at) = now.checked_add(next)
-        {
-            shell.request_redraw_at(at);
+                .ask_redraw(state.changed, state.typed, *now, shell);
         }
     }
 
@@ -1334,10 +1329,9 @@ where
             width: to - from,
             height: bounds.height,
         };
-        let caret_shown = focused
-            && state.window
-            && self.on_input.is_some()
-            && state.caret_shown(self.look.blink);
+        let opacity = state.caret_opacity(self.look.blink);
+        let caret_shown = focused && state.window && self.on_input.is_some() && opacity > 0.0;
+        let caret_color = self.look.caret.scale_alpha(opacity);
 
         match caret {
             cursor::State::Selection { start, end } if focused => {
@@ -1397,16 +1391,10 @@ where
                             bounds: stem,
                             ..Quad::default()
                         },
-                        ink(self.look.caret),
+                        ink(caret_color),
                     );
                     if let Some((_, left)) = flag {
-                        draw_flag(
-                            renderer,
-                            stem,
-                            left,
-                            self.look.caret,
-                            crate::scale::current(),
-                        );
+                        draw_flag(renderer, stem, left, caret_color, crate::scale::current());
                     }
                 });
                 draw_text(renderer);
