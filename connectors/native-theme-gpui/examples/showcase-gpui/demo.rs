@@ -11070,65 +11070,6 @@ pub(crate) fn sized_label(
         .debug_selector(move || id.into())
 }
 
-/// The showcase's own heading ladder, H1 to H6.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum HeadingLevel {
-    H1,
-    H2,
-    H3,
-    H4,
-    H5,
-    H6,
-}
-
-impl HeadingLevel {
-    pub(crate) fn name(self) -> &'static str {
-        match self {
-            Self::H1 => "H1",
-            Self::H2 => "H2",
-            Self::H3 => "H3",
-            Self::H4 => "H4",
-            Self::H5 => "H5",
-            Self::H6 => "H6",
-        }
-    }
-    pub(crate) fn rems(self) -> f32 {
-        match self {
-            Self::H1 => 1.875,
-            Self::H2 => 1.5,
-            Self::H3 => 1.25,
-            Self::H4 => 1.125,
-            Self::H5 => 1.0,
-            Self::H6 => 0.875,
-        }
-    }
-    /// The weight, and the name of its `FontWeight` constant.
-    pub(crate) fn weight(self) -> (FontWeight, &'static str) {
-        match self {
-            Self::H1 | Self::H2 => (FontWeight::BOLD, "BOLD"),
-            Self::H3 | Self::H4 => (FontWeight::SEMIBOLD, "SEMIBOLD"),
-            Self::H5 | Self::H6 => (FontWeight::MEDIUM, "MEDIUM"),
-        }
-    }
-}
-
-/// Plain text reading `text` at heading `level`.
-pub(crate) fn heading_level(
-    ui: &Entity<InfoRegistry>,
-    cx: &App,
-    id: &'static str,
-    level: HeadingLevel,
-    text: &'static str,
-) -> Stateful<Div> {
-    div()
-        .text_size(rems(level.rems()))
-        .font_weight(level.weight().0)
-        .child(text)
-        .info(ui, id, info::typography::heading_level(cx.theme(), level))
-        .self_start()
-        .debug_selector(move || id.into())
-}
-
 /// The weights of the Font Weights list, Thin to Black.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum WeightKind {
@@ -15510,20 +15451,22 @@ pub(crate) fn icon_button(
     InfoExt::info(button, ui, id, button_info).debug_selector(move || id.into())
 }
 
-/// A line of text of the Basic page's Typography group.
+/// A line of text of the Basic page's Typography group or of the Typography
+/// page's text roles.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum TypeRole {
     Caption,
     Body,
     SectionHeading,
     DialogTitle,
+    Display,
     Monospace,
 }
 
 /// The text style `role` is set in, of `typography`, and its home:
 /// `typography.caption`, `headline` (the platform's section heading, as
-/// [`heading_role`] reads it) or `title1` (0.7.2's
-/// `text_scale.dialog_title`), each laid over `body`, property by property
+/// [`heading_role`] reads it), `title1` (0.7.2's
+/// `text_scale.dialog_title`) or `display`, each laid over `body`, property by property
 /// (0.8.0 spec §4, `Typography::over_body`), and `body` where the theme states no
 /// such slot; `body` or `monospace` as they are (`monospace` is never laid
 /// over `body`).
@@ -15537,6 +15480,7 @@ pub(crate) fn type_style(
         TypeRole::Caption => (typography.caption.as_ref(), "typography.caption"),
         TypeRole::SectionHeading => (typography.headline.as_ref(), "typography.headline"),
         TypeRole::DialogTitle => (typography.title1.as_ref(), "typography.title1"),
+        TypeRole::Display => (typography.display.as_ref(), "typography.display"),
     };
     let home = if slot.is_some() {
         home
@@ -15604,7 +15548,10 @@ pub(crate) fn type_line(
     let mut label = Label::new(text);
     if let Some(look) = look {
         let over_body = match look.home {
-            "typography.caption" | "typography.headline" | "typography.title1" => {
+            "typography.caption"
+            | "typography.headline"
+            | "typography.title1"
+            | "typography.display" => {
                 " laid over typography.body, each property it leaves unstated the body's (0.8.0 spec §4, Typography::over_body)"
             }
             _ => "",

@@ -580,10 +580,10 @@ pub(crate) const TYPOGRAPHY_LABEL_SECONDARY: &str = "typography-label-secondary"
 /// The id and debug selector of the Typography page's selectable Label,
 /// which `a_drag_across_the_selectable_label_selects_its_text` drags across.
 pub(crate) const TYPOGRAPHY_LABEL_SELECTABLE: &str = "typography-label-selectable";
-/// The ids and debug selectors of the Typography page's first two heading
-/// levels, which `two_heading_levels_show_different_infos` hovers.
-pub(crate) const TYPOGRAPHY_H1: &str = "typography-h1";
-pub(crate) const TYPOGRAPHY_H2: &str = "typography-h2";
+/// The ids and debug selectors of two of the Typography page's text roles,
+/// which `the_text_roles_are_the_themes` measures.
+pub(crate) const TYPOGRAPHY_ROLE_SECTION: &str = "typography-role-section";
+pub(crate) const TYPOGRAPHY_ROLE_TITLE: &str = "typography-role-title";
 /// The id and debug selector of the Typography page's `Kbd::label`, whose
 /// glyphs `the_kbd_label_paints_its_text_in_muted_foreground` reads.
 pub(crate) const TYPOGRAPHY_KBD_LABEL: &str = "typography-kbd-label";

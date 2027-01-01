@@ -64,8 +64,8 @@ use crate::{
     PROBE_CAROUSEL_LAST, PROBE_CHAT_SEND, PROBE_CLIPBOARD, PROBE_COLOR_MODE, PROBE_COMBOBOX,
     PROBE_ICON_THEME, PROBE_NOTIFICATION, PROBE_PAGINATION, PROBE_PALETTE, PROBE_RATING,
     PROBE_SETTINGS_ROW, PROBE_STEPPER, Page, STATUS_ENVIRONMENT, STATUS_HOVERED, STATUS_MIDDLE,
-    TREE_DEMO, TYPOGRAPHY_H1, TYPOGRAPHY_H2, TYPOGRAPHY_LABEL_PLAIN, TYPOGRAPHY_LABEL_SECONDARY,
-    TYPOGRAPHY_LABEL_SELECTABLE, WINDOW_SIZE, WINDOW_TITLE,
+    TREE_DEMO, TYPOGRAPHY_LABEL_PLAIN, TYPOGRAPHY_LABEL_SECONDARY, TYPOGRAPHY_LABEL_SELECTABLE,
+    TYPOGRAPHY_ROLE_SECTION, TYPOGRAPHY_ROLE_TITLE, WINDOW_SIZE, WINDOW_TITLE,
 };
 use crate::{CHARTS_CANDLESTICK_LINES, CHARTS_RADIAL_BAR_CHART, CHARTS_SCATTER_CHART};
 use native_theme::icons::IconSetChoice;
@@ -12933,6 +12933,7 @@ fn a_row_taller_than_the_view_is_shown_from_its_top(cx: &mut TestAppContext) {
                 .map(|n| gpui::SharedString::from(format!("Item {n}")))
                 .collect(),
             selected: None,
+            scroll: None,
             focus: None,
             current: Default::default(),
             wait: None,
@@ -14391,21 +14392,44 @@ fn a_drag_across_the_selectable_label_selects_its_text(cx: &mut TestAppContext) 
     );
 }
 
-/// Two heading levels show different infos (showcase-app spec §4.3.2): each states its
-/// own rem and the size it renders at.
+/// The Typography page's text roles are the theme's text styles, where a
+/// ladder of the showcase's own stood: under adwaita, which states them all,
+/// a section heading and a dialog title are each a line of its style high,
+/// and each one's info names its own style.
 #[gpui::test]
-fn two_heading_levels_show_different_infos(cx: &mut TestAppContext) {
+fn the_text_roles_are_the_themes(cx: &mut TestAppContext) {
+    use crate::demo::{TypeRole, type_look};
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "adwaita");
     show(&mut cx, &showcase, Page::Typography);
-    let texts = settle_on_each(
-        &mut cx,
-        &showcase,
-        &[(TYPOGRAPHY_H1, "Text · H1"), (TYPOGRAPHY_H2, "Text · H2")],
-    );
-    assert!(
-        texts.first() != texts.get(1),
-        "the H1 and the H2 show the same info: {texts:?}"
-    );
+    for (id, role, home) in [
+        (
+            TYPOGRAPHY_ROLE_SECTION,
+            TypeRole::SectionHeading,
+            "typography.headline",
+        ),
+        (
+            TYPOGRAPHY_ROLE_TITLE,
+            TypeRole::DialogTitle,
+            "typography.title1",
+        ),
+    ] {
+        let line = theme(&mut cx, &showcase)
+            .and_then(|r| type_look(&r.typography, role).line_height)
+            .map(f32::from);
+        let drawn = f32::from(bounds_of(&mut cx, id).size.height);
+        assert!(
+            line.is_some_and(|line| (line - drawn).abs() <= 0.5),
+            "{id} is {drawn} high, and a line of {home} {line:?}"
+        );
+        let info = settle_on(&mut cx, &showcase, id);
+        assert!(
+            info.as_ref()
+                .and_then(|info| note_of(&info.config, "type"))
+                .is_some_and(|text| text.starts_with(home)),
+            "{id}'s info does not name {home}: {info:?}"
+        );
+    }
 }
 
 /// The Typography page's monospace sample takes the installed 0.8.0 theme's

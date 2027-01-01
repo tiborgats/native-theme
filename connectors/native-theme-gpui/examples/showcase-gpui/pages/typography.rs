@@ -4,12 +4,12 @@ use gpui::{Context, IntoElement, ParentElement, Styled, Window, prelude::*, px};
 use gpui_component::{h_flex, v_flex};
 
 use crate::app::Showcase;
-use crate::demo::{self, DecorationKind, HeadingLevel, LabelKind, TextSize, WeightKind};
+use crate::demo::{self, DecorationKind, LabelKind, TextSize, TypeRole, WeightKind};
 use crate::pages::page_root;
 use crate::support::{MARKDOWN_SAMPLE, metric, with_gap};
 use crate::{
-    TYPOGRAPHY_H1, TYPOGRAPHY_H2, TYPOGRAPHY_KBD_LABEL, TYPOGRAPHY_LABEL_PLAIN,
-    TYPOGRAPHY_LABEL_SECONDARY, TYPOGRAPHY_LABEL_SELECTABLE,
+    TYPOGRAPHY_KBD_LABEL, TYPOGRAPHY_LABEL_PLAIN, TYPOGRAPHY_LABEL_SECONDARY,
+    TYPOGRAPHY_LABEL_SELECTABLE, TYPOGRAPHY_ROLE_SECTION, TYPOGRAPHY_ROLE_TITLE,
 };
 
 /// The Labels above the masked one, as `(id, kind, text)`.
@@ -49,14 +49,17 @@ const LINKS: [(&str, &str, &str, bool); 3] = [
     ),
 ];
 
-/// The heading ladder, as `(id, level, text)`.
-const HEADINGS: [(&str, HeadingLevel, &str); 6] = [
-    (TYPOGRAPHY_H1, HeadingLevel::H1, "H1 — Page Title"),
-    (TYPOGRAPHY_H2, HeadingLevel::H2, "H2 — Section"),
-    ("typography-h3", HeadingLevel::H3, "H3 — Subsection"),
-    ("typography-h4", HeadingLevel::H4, "H4 — Group"),
-    ("typography-h5", HeadingLevel::H5, "H5 — Detail"),
-    ("typography-h6", HeadingLevel::H6, "H6 — Fine Print"),
+/// The platform's text roles, as `(id, role, text)`: the four the egui
+/// showcase's Text page shows, in its order and words.
+const TEXT_ROLES: [(&str, TypeRole, &str); 4] = [
+    ("typography-role-caption", TypeRole::Caption, "Caption"),
+    (
+        TYPOGRAPHY_ROLE_SECTION,
+        TypeRole::SectionHeading,
+        "Section heading",
+    ),
+    (TYPOGRAPHY_ROLE_TITLE, TypeRole::DialogTitle, "Dialog title"),
+    ("typography-role-display", TypeRole::Display, "Display"),
 ];
 
 /// The weights, as `(id, weight)`.
@@ -180,11 +183,11 @@ impl Showcase {
             .child(demo::heading(
                 ui,
                 cx,
-                "typography-heading-headings",
-                "Headings (H1–H6)",
+                "typography-heading-roles",
+                "Text roles (the theme's typography)",
             ))
             .child(column().children(
-                HEADINGS.map(|(id, level, text)| demo::heading_level(ui, cx, id, level, text)),
+                TEXT_ROLES.map(|(id, role, text)| demo::type_line(ui, cx, id, role, text)),
             ))
             .child(demo::heading(
                 ui,

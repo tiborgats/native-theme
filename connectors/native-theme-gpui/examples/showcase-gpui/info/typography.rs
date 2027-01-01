@@ -8,42 +8,8 @@ use super::{
     chrome::{GhostContent, ghost_colours},
     claim, px_text, stated_claim,
 };
-use crate::demo::{DecorationKind, HeadingLevel, TextSize, WeightKind};
+use crate::demo::{DecorationKind, TextSize, WeightKind};
 use crate::support::{DIFF_DECORATED_LINE, DIFF_SPAN_LINE, DIFF_SPAN_RANGE};
-
-/// One level of the showcase's own heading ladder: plain text in a div, no
-/// widget, at a rem size and a weight the showcase sets.
-pub fn heading_level(t: &Theme, level: HeadingLevel) -> WidgetInfo {
-    let rem = t.font_size.as_f32();
-    WidgetInfo::new("Text")
-        .variant(level.name())
-        // A div paints no colour of its own: the text takes the one the
-        // showcase sets on its window.
-        .color(claim(
-            "text, inherited",
-            "foreground",
-            t.foreground,
-            "showcase",
-        ))
-        .config("font", format!("font_family: {}", t.font_family))
-        .config(
-            "size",
-            format!(
-                "{}px: {} rem at a font_size of {}px",
-                px_text(level.rems() * rem),
-                level.rems(),
-                px_text(rem)
-            ),
-        )
-        .not_themeable("size", "a rem ladder of this showcase's own -- 1.875 / 1.5 / 1.25 / 1.125 / 1 / 0.875 -- so it follows the platform: gpui-component's WindowState root plugin sets the rem to Theme::font_size (gpui-component/root.rs, WindowState::prepare set_rem_size), which this connector fills from font.size times the text-scaling factor (native-theme-gpui/lib.rs, to_theme). What is unused is text_scale: the model states four named roles, each with its own size, weight and line height, and this demo states six of its own")
-        .instance(
-            "weight",
-            format!(
-                "FontWeight::{}, a gpui constant the showcase sets",
-                level.weight().1
-            ),
-        )
-}
 
 /// One sample of the Font Weights list: plain text in a div at `weight`.
 pub fn weight(t: &Theme, weight: WeightKind) -> WidgetInfo {

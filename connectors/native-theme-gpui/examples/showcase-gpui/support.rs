@@ -2148,6 +2148,11 @@ pub(crate) struct SampleListDelegate {
     pub(crate) id_prefix: &'static str,
     pub(crate) items: Vec<SharedString>,
     pub(crate) selected: Option<usize>,
+    /// The List's scroll, which says whether its rows are more than it
+    /// shows: only then does its last row end at the frame
+    /// (`demo::ListRow::at_edges`), and above empty room it is as the
+    /// others.
+    pub(crate) scroll: Option<gpui::ScrollHandle>,
     /// The List's focus, whose absence draws its rows as a view without
     /// the focus does (`demo::ListRow::view_focused`).
     #[cfg(feature = "widgets")]
@@ -2412,8 +2417,13 @@ impl ListDelegate for SampleListDelegate {
     ) -> Option<Self::Item> {
         let label = self.items.get(ix.row)?.clone();
         let disabled = self.disabled == Some(ix.row);
+        let filled = self
+            .scroll
+            .as_ref()
+            .is_some_and(|scroll| scroll.max_offset().y > px(0.));
+        let last = filled && Some(ix.row) == self.items.len().checked_sub(1);
         let row = demo::ListRow::new(&self.ui, self.id_prefix, ix.row, label)
-            .at_edges(ix.row == 0, Some(ix.row) == self.items.len().checked_sub(1))
+            .at_edges(ix.row == 0, last)
             .selected(!disabled && self.selected == Some(ix.row))
             .disabled(disabled);
         // The current row is framed while the List has the focus; with none

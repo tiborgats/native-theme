@@ -871,6 +871,14 @@ const BASIC_LIST_ROWS: usize = 8;
 const BASIC_LIST_SELECTED: usize = 1;
 const BASIC_LIST_DISABLED: usize = 2;
 
+/// `list` with its own scroll handed to its delegate
+/// (`SampleListDelegate::scroll`).
+fn list_scroll(mut list: ListState<SampleListDelegate>) -> ListState<SampleListDelegate> {
+    let scroll = list.scroll_handle().base_handle().clone();
+    list.delegate_mut().scroll = Some(scroll);
+    list
+}
+
 /// `list` with its own focus handed to its delegate, whose rows are drawn as
 /// a view's without the focus while the list has none.
 #[cfg(feature = "widgets")]
@@ -2088,6 +2096,7 @@ impl Showcase {
                     "Archive".into(),
                 ],
                 selected: None,
+                scroll: None,
                 #[cfg(feature = "widgets")]
                 focus: None,
                 #[cfg(feature = "widgets")]
@@ -2102,7 +2111,7 @@ impl Showcase {
                 unselect: None,
                 disabled: None,
             };
-            let list = ListState::new(delegate, window, cx);
+            let list = list_scroll(ListState::new(delegate, window, cx));
             #[cfg(feature = "widgets")]
             let list = list_focus(list, cx);
             list
@@ -2115,6 +2124,7 @@ impl Showcase {
                     .map(|n| SharedString::from(format!("Item {n}")))
                     .collect(),
                 selected: Some(BASIC_LIST_SELECTED),
+                scroll: None,
                 #[cfg(feature = "widgets")]
                 focus: None,
                 #[cfg(feature = "widgets")]
@@ -2129,7 +2139,7 @@ impl Showcase {
                 unselect: None,
                 disabled: Some(BASIC_LIST_DISABLED),
             };
-            let mut state = ListState::new(delegate, window, cx);
+            let mut state = list_scroll(ListState::new(delegate, window, cx));
             state.set_selected_index(
                 Some(gpui_component::IndexPath::default().row(BASIC_LIST_SELECTED)),
                 window,
