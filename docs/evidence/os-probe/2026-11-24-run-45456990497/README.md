@@ -17,8 +17,8 @@ on attempts 1 and 2 (no steps run, queued 33 and 15 minutes) and passed on attem
 
 ## What is here
 
-- `os-probe-macos-{15,26}-controls/`, `os-probe-macos-{15,26}-controls-accent/`: the controls pass as uploaded, with
-  and without the red accent, each with `controls.toml` and `controls-toolbar_sheet.toml` by `analysis/measure_controls.py`.
+- `os-probe-macos-{15,26}-controls/`, `os-probe-macos-{15,26}-controls-accent/`: the controls pass as uploaded but for
+  its PNGs, which `CAPTURES.sha256` lists by SHA-256 and path, with and without the red accent, each with `controls.toml` and `controls-toolbar_sheet.toml` by `analysis/measure_controls.py`.
 - `os-probe-macos-{15,26}-button/`: the button pass, run to check that it still parks, hovers and presses with the new
   moves: its `probe.toml` and environment records only, its PNGs not kept (no row is read from it).
 - `analysis/`: `measure_controls.py`, `compare_all.py` and `summary.py` (run 45345116763's, unchanged), with

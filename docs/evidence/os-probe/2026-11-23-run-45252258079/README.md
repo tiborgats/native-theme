@@ -6,8 +6,9 @@ capture of a knob by a line scroll down and one up, posted at the cursor on the 
 to its middle again, then `flashScrollers` (`<state>.<target>.<backdrop>.reveal`); dispatched by hand through
 `.github/workflows/os-probe.yml` (jobs `probe`, passes `controls`, images macOS 15 and 26):
 <https://github.com/tiborgats/native-theme/actions/runs/45252258079>. Green: both probe jobs passed on the first
-attempt, the iOS host job skipped. GitHub deletes the run's artifacts after 90 days; this folder keeps them whole, as
-the run uploaded them (PNGs byte for byte). The images, Xcodes and Rust are run 45242497701's (its README's table);
+attempt, the iOS host job skipped. GitHub deletes the run's artifacts after 90 days; this folder keeps the rest as
+the run uploaded it. The PNG captures are not kept: `CAPTURES.sha256` holds the SHA-256 and path of each
+(`docs/evidence/README.md`). The images, Xcodes and Rust are run 45242497701's (its README's table);
 Reduce Transparency off as there (`button-pass-controls/settings.txt`: image's 1, read back 0;
 `accessibilityDisplayShouldReduceTransparency = false`). Both jobs captured 410 PNGs.
 

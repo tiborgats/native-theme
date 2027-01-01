@@ -22,20 +22,21 @@ Kept here, of the image `ios-host-macos-15`, copied unchanged from the run's art
 `environment.txt`, `run.txt`, `differ.txt` and `differ-levels.txt` (the two render runs compared),
 `press-differ.txt` and `press-differ-levels.txt` (the two press runs compared), `run1/index.toml` and
 `press1/index.toml` (the environment, the screen, a `[[render]]` per crop with UIKit's `[[render.list_cell]]` and
-`[[render.view]]` reads), the crops over the system background (`run1/screen/…/system/`, `press1/screen/…/system/`),
-and the layers solved from the crops over black and white (`solved/run1.toml`, `solved/press1.toml` and
-`solved/{run1,press1}/…`, `tools/ios-host/solve.swift`: straight RGBA). The second runs, the drawn images, the pages,
+`[[render.view]]` reads), and the reads of the layers solved from the crops over black and white
+(`solved/run1.toml`, `solved/press1.toml`; `tools/ios-host/solve.swift`). The PNGs of the crops over the system
+background (`run1/screen/…/system/`, `press1/screen/…/system/`) and of the solved layers (`solved/{run1,press1}/…`,
+straight RGBA) are not kept: `CAPTURES.sha256` holds the SHA-256 and path of each. The second runs, the drawn images, the pages,
 the crops over black and white, the logs and the `.xcresult` bundles stay in the run's artifacts.
 
-`analysis/measure_lists.py` and `analysis/changed_parts.py` (their docstrings give the method) read the kept files:
+`analysis/measure_lists.py` and `analysis/changed_parts.py` (their docstrings give the method) read the kept files and those PNGs:
 
 `python3 -I docs/evidence/ios-host/2026-11-23-run-45230061151/analysis/measure_lists.py docs/evidence/ios-host/2026-11-23-run-45230061151/ios-host-macos-15`
 
 writes `ios-host-macos-15/measure_lists.toml` (per specimen, appearance and state: the part's solved fill, UIKit's
 reads of the list cell, the switch row's label and switch, the card's corner, the SwiftUI `Toggle`'s label against
 the UIKit row's), and `changed_parts.py` with the same argument writes `ios-host-macos-15/changed_parts.toml` (what
-each press changed in its part, and the card's edge pixels). Both were run again from the kept files and give the
-kept outputs byte for byte (Pillow).
+each press changed in its part, and the card's edge pixels). Both were run again from the files and the PNGs and
+gave the kept outputs byte for byte (Pillow).
 
 What the run shows:
 
