@@ -118,8 +118,8 @@ const ICED_AW_WIDTH: f32 = 127.0;
 /// is taken: by a step, by Enter's release or as the field loses the focus.
 /// A number beyond the range is then its end, one with more digits than
 /// [`Self::decimals`] is rounded, and the value comes back for text that is
-/// no number, and for an empty one, which WinUI takes as no value and
-/// `on_change` cannot tell. Escape's release brings the value back, both
+/// no number. An empty text is no value: [`Self::on_clear`] tells it, and
+/// without that the value comes back for it too. Escape's release brings the value back, both
 /// keys are the field's, their presses too, and a focus by a key or a press
 /// selects the number (E64).
 ///
@@ -172,6 +172,7 @@ where
     group: char,
     refused: Option<NumberFieldFault>,
     on_change: Box<dyn Fn(T) -> Message + 'a>,
+    on_clear: Option<Box<dyn Fn() -> Message + 'a>>,
     enabled: bool,
     width: Length,
     font: Option<Renderer::Font>,
@@ -279,6 +280,7 @@ where
             group: ',',
             refused: None,
             on_change: Box::new(on_change),
+            on_clear: None,
             enabled: true,
             width: Length::Shrink,
             font: None,
@@ -374,6 +376,21 @@ where
         self.refused
     }
 
+    /// The message sent when an emptied text is taken, as it is under
+    /// `input.interaction` `WinUiTextBox`: the field has no number then, as
+    /// WinUI's has none (windows.md E64). It stays empty and steps nowhere
+    /// until a number is typed, which is sent, the one it had before too, or
+    /// until the application shows another than it did. Without one the
+    /// value comes back; under no other interaction can the field be empty.
+    #[must_use]
+    pub fn on_clear(mut self, message: Message) -> Self
+    where
+        Message: Clone + 'a,
+    {
+        self.on_clear = Some(Box::new(move || message.clone()));
+        self
+    }
+
     /// Whether the field takes input; a disabled one is drawn so.
     #[must_use]
     pub fn enabled(mut self, enabled: bool) -> Self {
@@ -433,6 +450,7 @@ where
             value: self.value,
             numbers,
             on_change: self.on_change,
+            on_clear: self.on_clear.filter(|_| self.look.win),
             enabled: self.enabled,
             width: self.width,
             font: self.font,
@@ -450,6 +468,8 @@ where
     value: T,
     numbers: Numbers<T>,
     on_change: Box<dyn Fn(T) -> Message + 'a>,
+    /// Under WinUI's rule alone.
+    on_clear: Option<Box<dyn Fn() -> Message + 'a>>,
     enabled: bool,
     width: Length,
     font: Option<Renderer::Font>,
@@ -471,8 +491,12 @@ struct State<P: text::Paragraph> {
     /// The value's text as last shown or sent: an application that shows
     /// another has changed the value, and what was typed is dropped.
     last: String,
-    /// What was typed since, until it is taken.
+    /// What was typed since, until it is taken; the empty text while
+    /// `empty`.
     draft: Option<String>,
+    /// Whether the application was last told that the field has no number
+    /// ([`NumberField::on_clear`]).
+    empty: bool,
     held: Option<Hold>,
     /// How many times the keyboard has repeated the key held down.
     repeats: u32,
@@ -575,15 +599,21 @@ where
         })
     }
 
-    /// Whether each button steps, up's first.
-    fn steps(&self) -> [bool; 2] {
-        [true, false].map(|up| self.enabled && self.numbers.steps(self.value, up))
+    /// Whether each button steps, up's first; neither where the field is
+    /// `empty`.
+    fn steps(&self, empty: bool) -> [bool; 2] {
+        [true, false].map(|up| self.enabled && !empty && self.numbers.steps(self.value, up))
     }
 
     /// The state each button is in with the pointer at `over` and `held`
-    /// down.
-    fn button_states(&self, held: Option<Hold>, over: Option<usize>) -> [WidgetState; 2] {
-        let [up, down] = self.steps();
+    /// down, the field `empty` or not.
+    fn button_states(
+        &self,
+        empty: bool,
+        held: Option<Hold>,
+        over: Option<usize>,
+    ) -> [WidgetState; 2] {
+        let [up, down] = self.steps(empty);
         [(0, up), (1, down)].map(|(index, steps)| {
             if !steps {
                 return WidgetState::DISABLED;
@@ -600,7 +630,7 @@ where
     }
 
     /// Makes `value` the field's and shows it, in place of what was typed;
-    /// sends it where it is another.
+    /// sends it where it is another, or the field had none.
     fn set(
         &mut self,
         value: T,
@@ -610,7 +640,8 @@ where
         state.draft = None;
         state.last = self.numbers.text(value);
         self.field.set_value(&state.last);
-        if value != self.value && value.is_finite() {
+        let had_none = std::mem::take(&mut state.empty);
+        if (value != self.value || had_none) && value.is_finite() {
             self.value = value;
             shell.publish((self.on_change)(value));
         }
@@ -618,17 +649,43 @@ where
         shell.request_redraw();
     }
 
+    /// Leaves the field without a number, telling the application once
+    /// ([`NumberField::on_clear`]).
+    fn clear(&mut self, state: &mut State<Renderer::Paragraph>, shell: &mut Shell<'_, Message>) {
+        state.draft = Some(String::new());
+        self.field.set_value("");
+        if !std::mem::replace(&mut state.empty, true)
+            && let Some(on_clear) = &self.on_clear
+        {
+            shell.publish(on_clear());
+        }
+        shell.invalidate_layout();
+        shell.request_redraw();
+    }
+
+    /// The number WinUI's box has once its text is read (E62, E64): none
+    /// after an empty text where the application hears of it, and the one
+    /// before, or none still, after text that is no number.
+    fn read_late(&self, state: &State<Renderer::Paragraph>) -> Option<T> {
+        let Some(draft) = &state.draft else {
+            return Some(self.value);
+        };
+        match self.numbers.read(draft) {
+            Reading::Number(number) => Some(number),
+            _ if self.on_clear.is_some() && (state.empty || draft.trim().is_empty()) => None,
+            _ => Some(self.value),
+        }
+    }
+
     /// The number what was typed leaves: its number where it is one of the
     /// range, else the last one; and whether it was one of the range.
     /// Judged as iced_aw's, the empty text and a `-` alone leave zero,
-    /// brought into the range. WinUI's box puts the value back for what is
-    /// no number, and steps from it (E62, E64); its empty text is no value,
-    /// which the field has no number for: the value comes back too.
+    /// brought into the range. WinUI's box reads its own
+    /// ([`Self::read_late`]).
     fn taken(&self, draft: Option<&str>) -> (T, bool) {
         match draft.map(|draft| self.numbers.read(draft)) {
             None => (self.value, true),
             Some(Reading::Number(number)) => (number, true),
-            Some(_) if self.look.win => (self.value, true),
             Some(Reading::Unfinished) if !self.numbers.is_qt() => {
                 (self.numbers.clamped(T::ZERO), true)
             }
@@ -638,9 +695,16 @@ where
 
     /// Takes what was typed.
     fn take(&mut self, state: &mut State<Renderer::Paragraph>, shell: &mut Shell<'_, Message>) {
-        if let Some(draft) = &state.draft {
+        let Some(draft) = &state.draft else {
+            return;
+        };
+        if !self.look.win {
             let (value, _) = self.taken(Some(draft));
             self.set(value, state, shell);
+        } else if let Some(value) = self.read_late(state) {
+            self.set(value, state, shell);
+        } else {
+            self.clear(state, shell);
         }
     }
 
@@ -660,7 +724,10 @@ where
         shell: &mut Shell<'_, Message>,
     ) -> bool {
         if self.look.win {
-            let (from, _) = self.taken(state.draft.as_deref());
+            let Some(from) = self.read_late(state) else {
+                self.clear(state, shell);
+                return false;
+            };
             let steps = self.enabled && self.numbers.steps(from, up);
             let to = match count {
                 _ if !steps => from,
@@ -673,7 +740,7 @@ where
             }
             return steps;
         }
-        let [ups, downs] = self.steps();
+        let [ups, downs] = self.steps(false);
         if !(if up { ups } else { downs }) {
             return false;
         }
@@ -758,7 +825,7 @@ where
                 let up = index == 0;
                 // WinUI disables the button at the range's end (E65), by the
                 // value, what is typed being read only as it is taken.
-                let [ups, downs] = self.steps();
+                let [ups, downs] = self.steps(state.empty);
                 if self.look.win && !(if up { ups } else { downs }) {
                     shell.capture_event();
                     return true;
@@ -819,6 +886,7 @@ where
             }) if self.look.win && is_focused::<Renderer::Paragraph>(field) => {
                 match named {
                     keyboard::key::Named::Enter => self.take(state, shell),
+                    keyboard::key::Named::Escape if state.empty => self.clear(state, shell),
                     keyboard::key::Named::Escape => self.set(self.value, state, shell),
                     _ => return false,
                 }
@@ -1036,6 +1104,7 @@ where
         tree::State::new(State::<Renderer::Paragraph> {
             last: self.numbers.text(self.value),
             draft: None,
+            empty: false,
             held: None,
             repeats: 0,
             wheel: 0.0,
@@ -1076,12 +1145,13 @@ where
             return layout::Node::new(Size::ZERO);
         };
         let own = self.numbers.text(self.value);
-        if state.last != own {
+        if state.last != own || (state.empty && self.on_clear.is_none()) {
             state.last = own;
             state.draft = None;
+            state.empty = false;
         }
         if !self.enabled {
-            state.draft = None;
+            state.draft = state.empty.then(String::new);
             state.held = None;
         }
         if let Some(draft) = &state.draft {
@@ -1248,7 +1318,7 @@ where
         }
         state.focused = focused;
 
-        let shown = self.button_states(state.held, over);
+        let shown = self.button_states(state.empty, state.held, over);
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.shown = Some(shown);
             self.look
@@ -1290,7 +1360,7 @@ where
         let buttons = self.column(renderer).buttons(layout.bounds());
         let shown = state
             .shown
-            .unwrap_or_else(|| self.button_states(None, None));
+            .unwrap_or_else(|| self.button_states(state.empty, None, None));
         let text = ink(self.field.text_color(theme));
         if self.look.arrows.marks.is_some() {
             self.look
@@ -1338,7 +1408,9 @@ where
     ) -> mouse::Interaction {
         let buttons = self.column(renderer).buttons(layout.bounds());
         if let Some(index) = button_at(buttons, cursor) {
-            return match self.steps().get(index) {
+            let empty =
+                state_of::<State<Renderer::Paragraph>>(tree).is_some_and(|state| state.empty);
+            return match self.steps(empty).get(index) {
                 Some(true) => mouse::Interaction::Pointer,
                 _ => mouse::Interaction::default(),
             };

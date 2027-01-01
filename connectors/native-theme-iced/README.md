@@ -328,8 +328,11 @@ let controls: Column<'_, Message> = column![
   text may be typed and nothing is sent until a step, Enter's release or the
   loss of the focus takes it: a number beyond the range is then its end, and
   text that is no number gives way to the value, as all of it does at
-  Escape's release. Both keys are the field's, their presses too, so what is
-  round it closes at neither. A focus by a key or a press selects the number.
+  Escape's release. An emptied text is no number, which
+  `NumberField::on_clear` tells, the field staying empty until it is given
+  one; without that message the value comes back. Both keys are the field's,
+  their presses too, so what is round it closes at neither. A focus by a key
+  or a press selects the number.
   Where the theme states no `input.interaction`, and under `NsTextField`, whose
   stepper's keys are not read, the field binds no key
   and selects nothing, a step is one whatever the modifiers, and a press on
@@ -2257,11 +2260,13 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `NsPopUpButton`'s open list and Page Up in `GtkDropDown`'s. The time after
   which AppKit's typed letters begin anew is not read either, so a letter begins
   anew where no row goes on with it, or after another key or a press.
-- **Fields on Windows:** iced's text field has no undo, so Ctrl+Z and Ctrl+Y
-  (E67) do nothing under `WinUiTextBox`; a `widgets::NumberField` always has
-  a number, so an emptied one gives the value back, where WinUI's has no
-  value then (E64), and its page keys step by ten, WinUI's default, with no
-  builder for another number (E62).
+- **Fields on Windows:** iced's text field keeps no history of its text and
+  this crate adds none, so Ctrl+Z and Ctrl+Y (E67) do nothing under
+  `WinUiTextBox`. The page keys of `widgets::NumberField` step by ten,
+  WinUI's default, with no builder for another number (E62). A field
+  emptied under `NumberField::on_clear` knows that it is empty by its own
+  state alone: one that a view makes anew shows the number the application
+  gives it.
 - **Accents in the letters typed on Windows:** under `WinUiComboBox` a letter
   finds the rows that begin with it in either case and width, but not those
   that begin with it under an accent, which WinUI finds too (E57): the crate

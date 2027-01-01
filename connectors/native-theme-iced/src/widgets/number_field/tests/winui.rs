@@ -121,6 +121,55 @@ fn typed_text_is_read_as_it_is_taken() -> TestResult {
     Ok(())
 }
 
+/// E64: an emptied field has no value, which `on_clear` tells once, at
+/// Enter's release or as the field is left; it stays empty in the view made
+/// anew and steps nowhere, neither a text that is no number nor Escape
+/// brings the old value back, and that value typed again is sent. Without
+/// the message 50 would come back at once, as
+/// `typed_text_is_read_as_it_is_taken` reads it. That an empty field does
+/// not step is the connector's choice.
+#[test]
+fn an_emptied_field_tells_it_has_no_value() -> TestResult {
+    let r = windows();
+    let emptied = || -> Result<App<i32>, Box<dyn std::error::Error>> {
+        let mut app = App::new(&r, 50, 0..=100, |field| field.on_clear(()))?;
+        app.cleared()?;
+        Ok(app)
+    };
+
+    let mut app = emptied()?;
+    let told = app.event(let_go(Named::Enter), NONE)?;
+    assert_eq!(told.published, 1, "Enter");
+    for event in [
+        let_go(Named::Enter),
+        key_event(Key::Named(Named::ArrowUp), None, false),
+        let_go(Named::Escape),
+    ] {
+        let what = format!("{event:?}");
+        assert_eq!(app.event(event, NONE)?.published, 0, "{what}");
+        assert_eq!(app.shown().0, "", "{what}");
+    }
+    for (text, key) in [("x", Named::Enter), ("7", Named::Escape)] {
+        app.typed(text)?;
+        assert_eq!(app.event(let_go(key), NONE)?.published, 0, "{text}");
+        assert_eq!(app.shown().0, "", "{text}");
+    }
+    assert!(app.sent().is_empty(), "no number yet");
+    app.typed("50")?;
+    let _ = app.event(let_go(Named::Enter), NONE)?;
+    assert_eq!(app.sent(), [50], "the value there was");
+
+    let mut app = emptied()?;
+    let _ = app.at(0, NONE)?;
+    app.window.operate(&mut focusable::unfocus());
+    assert_eq!(app.at(10, NONE)?.published, 1, "left");
+    assert_eq!(app.shown().0, "", "left");
+    app.value = 60;
+    app.rebuild()?;
+    assert_eq!(app.shown().0, "60", "the application's own");
+    Ok(())
+}
+
 /// E64: the focus selects the number, by a key and by a press, which keeps
 /// it selected while the pointer moves with the button down. iced's field
 /// would put the caret at the press and select from there.
