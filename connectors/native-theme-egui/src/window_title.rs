@@ -56,5 +56,11 @@ pub fn window_title(r: &ResolvedTheme, title: impl Into<RichText>) -> Atoms<'sta
         shrink: true,
         ..Atom::from(placed)
     };
-    Atoms::new((placed, named))
+    // egui keeps its gap after each atom, one without a size too: `named` on the side the title
+    // does not stand at
+    if align == Align2::LEFT_CENTER {
+        Atoms::new((placed, named))
+    } else {
+        Atoms::new((named, placed))
+    }
 }

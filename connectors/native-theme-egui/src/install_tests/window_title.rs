@@ -74,7 +74,8 @@ fn room(r: &ResolvedTheme, own: bool) -> Result<[f32; 2], Box<dyn std::error::Er
 
 /// The title stands at the window's leading end or at its trailing one, as far from the edge in
 /// both, and in the middle for `center`; from right to left the ends are the other ones. Without
-/// `window_title` all stand in the middle.
+/// `window_title` all stand in the middle; with the unseen atom that names the window on the
+/// title's own side, a title on the right would stand a gap further from its edge.
 #[test]
 fn a_windows_title_stands_where_the_theme_says() -> TestResult {
     for (direction, ends) in [
