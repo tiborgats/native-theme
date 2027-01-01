@@ -142,7 +142,7 @@ fn the_caret_is_1_wide_on_a_line_of_18_and_2_on_one_of_27() {
     // A letter starts a text view's blink anew, an entry's not (GN-86.7).
     assert_eq!(
         theme.text_area.caret_typing,
-        Some(CaretTyping::RestartsAtPress)
+        Some(CaretTyping::RestartsAtKey)
     );
 }
 

@@ -14054,7 +14054,7 @@ fn the_caret_beyond_its_blink_is_qt_s() {
             );
             assert_eq!(
                 theme.text_area.caret_typing,
-                gnome.then_some(CaretTyping::RestartsAtPress),
+                gnome.then_some(CaretTyping::RestartsAtKey),
                 "{preset:?}"
             );
         }

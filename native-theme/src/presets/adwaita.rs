@@ -2865,7 +2865,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         input: text_field(c, &colors, &typography, &layout, motion),
         text_area: InputWidget {
             // `text_area.caret_typing`: gnome-rows.md GN-86.7 (measured)
-            caret_typing: Some(CaretTyping::RestartsAtPress),
+            caret_typing: Some(CaretTyping::RestartsAtKey),
             ..input(c, &colors, &typography, text_area_field(c), 0.0)
         },
         link: link(c, &colors, &typography),

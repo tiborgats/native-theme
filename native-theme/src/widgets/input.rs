@@ -55,7 +55,7 @@ pub enum CaretTyping {
     /// ([`CaretSpec::fade_ms`](crate::CaretSpec::fade_ms)) and its end as
     /// they were, so a hidden caret stays hidden; only after that end does a
     /// letter start it again. An arrow key starts the blink again as
-    /// [`RestartsAtPress`](Self::RestartsAtPress) says. GTK's entry
+    /// [`RestartsAtKey`](Self::RestartsAtKey) says. GTK's entry
     /// (gnome-rows.md GN-34: a letter every 330 ms, the 1200 ms cycle going
     /// on; GN-74: the fade's frames between letters every 300 ms; GN-86.7:
     /// letters and arrows at nine places of the cycle). Not measured:
@@ -79,7 +79,7 @@ pub enum CaretTyping {
     /// A press of the pointer acts as under
     /// [`Unaffected`](Self::Unaffected). Not measured: Backspace, Delete, a
     /// paste; that keys keep it shown follows from the rest and was not run.
-    RestartsAtPress,
+    RestartsAtKey,
 }
 
 /// How a number field's two step buttons stand at its trailing end, and their

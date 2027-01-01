@@ -998,12 +998,12 @@ fn a_spinner_s_stroke_follows_its_diameter_where_stated() {
 a_field_is_read_back! {
     /// `text_area.caret_typing`; the line field's states none.
     a_text_area_s_caret_typing_is_read_back:
-    text_area.caret_typing = CaretTyping::RestartsAtPress;
+    text_area.caret_typing = CaretTyping::RestartsAtKey;
     ThemePatch::new().widget_rules(
         WidgetPatchMap::new()
-            .text_area(InputPatch::new().caret_typing(CaretTyping::RestartsAtPress)),
+            .text_area(InputPatch::new().caret_typing(CaretTyping::RestartsAtKey)),
     );
-    "[widgets.text_area]\ncaret_typing = \"restarts_at_press\"\n";
+    "[widgets.text_area]\ncaret_typing = \"restarts_at_key\"\n";
     "[widgets.input]\ncaret_typing = \"unaffected\"\n"
 }
 
