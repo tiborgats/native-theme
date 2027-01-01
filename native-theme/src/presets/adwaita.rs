@@ -419,8 +419,8 @@ const LIGHT: SchemeColors = SchemeColors {
     // `defaults.success_text_color`: platform-facts.md (§2.1.4): success_fg_color white
     // (libadwaita 1.10.0 _colors.scss:17)
     success_foreground: srgb8(0xffff_ffff),
-    // `list.highlight` PRESSED, `expander.header` PRESSED: gnome-rows.md GN-49 (measured): a pressed
-    // row #00000610; $view_active_color and %boxed_list_row's :active, the text at 8 %
+    // `list.highlight` PRESSED, `expander.header` PRESSED: gnome-rows.md GN-49 (measured): a
+    // pressed row #00000610; $view_active_color and %boxed_list_row's :active, the text at 8 %
     // (_lists.scss:75-78, :352-360, :524-526, _colors.scss:275)
     view_active: srgb8(0x0000_0610),
     // `tab.close_button` PRESSED, `tab.scroll_button` PRESSED: gnome.md E19; gnome-rows.md GN-77
@@ -596,9 +596,9 @@ const DARK: SchemeColors = SchemeColors {
     success: srgb8(0x26a2_69ff),
     // `defaults.success_text_color`: success_fg_color white (libadwaita 1.10.0 _colors.scss:17)
     success_foreground: srgb8(0xffff_ffff),
-    // `list.highlight` PRESSED, `expander.header` PRESSED: gnome-rows.md GN-49 (measured): a pressed
-    // row at 8 % of the text, here #ffffff14 (0.08 × 255 = 20.4, 0x14); $view_active_color and
-    // %boxed_list_row's :active (_lists.scss:75-78, :352-360, :524-526, _colors.scss:275)
+    // `list.highlight` PRESSED, `expander.header` PRESSED: gnome-rows.md GN-49 (measured): a
+    // pressed row at 8 % of the text, here #ffffff14 (0.08 × 255 = 20.4, 0x14); $view_active_color
+    // and %boxed_list_row's :active (_lists.scss:75-78, :352-360, :524-526, _colors.scss:275)
     view_active: srgb8(0xffff_ff14),
     // `tab.close_button` PRESSED, `tab.scroll_button` PRESSED: gnome.md E19; gnome-rows.md GN-77
     // (measured): #ffffff29
