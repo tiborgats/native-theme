@@ -64,13 +64,11 @@ impl Shown {
     }
 
     /// The part's box in `bounds`, its leading side the right one where
-    /// `rtl`.
+    /// `rtl`; its margin's sides are the resolved theme's, the left one the
+    /// left one either way.
     fn placed(&self, place: Place, rtl: bool, bounds: Bounds<Pixels>) -> Bounds<Pixels> {
         let [left, top, right, bottom] = sides_of(bounds);
-        let [above, mut after, below, mut before] = self.margin;
-        if rtl {
-            std::mem::swap(&mut before, &mut after);
-        }
+        let [above, after, below, before] = self.margin;
         let [width, height] = self.size;
         let (across, down) = match place {
             Place::Middle => (At::Middle, At::Middle),
@@ -181,19 +179,14 @@ impl Spot {
         self
     }
 
-    /// Its margin at rest, top, right, bottom and left, mirrored where `rtl`:
-    /// the padding that centres what stands on a [`Place::Middle`] one.
-    pub(crate) fn room(&self, rtl: bool) -> [f32; 4] {
+    /// Its margin at rest, top, right, bottom and left: the padding that
+    /// centres what stands on a [`Place::Middle`] one.
+    pub(crate) fn room(&self) -> [f32; 4] {
         let [rest, hovered, pressed] = &self.looks;
-        let Some(shown) = rest.as_ref().or(hovered.as_ref()).or(pressed.as_ref()) else {
-            return [0.0; 4];
-        };
-        let [top, right, bottom, left] = shown.margin.map(Option::unwrap_or_default);
-        if rtl {
-            [top, left, bottom, right]
-        } else {
-            [top, right, bottom, left]
-        }
+        let shown = rest.as_ref().or(hovered.as_ref()).or(pressed.as_ref());
+        shown
+            .map_or([None; 4], |shown| shown.margin)
+            .map(Option::unwrap_or_default)
     }
 
     /// Its largest stated width and height in any look.
@@ -322,10 +315,16 @@ mod tests {
             [14.0, 32.0, 17.0, 48.0],
             "a bar 4 from the start, in the middle of the height"
         );
+        let from_right = [None, Some(4.0), None, None];
+        assert_eq!(
+            placed(bar, from_right, Place::Start, true),
+            [103.0, 32.0, 106.0, 48.0],
+            "from right to left, 4 from the right"
+        );
         assert_eq!(
             placed(bar, from_left, Place::Start, true),
-            [103.0, 32.0, 106.0, 48.0],
-            "mirrored"
+            [107.0, 32.0, 110.0, 48.0],
+            "the left side's margin is the left one's"
         );
         let held = [Some(6.0), None, Some(6.0), None];
         assert_eq!(

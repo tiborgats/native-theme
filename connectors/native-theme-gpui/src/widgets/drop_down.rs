@@ -188,8 +188,8 @@ fn arrow_area(r: &ResolvedTheme, state: WidgetState, dim: Dim) -> Mapped<Option<
 /// `arrow`, the chevron's column, with `area` behind the chevron, which then
 /// stands in its middle; `free`, where the theme states no width for the
 /// column, as wide as the box and its margin.
-fn on_area<E: Styled + ParentElement>(arrow: E, area: Spot, free: bool, rtl: bool) -> E {
-    let [top, right, bottom, left] = area.room(rtl);
+fn on_area<E: Styled + ParentElement>(arrow: E, area: Spot, free: bool) -> E {
+    let [top, right, bottom, left] = area.room();
     let [width, _] = area.size();
     let arrow = if free {
         arrow.min_w(px(left + width + right))
@@ -2439,13 +2439,11 @@ fn edit_arrow(
     let column = match arrow_area(r, at, dim) {
         Ok(Some(area)) => {
             let free = r.combo_box.arrow_area_width.is_none();
-            let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
             let pointer = FramePointer::default();
             on_area(
                 column.child(pointer_area(&pointer)),
                 area.sharing(&pointer),
                 free,
-                rtl,
             )
         }
         _ => column,
@@ -3112,7 +3110,7 @@ fn themed(
         .when_some(area, |a, area| {
             let above = px(-(top + bands[0]));
             let below = px(-(bottom + bands[2]));
-            on_area(a.mt(above).mb(below), area, look.column.is_none(), rtl)
+            on_area(a.mt(above).mb(below), area, look.column.is_none())
         })
         .child(glyph);
     // Leading and trailing: the right is the trailing side, the left right

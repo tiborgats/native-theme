@@ -52,11 +52,11 @@ impl ArrowBox {
         }))
     }
 
-    /// Its stated distance from the title row's edge on the side it stands
-    /// at, `leading` or not, as a left-to-right layout has it.
-    pub(super) fn from_edge(&self, leading: bool) -> Option<f32> {
+    /// Its stated distance from the title row's edge it stands at, the left
+    /// one or the right one.
+    pub(super) fn from_edge(&self, at_left: bool) -> Option<f32> {
         let [_, right, _, left] = self.margin;
-        if leading { left } else { right }
+        if at_left { left } else { right }
     }
 
     /// `arrow` in its middle, drawn as the title row that shares `pointer`.

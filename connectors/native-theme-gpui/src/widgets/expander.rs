@@ -500,9 +500,10 @@ impl RenderOnce for Expander {
         let radius = look.radius.map_or(radius_lg, |radius| px(radius.max(0.0)));
         let leading = look.arrow_side == Some(ArrowSide::Leading);
         // A box round the arrow states its own distance from the row's edge.
-        let from_edge = arrow_box.as_ref().and_then(|at| at.from_edge(leading));
+        let at_left = leading != rtl;
+        let from_edge = arrow_box.as_ref().and_then(|at| at.from_edge(at_left));
         let (left, right) = match from_edge.map(px) {
-            Some(edge) if leading != rtl => (edge, right),
+            Some(edge) if at_left => (edge, right),
             Some(edge) => (left, edge),
             None => (left, right),
         };

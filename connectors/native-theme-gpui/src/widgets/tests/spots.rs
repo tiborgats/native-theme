@@ -9,8 +9,8 @@ use std::sync::Arc;
 
 use gpui_component::searchable_list::SearchableVec;
 use native_theme::{
-    Color, ComboBoxRule, Edges, ExpanderRule, ListRule, MarkShape, Paint, PartPatch, ResolvedTheme,
-    SegmentedControlRule, SidebarRule, SliderRule, TabRule, ThemePatch, WidgetState,
+    Color, ComboBoxRule, Direction, Edges, ExpanderRule, ListRule, MarkShape, Paint, PartPatch,
+    ResolvedTheme, SegmentedControlRule, SidebarRule, SliderRule, TabRule, ThemePatch, WidgetState,
 };
 
 use super::button::{away, settle};
@@ -42,6 +42,27 @@ fn margin(top: f32, right: f32, bottom: f32, left: f32) -> Edges {
         bottom,
         left,
     }
+}
+
+const DIRECTIONS: [Direction; 2] = [Direction::Ltr, Direction::Rtl];
+
+/// `top`, `right`, `bottom` and `left`, stated for a left-to-right layout, as
+/// a preset states them for `direction`: on the physical sides.
+fn margin_in(direction: Direction, [top, right, bottom, left]: [f32; 4]) -> Edges {
+    match direction {
+        Direction::Rtl => margin(top, left, bottom, right),
+        _ => margin(top, right, bottom, left),
+    }
+}
+
+/// Lays the window out in `direction`, its theme's.
+fn lay_out(cx: &mut VisualTestContext, direction: Direction) {
+    let way = match direction {
+        Direction::Rtl => gpui_base::LayoutDirection::Rtl,
+        _ => gpui_base::LayoutDirection::Ltr,
+    };
+    cx.update(|_, cx| way.set_global(cx));
+    repaint(cx);
 }
 
 /// The boxes the last frame filled with [`INK`]: left, top, width, height.
@@ -398,15 +419,18 @@ fn a_bars_tabs_are_parted_beside_neither_a_selected_nor_a_hovered_one(cx: &mut T
 /// table's. Without it a selected row is its highlight alone.
 #[gpui::test]
 fn a_selected_row_shows_its_bar(cx: &mut TestAppContext) {
-    use gpui_base::LayoutDirection;
-    let bar = || inked(Some(3.0), Some(16.0)).margin(margin(0.0, 0.0, 0.0, 4.0));
     let at = WidgetState::SELECTED;
-    let stated = ThemePatch::new()
-        .list(ListRule::new().states(at).selection_indicator(bar()))
-        .sidebar(SidebarRule::new().states(at).selection_indicator(bar()));
-    for preset in [Preset::Windows11, Preset::KdeBreeze] {
-        let silent = preset_resolved(preset, &ThemeContext::light());
-        let stated = patched(silent.clone(), [stated.clone()]);
+    let directed = [Preset::Windows11, Preset::KdeBreeze]
+        .into_iter()
+        .flat_map(|preset| DIRECTIONS.map(|direction| (preset, direction)));
+    for (preset, direction) in directed {
+        let bar =
+            || inked(Some(3.0), Some(16.0)).margin(margin_in(direction, [0.0, 0.0, 0.0, 4.0]));
+        let patch = ThemePatch::new()
+            .list(ListRule::new().states(at).selection_indicator(bar()))
+            .sidebar(SidebarRule::new().states(at).selection_indicator(bar()));
+        let silent = preset_resolved(preset, &ThemeContext::light().with_direction(direction));
+        let stated = patched(silent.clone(), [patch]);
         let in_list = margin_of(&stated.list.highlight(at));
         let in_sidebar = margin_of(&stated.sidebar.item(WidgetState::NONE));
         let list: fn(&ResolvedTheme) -> AnyElement = |_| {
@@ -450,28 +474,24 @@ fn a_selected_row_shows_its_bar(cx: &mut TestAppContext) {
         ];
         for (selector, [above, right, below, left], build) in cases {
             for (r, draws) in [(&silent, false), (&stated, true)] {
-                for direction in [LayoutDirection::Ltr, LayoutDirection::Rtl] {
-                    let mut app = cx.clone();
-                    let theme = r.clone();
-                    let cx = shown(&mut app, r, Box::new(move |_, _| build(&theme)));
-                    cx.update(|_, cx| direction.set_global(cx));
-                    repaint(cx);
-                    let what = format!("{preset:?}, {selector}, {direction:?}");
-                    let found = ink_boxes(cx);
-                    if !draws {
-                        assert_eq!(found, Vec::<[f32; 4]>::new(), "{what}: no bar stated");
-                        continue;
-                    }
-                    let row = bounds(cx, selector);
-                    let x = if direction == LayoutDirection::Rtl {
-                        f32::from(row.right()) - right - 7.0
-                    } else {
-                        f32::from(row.left()) + left + 4.0
-                    };
-                    let middle =
-                        (f32::from(row.top()) + above + f32::from(row.bottom()) - below) / 2.0;
-                    assert_one(&found, [x, middle - 8.0, 3.0, 16.0], &what);
+                let mut app = cx.clone();
+                let theme = r.clone();
+                let cx = shown(&mut app, r, Box::new(move |_, _| build(&theme)));
+                lay_out(cx, direction);
+                let what = format!("{preset:?}, {selector}, {direction:?}");
+                let found = ink_boxes(cx);
+                if !draws {
+                    assert_eq!(found, Vec::<[f32; 4]>::new(), "{what}: no bar stated");
+                    continue;
                 }
+                let row = bounds(cx, selector);
+                let x = if direction == Direction::Rtl {
+                    f32::from(row.right()) - right - 7.0
+                } else {
+                    f32::from(row.left()) + left + 4.0
+                };
+                let middle = (f32::from(row.top()) + above + f32::from(row.bottom()) - below) / 2.0;
+                assert_one(&found, [x, middle - 8.0, 3.0, 16.0], &what);
             }
         }
     }
@@ -532,13 +552,17 @@ fn a_drop_downs_selected_row_shows_its_own_bar(cx: &mut TestAppContext) {
 /// behind the chevron.
 #[gpui::test]
 fn a_combo_boxs_chevron_stands_on_its_box(cx: &mut TestAppContext) {
-    let area = inked(Some(16.0), Some(18.0)).margin(margin(0.0, 3.0, 0.0, 5.0));
-    let patch = ThemePatch::new().combo_box(ComboBoxRule::new().arrow_area(area));
-    for (stated, selector) in [(false, "dd"), (true, "dd"), (false, "ec"), (true, "ec")] {
-        let mut r = windows();
+    let cases = [(false, "dd"), (true, "dd"), (false, "ec"), (true, "ec")]
+        .into_iter()
+        .flat_map(|(stated, selector)| DIRECTIONS.map(|way| (stated, selector, way)));
+    for (stated, selector, direction) in cases {
+        let context = ThemeContext::light().with_direction(direction);
+        let mut r = preset_resolved(Preset::Windows11, &context);
         r.combo_box.arrow_area_width = Some(24.0);
         if stated {
-            r.apply_patch(&patch);
+            let area =
+                inked(Some(16.0), Some(18.0)).margin(margin_in(direction, [0.0, 3.0, 0.0, 5.0]));
+            r.apply_patch(&ThemePatch::new().combo_box(ComboBoxRule::new().arrow_area(area)));
         }
         let mut app = cx.clone();
         let editable = selector == "ec";
@@ -562,6 +586,7 @@ fn a_combo_boxs_chevron_stands_on_its_box(cx: &mut TestAppContext) {
                     .into_any_element()
             }),
         );
+        lay_out(cx, direction);
         let found = ink_boxes(cx);
         if !stated {
             assert_eq!(found, Vec::<[f32; 4]>::new(), "{selector}: no box stated");
@@ -569,8 +594,14 @@ fn a_combo_boxs_chevron_stands_on_its_box(cx: &mut TestAppContext) {
         }
         let column = bounds(cx, if editable { "ec-arrow" } else { "dd-arrow" });
         let field = bounds(cx, if editable { "ec" } else { "dd" });
+        // The side farther from the field's edge keeps the 5.
+        let from_left = if direction == Direction::Rtl {
+            3.0
+        } else {
+            5.0
+        };
         let wanted = [
-            f32::from(column.left()) + 5.0,
+            f32::from(column.left()) + from_left,
             f32::from(field.center().y) - 9.0,
             16.0,
             18.0,
@@ -579,7 +610,7 @@ fn a_combo_boxs_chevron_stands_on_its_box(cx: &mut TestAppContext) {
             near(f32::from(column.size.width), 24.0),
             "the column's width"
         );
-        assert_one(&found, wanted, selector);
+        assert_one(&found, wanted, &format!("{selector}, {direction:?}"));
     }
 }
 
@@ -675,15 +706,19 @@ fn an_expander_draws_its_own_arrow(cx: &mut TestAppContext) {
 #[gpui::test]
 fn an_expanders_arrow_stands_in_its_box(cx: &mut TestAppContext) {
     use native_theme::ArrowSide;
-    let button = PartPatch::new()
-        .min_size([Some(32.0), Some(32.0)])
-        .margin(margin(0.0, 8.0, 0.0, 20.0));
     let hovered = PartPatch::new().fill(Paint::Solid(INK));
-    for side in [ArrowSide::Leading, ArrowSide::Trailing] {
+    let cases = [ArrowSide::Leading, ArrowSide::Trailing]
+        .into_iter()
+        .flat_map(|side| DIRECTIONS.map(|direction| (side, direction)));
+    for (side, direction) in cases {
+        let button = PartPatch::new()
+            .min_size([Some(32.0), Some(32.0)])
+            .margin(margin_in(direction, [0.0, 8.0, 0.0, 20.0]));
+        let context = ThemeContext::light().with_direction(direction);
         let mut r = patched(
-            windows(),
+            preset_resolved(Preset::Windows11, &context),
             [
-                ThemePatch::new().expander(ExpanderRule::new().arrow_button(button.clone())),
+                ThemePatch::new().expander(ExpanderRule::new().arrow_button(button)),
                 ThemePatch::new().expander(
                     ExpanderRule::new()
                         .states(WidgetState::HOVER)
@@ -702,14 +737,18 @@ fn an_expanders_arrow_stands_in_its_box(cx: &mut TestAppContext) {
                     .into_any_element()
             }),
         );
+        lay_out(cx, direction);
         assert_eq!(ink_boxes(cx), Vec::<[f32; 4]>::new(), "no fill at rest");
         let (row, arrow) = (bounds(cx, "e-header-0"), bounds(cx, "e-arrow-0"));
         cx.simulate_mouse_move(centre(row), None, Modifiers::default());
         settle(cx);
         repaint(cx);
-        let left = match side {
-            ArrowSide::Leading => f32::from(row.left()) + 20.0,
-            _ => f32::from(row.right()) - 8.0 - 32.0,
+        let leading = side == ArrowSide::Leading;
+        let from_edge = if leading { 20.0 } else { 8.0 };
+        let left = if leading == (direction == Direction::Ltr) {
+            f32::from(row.left()) + from_edge
+        } else {
+            f32::from(row.right()) - from_edge - 32.0
         };
         let middle = f32::from(row.center().y);
         let wanted = [left, middle - 16.0, 32.0, 32.0];
