@@ -10,7 +10,7 @@ use gpui::{
 use gpui_base::ProgressIndicator;
 use native_theme::{Color, IndeterminateMotion, PartStated, PartStyle, ResolvedTheme, WidgetState};
 
-use super::{Dim, ProgressBarLook};
+use super::{Dim, ProgressBarLook, least_length};
 use crate::Mapped;
 use crate::widgets::frame::or_rounded;
 use crate::widgets::{Part, PartBounds, PartFrame, ThemeSource, part_bounds};
@@ -115,8 +115,11 @@ impl Busy {
     }
 
     /// The pieces of the fill over the whole bar, the first told to
-    /// `observer`; from the right where `rtl`.
+    /// `observer`; from the right where `rtl`. None is shorter than
+    /// [`least_length`], from the end of the bar it stands at, the near one
+    /// where it stands at neither or both.
     pub(super) fn indicator(&self, rtl: bool, observer: Option<&PartBounds>) -> Mapped<AnyElement> {
+        let least = least_length(&self.fill);
         let pieces = self
             .spans
             .iter()
@@ -124,16 +127,19 @@ impl Busy {
             .map(|(ix, &[start, end])| {
                 let frame =
                     PartFrame::new(&self.fill, "progress_bar.fill(INDETERMINATE).stroke.color")?;
+                let from_far = end >= 1. && start > 0.;
+                let place = relative(if from_far { 1. - end } else { start });
                 Ok(div()
                     .absolute()
                     .top_0()
                     .h_full()
                     .w(relative(end - start))
+                    .when_some(least, |piece, least| piece.min_w(least))
                     .map(|piece| {
-                        if rtl {
-                            piece.right(relative(start))
+                        if rtl == from_far {
+                            piece.left(place)
                         } else {
-                            piece.left(relative(start))
+                            piece.right(place)
                         }
                     })
                     .debug_selector(move || format!("native-progress-busy-{ix}"))

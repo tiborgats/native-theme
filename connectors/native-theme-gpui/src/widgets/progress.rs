@@ -260,6 +260,7 @@ struct ProgressBarReads {
 /// of 100. The fill follows a new value over `progress_bar.fill(NONE)`'s
 /// `transition` where the theme states one (on KDE none: it jumps, K55),
 /// else on gpui-component's eased transition (progress/progress.rs:126-133).
+/// It is never shorter than that part's `min_size[0]`, at 0 too.
 /// A [`loading`](Self::loading) bar is indeterminate: where the theme states
 /// `progress_bar.indeterminate_motion`, its fill in
 /// `progress_bar.fill(INDETERMINATE)` moves as that says
@@ -444,6 +445,7 @@ impl RenderOnce for ProgressBar {
         };
         let (stated, stripes) = (value_motion(r), Stripes::of(r, state, ground(r)));
         let short_fill = r.progress_bar.short_fill;
+        let least = least_length(&r.progress_bar.fill(state));
         let Ok(frames) = Frames::of(r, &look, (state, ground(r)), self.loading) else {
             return self.fallback();
         };
@@ -592,6 +594,7 @@ impl RenderOnce for ProgressBar {
             indicator
                 .inset_s(px(0.), cx)
                 .w(relative((shown / 100.).clamp(0., 1.)))
+                .when_some(least, |indicator, least| indicator.min_w(least))
                 .into_any_element()
         };
         let bar = BaseProgress::new(self.id)
@@ -652,6 +655,12 @@ impl RenderOnce for ProgressBar {
         let bar = RenderOnce::render(bar, window, cx).into_element();
         A11yDisabled::new(bar, self.disabled).into_any_element()
     }
+}
+
+/// The least length `fill` is drawn at, at the value 0 and for a busy bar's
+/// piece without length too: its `min_size[0]`, where the theme states one.
+fn least_length(fill: &native_theme::PartStyle) -> Option<Pixels> {
+    fill.min_size[0].and_then(length)
 }
 
 /// The bar's boxes: the track's fill and line and the filled part's, each

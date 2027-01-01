@@ -255,6 +255,13 @@ pub fn native_progress(
                 (Some(_), _) => "the fill at its own length, whatever its length: the theme states no progress_bar.short_fill (native-theme-gpui/widgets/progress.rs, ProgressBar::render)",
                 (None, _) => "none: a busy bar has no value's fill",
             },
+        )
+        .config(
+            "least length",
+            match r.progress_bar.fill(WidgetState::NONE).min_size {
+                [Some(least), _] => format!("progress_bar.fill(NONE).min_size, {}px, at the value 0 and in a busy fill's rest at an end too (native-theme-gpui/widgets/progress.rs, least_length)", px_text(least)),
+                [None, _] => "none: an empty bar shows no fill".to_owned(),
+            },
         ),
         Err(unstated) => progress_by_upstream(t, unstated.home(), label, value, reduce_motion),
     }
