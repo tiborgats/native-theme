@@ -4702,8 +4702,8 @@ fn a_slider_handle_s_hover_outline_wins_over_its_focus_outline() {
 /// An open menu-bar title is filled over a hovered one.
 #[test]
 fn an_open_menu_bar_title_is_filled_over_a_hovered_one() {
-    let (c, colors, ..) = distinct_decorations();
-    let menu_bar = menu_bar(&c, &colors, true);
+    let (c, colors, typography, _) = distinct_decorations();
+    let menu_bar = menu_bar(&c, &colors, &typography.body, true);
     let fill = |state| solid(&menu_bar.item(state).fill);
     assert_eq!(fill(WidgetState::HOVER), Some(DECORATION_HOVER));
     assert_eq!(

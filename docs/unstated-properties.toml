@@ -789,8 +789,8 @@ reason = "GTK has no text under a field"
 
 [[reason]]
 presets = ["adwaita"]
-properties = ["{input.step_arrow,tab.scroll_arrow}.stroke_width"]
-row = "measured/gnome-rows.md GN-39, GN-77"
+properties = ["{input.step_arrow,tab.scroll_arrow,tab.close_icon}.stroke_width"]
+row = "measured/gnome-rows.md GN-39, GN-77, GN-83.14"
 reason = "symbolic icons, filled shapes with no line whose width could be stated"
 
 [[reason]]
@@ -1159,16 +1159,9 @@ properties = [
 question = "the size, the colour and the way an icon or a mark is drawn beside this text: of the text's colour, at which strength, and how large"
 
 [[open]]
-presets = ["kde-breeze"]
-properties = [
-  "layout.{cursor_theme,cursor_size_px}",
-  "tab.{close_button,close_icon}",
-  "{switch.track,card.container}.focus",
-  "dialog.text_align",
-  "menu_bar.item_label.{centre_baseline,line_gap}",
-  "sidebar.section_header",
-]
-question = "not read by any probe: each is a line of the table \"To measure\" in reports/A4-kde.md, with the control to show and what to read. The pointer's theme and size where no file names them; a tab's close button and its picture in every state; whether anything is drawn outside a switch's track and round a card that has the focus; where a prompt's text stands; where a menu bar's title stands in its 30 rows; the heading of a section in a side bar"
+presets = ["adwaita"]
+properties = ["tab.close_button.{stroke,shadows,focus}"]
+question = "GN-83.14 and GN-91.9 give the button's fills, its picture and its place and say no word of a line, a shadow or a ring of its own: are there none? Then \"none\" is to be stated, since a toolkit's own stays where it is unstated"
 
 [[open]]
 presets = ["windows-11", "macos-*"]
