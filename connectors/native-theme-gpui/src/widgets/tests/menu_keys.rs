@@ -543,18 +543,18 @@ fn windowss_menu_shows_the_row_a_key_opened_it_on(base: &mut TestAppContext) {
     }
 }
 
-/// E55: in Windows' bar Right goes to the next title's menu, round the ends;
-/// Escape closes a menu with the focus on its title (W-76), from where Left
-/// and Right go to the next title and Down opens its menu, and a title with
-/// no rows opens nothing.
-#[gpui::test]
-fn windowss_bar_keeps_the_focus_on_the_title(base: &mut TestAppContext) {
+/// A bar of Windows' with the menus `menus` adds over an element that has
+/// the focus, which is a tab stop.
+fn bar_window(
+    cx: &mut TestAppContext,
+    menus: impl FnOnce(MenuBar) -> MenuBar,
+) -> (&mut VisualTestContext, Entity<MenuBar>, FocusHandle) {
     let held: Rc<RefCell<Option<Entity<MenuBar>>>> = Rc::default();
     let shown = held.clone();
-    let before = base.update(|cx| cx.focus_handle());
+    let before = cx.update(|cx| cx.focus_handle().tab_stop(true));
     let focus = before.clone();
     let cx = window_with_resolved(
-        base,
+        cx,
         Preset::KdeBreeze,
         ThemeContext::light(),
         |r| r.menu.interaction = Some(WINUI),
@@ -566,18 +566,121 @@ fn windowss_bar_keeps_the_focus_on_the_title(base: &mut TestAppContext) {
                 .into_any_element()
         }),
     );
-    let bar = cx.update(|_, cx| {
-        cx.new(|cx| {
-            MenuBar::of(Vec::new(), cx)
-                .menu("File", |b| b.item(MenuItem::new("Quit")))
-                .menu("View", |b| b.item(MenuItem::new("Zoom")))
-                .menu("None", |b| b)
-        })
-    });
+    let bar = cx.update(|_, cx| cx.new(|cx| menus(MenuBar::of(Vec::new(), cx))));
     *held.borrow_mut() = Some(bar.clone());
     renew(cx);
     cx.update(|window, cx| before.focus(window, cx));
     redraw(cx);
+    (cx, bar, before)
+}
+
+/// E116: a title with no entries takes the focus by Left and Right as every
+/// other, from an open menu too, which closes, and from it they go on; Down,
+/// Enter and Space open nothing there. W-76: the focused title is drawn at
+/// rest, not open, in a ring where a key gave it the focus.
+#[gpui::test]
+fn windowss_empty_title_holds_the_focus(base: &mut TestAppContext) {
+    let (cx, bar, before) = bar_window(base, |bar| {
+        bar.menu("File", |b| b.item(MenuItem::new("Quit")))
+            .menu("None", |b| b)
+            .menu("View", |b| b.item(MenuItem::new("Zoom")))
+    });
+    // The title the focus is on, by what Down opens, and the one open.
+    let open = |cx: &mut VisualTestContext| {
+        redraw(cx);
+        redraw(cx);
+        bar.read_with(cx, |bar, _| bar.open_menu().map(|(ix, _)| ix))
+    };
+    let ringed = |cx: &mut VisualTestContext, title: &'static str| {
+        redraw(cx);
+        let title = bounds(cx, title);
+        cx.debug_bounds(crate::widgets::FOCUS_RING_SELECTOR)
+            .is_some_and(|ring| ring.contains(&title.center()))
+    };
+    cx.update(|window, cx| bar.update(cx, |bar, cx| bar.open(0, true, window, cx)));
+    assert_eq!(open(cx), Some(0), "precondition");
+    for (key, to) in [("right", 2), ("left", 0)] {
+        activate_key(cx, key);
+        assert_eq!(open(cx), None, "{key}: nothing open on the empty title");
+        for none in ["down", "enter", "space"] {
+            activate_key(cx, none);
+            assert_eq!(open(cx), None, "{key}: {none} on the empty title");
+        }
+        assert!(ringed(cx, "native-menu-title-1"), "{key}: the ring");
+        activate_key(cx, key);
+        activate_key(cx, "down");
+        assert_eq!(open(cx), Some(to), "{key}: on from it");
+    }
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let open_title = r.menu_bar.item(native_theme::WidgetState::OPEN);
+    let open_fill = crate::fill_of(&open_title, "menu_bar.item(OPEN)");
+    let open_fill = open_fill.ok().flatten().expect("kde-breeze states it");
+    let drawn_open = |cx: &mut VisualTestContext| {
+        let title = bounds(cx, "native-menu-title-0");
+        super::fades::filled(cx, title, open_fill)
+    };
+    later(cx, 1000);
+    assert!(drawn_open(cx), "precondition: the open title's fill");
+    activate_key(cx, "escape");
+    redraw(cx);
+    redraw(cx);
+    assert!(ringed(cx, "native-menu-title-0"), "Escape: the ring");
+    later(cx, 1000);
+    assert!(!drawn_open(cx), "Escape: the title is at rest");
+    activate_key(cx, "escape");
+    redraw(cx);
+    assert!(
+        cx.update(|window, _| before.is_focused(window)),
+        "Escape on the title: the focus back"
+    );
+}
+
+/// E116: Windows' bar is one stop of Tab; an item chosen from its menu then
+/// leaves the focus on its title, which had it.
+#[gpui::test]
+fn windowss_bar_is_a_tab_stop(base: &mut TestAppContext) {
+    let (cx, bar, before) = bar_window(base, |bar| {
+        bar.menu("None", |b| b)
+            .menu("File", |b| b.item(MenuItem::new("Quit")))
+    });
+    let open = |cx: &mut VisualTestContext| {
+        redraw(cx);
+        redraw(cx);
+        bar.read_with(cx, |bar, _| bar.open_menu().map(|(ix, _)| ix))
+    };
+    cx.update(|window, cx| window.focus_prev(cx));
+    redraw(cx);
+    assert!(!cx.update(|window, _| before.is_focused(window)), "the bar");
+    activate_key(cx, "down");
+    assert_eq!(open(cx), None, "its first title has no entries");
+    activate_key(cx, "right");
+    activate_key(cx, "down");
+    assert_eq!(open(cx), Some(1));
+    activate_key(cx, "enter");
+    assert_eq!(open(cx), None, "chosen");
+    activate_key(cx, "down");
+    assert_eq!(open(cx), Some(1), "from the same title");
+    activate_key(cx, "escape");
+    redraw(cx);
+    cx.update(|window, cx| window.focus_next(cx));
+    redraw(cx);
+    assert!(
+        cx.update(|window, _| before.is_focused(window)),
+        "on by Tab"
+    );
+}
+
+/// E55: in Windows' bar Right goes to the next title's menu, round the ends;
+/// Escape closes a menu with the focus on its title (W-76), from where Left
+/// and Right go to the next title and Down opens its menu, and a title with
+/// no rows opens nothing.
+#[gpui::test]
+fn windowss_bar_keeps_the_focus_on_the_title(base: &mut TestAppContext) {
+    let (cx, bar, before) = bar_window(base, |bar| {
+        bar.menu("File", |b| b.item(MenuItem::new("Quit")))
+            .menu("View", |b| b.item(MenuItem::new("Zoom")))
+            .menu("None", |b| b)
+    });
     let open = |cx: &mut VisualTestContext| {
         redraw(cx);
         redraw(cx);
@@ -601,6 +704,40 @@ fn windowss_bar_keeps_the_focus_on_the_title(base: &mut TestAppContext) {
     activate_key(cx, "right");
     activate_key(cx, "down");
     assert_eq!(open(cx), Some(0), "round the end");
+}
+
+/// E55: on a submenu's item neither Left nor Right goes to the next title's
+/// menu: Left does nothing, Right opens the submenu, left to right and right
+/// to left.
+#[gpui::test]
+fn windowss_submenus_item_keeps_left_and_right(base: &mut TestAppContext) {
+    for direction in [
+        gpui_base::LayoutDirection::Ltr,
+        gpui_base::LayoutDirection::Rtl,
+    ] {
+        let mut base = base.clone();
+        base.update(|cx| direction.set_global(cx));
+        let (cx, bar, _) = bar_window(&mut base, |bar| {
+            bar.menu("File", |b| {
+                b.submenu("More", |b| b.item(MenuItem::new("Inner")))
+            })
+            .menu("View", |b| b.item(MenuItem::new("Zoom")))
+        });
+        cx.update(|window, cx| bar.update(cx, |bar, cx| bar.open(0, true, window, cx)));
+        redraw(cx);
+        let open = |cx: &mut VisualTestContext| {
+            redraw(cx);
+            redraw(cx);
+            bar.read_with(cx, |bar, cx| {
+                bar.open_menu()
+                    .map(|(ix, menu)| (ix, menu.read(cx).submenu().is_some()))
+            })
+        };
+        activate_key(cx, "left");
+        assert_eq!(open(cx), Some((0, false)), "{direction:?}: Left");
+        activate_key(cx, "right");
+        assert_eq!(open(cx), Some((0, true)), "{direction:?}: Right");
+    }
 }
 
 /// The pointer on a submenu's row only lights it in GNOME's menu where the

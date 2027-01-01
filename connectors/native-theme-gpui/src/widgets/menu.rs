@@ -2234,6 +2234,8 @@ impl Menu {
                 }
             }
             "left" if winui && self.parent.is_some() => self.sideways(false, window, cx),
+            // E55: on a submenu's item the bar hears neither key.
+            "left" if winui && self.on_a_submenu() => {}
             "right" if winui && self.on_a_submenu() => self.sideways(true, window, cx),
             "left" | "right" if winui => self.neighbour((key == "right") != rtl, cx),
             "home" | "end" if winui => {}
@@ -4144,12 +4146,20 @@ impl MenuBar {
             menu
         });
         menu.read(cx).focus.clone().focus(window, cx);
-        let dismissed = cx.subscribe_in(&menu, window, move |this, _, _: &DismissEvent, _, cx| {
-            if this.open.as_ref().is_some_and(|(at, ..)| *at == ix) {
-                this.let_menu_go(cx);
-            }
-            cx.notify();
-        });
+        let dismissed = cx.subscribe_in(
+            &menu,
+            window,
+            move |this, _, _: &DismissEvent, window, cx| {
+                if this.open.as_ref().is_some_and(|(at, ..)| *at == ix) {
+                    this.let_menu_go(cx);
+                    // The title that had the focus before has it again.
+                    if winui(cx) && this.focus.is_focused(window) {
+                        this.lit = Some(ix);
+                    }
+                }
+                cx.notify();
+            },
+        );
         let moved = cx.subscribe_in(
             &menu,
             window,
@@ -4182,8 +4192,9 @@ impl MenuBar {
         cx.notify();
     }
 
-    /// Escape in title `ix`'s menu under WinUI 3's rules: the menu closes and
-    /// the focus is the title's (windows-rows.md W-76), which is lit while
+    /// Escape in title `ix`'s menu under WinUI 3's rules, or a step onto one
+    /// with no rows: the open menu closes and the focus is the title's
+    /// (windows-rows.md W-76, windows.md E116), which is ringed while
     /// it has it, and whose keys [`MenuBar::title_key`] takes.
     fn hold(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.let_menu_go(cx);
@@ -4195,7 +4206,8 @@ impl MenuBar {
     /// A key on WinUI 3's focused title `lit` (windows.md E55): Down, Enter
     /// and Space open its menu, Left and Right go to the next title, round
     /// the ends and turned right to left. Escape, which is not measured,
-    /// hands the focus back. Whether the title took the key.
+    /// hands the focus back where a menu took it from elsewhere. Whether the
+    /// title took the key.
     fn title_key(
         &mut self,
         lit: usize,
@@ -4212,7 +4224,9 @@ impl MenuBar {
                 self.lit = lit.saturating_add(on).checked_rem(count);
                 cx.notify();
             }
-            "escape" => self.close(window, cx),
+            "escape" if self.restore.as_ref().is_some_and(|had| *had != self.focus) => {
+                self.close(window, cx);
+            }
             _ => return false,
         }
         true
@@ -4234,7 +4248,9 @@ impl MenuBar {
     /// Opens the menu next to `from`, wrapping. With nothing focused before
     /// the menus opened, the bar takes the focus to be handed back: after
     /// such a step Escape leaves the bar holding it, idle, and a title a
-    /// click lights then takes the bar's keys (K629, K634, K635).
+    /// click lights then takes the bar's keys (K629, K634, K635). A title
+    /// of WinUI 3's with no rows takes the focus, nothing open (windows.md
+    /// E116).
     fn step(&mut self, from: usize, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.restore.is_none() {
             self.restore = Some(self.focus.clone());
@@ -4246,7 +4262,13 @@ impl MenuBar {
             from.saturating_add(count.saturating_sub(1))
                 .checked_rem(count)
         };
-        if let Some(next) = next {
+        let Some(next) = next else {
+            return;
+        };
+        let empty = self.menus.get(next).is_some_and(|m| m.rows().is_empty());
+        if empty && winui(cx) {
+            self.hold(next, window, cx);
+        } else {
             self.open(next, true, window, cx);
         }
     }
@@ -4450,6 +4472,15 @@ impl MenuBar {
     }
 }
 
+/// The homes of a title's own focus indicator.
+const RING: super::RingHomes = super::RingHomes {
+    kind: "menu_bar.item(FOCUSED).focus.kind",
+    stroke: "menu_bar.item(FOCUSED).focus.stroke.color",
+    inner_stroke: "menu_bar.item(FOCUSED).focus.inner_stroke.color",
+    corners: "menu_bar.item(FOCUSED).focus.corners",
+    offset: "menu_bar.item(FOCUSED).focus.offset",
+};
+
 /// The group a title's text takes its hovered colour from.
 const TITLE_GROUP: &str = "native-menu-title";
 
@@ -4516,12 +4547,34 @@ impl Render for MenuBar {
             Some(inactive) => ResolvedTheme::clone(inactive),
             None => r.clone(),
         });
-        // WinUI 3's title is lit by the focus alone ([`MenuBar::hold`]).
-        if self.lit.is_some() && winui(cx) && !self.focus.is_focused(window) {
+        // WinUI 3's title is lit by the focus alone ([`MenuBar::hold`]),
+        // and the bar is one stop of Tab, which finds its first title
+        // (windows.md E116; which one is not read).
+        let winui = winui(cx);
+        let focused = winui && !self.disabled && self.focus.is_focused(window);
+        if winui && self.lit.is_some() && !focused {
             self.lit = None;
             self.restore = None;
+        } else if focused && self.held().is_none() && !self.is_empty() {
+            self.lit = Some(0);
         }
-        let open = self.held();
+        // Drawn at rest in the focus ring (windows-rows.md W-76).
+        let open = if winui {
+            self.open.as_ref().map(|(ix, ..)| *ix)
+        } else {
+            self.held()
+        };
+        let key = ("native-menu-bar-focus", cx.entity_id());
+        let ring = super::focus_seen(key, focused, window, cx)
+            .zip(theme.as_ref())
+            .and_then(|(by_key, r)| {
+                ThemeSource::Next(r).ring(
+                    by_key,
+                    super::OwnTrigger::KeyboardOnly,
+                    |r, state| r.menu_bar.item(state),
+                    RING,
+                )
+            });
         let lit = self.lit;
         let count = self.menus.len();
         self.titles_at.borrow_mut().resize(count, None);
@@ -4577,7 +4630,7 @@ impl Render for MenuBar {
                                 // A lit title stays lit at a press (K556);
                                 // WinUI 3's, which has the focus alone,
                                 // opens (windows.md E55).
-                                if lit == Some(ix) && !winui(cx) {
+                                if lit == Some(ix) && !winui {
                                     return;
                                 }
                                 if open == Some(ix) && lit != Some(ix) {
@@ -4589,12 +4642,24 @@ impl Render for MenuBar {
                         )
                         .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
                             // WinUI 3's only while a menu is open (E55).
-                            let by = this.held().filter(|_| this.open.is_some() || !winui(cx));
+                            let by = this.held().filter(|_| this.open.is_some() || !winui);
                             if *hovered && by.is_some_and(|held| held != ix) {
                                 this.open(ix, false, window, cx);
                             }
                         }))
                 });
+            let title = match ring.filter(|_| lit == Some(ix)) {
+                Some(ring) => {
+                    let part = theme.as_ref().map(|r| match titles_look_as_rows(r) {
+                        true => r.menu.item(WidgetState::NONE),
+                        false => r.menu_bar.item(WidgetState::NONE),
+                    });
+                    let radius = part.as_ref().and_then(crate::radius_of);
+                    let radius = radius.map_or(cx.theme().radius, px);
+                    ring.draw(title.rounded(radius), window)
+                }
+                None => title,
+            };
             titles.push(A11yDisabled::new(title, disabled).into_any_element());
         }
         // Where the theme states it, the menu's place against its title
@@ -4672,19 +4737,20 @@ impl Render for MenuBar {
         // reach.
         let toolkit = theme.as_ref().and_then(Toolkit::menu);
         let answers = matches!(toolkit, Some(Toolkit::Qt | Toolkit::WinUi));
+        let focus = self.focus.clone().tab_stop(winui && !disabled && count > 0);
         let own_focus = div()
             .absolute()
-            .track_focus(&self.focus)
+            .track_focus(&focus)
             .when(answers, |bar| bar.key_context(keys::MENU_BAR));
         let own_focus = if !answers {
             own_focus
         } else {
-            own_focus.on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+            own_focus.on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
                 let key = &event.keystroke;
                 let Some(lit) = this.lit.filter(|_| !key.modifiers.modified()) else {
                     return;
                 };
-                if winui(cx) {
+                if winui {
                     if this.title_key(lit, &key.key, window, cx) {
                         window.prevent_default();
                         cx.stop_propagation();
@@ -4747,8 +4813,9 @@ impl Render for MenuBar {
             // tried). A title takes its own press.
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|this, _, _, cx| {
-                    if this.lit.take().is_some() {
+                cx.listener(move |this, _, _, cx| {
+                    // WinUI 3's goes with the focus alone.
+                    if !winui && this.lit.take().is_some() {
                         this.restore = None;
                         cx.notify();
                     }
