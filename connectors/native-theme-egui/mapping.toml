@@ -2214,13 +2214,13 @@ leaf    = "button.border.color"
 verdict = "direct"
 sinks   = [
   { path = "visuals.widgets.inactive.bg_stroke.color" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", when = "no rule states the stroke for HOVER: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (T2: macos-tahoe)" },
-  { path = "visuals.widgets.active.bg_stroke.color", when = "no rule states the stroke for PRESSED: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (T2: macos-tahoe)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", when = "no rule states the stroke for HOVER: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (as under macos-tahoe)" },
+  { path = "visuals.widgets.active.bg_stroke.color", when = "no rule states the stroke for PRESSED: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (as under macos-tahoe)" },
   { path = "visuals.widgets.open.bg_stroke.color" },
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "button" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "button" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "button", when = "no rule states the stroke for HOVER: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (T2: macos-tahoe)" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "button", when = "no rule states the stroke for PRESSED: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (T2: macos-tahoe)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "button", when = "no rule states the stroke for HOVER: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (as under macos-tahoe)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "button", when = "no rule states the stroke for PRESSED: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (as under macos-tahoe)" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "button" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "button", variant = "disabled", when = "button.body(DISABLED).fill is stated and the outline is translucent and lies inside: drawn over the disabled fill (style::variants::outline_over); else the resting outline stays" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "scrollbar" },
@@ -2521,8 +2521,8 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "checkbox", variant = "selected" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "selected" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", variant = "selected", when = "no rule states the stroke for HOVER, alone or with CHECKED (the two queries, mapping::build::marked_box): egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (T2: adwaita, ios-13)" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", variant = "selected", when = "no rule states the stroke for PRESSED, alone or with CHECKED (the two queries, mapping::build::marked_box): egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (T2: adwaita, ios-13)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", variant = "selected", when = "no rule states the stroke for HOVER, alone or with CHECKED (the two queries, mapping::build::marked_box): egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (as under adwaita, ios-13)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", variant = "selected", when = "no rule states the stroke for PRESSED, alone or with CHECKED (the two queries, mapping::build::marked_box): egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (as under adwaita, ios-13)" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "checkbox", variant = "selected" },
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "checkbox", when = "no rule states the stroke for CHECKED: the checked box's outline is then the resting one, checkbox.indicator(NONE).stroke.color, which the unchecked box draws" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", when = "no rule states the stroke for CHECKED: the checked box's outline is then the resting one, checkbox.indicator(NONE).stroke.color, which the unchecked box draws" },
@@ -3079,8 +3079,8 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "radio", variant = "selected" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "radio", variant = "selected" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "radio", variant = "selected", when = "no rule states the stroke for HOVER, alone or with CHECKED (the two queries, mapping::build::marked_box): egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (T2: adwaita, ios-13)" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "radio", variant = "selected", when = "no rule states the stroke for PRESSED, alone or with CHECKED (the two queries, mapping::build::marked_box): egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (T2: adwaita, ios-13)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "radio", variant = "selected", when = "no rule states the stroke for HOVER, alone or with CHECKED (the two queries, mapping::build::marked_box): egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (as under adwaita, ios-13)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "radio", variant = "selected", when = "no rule states the stroke for PRESSED, alone or with CHECKED (the two queries, mapping::build::marked_box): egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (as under adwaita, ios-13)" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "radio", variant = "selected" },
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "radio", when = "no rule states the stroke for CHECKED: the checked circle's outline is then the resting one, radio.indicator(NONE).stroke.color, which the unchecked circle draws" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "radio", when = "no rule states the stroke for CHECKED: the checked circle's outline is then the resting one, radio.indicator(NONE).stroke.color, which the unchecked circle draws" },
@@ -4181,8 +4181,8 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "combo_box" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "combo_box" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "combo_box", when = "no rule states the stroke for HOVER: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (T2: macos-tahoe)" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "combo_box", when = "no rule states the stroke for PRESSED: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (T2: macos-tahoe)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "combo_box", when = "no rule states the stroke for HOVER: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (as under macos-tahoe)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "combo_box", when = "no rule states the stroke for PRESSED: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (as under macos-tahoe)" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "combo_box", when = "no rule states the stroke for OPEN; else combo_box.field(OPEN).stroke.color (style::roles::combo_box)" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "combo_box", variant = "disabled", when = "combo_box.field(DISABLED).fill is stated and the outline is translucent and lies inside: drawn over the disabled fill (style::variants::outline_over); else the resting outline stays" },
 ]
@@ -7165,11 +7165,11 @@ sinks   = [
 "spacing.scroll.active_handle_opacity"       = "as spacing.scroll.dormant_handle_opacity"
 "spacing.scroll.interact_handle_opacity"     = "as spacing.scroll.dormant_handle_opacity"
 "visuals.selection.stroke.width"   = "no native source; egui's 1.0 (§6.2)"
-"text_styles[Body].family"      = "always FontFamily::Proportional: the family reaches egui as bytes, never as a name (§8.1; T6(d))"
+"text_styles[Body].family"      = "always FontFamily::Proportional: the family reaches egui as bytes, never as a name (§8.1)"
 "text_styles[Small].family"     = "as text_styles[Body].family"
 "text_styles[Button].family"    = "as text_styles[Body].family"
 "text_styles[Heading].family"   = "as text_styles[Body].family"
-"text_styles[Monospace].family" = "always FontFamily::Monospace (§8.1; T6(d))"
+"text_styles[Monospace].family" = "always FontFamily::Monospace (§8.1)"
 "scroll_animation.points_per_second" = "the accessibility preference, not a theme leaf (§4.3)"
 "scroll_animation.duration.min"     = "as scroll_animation.points_per_second"
 "scroll_animation.duration.max"     = "as scroll_animation.points_per_second"

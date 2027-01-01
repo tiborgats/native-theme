@@ -451,7 +451,7 @@ pub(crate) fn render() -> String {
     );
     let _ = writeln!(
         md,
-        "One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; the 0.7.2 leaf the row described before the 0.8.0 cut beside it, a label. A `§N` that names no document cites the connector's design specification, `docs/archive/todo_v0.6.0_egui-connector-spec.md` in the repository. A sink is a base-style field; «scope» or «scope:variant» a role cell's field; \\[surface\\] a `Frame`'s; (of `leaf`) the leaf whose value it carries, on a row of two.\n"
+        "One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; the 0.7.2 leaf the row described before the 0.8.0 cut beside it, a label. A `§N` that names no document cites the connector's design specification, `docs/archive/todo_v0.6.0_egui-connector-spec.md` in the repository. A sink is a base-style field; «scope» or «scope:variant» a role cell's field; \\[surface\\] a `Frame`'s; (of `leaf`) the leaf whose value it carries, on a row of two. \"No style field\": none holds the value; the font plan, the plugin or a helper of the connector carries it, or a widget or the application reads it where it draws.\n"
     );
     let _ = writeln!(
         md,
@@ -504,7 +504,7 @@ pub(crate) fn render() -> String {
     for (g, (title, _)) in GROUPS.iter().enumerate() {
         let _ = writeln!(
             md,
-            "### {title}\n\n| home | 0.7.2 leaf | verdict | sinks, or the test of its route | note |\n|---|---|---|---|---|"
+            "### {title}\n\n| home | 0.7.2 leaf | verdict | sinks | note |\n|---|---|---|---|---|"
         );
         for (home, row) in manifest
             .rows
@@ -512,8 +512,8 @@ pub(crate) fn render() -> String {
             .filter(|(home, _)| group_of(home) == Some(g))
         {
             let mut route: Vec<String> = row.sinks.iter().map(sink_text).collect();
-            if let Some(test) = &row.tested_by {
-                route.push(format!("→ {test}"));
+            if row.tested_by.is_some() {
+                route.push("no style field".to_owned());
             }
             let mut note = Vec::new();
             if !row.only_on.is_empty() {
@@ -646,6 +646,25 @@ fn mapping_md_is_current() {
         CURRENT == want,
         "src/mapping.md differs from the render of mapping.toml; run `{REGENERATE}`"
     );
+}
+
+/// The table names no clause of the connector's tests (`T18(a)`, `mapping.toml`'s `tested_by`),
+/// which a reader of the crate's documentation cannot look up; a row without sinks says so.
+#[test]
+fn mapping_md_names_no_test_clause() {
+    let md = render();
+    let clause = |word: &str| {
+        let digits = word.strip_prefix('T').unwrap_or_default();
+        digits.starts_with(|c: char| c.is_ascii_digit())
+    };
+    let named: Vec<&str> = md
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| clause(word))
+        .collect();
+    assert!(named.is_empty(), "{named:?}");
+    let tested = Manifest::load().rows;
+    let tested = tested.values().filter(|row| row.tested_by.is_some());
+    assert_eq!(md.matches("| no style field |").count(), tested.count());
 }
 
 #[test]
