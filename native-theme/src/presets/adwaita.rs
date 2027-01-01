@@ -5324,6 +5324,9 @@ fn menu(
     menu.submenu_offset = Some([-MENU_PANEL_PADDING, 0.0]);
     // `menu.interaction`: gnome.md E35 (measured): GTK's popover menu
     menu.interaction = Some(MenuInteraction::GtkPopoverMenu);
+    // `menu.page_scroll`: gnome-rows.md GN-89.15 (measured): Page Down scrolls a menu of 60 items by
+    // 715, 0.9 of its view of 794
+    menu.page_scroll = Some(0.9);
     menu
 }
 

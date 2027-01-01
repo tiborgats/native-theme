@@ -93423,3 +93423,39 @@ scheme = "dark"
 at = "switch.on_mark(NONE).fill"
 value = "unstated"
 source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "KDE K1005"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu.scroll_step_ms"
+value = 50
+source = "kde-more.md K1005 (probe Q45): hovering a scroller scrolls one item about every 50 ms"
+
+[[entry]]
+row = "KDE K1005"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu.scroll_step_ms"
+value = 50
+source = "kde-more.md K1005 (probe Q45): hovering a scroller scrolls one item about every 50 ms"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.page_scroll"
+value = 0.9
+source = "gnome-rows.md GN-89.15, worked out: Page Down 715 of the view of 794 = 0.9"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.page_scroll"
+value = 0.9
+source = "gnome-rows.md GN-89.15, worked out: Page Down 715 of the view of 794 = 0.9"

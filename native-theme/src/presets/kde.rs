@@ -13313,6 +13313,9 @@ fn menu(
     // `menu.interaction`: kde-more.md K555 to K578, K629 to K636, K642 (measured): `QMenu` and the
     // `QMenuBar` it opens from, their keys, focus, letters and titles
     menu.interaction = Some(MenuInteraction::QMenu);
+    // `menu.scroll_step_ms`: kde-more.md K1005 (measured, probe Q45): a scroller under the pointer
+    // scrolls one item about every 50 ms
+    menu.scroll_step_ms = Some(50);
     // `menu.scroller`: kde-more.md K823 (measured, probe Q37, the style hints): `SH_Menu_Scrollable`
     // 1, `PM_MenuScrollerHeight` 10; K1005 (measured, probe Q45, light and dark at 1, light at 2):
     // no ground of its own, the menu's under it

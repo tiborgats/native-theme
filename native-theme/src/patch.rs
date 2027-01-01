@@ -1465,6 +1465,8 @@ widget_patch! {
             width_columns: [f32; 2] => sizes,
             check_shape: MarkShape => mark,
             submenu_arrow_shape: MarkShape => mark,
+            scroll_step_ms: u32 => positive,
+            page_scroll: f32 => unit,
         }
     }
 }

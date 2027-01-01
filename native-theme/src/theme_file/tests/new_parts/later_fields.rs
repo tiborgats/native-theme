@@ -3,7 +3,7 @@
 
 use super::*;
 
-use crate::patch::{ButtonPatch, SliderPatch, SwitchRule};
+use crate::patch::{ButtonPatch, MenuPatch, SliderPatch, SwitchRule};
 use crate::{ButtonInteraction, SliderInteraction};
 
 /// WinUI's, AppKit's and GTK's variant of a button's and a slider's interaction, by its name in a
@@ -41,6 +41,40 @@ parts_are_read_back! {
     a_switch_s_mark_for_on_is_read_back: switch.on_mark, SwitchRule;
     /// `switch.off_mark`.
     a_switch_s_mark_for_off_is_read_back: switch.off_mark, SwitchRule;
+}
+
+a_field_is_read_back! {
+    /// `menu.scroll_step_ms`; the page's part alone states none.
+    a_menu_scroller_s_time_is_read_back:
+    menu.scroll_step_ms = 50;
+    ThemePatch::new().widget_rules(WidgetPatchMap::new().menu(MenuPatch::new().scroll_step_ms(50)));
+    "[widgets.menu]\nscroll_step_ms = 50\n";
+    "[widgets.menu]\npage_scroll = 0.9\n"
+}
+
+a_field_is_read_back! {
+    /// `menu.page_scroll`; the scroller's time alone states none.
+    a_page_key_s_part_of_a_menu_is_read_back:
+    menu.page_scroll = 0.9;
+    ThemePatch::new().widget_rules(WidgetPatchMap::new().menu(MenuPatch::new().page_scroll(0.9)));
+    "[widgets.menu]\npage_scroll = 0.9\n";
+    "[widgets.menu]\nscroll_step_ms = 50\n"
+}
+
+/// The numbers a theme file is refused for, each by its path.
+#[test]
+fn numbers_out_of_their_range_are_refused() -> TestResult {
+    for (file, path) in [
+        (
+            "[widgets.menu]\nscroll_step_ms = 0\n",
+            "menu.scroll_step_ms",
+        ),
+        ("[widgets.menu]\npage_scroll = 1.5\n", "menu.page_scroll"),
+    ] {
+        let refused = invalid(ThemePatch::from_toml(file))?;
+        assert_eq!(refused, format!("widgets.{path}"), "{file}");
+    }
+    Ok(())
 }
 
 a_field_is_read_back! {

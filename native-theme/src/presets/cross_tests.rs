@@ -151,6 +151,22 @@ fn the_switch_marks_are_stated() {
     }
 }
 
+/// What a menu cut to its window scrolls by: Breeze's scroller one item every 50 ms (kde-more.md
+/// K1005), a page key of GTK's menu 0.9 of its view (gnome-rows.md GN-89.15). Without them each
+/// connector held numbers of its own.
+#[test]
+fn a_cut_menus_steps_are_stated() {
+    for (preset, theme) in every_theme() {
+        let want = match preset {
+            Preset::KdeBreeze => (Some(50), None),
+            Preset::Adwaita => (None, Some(0.9)),
+            _ => (None, None),
+        };
+        let menu = &theme.menu;
+        assert_eq!((menu.scroll_step_ms, menu.page_scroll), want, "{preset:?}");
+    }
+}
+
 /// Tab reaches macOS' controls with Full Keyboard Access on alone (macos-rows.md F2F-1.1, F2F-1.2),
 /// as it does the tool bar's buttons; off and not read are the same. Without the system's answer
 /// laid over it every button stayed a Tab stop.

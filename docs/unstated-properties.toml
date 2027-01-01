@@ -1809,3 +1809,27 @@ presets = ["macos-*"]
 properties = ["switch.off_mark"]
 row = "measured/macos-rows.md MAC-53.3"
 reason = "the ring of a switch that is off: the width of its line was not read, and without it the colour read is a lower bound alone"
+
+[[reason]]
+presets = ["adwaita", "windows-11", "macos-*"]
+properties = ["menu.scroll_step_ms"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "how fast a scroller steps was read for KDE alone: no row of this platform names it"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["menu.page_scroll"]
+row = "kde-more.md K1005, K1092"
+reason = "a menu's page keys go by its rows, as menu.interaction says, and not by a part of the view"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["menu.page_scroll"]
+row = "windows.md E50"
+reason = "the page keys of a menu are menu.interaction's: no part of the view"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["menu.page_scroll"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "no row of this platform names what a page key does to a menu"

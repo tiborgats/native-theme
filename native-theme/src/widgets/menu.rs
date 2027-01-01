@@ -352,6 +352,17 @@ pub struct MenuWidget {
     /// width (WinUI's glyph E974). `None` where no source states it:
     /// `Marks::arrow`.
     pub submenu_arrow_shape: Option<MarkShape>,
+    /// How often a [`scroller`](Self::scroller) under the pointer scrolls the
+    /// menu one step, in milliseconds; `None` where no source states it (the
+    /// toolkit's own). How far a step goes is
+    /// [`interaction`](Self::interaction)'s.
+    pub scroll_step_ms: Option<u32>,
+    /// The part of its view, `0.0..=1.0`, by which Page Up and Page Down
+    /// scroll a menu cut to its window, where
+    /// [`interaction`](Self::interaction) has the page keys scroll the menu
+    /// and not move over its items ([`MenuInteraction::GtkPopoverMenu`]);
+    /// `None` where no source states it (the toolkit's own).
+    pub page_scroll: Option<f32>,
     pub(crate) panel: PartRules,
     pub(crate) item: PartRules,
     pub(crate) item_label: TextRules,
@@ -425,6 +436,8 @@ impl MenuWidget {
             width_columns: None,
             check_shape: None,
             submenu_arrow_shape: None,
+            scroll_step_ms: None,
+            page_scroll: None,
             panel,
             item,
             item_label,
