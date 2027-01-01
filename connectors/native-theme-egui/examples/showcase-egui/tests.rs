@@ -1312,8 +1312,10 @@ fn a_press_on_the_side_bars_resize_corner_keeps_its_width() -> Result<(), String
     Ok(())
 }
 
-/// The rows of the Overlays page's menu "With icon" touch, as a menu's, and their texts start at
-/// one place, over every preset the menu is shown under.
+/// The rows of the Overlays page's menu "With icon" stand as a menu's, the margins
+/// `menu.item(NONE)` states under the one and over the next between them (windows-11's 2 and 2),
+/// touching where it states none, and their texts start at one place, over every preset the menu
+/// is shown under.
 #[cfg(feature = "material-icons")]
 #[test]
 fn the_icon_menus_rows_stand_as_a_menus() -> Result<(), String> {
@@ -1355,8 +1357,15 @@ fn the_icon_menus_rows_stand_as_a_menus() -> Result<(), String> {
             .zip(rows.iter().skip(1))
             .map(|(a, b)| b.top() - a.bottom())
             .collect();
-        if gaps.iter().any(|gap| gap.abs() > 0.6) {
-            wrong.push(format!("{preset}: the rows {gaps:?} apart"));
+        let want = harness
+            .state()
+            .atlas
+            .resolved(egui::Theme::Light)
+            .map(|r| r.menu.item(native_theme::WidgetState::NONE).margin)
+            .map(|margin| margin.bottom + margin.top)
+            .ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?;
+        if gaps.iter().any(|gap| (gap - want).abs() > 0.6) {
+            wrong.push(format!("{preset}: the rows {gaps:?} apart, not {want}"));
         }
         if (a.left() - b.left()).abs() > 0.6 || (a.left() - c.left()).abs() > 0.6 {
             wrong.push(format!("{preset}: the texts at {a:?}, {b:?}, {c:?}"));
@@ -7952,12 +7961,12 @@ fn the_basic_page_applies_the_per_call_leaves() -> Result<(), String> {
 /// M9-106 and M9-108: the per-call leaves the connector leaves to the application
 /// (`src/mapping.md`: `dialog.panel.min_size`, `dialog.panel.max_size`,
 /// `button.body(NONE).min_size[0]` and `input.field(NONE).min_size[1]`, DERIVED) reach the palette pages
-/// as they reach Basic. Under windows-11 set directly, which states every one: the Overlays
-/// page's modal is at least the 0.8.0 theme's `dialog.panel.min_size` and at most its
+/// as they reach Basic. Under windows-11 set directly, which states every one but the buttons'
+/// least width, patched here: the Overlays page's modal is at least the 0.8.0 theme's `dialog.panel.min_size` and at most its
 /// `max_size`, under a patch whose least width is past the unpatched preset's
 /// `dialog.panel.max_size[0]`; every `Role::Button` kind of the Buttons and Overlays pages built with
-/// `Button::new` is at least the 0.8.0 theme's `button.body(NONE).min_size[0]` wide, there and
-/// under kde-breeze, whose minimum is wider than egui's buttons; and every `TextEdit (…)` of the
+/// `Button::new` is at least the 0.8.0 theme's `button.body(NONE).min_size[0]` wide, there,
+/// under adwaita and under kde-breeze, whose minimum is wider than egui's buttons; and every `TextEdit (…)` of the
 /// Inputs page at least `input.field(NONE).min_size[1]` tall, there and under adwaita and
 /// material-3, whose fields are taller than egui's. egui's own kinds and its small button keep egui's sizes, as the gpui showcase's small
 /// button keeps gpui-component's, each saying so under *Not themeable*.
@@ -8019,8 +8028,8 @@ fn palette_pages_per_call_leaves() -> Result<(), String> {
         Ok(())
     };
 
-    // windows-11's buttons are as wide as its 64 px already; kde-breeze's 82 px is wider.
-    for preset in ["windows-11", "kde-breeze"] {
+    // adwaita's buttons are as wide as its 50 px already; kde-breeze's 82 px is wider.
+    for preset in ["adwaita", "kde-breeze"] {
         let harness = open_page_under(Page::Buttons, egui::Theme::Light, preset);
         wide_enough(
             &harness,
@@ -8044,23 +8053,27 @@ fn palette_pages_per_call_leaves() -> Result<(), String> {
     }
 
     // windows-11's `dialog.panel` widths patched past the unpatched preset's
-    // `dialog.panel.max_size[0]`, so a modal sized by the unpatched extents is too narrow
+    // `dialog.panel.max_size[0]`, so a modal sized by the unpatched extents is too narrow; its
+    // buttons, which state no least width, given one wider than their texts
     let mut plain_max_w = None;
     let (mut harness, r) = open_patched(Page::Overlays, egui::Theme::Light, "windows-11", |r| {
-        use native_theme::{DialogPatch, PartPatch, ThemePatch, WidgetPatchMap};
+        use native_theme::{ButtonRule, DialogPatch, PartPatch, ThemePatch, WidgetPatchMap};
+        let [_, button_h] = r.button.body(native_theme::WidgetState::NONE).min_size;
         let [max_w, _] = r.dialog.panel.max_size;
         plain_max_w = max_w;
         let min_w = max_w? + 50.0;
         Some(
-            ThemePatch::new().widget_rules(
-                WidgetPatchMap::new().dialog(
-                    DialogPatch::new().panel(
-                        PartPatch::new()
-                            .min_size([Some(min_w), r.dialog.panel.min_size[1]])
-                            .max_size([Some(min_w + 50.0), r.dialog.panel.max_size[1]]),
+            ThemePatch::new()
+                .widget_rules(
+                    WidgetPatchMap::new().dialog(
+                        DialogPatch::new().panel(
+                            PartPatch::new()
+                                .min_size([Some(min_w), r.dialog.panel.min_size[1]])
+                                .max_size([Some(min_w + 50.0), r.dialog.panel.max_size[1]]),
+                        ),
                     ),
-                ),
-            ),
+                )
+                .button(ButtonRule::new().body(PartPatch::new().min_size([Some(150.0), button_h]))),
         )
     })?;
     let panel = &r.dialog.panel;
@@ -12702,8 +12715,8 @@ fn menu_bar_takes_the_toolbar_fill_and_its_open_title_the_open_fill() -> Result<
 /// `menu.panel(NONE).padding` on each side the theme states it, else by
 /// `popover.panel.padding`, inside the popup's line, `menu.panel(NONE)`'s stroke where the
 /// theme states it, else `popover.panel`'s: kde-breeze light 3 + 1 from the frame's edge on
-/// the top and the left; adwaita states no menu panel padding, and its item lies
-/// `popover.panel.padding` inside the line. Under kde-breeze with the menu panel's stroke
+/// the top and the left; material-3 states no menu panel padding and no line, and its item lies
+/// `popover.panel.padding` inside the popover's line, patched to 1 px. Under kde-breeze with the menu panel's stroke
 /// patched to magenta and its padding to twice the preset's, which the
 /// unpatched `menu.panel(NONE)` stroke colour and padding are not, the frame is drawn in the
 /// patched line and the item lies twice as far inside it. The frame is the `Shape::Rect` egui
@@ -12718,7 +12731,8 @@ fn the_open_menu_insets_its_first_item_by_the_panel_padding() -> Result<(), Stri
 fn open_menu_insets_first_item() -> Result<(), String> {
     use crate::demo::drawn_fill;
     use native_theme::{
-        Color, Edges, MenuRule, PartPatch, ResolvedTheme, Stroke, ThemePatch, WidgetState,
+        Color, Edges, MenuRule, PartPatch, PopoverPatch, ResolvedTheme, Stroke, ThemePatch,
+        WidgetPatchMap, WidgetState,
     };
     use native_theme_egui::{padding_of, stroke_color_of, stroke_width_of};
     fn walk(shape: &egui::Shape, out: &mut Vec<egui::epaint::RectShape>) {
@@ -12797,20 +12811,26 @@ fn open_menu_insets_first_item() -> Result<(), String> {
             egui::vec2(side(3, "left")?, side(0, "top")?),
         ))
     }
-    for preset in ["kde-breeze", "adwaita"] {
-        let mut harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
-        let r = harness
-            .state()
-            .atlas
-            .resolved(egui::Theme::Light)
-            .ok_or(format!("{preset}: no 0.8.0 theme installed"))?
-            .clone();
-        let menu = padding_of(&r.menu.panel(WidgetState::NONE));
+    for preset in ["kde-breeze", "material-3"] {
+        let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, preset, |_| {
+            let lined =
+                PartPatch::new().stroke(Stroke::uniform(1.0, Color::new(0.0, 0.0, 1.0, 1.0)));
+            let popover = PopoverPatch::new().panel(lined);
+            Some(match preset {
+                "material-3" => {
+                    ThemePatch::new().widget_rules(WidgetPatchMap::new().popover(popover))
+                }
+                _ => ThemePatch::new(),
+            })
+        })?;
+        let own = r.menu.panel(WidgetState::NONE);
+        let menu = padding_of(&own);
+        assert_eq!(stroke_width_of(&r.popover.panel), Some(1.0), "{preset}");
         if preset == "kde-breeze" {
             assert_eq!(menu, [Some(3.0); 4], "{preset}: menu.panel(NONE).padding");
-            assert_eq!(stroke_width_of(&r.popover.panel), Some(1.0));
         } else {
             assert_eq!(menu, [None; 4], "{preset} states no menu panel padding");
+            assert_eq!(stroke_width_of(&own), None, "{preset} states no menu line");
         }
         let (inset, want) = inset(&mut harness, &r, preset)?;
         assert!(
@@ -16522,7 +16542,7 @@ fn the_column_rule_counts_an_unstated_tab_gap_as_the_rows_own() -> Result<(), St
 }
 
 /// The Basic page's tabs on the 0.8.0 model (`demo::TabLook::of`): under each bundled preset
-/// that leaves `tab.item_gap` unstated (ios-13, macos-monterey, macos-tahoe, material-3), the two
+/// that leaves `tab.item_gap` unstated (ios-13, the macOS presets, material-3), the two
 /// tabs stand the tab scope's own `item_spacing.x` apart (0.8.0 spec §10 rule 0), the gap egui lays
 /// a row's widgets out by and where stated the connector's `layout.widget_gap`, not side by side
 /// as 0.7.2 drew them, and the bar's Widget Info names it; under one stating it (kde-breeze),
@@ -16596,7 +16616,13 @@ fn basic_tabs_gap_apart() -> Result<(), String> {
     }
     assert_eq!(
         unstated,
-        ["macos-monterey", "macos-tahoe", "material-3", "ios-13"],
+        [
+            "macos-monterey",
+            "macos-tahoe",
+            "macos-golden-gate",
+            "material-3",
+            "ios-13"
+        ],
         "the presets leaving tab.item_gap unstated"
     );
     let stock = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
