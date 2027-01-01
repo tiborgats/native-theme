@@ -410,7 +410,7 @@ impl TabLook {
     /// ([`part_focus`](super::part_focus)). The ring is a band over the
     /// tab's fills, against the tab's edge and inside it, in the ring's
     /// stated `corners` where it states them, else in the tab's own. An
-    /// `offset` other than minus the stroke's width, the one that puts the
+    /// `offset`, or an `offset_sides`, other than minus the stroke's width, the one that puts the
     /// stroke's band against the edge inside the tab (0.8.0 spec §2,
     /// `FocusIndicator`), is not drawn: the tabs' row scrolls sideways and
     /// clips its tabs, so a band placed outside a tab would lose its part
@@ -440,7 +440,7 @@ impl TabLook {
             Ok(None) => return Vec::new(),
             Err(unmapped) => return vec![unmapped],
         };
-        if ring.offset == -ring.width {
+        if [ring.offset, ring.sides] == [-ring.width; 2] {
             Vec::new()
         } else {
             vec![Unmapped(homes.offset)]
@@ -2362,7 +2362,7 @@ impl RenderOnce for TabBar {
                             let outer = (focused == Some(ix)).then(|| {
                                 super::band(
                                     edges,
-                                    0.,
+                                    [0.; 2],
                                     Some(super::FOCUS_RING_SELECTOR),
                                     &super::ring_band(radii, ring.width, ring.color),
                                 )
@@ -2373,12 +2373,13 @@ impl RenderOnce for TabBar {
                                     .map(|(color, width)| {
                                         super::band(
                                             edges,
-                                            -ring.width,
+                                            [-ring.width; 2],
                                             Some(super::FOCUS_RING_INNER_SELECTOR),
                                             &super::ring_band(inner_radii, width, color),
                                         )
                                     });
-                            tab.children(outer).children(inner)
+                            let bands = outer.into_iter().chain(inner);
+                            tab.children(super::ring_stay::staying(ring.stay, bands))
                         },
                     )
                     // Right to left, the last tab, the leftmost, takes the free

@@ -1350,12 +1350,12 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["caret.blink_on_ms"],
-        "gpui: Theme::cursor_blink, which apply installs (lib.rs, caret_blink): each phase half of caret_blink_on and caret_blink_off together, as gpui-base blinks in equal phases (gpui-base/input/base/blink_cursor.rs, CursorBlink::blinking); upstream's 500ms where the theme states no blink",
+        "gpui: Theme::cursor_blink, which apply installs (lib.rs, caret_blink): each phase half of caret_blink_on and caret_blink_off together, as gpui-base blinks in equal phases (gpui-base/input/base/blink_cursor.rs, CursorBlink::blinking); native_theme_gpui::widgets::TextField shows its caret for the stated time itself where the two differ or the theme states a fade (widgets/caret.rs, Blink); upstream's 500ms where the theme states no blink",
     ),
     (
         "",
         &["caret.blink_off_ms"],
-        "gpui: Theme::cursor_blink: steady where it is 0 (CursorBlink::steady), else its half of the phase; upstream's 500ms where the theme states no blink",
+        "gpui: Theme::cursor_blink: steady where it is 0 (CursorBlink::steady), else its half of the phase; native_theme_gpui::widgets::TextField hides its caret for the stated time itself where the two differ or the theme states a fade (widgets/caret.rs, Blink); upstream's 500ms where the theme states no blink",
     ),
     (
         "",

@@ -25,7 +25,9 @@ mod scene_read;
 use scene_read::{part_quads, scene_quads};
 
 mod button;
+mod caret;
 mod code_editor;
+mod container_ring;
 mod diff_rem;
 mod drop_down;
 mod expander;
@@ -54,6 +56,7 @@ mod part_frame;
 mod progress;
 mod radio_ring;
 mod ring_corners;
+mod ring_timeout;
 mod root_text;
 mod rounding;
 mod scroll_bars;

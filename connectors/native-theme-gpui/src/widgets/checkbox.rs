@@ -660,7 +660,8 @@ impl Parts {
         self.offer(mark, round, &focus_handle, window, cx);
         let focused = focus_handle.is_focused(window);
         let seen = super::focus_seen((self.id.clone(), "focus-visible"), focused, window, cx);
-        // The indicator's own ring where stated, round it; else the global ring, round the row.
+        // The indicator's own ring where stated, round it; the container's where stated, round
+        // the row; where neither states one the global ring, round the row.
         let at = super::checked_disabled(checked, disabled);
         let part = move |r: &native_theme::ResolvedTheme, focus| {
             if round {
@@ -677,13 +678,11 @@ impl Parts {
         };
         // Read again: the keyed states took `cx` mutably.
         let theme = ThemeSource::of(cx);
-        let own = match (theme, seen) {
-            (Some(ThemeSource::Next(r)), Some(by_key)) => super::states_own_focus(r, by_key, part),
-            _ => false,
+        let (indicator_ring, row_ring) = match (theme, seen) {
+            (Some(theme), Some(by_key)) => rings(theme, by_key, part, homes, (round, at)),
+            _ => (None, None),
         };
-        let ring =
-            seen.and_then(|key| theme?.ring(key, super::OwnTrigger::KeyboardOnly, part, homes));
-        let (indicator_ring, row_ring) = if own { (ring, None) } else { (None, ring) };
+        let corners = theme.and_then(|theme| container_corners(theme, round, at));
         let around = match theme {
             Some(ThemeSource::Next(r)) => Around::of(r, round, at),
             None => Around::default(),
@@ -742,8 +741,9 @@ impl Parts {
             .items_center()
             .gap(look.label_gap)
             // The row the focus ring follows, as gpui-component rounds it
-            // (checkbox.rs:345).
+            // (checkbox.rs:345), or as the theme rounds the container.
             .rounded(px(f32::from(cx.theme().radius) / 2.))
+            .when_some(corners, super::frame::rounded)
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .opacity(look.opacity)
             .relative()
@@ -1007,6 +1007,60 @@ pub(super) fn mixed_state(
                 .contains(PartStated::FOCUS)
         });
     if mixed && ruled { state } else { at }
+}
+
+/// The rings a focused check box, or a radio where `round`, draws at the
+/// state `at`, its focus `by_key` or not: round its indicator, `part` at
+/// `homes`, the one the theme states for it, and round its row the one it
+/// states for the container. Where it states a focus for neither, the
+/// theme's own ring goes round the row.
+fn rings(
+    theme: ThemeSource<'_>,
+    by_key: bool,
+    part: impl Fn(&native_theme::ResolvedTheme, native_theme::WidgetState) -> native_theme::PartStyle,
+    homes: super::RingHomes,
+    (round, at): (bool, native_theme::WidgetState),
+) -> (Option<super::FocusRing>, Option<super::FocusRing>) {
+    let ThemeSource::Next(r) = theme;
+    let whole = |r: &native_theme::ResolvedTheme, focus: native_theme::WidgetState| {
+        container(r, round, focus | at)
+    };
+    let whole_homes = if round {
+        super::RingHomes::RADIO_CONTAINER
+    } else {
+        super::RingHomes::CHECKBOX_CONTAINER
+    };
+    let trigger = super::OwnTrigger::KeyboardOnly;
+    let own = super::states_own_focus(r, by_key, &part);
+    let round_row = !own || super::states_own_focus(r, by_key, whole);
+    (
+        own.then(|| theme.ring(by_key, trigger, &part, homes))
+            .flatten(),
+        round_row
+            .then(|| theme.ring(by_key, trigger, whole, whole_homes))
+            .flatten(),
+    )
+}
+
+/// The corners the theme states for the container of a check box, or of a
+/// radio where `round`, at the state `at`, top left, top right, bottom
+/// right, bottom left.
+fn container_corners(
+    theme: ThemeSource<'_>,
+    round: bool,
+    at: native_theme::WidgetState,
+) -> Option<[f32; 4]> {
+    let ThemeSource::Next(r) = theme;
+    let part = container(r, round, at);
+    let home = if round {
+        "radio.container.corners"
+    } else {
+        "checkbox.container.corners"
+    };
+    part.stated
+        .contains(native_theme::PartStated::CORNERS)
+        .then(|| super::ring_corners(&part.corners, home).ok())
+        .flatten()
 }
 
 /// gpui-component's mark, the polyline through `points` of its icon's view
@@ -1888,6 +1942,12 @@ fn indicator_and_label(
 /// unchecked; the mixed mark's squares appear when that time has passed, as
 /// Breeze draws them (K52).
 ///
+/// Focused, it is ringed round its indicator where the theme states a ring
+/// for `checkbox.indicator`, and round its row, the indicator with its label,
+/// where it states one for `checkbox.container`; the theme's own ring,
+/// `focus_ring`, goes round the row where it states a focus for neither. A
+/// line stated for the container is drawn under the label.
+///
 /// Controlled, as gpui-component's: [`Checkbox::on_change`] receives the
 /// requested value, and the owner writes it back. Its `Styled` style refines
 /// the row, after the widget's own: the row's layout, box and spacing; the
@@ -2105,8 +2165,9 @@ impl RenderOnce for Checkbox {
 /// (radio.rs:259), drawn as [`Checkbox`]'s mark is: stroked by the connector
 /// at `checkbox.checkmark(NONE).stroke_width` where the theme states it, else
 /// gpui-component's `IconName::Check` through the application's icon
-/// resolver (`gpui_component::set_icon_resolver`). Its `Styled` style
-/// refines the row, as [`Checkbox`]'s does.
+/// resolver (`gpui_component::set_icon_resolver`). Its focus is shown as
+/// [`Checkbox`]'s, from `radio.indicator` and `radio.container`. Its `Styled`
+/// style refines the row, as [`Checkbox`]'s does.
 pub struct Radio {
     parts: Parts,
     position: Option<(usize, usize)>,
