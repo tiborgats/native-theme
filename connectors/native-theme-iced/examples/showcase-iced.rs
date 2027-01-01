@@ -6441,8 +6441,9 @@ fn list_frame_room(r: &native_theme::ResolvedTheme) -> f32 {
 /// drawn at rest, its content at the start, and where its handle is, as the
 /// connector's `widgets::scroll` places them: the groove in the room the
 /// scroll area keeps beside the rows' view, less `scrollbar.track`'s margins
-/// at its top and its bottom, the handle in it as long as the view's
-/// share of the rows, at least `scrollbar.min_thumb_length`, and
+/// at its top and its bottom, the handle in it, less the track's padding
+/// there, as long as the view's share of the rows, at least
+/// `scrollbar.min_thumb_length`, less its own margins there, and
 /// [`bar_widths`] wide, `scrollbar.thumb`'s margin from the view's edge, or
 /// centred in the groove inside its line where that is unstated. `None` where
 /// the bar floats (`scrollbar.overlay_mode`): it is then drawn under the
@@ -6463,12 +6464,12 @@ fn list_bar_parts(
     }
     let upright = StyleQuery::new(WidgetState::NONE).orientation(Orientation::Vertical);
     let track = r.scrollbar.track(upright);
-    let end = |side: PartStated, margin: f32| {
-        let stated = track.stated.contains(side).then_some(margin);
+    let side = |part: &PartStyle, side: PartStated, distance: f32| {
+        let stated = part.stated.contains(side).then_some(distance);
         stated.unwrap_or_default()
     };
-    let top = end(PartStated::MARGIN_TOP, track.margin.top);
-    let bottom = end(PartStated::MARGIN_BOTTOM, track.margin.bottom);
+    let top = side(&track, PartStated::MARGIN_TOP, track.margin.top);
+    let bottom = side(&track, PartStated::MARGIN_BOTTOM, track.margin.bottom);
     let groove = iced::Rectangle {
         x: if r.context.direction == Direction::Rtl {
             area.x
@@ -6481,12 +6482,15 @@ fn list_bar_parts(
     };
     let (_, thumb) = bar_widths(r);
     let (before, after) = groove_line(r);
-    let long = (groove.height * view.height / rows.height)
+    let part = r.scrollbar.thumb(upright);
+    let before_run = side(&track, PartStated::PADDING_TOP, track.padding.top);
+    let after_run = side(&track, PartStated::PADDING_BOTTOM, track.padding.bottom);
+    let run = (groove.height - before_run - after_run).max(0.0);
+    let long = (run * view.height / rows.height)
         .max(r.scrollbar.min_thumb_length)
-        .min(groove.height);
-    let part = r
-        .scrollbar
-        .thumb(StyleQuery::new(WidgetState::NONE).orientation(Orientation::Vertical));
+        .min(run);
+    let above = side(&part, PartStated::MARGIN_TOP, part.margin.top);
+    let below = side(&part, PartStated::MARGIN_BOTTOM, part.margin.bottom);
     let over = match r.context.direction {
         Direction::Rtl if part.stated.contains(PartStated::MARGIN_LEFT) => part.margin.left,
         Direction::Ltr if part.stated.contains(PartStated::MARGIN_RIGHT) => {
@@ -6496,9 +6500,9 @@ fn list_bar_parts(
     };
     let handle = iced::Rectangle {
         x: groove.x + over,
+        y: groove.y + before_run + above,
         width: thumb,
-        height: long,
-        ..groove
+        height: (long - above - below).max(0.0),
     };
     Some((groove, handle))
 }

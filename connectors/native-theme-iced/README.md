@@ -1435,8 +1435,11 @@ let controls: Column<'_, Message> = column![
   the pointer keeping the whole; beginning and ending `scrollbar.track`'s
   margins inside the bar's two ends, the top and the bottom one of an upright
   bar, the left and the right one of a flat one, the handle running within
-  it and the pointer keeping the whole), the handle at least
-  `scrollbar.min_thumb_length` long in `scrollbar.thumb`'s state off the bar,
+  it, `scrollbar.track`'s padding there from its ends, and the pointer
+  keeping the whole), the handle at least
+  `scrollbar.min_thumb_length` long, `scrollbar.thumb`'s margins at the bar's
+  ends counted in that length and held by a press but not drawn, in
+  `scrollbar.thumb`'s state off the bar,
   on the groove, on the handle and held, its shadows round it in the states
   that state them (macOS 15's line of one pixel), each in iced's own corners
   and the handle in iced's own colour where the theme states none, the groove and the
@@ -2898,10 +2901,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   (`styles::scrollable`, `styles::scrollbar`) cannot draw a line on one edge
   of the groove, paint the groove narrower than it is
   (`scrollbar.track_painted_width`) or shorter than its view
-  (`scrollbar.track`'s margins at its ends), tell the pointer on the groove from the
-  pointer on the handle, draw a bar in another width under the pointer (it
+  (`scrollbar.track`'s margins at its ends), keep the handle from its ends
+  (the track's padding, the handle's own margins), tell the pointer on the
+  groove from the pointer on the handle, draw a bar in another width under the pointer (it
   keeps the one at rest), or hold the handle to a least length (iced keeps
-  2 px); the scroll area `widgets::scroll` draws its own bars with all six;
+  2 px); the scroll area `widgets::scroll` draws its own bars with all seven;
   `iced_aw`'s
   `Sidebar` and `SelectionList` styles (`styles::aw::selection_list`) have
   no border radius, and a `SelectionList` row's highlight is a square,
