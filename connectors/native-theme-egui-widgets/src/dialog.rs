@@ -77,16 +77,16 @@ use width::{Needs, Width};
 /// Else it is egui's `Area`, which starts at `spacing.default_area_size`.
 ///
 /// **Coming and going.** Call it every pass with [`Self::open`], as `egui::Window::open`: it
-/// comes in by `dialog.entrance` over `dialog.entrance_transition` and leaves the same way back
-/// over `dialog.exit_transition`, its scrim with it, and [`Self::show`] answers `None` from the
-/// pass it is gone. While it leaves it takes no click, no key and no focus, and neither does the
-/// window under it, which gets back the focus it had when the dialog opened once the dialog is
-/// gone; where one dialog takes another's place, once the last of them is.
+/// comes in by `dialog.entrance` over `dialog.entrance_transition`, its opacity over
+/// `dialog.entrance_fade_transition` where the theme states that, and leaves the same way back
+/// over `dialog.exit_transition`, its scrim's opacity with its own, and [`Self::show`] answers
+/// `None` from the pass it is gone. While it leaves it takes no click, no key and no focus, and
+/// neither does the window under it, which gets back the focus it had when the dialog opened once
+/// the dialog is gone; where one dialog takes another's place, once the last of them is.
 /// Under `ScaleFade` it grows from `dialog.entrance_scale` of its size about its middle, past its
 /// size where the curve overshoots, its scrim as large as ever; where the theme states no such
-/// scale it fades alone. Under less motion
-/// than full it is there, and gone, at once. A dialog called only while it is open has no way
-/// out.
+/// scale it fades alone. Under less motion than full it is there, and gone, at once. A dialog
+/// called only while it is open has no way out.
 ///
 /// **Closing.** With [`Self::on_close`], Escape, a click outside the panel (its release),
 /// `Ui::close` in an area and the close button call it, and the program then passes `false` to
@@ -758,12 +758,13 @@ fn from_outer_edge(padding: egui::Margin, width: f32, end: End) -> egui::Margin 
     )
 }
 
-/// How the dialog enters and leaves: the distance it rises, and its two motions; `None` where
-/// the theme states no way in.
+/// How the dialog enters and leaves: the distance it rises, its rise's or growth's motion, its
+/// opacity's as it enters, and the one both leave by; `None` where the theme states no way in.
 #[derive(Clone, Copy, Debug)]
 struct Way {
     rise: Option<f32>,
     entrance: Option<Motion>,
+    fade: Option<Motion>,
     exit: Option<Motion>,
 }
 
@@ -780,6 +781,10 @@ impl Way {
         Some(Self {
             rise,
             entrance: motion(d.entrance_transition, "dialog.entrance_transition"),
+            fade: motion(
+                d.entrance_fade_transition.or(d.entrance_transition),
+                "dialog.entrance_fade_transition",
+            ),
             exit: motion(d.exit_transition, "dialog.exit_transition"),
         })
     }
@@ -918,6 +923,7 @@ impl<'a> Dialog<'a> {
             self.id.with(("native-theme-dialog", ctx.viewport_id())),
             ctx.cumulative_pass_nr(),
         );
+        let opacity_key = key.with("opacity");
         let layer = egui::Modal::default_area(self.id).layer();
         let last = ctx
             .data(|d| d.get_temp::<Kept>(key))
@@ -944,19 +950,21 @@ impl<'a> Dialog<'a> {
             }
             // it comes from nothing
             let _: f32 = fade(ctx, key, 0.0, None);
+            let _: f32 = fade(ctx, opacity_key, 0.0, None);
             Kept::new(pass)
         });
         kept.pass = pass;
         stack::shown(ctx, key, !self.open);
         let way = r.and_then(Way::of);
-        let (end, motion) = if self.open {
-            (1.0, way.and_then(|way| way.entrance))
+        let (end, motions) = if self.open {
+            (1.0, way.map(|way| [way.entrance, way.fade]))
         } else {
-            (0.0, way.and_then(|way| way.exit))
+            (0.0, way.map(|way| [way.exit; 2]))
         };
+        let [moves, fades] = motions.unwrap_or_default();
         // past its ends where the curve overshoots them
-        let gone = fade(ctx, key, end, motion);
-        let opacity = gone.clamp(0.0, 1.0);
+        let gone = fade(ctx, key, end, moves);
+        let opacity = fade(ctx, opacity_key, end, fades).clamp(0.0, 1.0);
         // gone where it has faded out, but under a theme not in the pass it leaves in: that one
         // lays it out unseen once, after its focus is given up, so a field in it sees the focus
         // leave and sets what was typed, as KDE's spin box does as its dialog closes
@@ -1168,10 +1176,10 @@ impl<'a> Dialog<'a> {
             let laid = response.inner.1.size();
             egui::Rect::from_center_size(middle, egui::vec2(laid.x * scale, laid.y * scale))
         });
-        if opacity < 1.0 || off_pixel != egui::Vec2::ZERO || size.is_some() {
-            let rise = way.and_then(|way| way.rise).filter(|_| opacity < 1.0);
+        let rise = way.and_then(|way| way.rise).filter(|_| gone < 1.0);
+        if opacity < 1.0 || off_pixel != egui::Vec2::ZERO || size.is_some() || rise.is_some() {
             let offset = rise.map_or(egui::Vec2::ZERO, |rise| {
-                egui::vec2(0.0, (1.0 - opacity) * rise)
+                egui::vec2(0.0, (1.0 - gone.max(0.0)) * rise)
             });
             let offset = egui::vec2(offset.x + off_pixel.x, offset.y + off_pixel.y);
             draw_layer_scaled_at(ctx, (layer, from), opacity, offset, size);

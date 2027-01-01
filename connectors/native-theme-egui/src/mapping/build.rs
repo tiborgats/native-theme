@@ -6,10 +6,10 @@
 //! rule 0); a place a note names is the home's.
 
 use native_theme::{
-    ButtonQuery, CheckboxWidget, Color, CornerRadius, FocusIndicator, FocusKind, FocusTrigger,
-    IconStated, IconStyle, ListKind, ListQuery, ListVariant, Orientation, Paint, PartStated,
-    PartStyle, Preset, ResolvedTheme, Stroke, StyleQuery, TabQuery, TabWidget, TextStated,
-    TextStyle, Timing, ToolsAreaPlacement, WidgetState, WindowState,
+    ButtonQuery, CheckboxWidget, Color, CornerRadius, Direction, FocusIndicator, FocusKind,
+    FocusTrigger, IconStated, IconStyle, ListKind, ListQuery, ListVariant, Orientation, Paint,
+    PartStated, PartStyle, Preset, ResolvedTheme, Stroke, StyleQuery, TabQuery, TabWidget,
+    TextStated, TextStyle, Timing, ToolsAreaPlacement, WidgetState, WindowState,
 };
 
 use super::{Mapped, Unmapped, padding_of, radius_of, reads, stroke_width_of};
@@ -466,6 +466,22 @@ pub(crate) fn font_texts(r: &ResolvedTheme) -> Vec<(&'static str, TextStyle, cra
     ]
 }
 
+/// The distance between an upright scroll bar's thumb and the view's edge at `query`, with its
+/// home ([`crate::scroll::edge_margin`]).
+fn thumb_margin(r: &ResolvedTheme, query: StyleQuery) -> Read<f32> {
+    let direction = r.context.direction;
+    let thumb = r.scrollbar.thumb(query);
+    let margin = crate::scroll::edge_margin(&thumb, Orientation::Vertical, direction)?;
+    let rtl = direction == Direction::Rtl;
+    let home = match (rtl, query.state == WidgetState::NONE) {
+        (false, true) => "scrollbar.thumb(NONE; orientation=Vertical).margin.right",
+        (true, true) => "scrollbar.thumb(NONE; orientation=Vertical).margin.left",
+        (false, false) => "scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).margin.right",
+        (true, false) => "scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).margin.left",
+    };
+    Some((margin, home))
+}
+
 /// [`BaseSource`] of the 0.8.0 model. The scroll bar's thumb at rest is the handle of a view
 /// without the focus, where 0.7.2's `scrollbar.thumb_color` lives on kde-breeze; a theme with
 /// no rule for that state returns its plain thumb there. A caption or headline style is laid
@@ -631,6 +647,7 @@ pub(crate) fn base_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> BaseSourc
                     ),
                 ]
             }),
+        thumb_margin: thumb_margin(r, if sb.overlay_mode { pointed } else { vertical }),
         window_shadow: shadowed(&frame),
         popup_shadow: r.layout.shadow_enabled,
         window_drop: drop_shadow(&frame, "window.frame(normal).shadows"),
@@ -2960,6 +2977,7 @@ pub(crate) struct RingHomes {
     inner_width: &'static str,
     corners: &'static str,
     transition: &'static str,
+    exit_transition: &'static str,
 }
 
 /// The [`RingHomes`] of the indicator at `$p` followed by `$at`.
@@ -2974,6 +2992,7 @@ macro_rules! ring_homes {
             inner_width: concat!($p, $at, ".inner_stroke.width"),
             corners: concat!($p, $at, ".corners"),
             transition: concat!($p, $at, ".transition"),
+            exit_transition: concat!($p, $at, ".exit_transition"),
         }
     };
 }
@@ -3265,7 +3284,8 @@ fn edit_ring_source(
 /// [`super::focus_ring_width`] cannot map it), its offset, its trigger, and where the theme
 /// states them its offset at the sides (`offset_sides`), the second ring inside it
 /// (`inner_stroke`), the corners of the line the offset places (`corners`), its time after
-/// the last key press (`timeout_ms`) and the way it comes and goes (`transition`). The plugin strokes the ring outward from the widget's edge grown by the
+/// the last key press (`timeout_ms`) and the ways it comes and goes (`transition`,
+/// `exit_transition`). The plugin strokes the ring outward from the widget's edge grown by the
 /// offset and the second ring inward from it (0.8.0 spec §2, `FocusIndicator`); a continuous curve
 /// is drawn as the circular corner of its radius (0.8.0 spec §10, rule 2).
 ///
@@ -3319,6 +3339,7 @@ fn indicator_source(
         around: None,
         timeout_ms: ring.timeout_ms,
         motion: crate::Motion::of(r, ring.transition, homes.transition),
+        exit: crate::Motion::of(r, ring.exit_transition, homes.exit_transition),
     })
 }
 

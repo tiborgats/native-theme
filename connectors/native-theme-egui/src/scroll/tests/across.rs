@@ -5,7 +5,7 @@ use super::*;
 
 /// A view of `preset` whose content goes on below it, or beside it where `horizontal`, its bar
 /// shown by egui's own rule.
-fn view_of(preset: Preset, horizontal: bool) -> (ResolvedTheme, View) {
+pub(super) fn view_of(preset: Preset, horizontal: bool) -> (ResolvedTheme, View) {
     let mut r = Theme::preset(preset).resolve(&ThemeContext::light());
     r.scrollbar.reveal = None;
     let view = View {
@@ -55,7 +55,7 @@ fn shown(view: &mut View, horizontal: bool, ms: f64, events: Vec<Event>) -> Show
 }
 
 /// The bar a second after the pointer went to `pos`.
-fn settled(view: &mut View, horizontal: bool, ms: f64, pos: Pos2) -> Shown {
+pub(super) fn settled(view: &mut View, horizontal: bool, ms: f64, pos: Pos2) -> Shown {
     view.pass(ms, to(pos));
     for n in 1..10 {
         view.pass(ms + 100.0 * f64::from(n), vec![]);
@@ -110,12 +110,23 @@ fn a_floating_bar_is_as_wide_as_the_theme_states_at_rest_and_under_the_pointer()
                 (bar, handle)
             };
             let (rest, wide) = (widths(S::NONE), widths(S::HOVER | S::HOVER_WITHIN));
-            let wide_from = 0.5 * (wide.0 - wide.1);
-            let rest_from = if rest.0 == wide.0 {
-                wide_from
-            } else {
-                0.5 * (rest.0 - rest.1)
+            let from = |state: S, (bar, handle): (f32, f32)| {
+                let thumb = r
+                    .scrollbar
+                    .thumb(StyleQuery::new(state).orientation(orientation));
+                let (side, margin) = if horizontal {
+                    (PartStated::MARGIN_BOTTOM, thumb.margin.bottom)
+                } else {
+                    (PartStated::MARGIN_RIGHT, thumb.margin.right)
+                };
+                if thumb.stated.contains(side) {
+                    margin
+                } else {
+                    0.5 * (bar - handle)
+                }
             };
+            let rest_from = from(S::NONE, rest);
+            let wide_from = from(S::HOVER | S::HOVER_WITHIN, wide);
             let groove = |bar: f32| {
                 let painted = r
                     .scrollbar
@@ -161,6 +172,257 @@ fn a_floating_bar_is_as_wide_as_the_theme_states_at_rest_and_under_the_pointer()
         }
     }
     assert!(seen.contains(&Preset::Adwaita) && seen.contains(&Preset::Windows11));
+}
+
+/// `preset` resolved in `direction` with the patch `patch`.
+pub(super) fn patched(preset: Preset, patch: &str, direction: Direction) -> ResolvedTheme {
+    let patch = native_theme::ThemePatch::from_toml(patch).unwrap();
+    let theme = Theme::preset(preset).with_patch(patch);
+    theme.resolve(&ThemeContext::light().with_direction(direction))
+}
+
+/// The margins a rule states for every state, each side another.
+const MARGINS: &str = "[[widgets.scrollbar.rules]]\n\
+    thumb.margin = { top = 9.0, right = 1.0, bottom = 2.0, left = 4.0 }\n";
+
+/// A handle over the content stands as far from the view's edge as the margin it states on that
+/// side, at rest and under the pointer: 1 on the right of an upright bar, 4 on the left from right
+/// to left, where egui keeps the bar at the right, 2 at the bottom of a flat one. Without the code
+/// it is 3 from it in every one of them, in the middle of the widened bar.
+#[test]
+fn a_floating_handle_stands_at_its_stated_margin() {
+    for (horizontal, direction, want) in [
+        (false, Direction::Ltr, 1.0),
+        (false, Direction::Rtl, 4.0),
+        (true, Direction::Ltr, 2.0),
+        (true, Direction::Rtl, 2.0),
+    ] {
+        let mut r = patched(Preset::Windows11, MARGINS, direction);
+        assert!(r.scrollbar.overlay_mode, "the premise");
+        r.scrollbar.reveal = None;
+        let (_, mut view) = view_of(Preset::Windows11, horizontal);
+        view.ctx = installed(&r);
+        let at = format!("{direction:?}, horizontal {horizontal}");
+        let (_, handle) = settled(&mut view, horizontal, 0.0, VIEW.center());
+        assert!(
+            handle.iter().any(|drawn| close(*drawn, (want, want + 2.0))),
+            "{at}, at rest: {handle:?}"
+        );
+        settled(&mut view, horizontal, 2000.0, on_bar(horizontal, 5.0));
+        let on = on_bar(horizontal, want + 3.0);
+        let (_, handle) = settled(&mut view, horizontal, 4000.0, on);
+        assert!(
+            handle.iter().any(|drawn| close(*drawn, (want, want + 6.0))),
+            "{at}, pointed: {handle:?}"
+        );
+    }
+}
+
+/// What `r` states at the two ends of a bar: the groove's margin, its padding and the handle's
+/// margin.
+pub(super) fn ends_of(r: &ResolvedTheme, horizontal: bool) -> [(f32, f32); 3] {
+    let (orientation, ends): (_, fn(&native_theme::Edges) -> (f32, f32)) = if horizontal {
+        (Orientation::Horizontal, |edges| (edges.left, edges.right))
+    } else {
+        (Orientation::Vertical, |edges| (edges.top, edges.bottom))
+    };
+    let query = StyleQuery::new(S::NONE).orientation(orientation);
+    let (track, thumb) = (r.scrollbar.track(query), r.scrollbar.thumb(query));
+    [
+        ends(&track.margin),
+        ends(&track.padding),
+        ends(&thumb.margin),
+    ]
+}
+
+/// What the handle of a bar runs in, in a view 200 long: from and to, both from its start.
+pub(super) fn run_of(r: &ResolvedTheme, horizontal: bool) -> (f32, f32) {
+    let [groove, run, _] = ends_of(r, horizontal);
+    (groove.0 + run.0, 200.0 - groove.1 - run.1)
+}
+
+/// The groove and the handle of the one bar of `shapes`, along it: from and to, both from the start
+/// of the view.
+pub(super) fn along(shapes: &[egui::epaint::ClippedShape], horizontal: bool) -> [(f32, f32); 2] {
+    let ends = |shape: &Shape| {
+        let boxes = match shape {
+            Shape::Vec(shapes) => shapes.clone(),
+            shape => vec![shape.clone()],
+        };
+        let all = boxes.iter().filter_map(|shape| match shape {
+            Shape::Rect(rect) => Some(rect.rect),
+            Shape::Path(path) => Some(path_box(path).rect),
+            _ => None,
+        });
+        let whole = all.reduce(|a, b| a.union(b))?;
+        Some(if horizontal {
+            (whole.left() - VIEW.left(), whole.right() - VIEW.left())
+        } else {
+            (whole.top() - VIEW.top(), whole.bottom() - VIEW.top())
+        })
+    };
+    let bar = shapes.windows(2).find_map(|pair| {
+        let is_handle = matches!(pair[1].shape, Shape::Vec(_));
+        let bar = [ends(&pair[0].shape)?, ends(&pair[1].shape)?];
+        is_handle.then_some(bar)
+    });
+    bar.expect("a bar")
+}
+
+/// The groove ends as far inside the view's ends as its margin there states, 3 above and 5 below
+/// of an upright bar, 7 at the left and 11 at the right of a flat one, beside the content and over
+/// it, and the handle runs from the one to the other, as much shorter as the groove is. Where none
+/// is stated the groove is as long as the view. Without the code it is so with the margins too.
+#[test]
+fn a_groove_ends_at_its_stated_margins_and_the_handle_runs_within_it() {
+    const ENDS: &str = "[[widgets.scrollbar.rules]]\norientation = \"vertical\"\n\
+        track.margin = { top = 3.0, right = 0.0, bottom = 5.0, left = 0.0 }\n\
+        [[widgets.scrollbar.rules]]\norientation = \"horizontal\"\n\
+        track.margin = { top = 0.0, right = 11.0, bottom = 0.0, left = 7.0 }\n";
+    for preset in [Preset::KdeBreeze, Preset::Windows11] {
+        for (horizontal, patch, start, end) in [
+            (false, ENDS, 3.0, 5.0),
+            (true, ENDS, 7.0, 11.0),
+            (false, "", 0.0, 0.0),
+            (true, "", 0.0, 0.0),
+        ] {
+            let mut r = patched(preset, patch, Direction::Ltr);
+            r.scrollbar.reveal = None;
+            let (_, mut view) = view_of(preset, horizontal);
+            view.ctx = installed(&r);
+            let at = format!("{preset:?}, horizontal {horizontal}, {start}");
+            let near = |a: f32, b: f32| (a - b).abs() <= 0.51;
+            let [_, _, own] = ends_of(&r, horizontal);
+            let (first, last) = run_of(&r, horizontal);
+            // the view's 200 of 600, or the theme's least length
+            let long = ((last - first) / 3.0).max(r.scrollbar.min_thumb_length);
+
+            for n in 0..10 {
+                view.pass(100.0 * f64::from(n), to(VIEW.center()));
+            }
+            let [groove, handle] = along(&view.pass(1500.0, vec![]), horizontal);
+            assert!(close(groove, (start, 200.0 - end)), "{at}: {groove:?}");
+            assert!(near(handle.0, first + own.0), "{at}: {handle:?}");
+            assert!(near(handle.1, first + long - own.1), "{at}: {handle:?}");
+
+            let on = if horizontal {
+                pos2(VIEW.left() + last - 1.0, VIEW.bottom() - 2.0)
+            } else {
+                pos2(VIEW.right() - 2.0, VIEW.top() + last - 1.0)
+            };
+            view.pass(2000.0, to(on));
+            view.pass(2010.0, button(on, true));
+            view.pass(2020.0, button(on, false));
+            view.pass(2030.0, vec![]);
+            let most = if horizontal {
+                view.offset.x
+            } else {
+                view.offset.y
+            };
+            assert!((most - 400.0).abs() < 0.01, "{at}: {:?}", view.offset);
+            let [_, handle] = along(&view.pass(2040.0, vec![]), horizontal);
+            assert!(near(handle.1, last - own.1), "{at}, at the end: {handle:?}");
+            assert!(near(handle.0, last - long + own.0), "{at}: {handle:?}");
+        }
+    }
+}
+
+/// The handle has the layers its theme states in its state round it, under its fill: macOS 15's
+/// line of 1 under the pointer alone (MAC-60.45), adwaita's always, macOS 26's none. Without the
+/// code there is none.
+#[test]
+fn a_handle_has_its_stated_layers_round_it() {
+    for (preset, want) in [
+        (Preset::MacosMonterey, [false, true]),
+        (Preset::Adwaita, [true, true]),
+        (Preset::MacosTahoe, [false, false]),
+    ] {
+        let (r, mut view) = view_of(preset, false);
+        let states = [S::NONE, S::HOVER | S::HOVER_WITHIN];
+        for ((state, pos), stated) in states
+            .into_iter()
+            .zip([VIEW.center(), on_bar(false, 10.0)])
+            .zip(want)
+        {
+            let at = format!("{preset:?}, {state:?}");
+            let part = r
+                .scrollbar
+                .thumb(StyleQuery::new(state).orientation(Orientation::Vertical));
+            let layers = part.shadows.as_deref().unwrap_or_default();
+            assert_eq!(layers.len(), usize::from(stated), "{at}: the theme's");
+            for n in 0..10 {
+                view.pass(100.0 * f64::from(n), to(pos));
+            }
+            let shapes = view.pass(1000.0, vec![]);
+            let handle = shapes.windows(2).find_map(|pair| {
+                let over = matches!(pair[0].shape, Shape::Rect(_));
+                match &pair[1].shape {
+                    Shape::Vec(handle) if over => Some(handle.clone()),
+                    _ => None,
+                }
+            });
+            let handle = handle.expect("a handle");
+            let meshes = handle
+                .iter()
+                .filter(|shape| matches!(shape, Shape::Mesh(_)));
+            assert_eq!(meshes.count(), usize::from(stated), "{at}: drawn");
+            let Some(Shape::Mesh(mesh)) = handle.first() else {
+                continue;
+            };
+            let fill = match &handle[1] {
+                Shape::Rect(rect) => rect.rect,
+                Shape::Path(path) => path_box(path).rect,
+                shape => panic!("{at}: {shape:?}"),
+            };
+            let bounds = mesh.calc_bounds();
+            for (edge, own) in [
+                (fill.left() - bounds.left(), "left"),
+                (bounds.right() - fill.right(), "right"),
+                (fill.top() - bounds.top(), "top"),
+                (bounds.bottom() - fill.bottom(), "bottom"),
+            ] {
+                assert!((edge - 1.0).abs() <= 0.51, "{at}: {edge} at the {own}");
+            }
+        }
+    }
+}
+
+/// One whose theme states no margin is in the middle of its bar, in one as wide at rest as under
+/// the pointer too. Without the code it is as far from the edge as the widened one: 6.5.
+#[test]
+fn a_floating_handle_without_a_margin_is_in_the_middle() {
+    let widths = "[widgets.scrollbar]\noverlay_mode = true\n\
+        [[widgets.scrollbar.rules]]\n\
+        thumb.stroke = \"none\"\nthumb.min_size = [4.0, \"none\"]\n\
+        [[widgets.scrollbar.rules]]\nstates = [\"hover\"]\n\
+        thumb.min_size = [8.0, \"none\"]\n";
+    let mut r = patched(Preset::KdeBreeze, widths, Direction::Ltr);
+    r.scrollbar.reveal = None;
+    let (_, mut view) = view_of(Preset::Windows11, false);
+    view.ctx = installed(&r);
+    let (track, handle) = settled(&mut view, false, 0.0, VIEW.center());
+    assert!(close(track, (0.0, 21.0)), "{track:?}");
+    assert!(laid(&handle, (8.5, 12.5)), "{handle:?}");
+}
+
+/// A handle beside the content too, in the room egui takes the press of it in: 1 from the view's
+/// edge, 4 from right to left, in kde-breeze's groove of 21. Without the code it is beside the
+/// middle, 6 from the edge, and a press on it there moves nothing.
+#[test]
+fn a_handle_beside_the_content_stands_at_its_stated_margin() {
+    for (direction, want) in [(Direction::Ltr, 1.0), (Direction::Rtl, 4.0)] {
+        let mut view = View::new(&patched(Preset::KdeBreeze, MARGINS, direction), true);
+        let bar = view.at(0.0, to(AWAY));
+        assert_eq!(bar.groove.width(), 21.0, "{direction:?}");
+        let from = VIEW.right() - bar.handle.right();
+        assert!((from - want).abs() < 0.01, "{direction:?}: {from}");
+        assert_eq!(bar.handle.width(), 8.0, "{direction:?}");
+        let on = pos2(bar.handle.right() - 1.0, bar.handle.center().y);
+        view.at(100.0, to(on));
+        view.at(110.0, button(on, true));
+        view.at(120.0, to(on + vec2(0.0, 40.0)));
+        assert!(view.offset.y > 0.0, "{direction:?}: {:?}", view.offset);
+    }
 }
 
 /// The bar widens over the time the theme states for its handle, adwaita's 200 ms: between its
@@ -217,8 +479,9 @@ fn a_press_at_the_very_edge_drags_a_floating_handle_from_where_it_was_taken() {
             view.pass(2030.0, to(edge + step));
             view.pass(2040.0, vec![]);
             // the view's 200 of 600, or the theme's least length
-            let handle = (200.0_f32 * 200.0 / 600.0).max(r.scrollbar.min_thumb_length);
-            let want = 40.0 * 400.0 / (200.0 - handle);
+            let (first, last) = run_of(&r, horizontal);
+            let handle = ((last - first) / 3.0).max(r.scrollbar.min_thumb_length);
+            let want = 40.0 * 400.0 / (last - first - handle);
             assert!(
                 (along(view.offset) - want).abs() < 0.5,
                 "{at}: {:?}, {want}",
@@ -234,14 +497,15 @@ fn a_press_at_the_very_edge_drags_a_floating_handle_from_where_it_was_taken() {
 /// answer to such a press. Without the code it moves nothing under adwaita.
 #[test]
 fn a_press_on_the_groove_at_the_very_edge_moves_a_floating_handle() {
-    let (_, mut view) = view_of(Preset::Adwaita, false);
+    let (r, mut view) = view_of(Preset::Adwaita, false);
     settled(&mut view, false, 0.0, VIEW.center());
     let groove = pos2(VIEW.right() - 1.0, VIEW.top() + 120.0);
     view.pass(2000.0, to(groove));
     view.pass(2010.0, button(groove, true));
     view.pass(2020.0, vec![]);
-    let handle = 200.0_f32 * 200.0 / 600.0;
-    let want = (120.0 - 0.5 * handle) * 400.0 / (200.0 - handle);
+    let (first, last) = run_of(&r, false);
+    let handle = (last - first) / 3.0;
+    let want = (120.0 - first - 0.5 * handle) * 400.0 / (last - first - handle);
     assert!((view.offset.y - want).abs() < 0.5, "{:?}", view.offset);
 }
 
@@ -296,7 +560,7 @@ fn a_floating_bars_groove_is_filled_as_the_theme_states_under_the_pointer() {
         let rest = groove_fill(&mut view, 2000.0, vec![]);
         assert_eq!(rest.a(), 0, "{preset:?}, at rest");
         // beside the handle, near the bar's far end
-        let on = pos2(VIEW.right() - 5.0, VIEW.bottom() - 5.0);
+        let on = pos2(VIEW.right() - 5.0, VIEW.bottom() - 20.0);
         groove_fill(&mut view, 2010.0, to(on));
         if preset == Preset::Adwaita {
             let half = groove_fill(&mut view, 2110.0, vec![]);

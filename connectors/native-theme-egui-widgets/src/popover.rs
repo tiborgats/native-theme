@@ -4,7 +4,7 @@ use native_theme_egui::convert::to_margin;
 use native_theme_egui::egui;
 use native_theme_egui::egui::emath::GuiRounding as _;
 use native_theme_egui::native_theme::{PartStated, PartStyle, ResolvedTheme as NtResolvedTheme};
-use native_theme_egui::{Note, ThemeAtlas};
+use native_theme_egui::{Note, ThemeAtlas, grow_popup_from};
 
 use crate::parts::{Parts, inside};
 use crate::{reads, scope};
@@ -29,7 +29,9 @@ const FILL_HOME: &str = "popover.arrow.fill";
 /// for, which egui moves into the window over the anchor, has no arrow either.
 ///
 /// Give the popup its role as any other ([`native_theme_egui::register_popup`]); the arrow then
-/// comes and goes with it. `frame` is the theme's panel,
+/// comes and goes with it, and where the theme states `popover.entrance_scale`, the two grow from
+/// that part of their size out of the arrow's tip and go back into it
+/// ([`native_theme_egui::grow_popup_from`]). `frame` is the theme's panel,
 /// `native_theme_egui::NativeThemeUiExt::native_frame(Surface::Popover)`.
 ///
 /// Returns `None` if the popup is not open, as `egui::Popup::show`; the response's rect is the
@@ -68,8 +70,9 @@ pub fn show<R>(
         // not where egui moved the popup into the window, over its anchor; a point, as both are
         // laid on egui's grid and on pixels
         if side.apart(panel, anchor) + 1.0 >= arrow.height {
-            let at = arrow.paint(&painter, side, (panel, &frame), anchor);
+            let (at, tip) = arrow.paint(&painter, side, (panel, &frame), anchor);
             parts.push("arrow", at);
+            grow_popup_from(painter.ctx(), painter.layer_id(), tip);
         }
         parts.store(painter.ctx(), shown.response.id);
     }
@@ -268,14 +271,14 @@ impl Arrow {
     }
 
     /// Paints it on `side` of `panel`, framed by `frame`, towards the middle of `anchor`, and
-    /// gives its box.
+    /// gives its box and its tip.
     fn paint(
         self,
         painter: &egui::Painter,
         side: Side,
         (panel, frame): (egui::Rect, &egui::Frame),
         anchor: egui::Rect,
-    ) -> egui::Rect {
+    ) -> (egui::Rect, egui::Pos2) {
         let half = 0.5 * self.width;
         let corner = side.corner(frame.corner_radius);
         let along = side.range(panel);
@@ -317,7 +320,9 @@ impl Arrow {
                 line,
             ));
         }
-        egui::Rect::from_points(&[point(-half, 0.0), point(half, 0.0), point(0.0, self.height)])
+        let tip = point(0.0, self.height);
+        let at = egui::Rect::from_points(&[point(-half, 0.0), point(half, 0.0), tip]);
+        (at, tip)
     }
 }
 

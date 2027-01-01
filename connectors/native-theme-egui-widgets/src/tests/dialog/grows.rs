@@ -118,6 +118,66 @@ fn the_dialog_shrinks_as_it_leaves() -> TestResult {
     Ok(())
 }
 
+/// The fade a theme states of its own runs beside the growth, both set off together: ahead of it,
+/// as macOS's sheet, behind it, and over at once at 0 ms; the next frame is asked for until both
+/// are over; closed, size and opacity go along the one exit from where each stands. Without the
+/// code the opacity follows the growth.
+#[test]
+fn the_dialog_fades_in_by_its_own_transition() -> TestResult {
+    let linear = |duration_ms| Transition {
+        duration_ms,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    };
+    for (grows_ms, fades_ms) in [(400, 100), (100, 400), (200, 0)] {
+        let theme = grows(Some(0.8)).with_transform(move |r| {
+            r.dialog.entrance_transition = Some(linear(grows_ms));
+            r.dialog.entrance_fade_transition = Some(linear(fades_ms));
+        });
+        let stage = Stage::of(&theme);
+        let _ = stage.pass(0.0, vec![]);
+        let at = |ms: f32, whole: u32| (ms / whole.max(1) as f32).min(1.0);
+        for ms in [50.0, 100.0, 200.0, 300.0] {
+            let shown = stage.pass(f64::from(ms), vec![]);
+            let (size, opacity) = (at(ms, grows_ms), at(ms, fades_ms));
+            check(&shown, 0.8 + 0.2 * size, opacity)
+                .map_err(|e| format!("{grows_ms}, {fades_ms}, {ms}: {e}"))?;
+            if size < 1.0 || opacity < 1.0 {
+                assert!(super::super::busy::repaint_delay(&shown.out)?.is_zero());
+            }
+        }
+        // closed at 300 ms, half-way out at 350
+        let (size, opacity) = (at(300.0, grows_ms), at(300.0, fades_ms));
+        stage.open.set(false);
+        let _ = stage.pass(300.0, vec![]);
+        check(&stage.pass(350.0, vec![]), 0.8 + 0.1 * size, 0.5 * opacity)
+            .map_err(|e| format!("{grows_ms}, {fades_ms}, leaving: {e}"))?;
+    }
+    Ok(())
+}
+
+/// A fade of its own of which no curve can be drawn is noted at its home. Without the note nothing
+/// says why the dialog is opaque at once.
+#[test]
+fn a_dialogs_undrawable_fade_is_noted() {
+    let home = "dialog.entrance_fade_transition";
+    for (timing, noted) in [
+        (Timing::CubicBezier(1.5, 0.0, 0.5, 1.0), true),
+        (Timing::Linear, false),
+    ] {
+        let theme = grows(Some(0.8)).with_transform(move |r| {
+            r.dialog.entrance_fade_transition = Some(Transition {
+                duration_ms: 100,
+                delay_ms: 0,
+                timing,
+            });
+        });
+        let notes = crate::fills_unmapped(&light(&theme));
+        let has = notes.contains(&native_theme_egui::Note::unmapped(home));
+        assert_eq!(has, noted, "{notes:?}");
+    }
+}
+
 /// Closed while it still grows, and opened again while it still shrinks, it goes on from the size
 /// and the opacity it has, by the other transition. Without the rule it would jump where it turns:
 /// at 100 ms from 0.853 of the way to 0.3, its place on the exit's curve.

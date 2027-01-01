@@ -1,9 +1,9 @@
 //! The scroll bars egui paints, drawn as the theme states them (the 0.8.3 spec, E13): the shapes
 //! `egui::ScrollArea` added for a bar's track and handle are found in their layer once it is
-//! shown and rewritten, so the bar's place along the view, its length and its input stay egui's,
-//! and across it too where it takes room beside the content ([`across`] is one over it, whose
-//! view is shown with egui's bar as wide as the theme's widest, and which egui then senses where
-//! it is drawn alone).
+//! shown and rewritten. The input stays egui's: [`along`] has it run the handle where the theme
+//! lays it between the view's ends, as far as the area can be told, and [`across`] is a bar over
+//! the content, whose view is shown with egui's bar as wide as the theme's widest, and which egui
+//! then senses where it is drawn alone.
 
 use egui::epaint::{CornerRadiusF32, RectShape};
 use egui::layers::ShapeIdx;
@@ -13,15 +13,17 @@ use native_theme::{
     Direction, Orientation, PartStated, PartStyle, ResolvedTheme, StyleQuery, WidgetState,
 };
 
-use crate::convert::to_corner_radius;
+use crate::convert::{clamp_length, to_corner_radius};
 use crate::fades::Blend as _;
 use crate::mapping::{
     edge_shapes, edge_strokes_of, fill_insets_of, fill_of, radius_of, stroke_color_of,
     stroke_width_of,
 };
 use crate::plugin::window_active;
-use crate::{FlagFades, Motion, ThemeAtlas, fade};
+use crate::shadow::shadow_round;
+use crate::{FlagFades, Motion, ThemeAtlas, edge_cover, fade, shadow_corners};
 use across::Across;
+use along::{Ends, Lane, within};
 
 /// The home of the handle's transition.
 pub(crate) const THUMB_TRANSITION_HOME: &str = "scrollbar.thumb(NONE).transition";
@@ -35,7 +37,11 @@ const TRACK_FILL_HOME: &str = "scrollbar.track(NONE).fill";
 /// The scroll bars of a view that shows its `ScrollArea` itself, such as `egui_extras`' table:
 /// [`Self::begin`] before the view is shown, [`Self::paint`] after it, in the same `Ui`. A view
 /// the application shows in a `ScrollArea` of its own takes
-/// [`NativeThemeUiExt::native_scroll`](crate::NativeThemeUiExt::native_scroll), which does both.
+/// [`NativeThemeUiExt::native_scroll`](crate::NativeThemeUiExt::native_scroll), which does both,
+/// and has egui run the handle between the groove's ends too: here egui runs it along the whole
+/// view, or the rectangle the area was given (`ScrollArea::scroll_bar_rect`), so that where the
+/// theme states room at the ends of `scrollbar.track` a handle held from the one end to the other
+/// leaves the pointer by as much as the room at both is together.
 #[derive(Clone, Copy, Debug)]
 #[must_use = "`paint` draws the bars as the theme states them"]
 pub struct ScrollBars {
@@ -47,6 +53,8 @@ pub struct ScrollBars {
     wheel: Vec2,
     /// The `Ui`'s scroll style before [`Self::begin`].
     own: ScrollStyle,
+    /// Whether [`along::show`] gave egui the range the handles run in, which their strips then are.
+    given: bool,
 }
 
 /// Which view the wheel's last notch moved, per axis: egui spreads a notch over several passes
@@ -67,6 +75,8 @@ struct Bar {
     /// content; in one laid over it the whole bar at its widest where the area was shown
     /// (`ScrollStyle::bar_width`), and as it is drawn once [`Self::sensed_in`] has narrowed it.
     strip: Rect,
+    /// [`ScrollBars::given`].
+    given: bool,
 }
 
 /// The two shapes egui painted a bar with, one after the other: the track, at this place in its
@@ -95,6 +105,7 @@ impl ScrollBars {
             area: None,
             wheel: ui.input(|i| i.smooth_scroll_delta()),
             own,
+            given: false,
         }
     }
 
@@ -206,6 +217,7 @@ impl ScrollBars {
                             id,
                             orientation,
                             strip: widget.rect,
+                            given: self.given,
                         })
                     })
                     .collect();
@@ -228,6 +240,7 @@ impl ScrollBars {
                             id: widget.id,
                             orientation,
                             strip: widget.rect,
+                            given: self.given,
                         })
                 })
                 .collect()
@@ -269,15 +282,37 @@ fn bar_pressed(ui: &Ui, area: Id) -> bool {
         area: Some(area),
         wheel: Vec2::ZERO,
         own: ui.spacing().scroll,
+        given: false,
     };
+    let pressed = ui.input(|i| i.pointer.any_pressed());
     bars.shown(ui)
         .into_iter()
-        .any(|bar| pressed_on(ui, bar.groove(ui, 1.0)))
+        .any(|bar| pressed_on(ui, bar.groove(ui, 1.0)) || (pressed && bar.on_an_end(ui)))
 }
 
 /// Whether a button went down in this pass with the pointer over `groove`.
 fn pressed_on(ui: &Ui, groove: Rect) -> bool {
     ui.input(|i| i.pointer.any_pressed()) && ui.rect_contains_pointer(groove)
+}
+
+/// The distance `thumb`, `scrollbar.thumb` of a bar along `orientation`, states between the
+/// handle and the groove's side at the view's edge: its margin on the right of an upright bar, on
+/// the left from right to left, and at the bottom of a flat one. `None` where that side is
+/// unstated. egui keeps an upright bar at the right from right to left too, where this distance is
+/// then from its right edge.
+pub(crate) fn edge_margin(
+    thumb: &PartStyle,
+    orientation: Orientation,
+    direction: Direction,
+) -> Option<f32> {
+    let (side, margin) = if orientation != Orientation::Vertical {
+        (PartStated::MARGIN_BOTTOM, thumb.margin.bottom)
+    } else if direction == Direction::Rtl {
+        (PartStated::MARGIN_LEFT, thumb.margin.left)
+    } else {
+        (PartStated::MARGIN_RIGHT, thumb.margin.right)
+    };
+    thumb.stated.contains(side).then_some(margin)
 }
 
 /// The width [`ScrollBars::begin`] has egui hold a bar laid over the content in, `None` where no
@@ -351,22 +386,25 @@ impl Bar {
     /// strip too where that does not hold it all (an area shown in another style than
     /// [`ScrollBars::begin`] gives, or a curve that overshoots), where egui senses the strip.
     fn senses(&self, whole: Rect) -> Rect {
-        if self.strip.expand(0.05).contains_rect(whole) {
+        let strip = self.laid(self.strip, self.along(whole));
+        if strip.expand(0.05).contains_rect(whole) {
             whole
         } else {
-            whole.union(self.strip)
+            whole.union(strip)
         }
     }
 
     /// Has egui sense this bar over the content, from the next pass on, where it is drawn, in
-    /// `whole`, and hand what lies under the rest of the strip its presses ([`Self::senses`]).
+    /// `whole`, as far along it as egui runs the handle, and hand what lies under the rest of the
+    /// strip its presses ([`Self::senses`]).
     fn sensed_in(&self, ui: &Ui, whole: Rect) -> Rect {
         let sensed = self.senses(whole);
         if sensed == whole
             && let Some(mut bar) = ui.ctx().read_response(self.id)
         {
-            bar.rect = whole;
-            bar.interact_rect = bar.interact_rect.intersect(whole);
+            let own = self.laid(whole, self.along(self.strip));
+            bar.rect = own;
+            bar.interact_rect = bar.interact_rect.intersect(own);
             // the same widget once more: its last rectangle holds (`WidgetRects::insert`)
             let _bar = bar.interact(bar.sense);
         }
@@ -476,7 +514,7 @@ impl Bar {
     ) -> Rect {
         let Painted {
             at,
-            track,
+            mut track,
             mut handle,
         } = painted;
         let scroll = ui.spacing().scroll;
@@ -489,9 +527,17 @@ impl Bar {
             let on = if hovered { handle.rect } else { Rect::NOTHING };
             shown_at(ui, self.state(ui, on, self.strip, focused), handle.fill)
         });
+        let ends = Ends::of(r, self.orientation, ui.is_enabled());
+        let lane = Lane::of(self, view, &ends);
+        let (own, whole) = (self.along(handle.rect), self.along(track.rect));
+        let run = lane.handle(own, whole, scroll.handle_min_length);
+        handle.rect = self.laid(handle.rect, run);
+        // the whole bar along, as the pointer finds it
+        track.rect = self.laid(track.rect, lane.reach);
+        let strip = self.laid(self.strip, lane.reach);
         let over = scroll
             .floating
-            .then(|| Across::shown(self, ui, r, handle.rect, focused))
+            .then(|| Across::shown(self, ui, r, (handle.rect, strip), focused))
             .flatten();
         let (groove, share) = if let Some((_, across)) = over {
             handle.rect = across.handle_of(self, ui, handle.rect);
@@ -513,23 +559,29 @@ impl Bar {
             (self.grown(ui, track.rect, share), share)
         };
         if !scroll.floating {
-            handle.rect = handle
-                .rect
-                .translate(self.beside_lines(groove, &track_part));
+            let rest = r.scrollbar.thumb(self.query(WidgetState::NONE));
+            let margin = edge_margin(&rest, self.orientation, r.context.direction);
+            let by = match margin.filter(|margin| margin.is_finite()) {
+                Some(margin) => self.to_margin(groove, handle.rect, clamp_length(margin) * share),
+                None => self.beside_lines(groove, &track_part),
+            };
+            handle.rect = handle.rect.translate(by);
         }
         let (state, near) = match over {
             Some((state, across)) => (state, across.near),
-            None if scroll.floating => (self.state(ui, handle.rect, self.strip, focused), 0.0),
+            None if scroll.floating => (self.state(ui, handle.rect, strip, focused), 0.0),
             None => (self.state(ui, handle.rect, groove, focused), 0.0),
         };
         // the whole bar, where the pointer is on it
         let whole_bar = if over.is_some() {
             self.sensed_in(ui, groove)
         } else {
-            self.groove(ui, 1.0)
+            self.laid(self.groove(ui, 1.0), lane.reach)
         };
+        self.cover_ends(ui, whole_bar);
         let revealed = if scroll.floating {
-            reveal::share(ui, r, self, (view, whole_bar, handle.rect), state)
+            let place = run.min - lane.run.min;
+            reveal::share(ui, r, self, (view, whole_bar, place), state)
         } else {
             None
         };
@@ -558,13 +610,23 @@ impl Bar {
             to_corner_radius(handle.corner_radius, radius)
         });
         let faded = |color: Color32| color.gamma_multiply(opacity);
-        let new_handle = box_shape(
-            ui.painter(),
-            (handle.rect, corners),
-            fill.map_or(handle.fill, faded),
-            Stroke::new(line.width, faded(line.color)),
-            &part,
-        );
+        let fill = fill.map_or(handle.fill, faded);
+        let line = Stroke::new(line.width, faded(line.color));
+        let drawn = self.laid(handle.rect, within(run, ends.handle));
+        let place = (drawn, corners);
+        let layers = |inset| layers_shape(ui, place, (fill, line), (&part, inset), opacity);
+        let mut shapes = Vec::from_iter(layers(false));
+        match box_shape(ui.painter(), place, fill, line, &part) {
+            Shape::Vec(own) => shapes.extend(own),
+            own => shapes.push(own),
+        }
+        shapes.extend(layers(true));
+        if !drawn.is_positive() {
+            // no longer than its own undrawn room
+            shapes.clear();
+        }
+        let new_handle = Shape::Vec(shapes);
+        let groove = self.laid(groove, lane.groove);
         let width = r.scrollbar.track_painted_width.filter(|w| w.is_finite());
         let new_track: Shape = if scroll.floating {
             let rect = width.map_or(groove, |width| self.narrowed(groove, width));
@@ -656,6 +718,21 @@ impl Bar {
             part.stroke = mirrored(&part.stroke);
         }
         part
+    }
+
+    /// How far `handle` stands from where it is `margin` from the side of `groove` at the view's
+    /// edge, or as far from it as the groove has room for.
+    fn to_margin(&self, groove: Rect, handle: Rect, margin: f32) -> Vec2 {
+        let (groove_ends, handle_ends, free) = (
+            groove.max,
+            handle.max,
+            (groove.size() - handle.size()).max(Vec2::ZERO),
+        );
+        if self.is_vertical() {
+            Vec2::new(groove_ends.x - margin.min(free.x) - handle_ends.x, 0.0)
+        } else {
+            Vec2::new(0.0, groove_ends.y - margin.min(free.y) - handle_ends.y)
+        }
     }
 
     /// How far the handle stands from the middle of the `groove`, where egui puts it: it is in
@@ -809,6 +886,32 @@ fn box_shape(
     Shape::Vec(shapes)
 }
 
+/// The layers of `part`'s shadows round the box [`box_shape`] draws in `rect` in `fill` and
+/// `line`: those outside it, which lie under it, or, where `inset`, those inside, which lie over
+/// it, at `opacity` as the box is; `None` where `part` states none.
+fn layers_shape(
+    ui: &Ui,
+    (rect, corners): (Rect, CornerRadius),
+    (fill, line): (Color32, Stroke),
+    (part, inset): (&PartStyle, bool),
+    opacity: f32,
+) -> Option<Shape> {
+    use egui::emath::GuiRounding as _;
+    if !part.stated.contains(PartStated::SHADOWS) {
+        return None;
+    }
+    let layers = part.shadows.as_deref()?;
+    let pixels_per_point = ui.pixels_per_point();
+    let [fill_end, ..] = fill_insets_of(part);
+    let cover = edge_cover(fill, fill_end, line, pixels_per_point);
+    let place = (
+        rect.round_to_pixels(pixels_per_point),
+        shadow_corners(corners, part),
+    );
+    let seen = (cover, ui.clip_rect());
+    shadow_round(ui.ctx(), place, seen, (layers, inset), opacity)
+}
+
 /// [`box_shape`] on the path Qt draws the box on ([`crate::pixels::rounded_box`]): the line
 /// centred on the path `part`'s stroke inset inside `rect` (half the line's width where none is
 /// stated), the fill ending where [`fill_insets_of`] ends it, moved by as much as that inset
@@ -898,6 +1001,7 @@ fn mirrored(stroke: &native_theme::Stroke) -> native_theme::Stroke {
 }
 
 mod across;
+pub(crate) mod along;
 mod reveal;
 
 #[cfg(test)]

@@ -11,7 +11,7 @@
 use egui::epaint::RectShape;
 use egui::{Color32, Context, Event, Pos2, Rect, ScrollArea, Shape, Stroke, pos2, vec2};
 use native_theme::{
-    Direction, MotionPreference, Orientation, Preset, ResolvedTheme, StyleQuery, Theme,
+    Direction, MotionPreference, Orientation, PartStated, Preset, ResolvedTheme, StyleQuery, Theme,
     ThemeContext, WidgetState as S,
 };
 
@@ -19,6 +19,7 @@ use super::{ScrollBars, bar_pressed, scroll_bar_focuses_view};
 use crate::{NativeThemeUiExt as _, Role, RoleVariant};
 
 mod across;
+mod along;
 mod painted;
 mod reveal;
 
@@ -409,8 +410,8 @@ fn a_press_on_the_bar_focuses_the_view() {
     }
 }
 
-/// In a view shorter than the theme's least handle the handle is longer than the bar, and still
-/// the theme's.
+/// In a view shorter than the theme's least handle egui's first one is longer than the bar, and
+/// still drawn as the theme's.
 #[test]
 fn a_handle_longer_than_its_bar_is_the_themes() {
     let r = kde(&ThemeContext::light());
@@ -837,14 +838,17 @@ fn a_floating_bar_keeps_egui_s_opacity() {
                     .iter()
                     .filter_map(|s| match &s.shape {
                         Shape::Rect(rect) => Some((rect.rect, rect.fill)),
-                        Shape::Vec(inner) => match inner.first() {
-                            Some(Shape::Rect(rect)) => Some((rect.rect, rect.fill)),
-                            Some(Shape::Path(path)) => {
-                                let box_ = path_box(path);
-                                Some((box_.rect, box_.fill))
+                        // the handle's shadow lies under its fill
+                        Shape::Vec(inner) => {
+                            match inner.iter().find(|shape| !matches!(shape, Shape::Mesh(_))) {
+                                Some(Shape::Rect(rect)) => Some((rect.rect, rect.fill)),
+                                Some(Shape::Path(path)) => {
+                                    let box_ = path_box(path);
+                                    Some((box_.rect, box_.fill))
+                                }
+                                _ => None,
                             }
-                            _ => None,
-                        },
+                        }
                         _ => None,
                     })
                     .next_back();

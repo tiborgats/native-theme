@@ -565,11 +565,12 @@ fn the_switch_is_mirrored_from_right_to_left() -> TestResult {
     Ok(())
 }
 
-/// Curves that go below their start or past their end take no size, no place and no alpha out
-/// of its range: a check box's mark, a radio button's dot and a switch's thumb stay within what
-/// they are at rest, every colour within its alpha.
+/// Curves that go below their start or past their end take no size and no alpha out of its range:
+/// a check box's mark and a radio button's dot stay within what they are at rest, every colour
+/// within its alpha. A switch's thumb passes its ends by such a curve, as macOS's does (MAC-60.40),
+/// and stands at them once it is over; without the code it stops at them.
 #[test]
-fn an_overshooting_curve_takes_nothing_past_its_ends() -> TestResult {
+fn an_overshooting_curve_takes_a_thumb_past_its_ends_and_no_size_or_alpha() -> TestResult {
     let on = std::cell::Cell::new(false);
     for bezier in ["[0.5, 2.0, 0.5, 1.0]", "[0.5, -1.0, 0.5, 1.0]"] {
         let way = format!(
@@ -622,7 +623,7 @@ fn an_overshooting_curve_takes_nothing_past_its_ends() -> TestResult {
         let (off, full) = (thumbs[25], thumbs[12]);
         assert!(off < full, "{off} {full}");
         assert!(
-            thumbs.iter().all(|x| (off..=full).contains(x)),
+            thumbs.iter().any(|x| *x < off - 0.5) && thumbs.iter().any(|x| *x > full + 0.5),
             "{bezier}: {thumbs:?}"
         );
         let whole = dots[12].ok_or("no dot")?;

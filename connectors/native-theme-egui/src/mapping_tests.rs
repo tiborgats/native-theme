@@ -213,10 +213,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 551, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 579, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1203,
+        1231,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -505,7 +505,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 /// of its own, E2,
 /// the text area's egui-limited as its sizes are; the
 /// expander's shadows widgets-crate since the widget casts them, M5 B8; the ten widget parts'
-/// shadows egui-limited, as egui's widgets cast none; the card's, the three panel parts' and the
+/// shadows egui-limited, as egui's widgets cast none; the slider knob's scoped, as the slider's
+/// scope draws them round egui's; the card's, the three panel parts' and the
 /// menu panel's shadows DERIVED, as the frames and the popup shadow draw a stated drop layer);
 /// the resting
 /// slider knob's fill is widgets-crate once its hovered and pressed copies, which rule 0 leaves
@@ -535,11 +536,11 @@ fn verdict_totals_match_the_specification() {
     // [direct, scoped, derived, unmappable] per group, in `GROUPS`' order: foundation,
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
-        [29, 3, 53, 21],
-        [8, 76, 53, 93],
-        [15, 150, 46, 90],
+        [29, 3, 55, 21],
+        [8, 76, 53, 95],
+        [15, 150, 46, 94],
         [3, 87, 63, 80],
-        [5, 38, 35, 68],
+        [5, 39, 54, 68],
         [0, 98, 39, 50],
     ];
     assert_eq!(expected.len(), GROUPS.len());
@@ -552,8 +553,8 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(296));
-    assert_eq!(tags.get("egui-limited").copied(), Some(104));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(301));
+    assert_eq!(tags.get("egui-limited").copied(), Some(105));
     assert_eq!(
         tags.get("source-void").copied(),
         Some(2),
@@ -1604,8 +1605,19 @@ const HOMES: &[&str] = &[
 /// drop-down's chosen row, scoped; and the two of a slider's least thickness, scoped; and the fill
 /// of a scroll bar's groove under the pointer and its transition, derived; and the two of 0.8.4's
 /// GN-92, unmappable: from when the tooltips' reshow window counts, and which lines a dialog
-/// draws. Each row has no `leaf` and notes why.
+/// draws; and the six distances of a scroll handle from the view's edge, derived; and the focus
+/// ring's coming and going, derived. Each row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
+    // how the focus ring comes and goes
+    "focus_ring.exit_transition",
+    "focus_ring.transition",
+    // how far a scroll bar's handle stands from the view's edge
+    "scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Horizontal).margin.bottom",
+    "scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).margin.left",
+    "scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).margin.right",
+    "scrollbar.thumb(NONE; orientation=Horizontal).margin.bottom",
+    "scrollbar.thumb(NONE; orientation=Vertical).margin.left",
+    "scrollbar.thumb(NONE; orientation=Vertical).margin.right",
     "scrollbar.track(HOVER_WITHIN).fill",
     "scrollbar.track(NONE).transition",
     "scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Horizontal).min_size[1]",
@@ -1666,12 +1678,25 @@ const MODEL_ONLY: &[&str] = &[
     "scrollbar.thumb(HOVER).stroke.color",
     "scrollbar.thumb(HOVER_WITHIN).fill",
     "scrollbar.thumb(NONE).fades",
+    "scrollbar.thumb(NONE).shadows",
     "scrollbar.thumb(NONE).stroke.color",
     "scrollbar.thumb(NONE).stroke.width",
     "scrollbar.thumb(NONE).transition",
+    "scrollbar.thumb(NONE; orientation=Horizontal).margin.left",
+    "scrollbar.thumb(NONE; orientation=Horizontal).margin.right",
+    "scrollbar.thumb(NONE; orientation=Vertical).margin.bottom",
+    "scrollbar.thumb(NONE; orientation=Vertical).margin.top",
     "scrollbar.thumb(UNFOCUSED_VIEW).stroke.color",
+    "scrollbar.track(NONE; orientation=Horizontal).margin.left",
+    "scrollbar.track(NONE; orientation=Horizontal).margin.right",
+    "scrollbar.track(NONE; orientation=Horizontal).padding.left",
+    "scrollbar.track(NONE; orientation=Horizontal).padding.right",
     "scrollbar.track(NONE; orientation=Horizontal).stroke.color",
     "scrollbar.track(NONE; orientation=Horizontal).stroke.width",
+    "scrollbar.track(NONE; orientation=Vertical).margin.bottom",
+    "scrollbar.track(NONE; orientation=Vertical).margin.top",
+    "scrollbar.track(NONE; orientation=Vertical).padding.bottom",
+    "scrollbar.track(NONE; orientation=Vertical).padding.top",
     "scrollbar.track(NONE; orientation=Vertical).stroke.color",
     "scrollbar.track(NONE; orientation=Vertical).stroke.width",
     "segmented_control.label(DISABLED).color",
@@ -1699,7 +1724,12 @@ const MODEL_ONLY: &[&str] = &[
     "segmented_control.segment(HOVER).stroke.color",
     "segmented_control.segment(PRESSED).fill",
     "segmented_control.segment(PRESSED).stroke.color",
+    "slider.thumb(NONE).shadows",
     "slider.thumb(PRESSED).fill",
+    "switch.slide_fill",
+    "switch.thumb(NONE).shadows",
+    "switch.thumb(NONE).transition",
+    "switch.track(NONE).transition",
     "switch.track(PRESSED).fill",
     "tab.bar(DISABLED).fill",
     "tab.label(DISABLED).color",
@@ -1980,6 +2010,7 @@ const MODEL_ONLY: &[&str] = &[
     // how the popups come in and vanish
     "menu.panel(NONE).transition",
     "menu.exit_transition",
+    "popover.entrance_scale",
     "popover.panel.transition",
     "popover.exit_transition",
     "tooltip.panel.transition",
@@ -1993,6 +2024,7 @@ const MODEL_ONLY: &[&str] = &[
     "dialog.button_icons",
     "dialog.close_button",
     "dialog.entrance_distance",
+    "dialog.entrance_fade_transition",
     "dialog.entrance_transition",
     "dialog.exit_transition",
     "dialog.footer_padding",

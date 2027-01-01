@@ -40,13 +40,14 @@ use crate::{keys, layers, motion, reads, scope, text};
 ///   qqc2-desktop-style's handle does (`docs/platform-facts.md` §2.21). While off it is
 ///   `switch.thumb(NONE)`'s width across in its fill where the theme states them, else the
 ///   checked thumb's (Material's 16 in `outline`, against 24 in `on-primary`). It moves, and
-///   grows or shrinks, over `switch.thumb`'s `transition` at the switch's new state, at once
-///   where none is stated or under reduced motion; meanwhile the track is in its unchecked fill,
-///   the checked one over it from its leading end to the thumb's far edge, and the two outlines
-///   are the new state's at once
-///   (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K190). Where `switch.track` states a
-///   `transition` of its own, and not `switch.slide_fill` `BreezeTrack`, the whole track goes
-///   from its old fill and line to the new ones over it instead, the thumb by its own. Where the theme's
+///   grows or shrinks, over `switch.thumb`'s `transition` at the switch's new state, past its
+///   end where the curve overshoots, at once where none is stated or under reduced motion. The
+///   whole track goes from the fill and line it shows to the new state's over the `transition`
+///   `switch.track` states there, wherever the thumb is, at once where that is none or 0 ms (a
+///   press on macOS). Where `switch.slide_fill` states `BreezeTrack` the track is, while the thumb
+///   travels, in its unchecked fill instead, the checked one over it from its leading end to the
+///   thumb's far edge, and the two outlines are the new state's at once
+///   (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K190). Where the theme's
 ///   `context.direction` is `Rtl`, the switch is mirrored: the label at the track's other side, off
 ///   at the right, on at the left.
 /// * The track and the thumb are outlined inside their edges in `switch.track`'s and
@@ -724,8 +725,8 @@ fn switch_ui(
         })
         .flatten();
     let target = if checked { 1.0 } else { 0.0 };
-    // a curve that overshoots takes the thumb no further than its ends
-    let position = fade(ui.ctx(), prepared.response.id, target, slide).clamp(0.0, 1.0);
+    // a curve that overshoots takes the thumb past its end, as large as it is there
+    let position = fade(ui.ctx(), prepared.response.id, target, slide);
     let (rest_text, hover_text, pressed_text, disabled_text) = if checked {
         (
             sw.checked_text,
@@ -818,7 +819,7 @@ fn switch_ui(
         disabled_thumb.unwrap_or(rest_thumb)
     };
     // The thumb grows from its off diameter to its on one as it travels.
-    let diameter = egui::lerp(g.unchecked_thumb..=g.thumb, position);
+    let diameter = egui::lerp(g.unchecked_thumb..=g.thumb, position.clamp(0.0, 1.0));
     // The thumb's centre travels between the two ends of the track's axis: its edge
     // `switch.thumb_inset` in from each end where the theme states it (K830: 0, flush); else
     // half the track's height in: the thumb inset `0.5 · (track_height − thumb_diameter)`, a
@@ -873,22 +874,22 @@ fn switch_ui(
         faded(on_track, on_ground, own.thumb, thumb),
     );
     let painter = ui.painter();
-    // While the thumb travels, from the frame it sets off in, the unchecked fill and over it the
-    // checked one from the track's leading end to the thumb's far edge (kde-more.md K190); the
-    // track's line, as the thumb's, is the switch's own at once.
+    // Where the theme states that the fill follows the thumb: while the thumb travels, from the
+    // frame it sets off in, the unchecked fill and over it the checked one from the track's
+    // leading end to the thumb's far edge (kde-more.md K190); the track's line, as the thumb's, is
+    // the switch's own at once.
     let edge = edge.unwrap_or(egui::Stroke::NONE);
-    // A track with a transition of its own goes to its new look by it, wherever the thumb is,
-    // but where the theme states that the fill follows the thumb.
-    let blend = resolved
-        .filter(|r| r.switch.slide_fill != Some(SlideFill::BreezeTrack))
-        .and_then(|r| {
-            let [rest, now] = [WidgetState::NONE, state].map(|state| r.switch.track(state));
-            Motion::of(r, motion::way(&rest, &now), "").ok().flatten()
-        });
+    let follows = resolved.is_some_and(|r| r.switch.slide_fill == Some(SlideFill::BreezeTrack));
+    // Elsewhere the whole track goes to its new look by the transition of the state it goes to,
+    // wherever the thumb is, at once where that is none.
+    let blend = resolved.filter(|_| !follows).and_then(|r| {
+        let [rest, now] = [WidgetState::NONE, state].map(|state| r.switch.track(state));
+        Motion::of(r, motion::way(&rest, &now), "").ok().flatten()
+    });
     let blending = laid.response.id.with("native-theme-switch-track");
     let (fill, edge) = fade(ui.ctx(), blending, (fill, edge), blend);
     let hidden = egui::Stroke::new(edge.width, egui::Color32::TRANSPARENT);
-    let fill = if position != target && blend.is_none() {
+    let fill = if position != target && follows {
         let under = ground.map(|ground| ground.blend(off));
         let [own_off, own_on] = own.tracks;
         let base = if own_off { under } else { *ground };

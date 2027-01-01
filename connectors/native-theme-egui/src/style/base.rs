@@ -232,6 +232,9 @@ pub(crate) struct BaseSource {
     /// The scroll bar's groove and its thumb with the pointer on the thumb, where both are
     /// stated.
     pub widened_bar: Option<[(f32, &'static str); 2]>,
+    /// The distance between the thumb and the view's edge: of a bar laid over the content the one
+    /// with the pointer on the thumb.
+    pub thumb_margin: Read<f32>,
     pub window_shadow: bool,
     pub popup_shadow: bool,
     /// The window's and the popups' drop shadow where the theme states one; the 0.7.2 model

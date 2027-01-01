@@ -310,6 +310,10 @@ reaches is then shown a frame later where the passes run out.
   dialogs come in; a dialog that also leaves by the theme, with its header,
   footer and buttons, is the `Dialog` of
   [`native-theme-egui-widgets`](../native-theme-egui-widgets/README.md).
+  A popover of your own with an arrow grows out of it where the theme states
+  `popover.entrance_scale`: give its role by `register_popup` or its style, and
+  call `grow_popup_from(ctx, layer, tip)` each pass after you drew it, as
+  `popover::show` of `native-theme-egui-widgets` does.
 - **Tooltips** — `native_tooltip(&response)` is egui's `Tooltip` in the
   theme's `Surface::Tooltip` frame and `Role::Tooltip` style, shown and hidden
   at the theme's `timings.tooltip_*` times: the next tooltip within
@@ -377,7 +381,30 @@ still moves the inner one is used up there. A widget that shows its
 `ScrollArea` itself, as `egui_extras`' table does, takes `ScrollBars::begin(ui)`
 before it and `.paint(ui, view, focused)` after it, in the same `Ui`, whose
 `spacing.scroll` is another in between; a popup egui lays such an area in
-itself, as its `ComboBox` does, takes `ScrollBars::popup_style`.
+itself, as its `ComboBox` does, takes `ScrollBars::popup_style`. There
+egui runs the handle along the whole view, and a handle dragged from the one
+end to the other leaves the pointer by as much as the groove's margin and
+padding at both ends are together, 6 points under macos-tahoe.
+
+The handle stands as far from the view's edge as its margin on that side states
+in the bar's state (windows-11's 3, adwaita's 4 at rest and 8 under the
+pointer): the right one of a vertical bar, the left one from right to left,
+where egui still keeps the bar at the right, and the bottom one of a horizontal
+bar. Where the theme states none it is in the middle of the bar, or of what the
+groove's lines leave of it (kde-breeze's). The painted groove ends as far inside
+the ends of the view as `scrollbar.track`'s margin there states (macos-tahoe's
+3), and the handle runs from its one end to the other, or as far inside them as
+the track's padding there states. The handle's own margin at its two ends is
+room it is not drawn in: its length, the view's share of what it runs in and
+`scrollbar.min_thumb_length` at least, has that in it, and a press there takes
+the handle. `native_scroll` has egui run the handle in the same range
+(`ScrollArea::scroll_bar_rect`), so it stays under the pointer that holds it; an
+area that has a rectangle of its own there keeps that, where it has had it since
+it was first shown. In a view so short that the handle has no way to go a press
+or a drag on it leaves the offset where it is.
+
+The shadow layers the handle states in its state lie round it: the line of one
+point outside macOS 15's and adwaita's.
 
 A bar laid over the content (`scrollbar.overlay_mode`) is hidden until the view
 scrolls, or also until the pointer moves in it, as `scrollbar.reveal` says, and
@@ -385,10 +412,8 @@ hides `timings.scrollbar_auto_hide_ms` after the last such event, but not under
 the pointer; where the theme does not state both, egui shows it while the
 pointer is over the view. Hidden, it still takes a press, as egui's does. Bar
 and handle are as wide as the theme states at rest and under the pointer
-(adwaita's 11 with a handle of 3, and 24 with one of 8), the handle in the
-middle of the bar; in a bar as wide in both, where it is in the middle under the
-pointer (windows-11's). They widen over the handle's transition, or egui's own
-time where the theme states none. The groove has its state's fill, adwaita's
+(adwaita's 11 with a handle of 3, and 24 with one of 8). They widen over the
+handle's transition, or egui's own time where the theme states none. The groove has its state's fill, adwaita's
 trough and windows-11's bar under the pointer, which comes by the groove's own
 transition, or as the bar widens where the theme states none. All of the bar
 as it is drawn takes the press: one in line with the handle holds the handle
@@ -1048,8 +1073,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   either the strip is the handle's under the pointer, also while the handle is
   narrower: adwaita's, 8 to 16 from the view's edge, begins beside its handle at
   rest. As everywhere, egui gives a press within its `interact_radius` (5) of a
-  bar to the bar where nothing else lies under it. A theme whose wheel stays in
-  a view at its end is reported as a `Note::Unmapped`.
+  bar to the bar where nothing else lies under it. In a view that shows its
+  `ScrollArea` itself (`ScrollBars`, `egui_extras`' table with it) egui runs the
+  handle along the whole view, not within the groove's ends. A theme whose wheel
+  stays in a view at its end is reported as a `Note::Unmapped`.
 - **The mark on a splitter's line:** egui's panel paints its line alone, so
   `splitter.grip` is drawn by a call of its own, `splitter_grip`, after the
   panel and what lies beside it are shown. It follows the pointer at once,
@@ -1127,7 +1154,11 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   a `Note::Unmapped`. A frame's shadows
   are drawn by the install plugin, every layer (`shadow_shape`); egui's own
   `Frame` shadow carries only the frame's place to it. The widgets of
-  `native-theme-egui-widgets` draw theirs; an inner layer of a part whose label
+  `native-theme-egui-widgets` draw theirs, `native_scroll` and `ScrollBars` a
+  scroll handle's, and a slider's scope those of the handle of egui's own
+  `Slider` and `RangeSlider`, as `slider.thumb` states them in its state;
+  egui's other widgets, and a slider outside that scope, cast none; an inner
+  layer of a part whose label
   egui draws with its fill (a button's body, a drop-down's field, an
   expander's header) is not drawn and is reported as a `Note::Unmapped`. A
   shadow is drawn within the clip it is painted in. A shadow whose mesh would
@@ -1164,9 +1195,11 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   click with no key since, it stays. A
   focus line (`FocusKind::Underline`) goes and comes back by the same rule; a
   widget of your own asks `focus_in_time` for it. Where a ring states a
-  `transition`, its opacity comes and goes along it, the ring of the widget the
-  focus leaves as the next one's comes; a ring whose widget is no longer drawn
-  is gone at once, as every ring is under reduced motion. The parts:
+  `transition`, its opacity comes along it, and where it states an
+  `exit_transition`, it goes along that one, the ring of the widget the focus
+  leaves as the next one's comes; with none, or one of 0 ms (macOS's going), it
+  is there or gone at once. A ring whose widget is no longer drawn is gone at
+  once, as every ring is under reduced motion. The parts:
 
   | Role | Part |
   |---|---|
@@ -1308,15 +1341,15 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   shows a text, not an icon alone; `native-theme-egui-widgets`' `Button` takes
   it itself.
 - **Widgets:** egui's `Slider` paints its handle in the rail's fill and the
-  text's colour. `native_scope(Role::Slider, ..)` lays the theme's fill and
-  outline over it once its contents are added, and puts the rail in the middle
-  of the number beside it; `native_set_style(Role::Slider, ..)` has no such end
-  and leaves egui's. The pointer finds the lowered handle as egui finds a
-  widget near it, within `interaction.interact_radius`; in a popup, a modal
-  dialog or a window that does not move, whose background takes a press that is
-  on no widget, a press on the strip of it below egui's own place for the slider,
-  5 points high under material-3 and less than 3 under kde-breeze, is the
-  background's. What egui has no widget for, or paints otherwise,
+  text's colour. `native_scope(Role::Slider, ..)` lays the theme's fill,
+  outline and shadows over it once its contents are added, and puts the rail in
+  the middle of the number beside it; `native_set_style(Role::Slider, ..)` has
+  no such end and leaves egui's. The pointer finds the lowered handle as egui
+  finds a widget near it, within `interaction.interact_radius`; in a popup, a
+  modal dialog or a window that does not move, whose background takes a press
+  that is on no widget, a press on the strip of it below egui's own place for
+  the slider, 5 points high under material-3 and less than 3 under kde-breeze,
+  is the background's. What egui has no widget for, or paints otherwise,
   `native-theme-egui-widgets`' `Slider`, `Switch` and `SegmentedControl` draw.
 - **Progress bar:** egui's `ProgressBar::animate(true)` draws a small turning
   arc at the end of its filled part, which in a thin bar is a dot.

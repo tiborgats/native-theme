@@ -2392,21 +2392,39 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             }
             let g = convert::clamp_length(g);
             let tw = convert::clamp_length(tw).min(g);
-            let pad = (g - tw) * 0.5;
             let wide = convert::clamp_length(wide);
             let wide_thumb = convert::clamp_length(wide_thumb).min(wide);
-            let wide_pad = (wide - wide_thumb) * 0.5;
+            // the thumb's margin at the view's edge, an overlay bar's under the pointer; the
+            // middle of the groove where none is stated
+            let rest = number_at(
+                c,
+                "scrollbar.thumb(NONE; orientation=Vertical).margin.right",
+            )?;
+            let margin = if overlay {
+                number_at(
+                    c,
+                    "scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).margin.right",
+                )?
+                .or(rest)
+            } else {
+                rest
+            };
+            let free = if overlay { wide - wide_thumb } else { g - tw };
+            let middle = free * 0.5;
+            let (inner, outer) =
+                margin
+                    .filter(|margin| margin.is_finite())
+                    .map_or((middle, middle), |margin| {
+                        let outer = convert::clamp_length(margin).min(free);
+                        (free - outer, outer)
+                    });
             match (overlay, p) {
                 (_, "spacing.scroll.floating") => Some(Val::Bool(overlay)),
                 (false, "spacing.scroll.bar_width") => Some(Val::F32(tw)),
-                (false, "spacing.scroll.bar_inner_margin" | "spacing.scroll.bar_outer_margin") => {
-                    Some(Val::F32(pad))
-                }
+                (_, "spacing.scroll.bar_inner_margin") => Some(Val::F32(inner)),
+                (_, "spacing.scroll.bar_outer_margin") => Some(Val::F32(outer)),
                 (true, "spacing.scroll.floating_width") => Some(Val::F32(tw)),
                 (true, "spacing.scroll.bar_width") => Some(Val::F32(wide_thumb)),
-                (true, "spacing.scroll.bar_inner_margin" | "spacing.scroll.bar_outer_margin") => {
-                    Some(Val::F32(wide_pad))
-                }
                 (true, "spacing.scroll.floating_allocated_width") => Some(Val::F32(0.0)),
                 _ => None, // the other branch's fields: not written
             }

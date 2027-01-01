@@ -17,7 +17,7 @@ use native_theme::{DialogEntranceStyle, ResolvedTheme, Transition, WidgetState};
 use crate::convert::clamp_length;
 use crate::fades::{Motion, ms_between};
 use crate::style::push_note;
-use crate::{Note, Role, ThemeAtlas};
+use crate::{Mapped, Note, Role, ThemeAtlas, Unmapped};
 
 pub(crate) mod context;
 pub(crate) mod place;
@@ -132,6 +132,24 @@ pub fn register_popup(ui: &egui::Ui, role: Role) {
     });
 }
 
+/// Record, for this pass, that the popover drawn in `layer` ([`register_popup`] with
+/// [`Role::Popover`]) grows out of `tip`, its arrow's tip in points in the layer, so the install
+/// plugin draws it from the theme's `popover.entrance_scale` of its size up to it as it appears,
+/// past it where the curve of `popover.panel.transition` overshoots, and back as it vanishes, the
+/// tip where it is. Its shapes are scaled as drawn, texts with them: nothing is laid out again,
+/// and the pointer finds its widgets at their places at rest from the first frame on. A popover
+/// with no tip told keeps its size and fades alone, and so does one of a theme that states no
+/// such scale.
+///
+/// Call it each pass the popover is shown, after it is laid; `native-theme-egui-widgets`'
+/// `popover::show` does where it draws an arrow.
+pub fn grow_popup_from(ctx: &Context, layer: LayerId, tip: Pos2) {
+    crate::plugin::with_entry(ctx, |entry| {
+        entry.tips.retain(|(told, _)| *told != layer);
+        entry.tips.push((layer, tip));
+    });
+}
+
 /// Draw `layer` at `opacity`, moved by `offset`, in **this pass**: every shape of it from `from`
 /// on (`PaintList::next_idx` before the first of them is added), and what is added to it after
 /// this call too, a focused widget's ring among them, which the install plugin draws at the end
@@ -189,6 +207,60 @@ pub fn dialog_scale(r: &ResolvedTheme, gone: f32) -> Option<f32> {
         .filter(|_| r.dialog.entrance == Some(DialogEntranceStyle::ScaleFade))
         .filter(|scale| scale.is_finite() && *scale > 0.0)?;
     Some(first + (1.0 - first) * gone).filter(|scale| *scale > 0.0)
+}
+
+/// The home of the size a popover grows from.
+const POPOVER_SCALE: &str = "popover.entrance_scale";
+
+/// The size a popover of `r` grows from and goes back to, as a part of its own: `Ok(None)` where
+/// the theme states none, or the whole of it.
+///
+/// # Errors
+///
+/// [`Unmapped`] at its home where it is no size, below 0 or not finite.
+fn popover_scale(r: &ResolvedTheme) -> Mapped<Option<f32>> {
+    match r.popover.entrance_scale {
+        Some(scale) if !scale.is_finite() || scale < 0.0 => Err(Unmapped(POPOVER_SCALE)),
+        scale => Ok(scale.filter(|scale| *scale != 1.0)),
+    }
+}
+
+/// How large, of its own size, and how opaque a popover is drawn.
+#[derive(Clone, Copy, Debug)]
+struct Stand {
+    size: f32,
+    opacity: f32,
+}
+
+/// How a popover is drawn as it grows out of its arrow's tip.
+#[derive(Clone, Copy, Debug)]
+struct Growth {
+    tip: Pos2,
+    /// The size it grows from and goes back to.
+    first: f32,
+    /// How it stood on its way out where it was opened again there: it grows on from that.
+    turned: Option<Stand>,
+    /// How it was last drawn.
+    now: Stand,
+}
+
+impl Growth {
+    /// What draws it at `size` in place of the size it is drawn at, which then is that one; `None`
+    /// where either is no size above 0, as out of a tip it starts from nothing.
+    fn to(&mut self, size: f32) -> Option<TSTransform> {
+        let times = size / self.now.size;
+        self.now.size = size;
+        (times.is_finite() && times > 0.0).then(|| grown(Some((self.tip, times)), Vec2::ZERO))
+    }
+
+    /// How it stands where its way out has `gone` so far.
+    fn leaving(&self, gone: f32) -> Stand {
+        let left = 1.0 - gone;
+        Stand {
+            size: self.first + (self.now.size - self.first) * left,
+            opacity: self.now.opacity * left.clamp(0.0, 1.0),
+        }
+    }
 }
 
 /// `shape` at `opacity` of its own: a text by its `opacity_factor`, anything else colour by
@@ -270,7 +342,8 @@ impl Popup {
 }
 
 /// A [`Note::Unmapped`] in `notes` at each popup's transition in `r` whose timing draws no
-/// curve, and at the dialog's entrance ([`enter`]) where its does not.
+/// curve, at the dialog's entrance and its fade ([`enter`]) where theirs does not, and at the
+/// size a popover grows from where it is none ([`popover_scale`]).
 pub(crate) fn note_transitions(r: &ResolvedTheme, notes: &mut Vec<Note>) {
     for popup in [
         Popup::Role(Role::Menu),
@@ -284,11 +357,22 @@ pub(crate) fn note_transitions(r: &ResolvedTheme, notes: &mut Vec<Note>) {
             }
         }
     }
-    let entrance = "dialog.entrance_transition";
-    if Motion::of(r, r.dialog.entrance_transition, entrance).is_err() {
-        push_note(notes, Note::unmapped(entrance));
+    for (transition, home) in [
+        (r.dialog.entrance_transition, ENTRANCE),
+        (r.dialog.entrance_fade_transition, ENTRANCE_FADE),
+    ] {
+        if Motion::of(r, transition, home).is_err() {
+            push_note(notes, Note::unmapped(home));
+        }
+    }
+    if let Err(Unmapped(home)) = popover_scale(r) {
+        push_note(notes, Note::unmapped(home));
     }
 }
+
+/// The homes of a dialog's entrance and of its fade.
+const ENTRANCE: &str = "dialog.entrance_transition";
+const ENTRANCE_FADE: &str = "dialog.entrance_fade_transition";
 
 /// What a popup painted, kept to fade it out once it has closed.
 #[derive(Clone, Debug)]
@@ -298,6 +382,8 @@ struct Picture {
     shapes: Vec<ClippedShape>,
     /// How it vanishes.
     exit: Motion,
+    /// How it was painted, where it goes back into its arrow's tip.
+    growth: Option<Growth>,
 }
 
 /// One viewport's popups between passes.
@@ -346,13 +432,29 @@ impl Popups {
             .collect()
     }
 
+    /// How the popover of `layer`, its arrow's tip at `tip`, stood on its way out into that tip
+    /// where it was opened again there ([`Growth::turned`]): kept while it is shown, and in the
+    /// pass it is opened in read at `now` from its picture.
+    fn turned(&self, layer: LayerId, tip: Pos2, now: f64) -> Option<Stand> {
+        let of = |picture: &Picture| picture.growth.filter(|_| picture.layer == layer);
+        if let Some(growth) = self.shown.iter().find_map(of) {
+            return growth.turned;
+        }
+        self.leaving.iter().find_map(|(picture, since)| {
+            let growth = of(picture).filter(|growth| growth.tip == tip)?;
+            Some(growth.leaving(picture.exit.gone(ms_between(*since, now))))
+        })
+    }
+
     /// The end of a pass: the popups it showed, `recorded` ([`register_popup`]) and the
     /// tooltips, appear over their part's transition; those the last pass showed and this one
     /// does not vanish over theirs, as a picture of what they last painted, which takes no
-    /// input; and `looks` are drawn ([`draw_layer_at`]). The next frame is asked for while one
-    /// of them changes.
+    /// input; and `looks` are drawn ([`draw_layer_at`]). A popover whose arrow's tip is among
+    /// `tips` ([`grow_popup_from`]) grows out of it and goes back into it on the way. The next
+    /// frame is asked for while one of them changes.
     ///
-    /// A popup open again is drawn afresh, its picture dropped; and a tooltip that closes while
+    /// A popup open again is drawn afresh, its picture dropped, a popover on its way back into its
+    /// arrow's tip from the size and the opacity it has there; and a tooltip that closes while
     /// another opens does not fade: it goes from one widget to the next (kde-more.md K97). The
     /// pictures are dropped where the installed atlas, the fonts or the scale have changed since
     /// they were taken: their glyphs and icons are no longer where they point.
@@ -360,6 +462,7 @@ impl Popups {
         &mut self,
         ctx: &Context,
         recorded: Vec<(LayerId, Role)>,
+        tips: &[(LayerId, Pos2)],
         looks: Vec<LayerLook>,
     ) {
         for look in looks {
@@ -410,8 +513,35 @@ impl Popups {
                 continue;
             }
             let [entrance, exit] = popup.motions(r);
-            if let Some(entrance) = entrance {
-                let _: Option<f32> = appear(ctx, layer, entrance, now);
+            let mut growth = tips
+                .iter()
+                .find(|(told, _)| *told == layer && popup == Popup::Role(Role::Popover))
+                .zip(popover_scale(r).ok().flatten())
+                .map(|(&(_, tip), first)| Growth {
+                    tip,
+                    first,
+                    turned: self.turned(layer, tip, now),
+                    now: Stand {
+                        size: 1.0,
+                        opacity: 1.0,
+                    },
+                });
+            if let Some((entrance, age)) = entrance.zip(age_of(ctx, layer, now)) {
+                let turned = growth.and_then(|growth| growth.turned);
+                let from = turned.map(|stand| stand.opacity);
+                let (gone, opacity) = appear(ctx, layer, (entrance, from), age);
+                if let Some(growth) = &mut growth {
+                    growth.now.opacity = opacity;
+                    let from = match turned {
+                        Some(stand) => stand.size,
+                        None => growth.first,
+                    };
+                    if let Some(gone) = gone
+                        && let Some(size) = growth.to(from + (1.0 - from) * gone)
+                    {
+                        ctx.transform_layer_shapes_after_rounding(layer, size);
+                    }
+                }
             }
             self.leaving.retain(|(picture, _)| picture.layer != layer);
             if let Some(exit) = exit {
@@ -425,6 +555,7 @@ impl Popups {
                     popup,
                     shapes,
                     exit,
+                    growth,
                 });
             }
         }
@@ -445,13 +576,21 @@ impl Popups {
         for (picture, since) in &self.leaving {
             let gone = picture.exit.gone(ms_between(*since, now));
             let opacity = (1.0 - gone).clamp(0.0, 1.0);
+            let size = picture.growth.and_then(|mut growth| {
+                let to = growth.leaving(gone).size;
+                growth.to(to)
+            });
             ctx.graphics_mut(|graphics| {
                 let list = graphics.entry(picture.layer);
+                let from = list.next_idx();
                 for shape in &picture.shapes {
                     let mut shape = shape.clone();
                     dim(&mut shape.shape, opacity);
                     let at = list.add(shape.clip_rect, Shape::Noop);
                     list.mutate_shape(at, |slot| *slot = shape);
+                }
+                if let Some(size) = size {
+                    list.transform_after_rounding_range(from, list.next_idx(), size);
                 }
             });
             ctx.request_repaint();
@@ -470,7 +609,8 @@ pub(crate) fn register_entrance(ctx: &Context, layer: LayerId) {
 }
 
 /// The end of a pass for the windows in `layers` ([`register_entrance`]): each at the opacity
-/// the theme's dialog has so long after it appeared, and as far below its place or as large.
+/// the theme's dialog has so long after it appeared, by its entrance's fade where the theme states
+/// one of its own, and as far below its place or as large by the entrance.
 pub(crate) fn enter(ctx: &Context, layers: Vec<LayerId>) {
     if layers.is_empty() {
         return;
@@ -485,14 +625,22 @@ pub(crate) fn enter(ctx: &Context, layers: Vec<LayerId>) {
         Some(DialogEntranceStyle::Fade | DialogEntranceStyle::ScaleFade) => 0.0,
         _ => return,
     };
-    let motion = Motion::of(r, d.entrance_transition, "dialog.entrance_transition");
-    let Ok(Some(motion)) = motion else {
-        return;
+    let fade = match d.entrance_fade_transition {
+        Some(fade) => (Some(fade), ENTRANCE_FADE),
+        None => (d.entrance_transition, ENTRANCE),
     };
+    let [moves, fades] = [(d.entrance_transition, ENTRANCE), fade]
+        .map(|(transition, home)| Motion::of(r, transition, home).ok().flatten());
     let rise = clamp_length(rise);
     let now = ctx.input(|i| i.time);
     for layer in layers {
-        if let Some(gone) = appear(ctx, layer, motion, now) {
+        let Some(age) = age_of(ctx, layer, now) else {
+            continue;
+        };
+        if let Some(fades) = fades {
+            let _: (Option<f32>, f32) = appear(ctx, layer, (fades, None), age);
+        }
+        if let Some(gone) = moves.and_then(|moves| gone_by(ctx, moves, age)) {
             let offset = Vec2::new(0.0, (1.0 - gone.clamp(0.0, 1.0)) * rise);
             let middle = egui::AreaState::load(ctx, layer.id).map(|area| area.rect().center());
             let size = middle.zip(dialog_scale(r, gone));
@@ -501,32 +649,58 @@ pub(crate) fn enter(ctx: &Context, layers: Vec<LayerId>) {
     }
 }
 
-/// `layer`, an area's, at the opacity `entrance` gives it where that is below egui's own, which
-/// its shapes already have: egui's `Area` fades it in by `quadratic_out` over
-/// `Style::animation_time`, counted from the pass it appeared in and half a frame on
-/// (`egui-0.38.0/src/containers/area.rs`, `Prepared::content_ui`). How far `entrance` has gone,
-/// past 1 where its curve overshoots; `None` once it is over.
-fn appear(ctx: &Context, layer: LayerId, entrance: Motion, now: f64) -> Option<f32> {
+/// The milliseconds from the pass `layer`, an area's, appeared in to half a frame after `now`, as
+/// egui counts an area's age for its own fade (`egui-0.38.0/src/containers/area.rs`,
+/// `Prepared::content_ui`).
+fn age_of(ctx: &Context, layer: LayerId, now: f64) -> Option<f64> {
     let since =
         egui::AreaState::load(ctx, layer.id).and_then(|area| area.last_became_visible_at)?;
     let half_a_frame = f64::from(ctx.input(|i| i.predicted_dt)) / 2.0;
-    let age = ms_between(since, now + half_a_frame);
-    if entrance.is_over(age) {
+    Some(ms_between(since, now + half_a_frame))
+}
+
+/// How far `motion` has gone `age` milliseconds after it began, past 1 where its curve
+/// overshoots, the next frame asked for; `None` once it is over.
+fn gone_by(ctx: &Context, motion: Motion, age: f64) -> Option<f32> {
+    if motion.is_over(age) {
         return None;
     }
     ctx.request_repaint();
+    Some(motion.gone(age))
+}
+
+/// `layer`, an area's that appeared `age` milliseconds ago ([`age_of`]), at the opacity
+/// `entrance` gives it where that is below egui's own, which its shapes already have: egui's
+/// `Area` fades it in by `quadratic_out` over `Style::animation_time`
+/// (`egui-0.38.0/src/containers/area.rs`, `Prepared::content_ui`). One that was `turned` round at
+/// an opacity on its way out goes on from there, also where that is above egui's, its shapes'
+/// colours raised again, in the steps of their 8 bits. How far `entrance` has gone, as
+/// [`gone_by`] says, and the opacity it is drawn at.
+fn appear(
+    ctx: &Context,
+    layer: LayerId,
+    (entrance, turned): (Motion, Option<f32>),
+    age: f64,
+) -> (Option<f32>, f32) {
+    let gone = gone_by(ctx, entrance, age);
     let animation_time = f64::from(Arc::clone(&ctx.global_style()).animation_time) * 1000.0;
     let egui_s = if animation_time > 0.0 {
         egui::emath::easing::quadratic_out((age / animation_time).min(1.0) as f32)
     } else {
         1.0
     };
-    let gone = entrance.gone(age);
-    let wanted = gone.clamp(0.0, 1.0);
-    if egui_s > 0.0 && wanted < egui_s {
-        dim_layer(ctx, layer, ShapeIdx(0), wanted / egui_s);
+    let wanted = match (gone.map(|gone| gone.clamp(0.0, 1.0)), turned) {
+        (Some(gone), Some(from)) => from + (1.0 - from) * gone,
+        (Some(gone), None) => gone.min(egui_s),
+        // arrived
+        (None, Some(_)) => 1.0,
+        (None, None) => egui_s,
+    };
+    if egui_s <= 0.0 || wanted == egui_s {
+        return (gone, egui_s);
     }
-    Some(gone)
+    dim_layer(ctx, layer, ShapeIdx(0), wanted / egui_s);
+    (gone, wanted)
 }
 
 #[cfg(test)]

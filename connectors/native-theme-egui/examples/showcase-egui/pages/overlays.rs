@@ -221,7 +221,8 @@ pub(crate) fn show(
     caption(
         reg,
         ui,
-        "Popup from a toggle button (Surface::Popover, Role::Popover), and a context menu (Role::Menu)",
+        "Popup from a toggle button (Surface::Popover, Role::Popover), growing out of its arrow's \
+         tip by popover.entrance_scale, and a context menu (Role::Menu)",
     );
     ui.horizontal(|ui| {
         let toggle = demo::scoped(reg, ui, Role::Button, normal, "open popup button", |ui| {

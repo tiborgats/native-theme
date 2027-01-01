@@ -6,11 +6,13 @@ use egui::{Pos2, Rect, Ui};
 use native_theme::{ResolvedTheme, ScrollbarReveal, WidgetState};
 
 use super::Bar;
+use super::along::PLACE;
 
 /// What a bar's last pass left.
 #[derive(Clone, Copy, Debug)]
 struct Seen {
-    /// The handle's place along the bar: the view has scrolled where it is another.
+    /// How far along what it runs in the handle was when it last moved: the view has scrolled where
+    /// it is another.
     place: f32,
     /// The pointer's place in the window.
     pointer: Option<Pos2>,
@@ -20,8 +22,8 @@ struct Seen {
 }
 
 /// How much of itself `bar` shows in this pass, 0 hidden and 1 whole, `view` the rectangle of the
-/// view it scrolls, `whole` the bar's own, `handle` its handle's and `state` its state; `None`
-/// where the theme does not state both what shows it and the time after
+/// view it scrolls, `whole` the bar's own, `place` how far along what it runs in its handle is and
+/// `state` its state; `None` where the theme does not state both what shows it and the time after
 /// which it hides, where egui's own opacity stands.
 ///
 /// It comes at a scroll of the view or a press on the bar and, under
@@ -33,18 +35,13 @@ pub(super) fn share(
     ui: &Ui,
     r: &ResolvedTheme,
     bar: &Bar,
-    (view, whole, handle): (Rect, Rect, Rect),
+    (view, whole, place): (Rect, Rect, f32),
     state: WidgetState,
 ) -> Option<f32> {
     let reveal = r.scrollbar.reveal?;
     let wait = f64::from(r.timings.scrollbar_auto_hide_ms?) / 1000.0;
     let ctx = ui.ctx();
     let (now, pointer) = ui.input(|i| (i.time, i.pointer.latest_pos()));
-    let place = if bar.is_vertical() {
-        handle.top() - bar.strip.top()
-    } else {
-        handle.left() - bar.strip.left()
-    };
     let key = bar.id.with("native_theme_reveal");
     let last = ctx.data(|data| data.get_temp::<Seen>(key)).unwrap_or(Seen {
         place,
@@ -52,6 +49,12 @@ pub(super) fn share(
         since: None,
         shown: false,
     });
+    // egui's range and the one it is drawn in give one place, but for the reckoning
+    let place = if (place - last.place).abs() < PLACE {
+        last.place
+    } else {
+        place
+    };
     // where a move of the pointer shows the bar
     let reach = match reveal {
         ScrollbarReveal::ScrollOrPointer => Some(view.union(whole)),

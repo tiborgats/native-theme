@@ -256,6 +256,16 @@ leaf    = "defaults.focus_ring_width"
 verdict   = "derived"
 tested_by = "T14(b)"
 
+["focus_ring.transition"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: how long and by what curve the ring comes, its opacity from nothing (FocusIndicator::transition); a part's own ring by the one it states; unstated or 0 ms: there at once"
+tested_by = "T14(b)"
+
+["focus_ring.exit_transition"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: how long and by what curve the ring goes, from the opacity it has (FocusIndicator::exit_transition); a part's own ring by the one it states; unstated or 0 ms: gone in the frame it is no longer shown in"
+tested_by = "T14(b)"
+
 ["focus_ring.trigger"]
 leaf    = "defaults.focus_ring_keyboard_only"
 verdict   = "derived"
@@ -490,6 +500,12 @@ verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [popover] has no time of its opening; how long and by what curve a popover comes in"
 sub_tag  = "egui-limited"
 upstream = "native-theme-egui: the plugin's popup fades, and register_popup for a popup of the application's own (the 0.8.3 spec's E16); egui's Area fades in over animation_time, by its own curve"
+
+["popover.entrance_scale"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [popover] has no size of its opening; the size a popover, its arrow with it, grows from about the arrow's tip along popover.panel.transition, and goes back to along popover.exit_transition; one that is no size is noted (Note::Unmapped)"
+sub_tag  = "egui-limited"
+upstream = "native-theme-egui: the plugin's popup fades, told the tip by grow_popup_from, which native-theme-egui-widgets' popover::show calls; egui's Popup draws no arrow and keeps its size"
 
 ["popover.exit_transition"]
 verdict  = "unmappable"
@@ -1048,6 +1064,12 @@ verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no time of its entrance; how long and by what curve a dialog comes in, its scrim with it"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: dialog::Dialog, and for a Window NativeThemeUiExt::native_entrance (the 0.8.3 spec's E16); egui's Area fades in over animation_time"
+
+["dialog.entrance_fade_transition"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no time of its entrance; how long and by what curve a dialog's opacity, its scrim's with it, comes in beside its growth or its rise; unstated, along dialog.entrance_transition, held at 1"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: dialog::Dialog, and for a Window NativeThemeUiExt::native_entrance; egui's Area fades in over animation_time"
 
 ["dialog.exit_transition"]
 verdict  = "unmappable"
@@ -4224,11 +4246,23 @@ verdict  = "unmappable"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Switch (docs/archive/todo_egui-widgets-spec.md §4.1)"
 
+["switch.slide_fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: how the track is filled while the thumb travels; unstated, the whole track goes to its new look by switch.track's transition"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Switch: BreezeTrack, the checked fill from the track's leading end to the thumb's far edge over the unchecked one; egui has no switch"
+
 ["switch.thumb(NONE).fill"]
 leaf    = ["switch.thumb_background", "switch.unchecked_thumb_background"]
 verdict = "unmappable"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Switch (docs/archive/todo_egui-widgets-spec.md §4.1)"
+
+["switch.thumb(NONE).transition"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: how long and by what curve the thumb travels, past its end where the curve overshoots, each time by the one of the state the switch goes to; 0 ms, unstated or under less motion: there at once"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Switch (native_theme_egui::fade); egui has no switch"
 
 ["switch.thumb(NONE).max_size[0]"]
 leaf    = "switch.unchecked_thumb_diameter"
@@ -4271,6 +4305,12 @@ verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [switch] has one thumb outline; the thumb's under the pointer (kde.md D39)"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Switch (switch::Lines): the thumb's outline at the switch's state; egui has no switch"
+
+["switch.thumb(NONE).shadows"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the layers under the thumb in each state that states them, off and on"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Switch (layers::paint_outer, paint_inner); egui has no switch"
 
 ["switch.thumb(NONE).stroke.color"]
 leaf    = "switch.thumb_border_color"
@@ -4368,6 +4408,12 @@ sinks   = [
   { path = "visuals.widgets.inactive.weak_bg_fill", scope = "switch" },
   { path = "visuals.widgets.open.weak_bg_fill", scope = "switch" },
 ]
+
+["switch.track(NONE).transition"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: how long and by what curve the whole track goes from the fill and line it shows to the new state's, each time by the one of the state the switch goes to (CHECKED, PRESSED); 0 ms, unstated or under less motion: there at once; not where switch.slide_fill states BreezeTrack"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Switch (native_theme_egui::fade); egui has no switch"
 
 ["switch.track(NONE).max_size[0]"]
 leaf    = "switch.track_width"
@@ -6101,6 +6147,11 @@ verdict   = "derived"
 note      = "the handle of a view with the focus, drawn by `native_scroll` and `ScrollBars`; egui has one resting fill for a view with and without the focus, which holds scrollbar.thumb(UNFOCUSED_VIEW).fill (mapping::build), and a resting thumb fill reaches that home where no rule states the state"
 tested_by = "T18(i)"
 
+["scrollbar.thumb(NONE).shadows"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: the layers round the handle in each state (macOS 15's and adwaita's line outside it, a spread of 1 without blur), drawn by `native_scroll` and `ScrollBars` under its fill, an inner layer over it; egui's handle casts none"
+tested_by = "T18(i)"
+
 ["scrollbar.thumb(NONE).stroke.color"]
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: the handle's line in a view with the focus, drawn by `native_scroll` and `ScrollBars`; egui's handle has no line"
@@ -6130,6 +6181,56 @@ sinks   = [
   { path = "spacing.scroll.bar_inner_margin", when = "overlay mode, §6.5" },
   { path = "spacing.scroll.bar_outer_margin", when = "overlay mode, §6.5" },
 ]
+
+["scrollbar.thumb(NONE; orientation=Vertical).margin.right"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: how far the handle stands from the view's edge, and as far as its groove has room for, drawn by `native_scroll` and `ScrollBars`, and of a bar beside the content written to spacing.scroll.bar_outer_margin, the rest of its room to bar_inner_margin; unstated, in the middle of the groove, or of what the groove's lines leave of it"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(NONE; orientation=Vertical).margin.left"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.thumb(NONE; orientation=Vertical).margin.right, from right to left, where egui keeps the bar at the right of the content and the distance is from its right edge"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(NONE; orientation=Horizontal).margin.bottom"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.thumb(NONE; orientation=Vertical).margin.right, of the horizontal bar, drawn by `native_scroll` and `ScrollBars`; egui has one margin for both, the vertical bar's"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(NONE; orientation=Vertical).margin.top"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: how far below the upper end of its length, which the view's share and scrollbar.min_thumb_length count it in, the handle is drawn, by `native_scroll` and `ScrollBars`; a press there is on the handle; unstated, at its end"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(NONE; orientation=Vertical).margin.bottom"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.thumb(NONE; orientation=Vertical).margin.top, at the handle's lower end"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(NONE; orientation=Horizontal).margin.left"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.thumb(NONE; orientation=Vertical).margin.top, at the left end of the horizontal bar's handle"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(NONE; orientation=Horizontal).margin.right"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.thumb(NONE; orientation=Vertical).margin.top, at the right end of the horizontal bar's handle"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).margin.right"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: how far the handle of a bar laid over the content stands from the view's edge with the pointer on it, drawn by `native_scroll` and `ScrollBars` on its way there as the bar widens, and written to spacing.scroll.bar_outer_margin, the rest of its room to bar_inner_margin"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).margin.left"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).margin.right, from right to left, where egui keeps the bar at the right of the content"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Horizontal).margin.bottom"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).margin.right, of the horizontal bar, drawn by `native_scroll` and `ScrollBars`"
+tested_by = "T18(i)"
 
 ["scrollbar.thumb(HOVER_WITHIN).fill"]
 verdict   = "derived"
@@ -6275,6 +6376,46 @@ sinks   = [
   { path = "spacing.scroll.active_background_opacity", when = "an overlay bar with a fully transparent track: 0, no groove" },
   { path = "spacing.scroll.interact_background_opacity", when = "an overlay bar with a fully transparent track: 0, no groove" },
 ]
+
+["scrollbar.track(NONE; orientation=Vertical).margin.top"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: how far below the view's upper end the painted groove begins, its handle running within it, drawn by `native_scroll` and `ScrollBars`; unstated, at the view's end, as egui's; `native_scroll` has egui run the handle there too (ScrollArea::scroll_bar_rect), under `ScrollBars` egui runs it along the whole view"
+tested_by = "T18(i)"
+
+["scrollbar.track(NONE; orientation=Vertical).margin.bottom"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.track(NONE; orientation=Vertical).margin.top, at the view's lower end"
+tested_by = "T18(i)"
+
+["scrollbar.track(NONE; orientation=Horizontal).margin.left"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.track(NONE; orientation=Vertical).margin.top, of the horizontal bar at the view's left end"
+tested_by = "T18(i)"
+
+["scrollbar.track(NONE; orientation=Horizontal).margin.right"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.track(NONE; orientation=Vertical).margin.top, of the horizontal bar at the view's right end"
+tested_by = "T18(i)"
+
+["scrollbar.track(NONE; orientation=Vertical).padding.top"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: how far below the groove's upper end the handle's way begins, drawn by `native_scroll` and `ScrollBars` and in `native_scroll` run by egui there; a press in it is one on the bar; unstated, at the groove's end"
+tested_by = "T18(i)"
+
+["scrollbar.track(NONE; orientation=Vertical).padding.bottom"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.track(NONE; orientation=Vertical).padding.top, at the groove's lower end"
+tested_by = "T18(i)"
+
+["scrollbar.track(NONE; orientation=Horizontal).padding.left"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.track(NONE; orientation=Vertical).padding.top, of the horizontal bar at the groove's left end"
+tested_by = "T18(i)"
+
+["scrollbar.track(NONE; orientation=Horizontal).padding.right"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.track(NONE; orientation=Vertical).padding.top, of the horizontal bar at the groove's right end"
+tested_by = "T18(i)"
 
 ["scrollbar.track(NONE; orientation=Horizontal).stroke.color"]
 verdict   = "derived"
@@ -6528,6 +6669,11 @@ leaf    = "slider.thumb_diameter"
 verdict  = "unmappable"
 sub_tag  = "egui-limited"
 upstream = "egui: one length per size (spacing); the 0.8.0 build reads slider.thumb(NONE).min_size[0] alone (mapping::build)"
+
+["slider.thumb(NONE).shadows"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: the layers round the handle in each state that states them, which native_scope(Role::Slider, ..) lays under egui's handle once its contents are added (own_slider), an inner layer over it, WidgetVisuals holding no shadow; no atlas cell holds them (install_tests::own_widgets::slider::shadows::eguis_own_handle_casts_the_stated_layers); native-theme-egui-widgets' Slider and RangeSlider draw their own"
 
 ["slider.thumb(NONE).stroke.color"]
 leaf      = "slider.thumb_border_color"

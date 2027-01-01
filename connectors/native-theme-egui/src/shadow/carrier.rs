@@ -543,7 +543,9 @@ pub(crate) fn draw_carried(
                 frame.stroke,
                 pixels_per_point,
             ),
-            clip: clipped.clip_rect.intersect(screen),
+            // the frame lies where its transform maps from, the clip where it maps to
+            clip: clipped.transform_after_tessellation.inverse()
+                * clipped.clip_rect.intersect(screen),
         };
         let how = (fade, on, raster);
         clipped.shape = egui::Shape::Vec(drawn(entry, carried, frame, how, under));
