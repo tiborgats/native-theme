@@ -568,12 +568,13 @@ fn a_held_thumb_stays_hovered(cx: &mut TestAppContext) {
     assert!(lined(cx, b, half), "half way: {:?}", quads_within(cx, b));
 }
 
-/// Without `slider.interaction` a held thumb is gpui-component's, which has
-/// no pressed look and keeps its hover ring while held: kde-breeze's look,
-/// its pressed thumb filled cyan, with the rule taken away draws a held
-/// thumb, over it and off it, at HOVER; under `QSlider`, at PRESSED (K921).
+/// A held thumb is drawn as the theme states it pressed, over it and off it,
+/// whatever `slider.interaction` says (D9): kde-breeze's look, its pressed
+/// thumb filled cyan, under `QSlider` (K921) and with the rule taken away,
+/// where it was drawn at HOVER, as gpui-component's own thumb, which has no
+/// pressed look.
 #[gpui::test]
-fn without_qslider_a_held_thumb_is_drawn_hovered(cx: &mut TestAppContext) {
+fn a_held_thumb_is_drawn_pressed_under_every_interaction(cx: &mut TestAppContext) {
     use native_theme::{Paint, PartPatch, SliderRule, ThemePatch};
     let cyan = native_theme::Color::new(0.0, 1.0, 1.0, 1.0);
     for qt in [false, true] {
@@ -590,13 +591,13 @@ fn without_qslider_a_held_thumb_is_drawn_hovered(cx: &mut TestAppContext) {
     }
 }
 
-/// Holds the thumb of a slider under `r`, over it and then off it, and
-/// checks it is drawn at PRESSED where `pressed`, else at HOVER.
-fn held_thumb(cx: &mut TestAppContext, r: &ResolvedTheme, pressed: bool) {
+/// Holds the thumb of a slider under `r`, `QSlider`'s where `qt`, over it
+/// and then off it, and checks it is drawn at PRESSED.
+fn held_thumb(cx: &mut TestAppContext, r: &ResolvedTheme, qt: bool) {
     let hovered = r.slider.thumb(WidgetState::HOVER);
     let held = r.slider.thumb(WidgetState::HOVER | WidgetState::PRESSED);
     assert_ne!(fill(&hovered), fill(&held), "precondition");
-    let want = if pressed { fill(&held) } else { fill(&hovered) };
+    let want = fill(&held);
     let state = cx.new(|_| SliderState::new().default_value(50.));
     let shown = state.clone();
     let cx = window_with_preset_resolved(
@@ -614,11 +615,11 @@ fn held_thumb(cx: &mut TestAppContext, r: &ResolvedTheme, pressed: bool) {
     onto(cx, b);
     press(cx, b);
     pass(cx, 200);
-    assert!(filled(cx, b, want), "pressed {pressed}: held over it");
+    assert!(filled(cx, b, want), "QSlider {qt}: held over it");
     let away = point(b.center().x, px(300.));
     cx.simulate_mouse_move(away, MouseButton::Left, Modifiers::default());
     pass(cx, 200);
-    assert!(filled(cx, b, want), "pressed {pressed}: held off it");
+    assert!(filled(cx, b, want), "QSlider {qt}: held off it");
     release(cx, away);
 }
 

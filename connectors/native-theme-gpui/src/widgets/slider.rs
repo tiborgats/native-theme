@@ -15,7 +15,7 @@ use gpui_component::{ActiveTheme as _, StyledExt as _};
 
 use native_theme::{PartStated, WidgetState};
 
-use super::frame::Fading;
+use super::frame::{Fading, FramePointer};
 use super::{
     A11yDisabled, FrameParts, KIT_DISABLED, Part, PartBounds, PartFrame, ThemeSource, faded,
     length, over, part_bounds,
@@ -801,25 +801,13 @@ fn fading_thumb(
 }
 
 /// `slider.thumb` at `state`, gpui-component's circle `size` across where
-/// the theme states no corners. A held thumb is drawn pressed where the
-/// theme states `slider.interaction` `QSlider` (K921); elsewhere at HOVER in
-/// place of PRESSED, as gpui-component's thumb has no pressed look and keeps
-/// its hover ring while it is held (gpui-component `slider.rs`,
-/// `ThumbInteraction::is_active`).
+/// the theme states no corners.
 fn thumb_part(
     r: &native_theme::ResolvedTheme,
     state: WidgetState,
     size: Pixels,
 ) -> native_theme::PartStyle {
     use native_theme::{Corners, PartStated};
-    let qt = r.slider.interaction == Some(native_theme::SliderInteraction::QSlider);
-    let state = if qt || !state.contains(WidgetState::PRESSED) {
-        state
-    } else {
-        state
-            .difference(WidgetState::PRESSED)
-            .union(WidgetState::HOVER)
-    };
     let mut part = r.slider.thumb(state);
     if !part.stated.contains(PartStated::CORNERS) {
         // The radius itself: a pill's is one no shade is computed at
@@ -873,20 +861,41 @@ fn framed_thumb(
 /// The rail, or its filled part, as `part` draws it: `colour`, the look's,
 /// and the line the part states, in what `line` makes of its colour; `pill`
 /// round where the theme states no corners, as gpui-component's rail is
-/// unless the theme squares its corners (slider.rs:246).
+/// unless the theme squares its corners (slider.rs:246). `part` is given the
+/// pointer's flags: an enabled slider's (`pointer`, which it answers) takes
+/// the looks the theme states under the pointer and pressed.
 fn groove(
-    mut part: native_theme::PartStyle,
+    part: impl Fn(WidgetState) -> native_theme::PartStyle,
     home: &'static str,
     pill: Pixels,
     colour: Hsla,
     line: impl Fn(Hsla) -> Hsla,
+    pointer: Option<&FramePointer>,
 ) -> Mapped<PartFrame> {
     use native_theme::{Corners, PartStated};
-    if !part.stated.contains(PartStated::CORNERS) {
-        part.corners = Corners::uniform(f32::from(pill));
-        part.stated |= PartStated::CORNERS;
-    }
-    Ok(PartFrame::new(&part, home)?.filled([colour; 3]).lined(line))
+    let round = |flags| {
+        let mut part = part(flags);
+        if !part.stated.contains(PartStated::CORNERS) {
+            part.corners = Corners::uniform(f32::from(pill));
+            part.stated |= PartStated::CORNERS;
+        }
+        part
+    };
+    let Some(pointer) = pointer else {
+        let part = round(WidgetState::NONE);
+        return Ok(PartFrame::new(&part, home)?.filled([colour; 3]).lined(line));
+    };
+    let pointed = WidgetState::HOVER;
+    let fills = [
+        colour,
+        fill(&part(pointed), home)?,
+        fill(&part(pointed | WidgetState::PRESSED), home)?,
+    ];
+    let parts = FrameParts::pointed(WidgetState::NONE, round);
+    Ok(PartFrame::answering(home, &parts, home)?
+        .filled(fills)
+        .lined(line)
+        .sharing(pointer))
 }
 
 /// A thumb of `state` at `position` of the travel along `axis`, from its
@@ -992,20 +1001,29 @@ impl RenderOnce for Slider {
                 native_theme::Orientation::Horizontal
             });
         let pill = cx.theme().radius_full();
+        // The whole slider is what the pointer hovers and presses for its
+        // rail and its filled part, each of which keeps its own press.
+        let pointers = (!disabled).then(<[FramePointer; 2]>::default);
+        let [rail_pointer, fill_pointer] = match &pointers {
+            Some([rail, fill]) => [Some(rail), Some(fill)],
+            None => [None, None],
+        };
         let (Ok(rail), Ok(filled)) = (
             groove(
-                r.slider.track(at),
+                |flags| r.slider.track(at.with_state(flags)),
                 "slider.track(NONE).stroke.color",
                 pill,
                 look.track,
                 rail_line,
+                rail_pointer,
             ),
             groove(
-                r.slider.active_track(at),
+                |flags| r.slider.active_track(at.with_state(flags)),
                 "slider.active_track(NONE).stroke.color",
                 pill,
                 look.fill,
                 fill_line,
+                fill_pointer,
             ),
         ) else {
             return self.fallback();
@@ -1203,6 +1221,7 @@ impl RenderOnce for Slider {
                     track.items_center().px(radius).pt(before).pb(after)
                 }
             })
+            .children(pointers.map(super::frame::pressed_area))
             .children(qt_layer)
             .child(travel);
 
