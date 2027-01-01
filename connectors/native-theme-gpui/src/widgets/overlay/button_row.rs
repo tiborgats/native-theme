@@ -1,6 +1,6 @@
 //! How a dialog's buttons stand along its footer, and where they have no
 //! room beside one another (`dialog.button_row_stacks`,
-//! `dialog.button_row_shares`, `dialog.button_row_most`); and the fill under
+//! `dialog.button_row_shares`, `dialog.button_row_max`); and the fill under
 //! them, `dialog.button_row` (docs/platform-facts.md §2.9: WinUI's
 //! `ContentDialog`'s command space).
 
@@ -42,8 +42,8 @@ impl Narrow {
     /// one in equal shares, where every button has the width of its share.
     pub(super) fn of(d: &DialogWidget, acts: bool) -> Self {
         match (d.button_row_stacks, d.button_row_shares) {
-            (stacks, Some(DialogButtonShares::Equal { least })) => Self::Even(Stand::Row {
-                least,
+            (stacks, Some(DialogButtonShares::Equal { min_shares })) => Self::Even(Stand::Row {
+                least: min_shares,
                 stacks: stacks == Some(true),
             }),
             (Some(true), _) => Self::Stacked,
@@ -56,7 +56,7 @@ impl Narrow {
 /// The places of a row's buttons, by their `(number, role)`s in the
 /// application's order, in a column from its top down: the first accepting
 /// one, the others in the application's order, the first rejecting one
-/// (`dialog.button_row_most`).
+/// (`dialog.button_row_max`).
 pub(super) fn column(buttons: &[(usize, DialogButtonRole)]) -> Vec<usize> {
     let first = |wanted: DialogButtonRole| {
         let of_role = buttons.iter().filter(|(_, role)| *role == wanted);
