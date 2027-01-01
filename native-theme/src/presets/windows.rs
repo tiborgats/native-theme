@@ -220,7 +220,7 @@ use crate::layout::{
     TitleAlign,
 };
 use crate::marks::{MarkShape, Marks};
-use crate::motion::{CaretSpec, MotionTokens, Timing, Transition, UiTimings};
+use crate::motion::{CaretSpec, DragRule, MotionTokens, Timing, Transition, UiTimings};
 use crate::paint::Paint;
 use crate::palette::Palette;
 use crate::preset::{Preset, ResolveInputs};
@@ -249,11 +249,11 @@ use crate::widgets::{
     TagWidget,
 };
 use crate::widgets::{
-    ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
-    InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
+    ButtonFocus, ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget,
+    ExpanderWidget, InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
     ProgressBarWidget, RadioWidget, ResolvedTheme, ScrollbarWidget, SegmentedControlWidget,
-    SeparatorWidget, SidebarWidget, SliderWidget, SpinnerWidget, SplitterWidget, StatusBarWidget,
-    SwitchWidget, TabWidget, ToolbarWidget, TooltipWidget, WidgetOrigin,
+    SeparatorWidget, SidebarWidget, SidebarWidth, SliderWidget, SpinnerWidget, SplitterWidget,
+    StatusBarWidget, SwitchWidget, TabWidget, ToolbarWidget, TooltipWidget, WidgetOrigin,
 };
 use crate::window::WindowChrome;
 
@@ -1369,6 +1369,8 @@ const TOOLTIP_LINGER_MS: u32 = 200;
 const DOUBLE_CLICK_MS: u32 = 500;
 // SM_CXDRAG 4 (windows.md W-31)
 const DRAG_THRESHOLD: f32 = 4.0;
+// SM_CXDRAG and SM_CYDRAG each alone (windows.md E87)
+const DRAG_RULE: DragRule = DragRule::PerAxis;
 // a scroll bar leaves 2 s after the pointer (windows.md E20)
 const SCROLLBAR_AUTO_HIDE_MS: u32 = 2000;
 // a submenu's wait: MenuShowDelay 400 (windows.md W-31, W-85)
@@ -1542,6 +1544,12 @@ const PROGRESS_BAR_PADDING_VERTICAL: f32 = 0.0;
 
 // `splitter.divider_width`: 0.7.2 windows-11.toml (uncited)
 const SPLITTER_DIVIDER_WIDTH: f32 = 1.0;
+// the Toolkit's sizer: the strip that takes the pointer, and in its middle the grip, across the
+// split and along it (windows.md E84)
+const SPLITTER_GRAB_WIDTH: f32 = 12.0;
+const SPLITTER_GRIP_SIZE: [Option<f32>; 2] = [Some(4.0), Some(24.0)];
+const SPLITTER_GRIP_CORNER_RADIUS: f32 = 2.0;
+const SPLITTER_GRIP_DISABLED_OPACITY: f32 = 0.45;
 
 // `spinner.diameter`: 0.7.2 windows-11.toml (uncited)
 const SPINNER_DIAMETER: f32 = 32.0;
@@ -1636,6 +1644,8 @@ const TAB_PADDING_HORIZONTAL: f32 = 8.0;
 // NavigationViewItemOnLeftMinHeight 36 high, no space between the items (windows.md E14, W-23,
 // W-66)
 const SIDEBAR_ITEM_MARGIN: Edges = Edges::symmetric(2.0, 4.0);
+// NavigationView's OpenPaneLength (windows-rows.md W-23)
+const SIDEBAR_WIDTH: SidebarWidth = SidebarWidth::Fixed(320.0);
 const SIDEBAR_ITEM_HEIGHT: f32 = 36.0;
 const SIDEBAR_ITEM_GAP: f32 = 0.0;
 // an item's icon, 16 at 16 from the pane, 12 in its box, its label at 48 (windows.md W-66)
@@ -1650,6 +1660,8 @@ const SIDEBAR_HEADER_WEIGHT: u16 = 600;
 const TOOLBAR_BAR_HEIGHT: f32 = 48.0;
 // `toolbar.item_gap`: platform-facts.md (§2.13): WinUI3 0
 const TOOLBAR_ITEM_GAP: f32 = 0.0;
+// an app bar button is a Tab stop and leaves the focus where it is on a press (windows-rows.md W-67)
+const TOOLBAR_BUTTON_FOCUS: ButtonFocus = ButtonFocus::Tab;
 // `toolbar.border.corner_radius`: 0.7.2 windows-11.toml (uncited)
 const TOOLBAR_CORNER_RADIUS: f32 = 0.0;
 // `toolbar.border.line_width`: platform-facts.md §2.13 border.line_width, border.corner_radius: 0
@@ -2058,7 +2070,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             tooltip_linger_ms: Some(TOOLTIP_LINGER_MS),
             double_click_ms: Some(DOUBLE_CLICK_MS),
             drag_threshold_px: Some(DRAG_THRESHOLD),
-            drag_rule: None,
+            drag_rule: Some(DRAG_RULE),
             double_click_distance_px: None,
             scrollbar_auto_hide_ms: Some(SCROLLBAR_AUTO_HIDE_MS),
             menu_hover_open_ms: Some(MENU_HOVER_MS),
@@ -4682,7 +4694,24 @@ fn splitter(c: &SchemeColors, hc: &HighContrast, roles: &ColorRoles) -> Splitter
             [fill(hc.highlight.unwrap_or(c.alt_fill_quarternary))],
         )
         .build();
-    SplitterWidget::new(WidgetOrigin::Native, handle, SPLITTER_DIVIDER_WIDTH)
+    let mut splitter = SplitterWidget::new(WidgetOrigin::Native, handle, SPLITTER_DIVIDER_WIDTH);
+    splitter.grab_width = Some(SPLITTER_GRAB_WIDTH);
+    // ControlStrongFillColorDefault, the same hovered and pressed, under high contrast the button
+    // text; the disabled sizer's grip is translucent.
+    splitter.grip = RuleBuilder::new(PartStyle::default())
+        .base([
+            fill(c.strong_fill),
+            corners(SPLITTER_GRIP_CORNER_RADIUS),
+            PartProp::MinSize(SPLITTER_GRIP_SIZE),
+        ])
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [fill(
+                c.strong_fill.mul_alpha(SPLITTER_GRIP_DISABLED_OPACITY),
+            )],
+        )
+        .build();
+    splitter
 }
 
 /// The spinner, in the accent's fill.
@@ -5340,7 +5369,7 @@ fn toolbar(
             [TextProp::Color(hc.window.unwrap_or(c.accent_text_disabled))],
         )
         .build();
-    ToolbarWidget::new(
+    let mut toolbar = ToolbarWidget::new(
         WidgetOrigin::Native,
         bar,
         button,
@@ -5348,7 +5377,9 @@ fn toolbar(
         button_icon,
         RuleBuilder::new(PartStyle::default()).build(),
         Some(TOOLBAR_ITEM_GAP),
-    )
+    );
+    toolbar.button_focus = Some(TOOLBAR_BUTTON_FOCUS);
+    toolbar
 }
 
 /// The status bar: the window's background (0.7.2:
@@ -5435,6 +5466,7 @@ fn sidebar(
         RuleBuilder::new(section_header).build(),
         Some(SIDEBAR_ITEM_GAP),
     );
+    sidebar.width = Some(SIDEBAR_WIDTH);
     sidebar.icon_inset = Some(SIDEBAR_ICON_INSET);
     sidebar.icon_text_gap = Some(SIDEBAR_ICON_TEXT_GAP);
     // NavigationViewSelectionIndicatorForeground (NavigationView_themeresources.xaml at

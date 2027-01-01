@@ -37821,3 +37821,133 @@ scheme = "dark"
 at = "expander.arrow_gap"
 value = 20.0
 source = "ExpanderChevronMargin 20,0,8,0"
+
+# the side bar's width, the tool bar button's focus, the drag rule
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.width"
+value = { fixed = 320.0 }
+source = "W-23: OpenPaneLength 320"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.width"
+value = { fixed = 320.0 }
+source = "W-23: OpenPaneLength 320"
+
+[[entry]]
+row = "backlog 2214"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.button_focus"
+value = "tab"
+source = "W-67"
+
+[[entry]]
+row = "backlog 2214"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.button_focus"
+value = "tab"
+source = "W-67"
+
+[[entry]]
+row = "Windows E87"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "timings.drag_rule"
+value = "per_axis"
+source = "E87"
+
+[[entry]]
+row = "Windows E87"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "timings.drag_rule"
+value = "per_axis"
+source = "E87"
+
+# the splitter's grip, the Toolkit's sizer
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "splitter.grab_width"
+value = 12.0
+source = "E84: a strip 12 wide"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "splitter.grab_width"
+value = 12.0
+source = "E84: a strip 12 wide"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "splitter.grip(NONE).fill"
+value = "#00000072"
+source = "E84: ControlStrongFillColorDefault"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "splitter.grip(NONE).fill"
+value = "#ffffff8b"
+source = "E84: ControlStrongFillColorDefault"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "splitter.grip(NONE).min_size"
+value = [4.0, 24.0]
+source = "E84: 4 x 24"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "splitter.grip(NONE).min_size"
+value = [4.0, 24.0]
+source = "E84: 4 x 24"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "splitter.grip(NONE).corners"
+value = 2.0
+source = "E84: corners 2"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "splitter.grip(NONE).corners"
+value = 2.0
+source = "E84: corners 2"
