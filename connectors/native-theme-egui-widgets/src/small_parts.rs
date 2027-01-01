@@ -4,7 +4,9 @@
 //! a segment. Each is drawn where the theme states a fill or a line of it, and not at all where
 //! it is silent.
 
-use native_theme_egui::native_theme::{PartStated, PartStyle, ResolvedTheme, WidgetState};
+use native_theme_egui::native_theme::{
+    Color, Paint, PartStated, PartStyle, ResolvedTheme, Stroke, StrokeSide, WidgetState,
+};
 use native_theme_egui::{Note, egui};
 
 use crate::indicator::{Outline, line_inset, under_line};
@@ -39,10 +41,44 @@ pub(crate) fn margin(part: &PartStyle) -> [Option<f32>; SIDES] {
     ]
 }
 
-/// Whether `part` states anything that shows: a fill or a line.
+/// Whether `part` states anything that shows: a fill, or a line, on some of its sides alone too.
 pub(crate) fn shows(part: &PartStyle) -> bool {
     let (fill, line) = look(part);
-    fill.is_some() || !line.is_empty()
+    fill.is_some() || !line.is_empty() || sided(part)
+}
+
+/// Whether `part` states lines on its sides that are no one line of egui's ([`look`]).
+fn sided(part: &PartStyle) -> bool {
+    reads::stroke_width_of(part).is_none()
+        && native_theme_egui::edge_strokes_of(part)
+            .iter()
+            .any(Option::is_some)
+}
+
+/// `part` with the line of each of its sides in the colour `shown` gives it.
+fn with_sides_shown(part: &PartStyle, shown: impl Fn(egui::Color32) -> egui::Color32) -> PartStyle {
+    let mut part = part.clone();
+    if let Stroke::Complex(sides) = &part.stroke {
+        let side = |side: &StrokeSide| {
+            let color = side.paint.fallback_color().map(|color| {
+                let [r, g, b, a] =
+                    shown(native_theme_egui::to_color32(color)).to_srgba_unmultiplied();
+                Paint::Solid(Color::from_srgb8(r, g, b, a))
+            });
+            StrokeSide {
+                width: side.width,
+                paint: color.unwrap_or_else(|| side.paint.clone()),
+            }
+        };
+        part.stroke = Stroke::sides(
+            side(&sides.top),
+            side(&sides.right),
+            side(&sides.bottom),
+            side(&sides.left),
+            sides.align,
+        );
+    }
+    part
 }
 
 /// `part`'s fill where it states one that shows; one egui cannot draw is none ([`noted`]).
@@ -128,9 +164,14 @@ pub(crate) fn shapes_shown(
     if !own.line {
         line.color = shown(line.color);
     }
-    if (fill.is_none() && line.is_empty()) || !rect.is_positive() {
+    let sided = sided(part);
+    if (fill.is_none() && line.is_empty() && !sided) || !rect.is_positive() {
         return Vec::new();
     }
+    // the lines of sides that differ fade as the fill has; beside one that has not, by themselves
+    let faded = (sided && !own.line && (fill.is_none() || own.fill))
+        .then(|| with_sides_shown(part, &shown));
+    let part = faded.as_ref().unwrap_or(part);
     let rect = on_pixels(painter, rect);
     // corners that differ are none of `Outline::stated_box`'s one radius
     let outline = Outline::stated_box(
