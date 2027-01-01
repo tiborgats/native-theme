@@ -13,11 +13,16 @@ use crate::marks::Arrow;
 use crate::parts::Parts;
 use crate::scope;
 
+mod keys;
 mod numbers;
 mod steps;
 
+use keys::Ended;
 use numbers::{Numbers, Reading};
-use steps::Steps;
+use steps::{After, Amount, Steps};
+
+/// `NumberBox.LargeChange`'s default (windows.md E62).
+const LARGE: f64 = 10.0;
 
 type Words<'a> = Box<dyn Fn(f64) -> String + 'a>;
 type Parse<'a> = Box<dyn Fn(&str) -> Option<f64> + 'a>;
@@ -43,8 +48,16 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<f64> + 'a>;
 /// at each turn, a part of a notch too. Where it states `GtkEntry` (GN-23, GN-83.21), Page Up and
 /// Page Down go ten steps too, no key steps it with Ctrl or Shift held, a notch is one step with
 /// them as without, a press on an arrow gives the field the focus, Escape passes on and leaves
-/// the focus, and no step selects anything; `NsTextField` leaves the focus at Escape (F2I-1.7)
-/// and has no key of its own for a number field, none being measured. Where it states none, and
+/// the focus, no step selects anything, and the steps of a held arrow or a held Up or Down grow
+/// from 1 to 10 (GN-84.11, GN-84.12); `NsTextField` leaves the focus at Escape (F2I-1.7)
+/// and has no key of its own for a number field, none being measured. Where it states
+/// `WinUiTextBox` (windows.md E62 to E66), Page Up and Page Down go a [`Self::large_step`],
+/// no modifier changes a key, a step leaves the caret at the text's end, each event of the wheel
+/// is a step, with the focus alone and whatever `input.wheel_steps` says, and a held arrow rests
+/// while the pointer is off it. Typed text there is read by a step, by Enter's release and as the
+/// focus leaves, a number past the range as the range's end, and one that is none as the value;
+/// Escape's release brings the value's text back, the field takes both keys, and the whole text
+/// is selected as the focus comes. Where it states none, and
 /// under `NsTextField`, Up and Down alone step it, with no
 /// modifier, as egui's `DragValue` (egui 0.38.0 `src/widgets/drag_value.rs`,
 /// `count_and_consume_key(Modifiers::NONE, Key::ArrowUp)`), an arrow takes no focus, as egui
@@ -91,6 +104,7 @@ pub struct SpinBox<'a> {
     value: &'a mut f64,
     range: RangeInclusive<f64>,
     step: f64,
+    large: f64,
     decimals: usize,
     id_salt: Option<egui::IdSalt>,
     width: Option<f32>,
@@ -139,6 +153,7 @@ impl<'a> SpinBox<'a> {
             value,
             range,
             step: 1.0,
+            large: LARGE,
             decimals: 0,
             id_salt: None,
             width: None,
@@ -155,6 +170,14 @@ impl<'a> SpinBox<'a> {
     /// What one step adds.
     pub fn step(mut self, step: f64) -> Self {
         self.step = step;
+        self
+    }
+
+    /// What Page Up and Page Down add where the theme states `input.interaction` `WinUiTextBox`,
+    /// WinUI's `LargeChange` (windows.md E62): an amount of its own, 10 unless set, whatever
+    /// [`Self::step`] is. Under the other models a page is ten steps or none.
+    pub fn large_step(mut self, step: f64) -> Self {
+        self.large = step;
         self
     }
 
@@ -263,30 +286,42 @@ impl<'a> SpinBox<'a> {
     /// `f64::from_str` where the theme states no Qt field (the application's decimal separator
     /// read as `.` first), a number where that reads one of the range, else unfinished.
     fn reading(&self, text: &str) -> Reading {
-        let of_range = |value: Option<f64>| {
-            value
-                .filter(|value| value.is_finite() && self.range.contains(value))
+        let read = if self.steps == Steps::Qt && self.parse.is_none() {
+            self.numbers().read(text)
+        } else {
+            self.parsed(text)
+                .filter(|value| self.range.contains(value))
                 .map_or(Reading::Unfinished, Reading::Number)
-        };
-        let read = match &self.parse {
-            Some(parse) => of_range(parse(text)),
-            None if self.steps == Steps::Qt => self.numbers().read(text),
-            // only the application's decimal separator is the point: a `.` it is not, or its
-            // group separator, leaves the text unfinished
-            None if (self.separator != '.' && text.contains('.'))
-                || (self.group != self.separator && text.contains(self.group)) =>
-            {
-                Reading::Unfinished
-            }
-            None if self.separator == '.' => of_range(text.parse::<f64>().ok()),
-            None => {
-                let text = text.replace(self.separator, ".");
-                of_range(text.parse::<f64>().ok())
-            }
         };
         match read {
             Reading::Number(value) => Reading::Number(self.fit(value)),
             other => other,
+        }
+    }
+
+    /// The number `text` is, of the range or not: by [`Self::parse`], or by `f64::from_str` with
+    /// the application's decimal separator read as `.`.
+    fn parsed(&self, text: &str) -> Option<f64> {
+        let number = match &self.parse {
+            Some(parse) => parse(text),
+            // only the application's decimal separator is the point: a `.` it is not, or its
+            // group separator, is no part of a number
+            None if (self.separator != '.' && text.contains('.'))
+                || (self.group != self.separator && text.contains(self.group)) =>
+            {
+                None
+            }
+            None if self.separator == '.' => text.parse().ok(),
+            None => text.replace(self.separator, ".").parse().ok(),
+        };
+        number.filter(|value| value.is_finite())
+    }
+
+    /// Takes the number `typed` is, the range's end where it lies past it, as WinUI's number box
+    /// reads its text; one that is none leaves the value (windows.md E62, E64).
+    fn take(&mut self, typed: Option<String>) {
+        if let Some(value) = typed.and_then(|text| self.parsed(&text)) {
+            *self.value = self.fit(value);
         }
     }
 
@@ -296,9 +331,9 @@ impl<'a> SpinBox<'a> {
         typed.is_some_and(|text| !matches!(self.reading(text), Reading::Number(_)))
     }
 
-    /// The value `steps` on: from the range's start where the value is no number, from 0, or the
+    /// The value `by` on: from the range's start where the value is no number, from 0, or the
     /// end nearest to it, in a range without a start.
-    fn stepped(&self, steps: f64) -> f64 {
+    fn stepped(&self, by: Amount) -> f64 {
         let start = *self.range.start();
         let from = if !self.value.is_nan() {
             *self.value
@@ -307,7 +342,20 @@ impl<'a> SpinBox<'a> {
         } else {
             self.bound(0.0)
         };
-        self.fit(from + steps * self.step)
+        let mut to = from + by.steps * self.step;
+        if by.large != 0.0 {
+            to += by.large * self.large;
+        }
+        self.fit(to)
+    }
+
+    /// Lays the field's selection as its model leaves it after a step.
+    fn select(&self, ctx: &egui::Context, id: egui::Id) {
+        match self.steps.after() {
+            After::Kept => {}
+            After::All => field::select_all(ctx, id, &self.words(*self.value)),
+            After::CaretAtEnd => field::cursor_at_end(ctx, id, &self.words(*self.value)),
+        }
     }
 
     /// `value` rounded to the decimals shown, then kept in the range.
@@ -380,16 +428,31 @@ impl SpinBox<'_> {
         let mut typed: Option<String> = ui.ctx().data(|d| d.get_temp(key));
         let before = *self.value;
         if self.enabled && ui.is_enabled() {
-            let keys = keys_asked(ui.ctx(), id, self.steps);
-            let wheel = (r.input.wheel_steps == Some(true))
+            let keys = keys::steps_asked(ui.ctx(), id, self.steps);
+            let wheel = (r.input.wheel_steps == Some(true) || self.steps.one_a_wheel_event())
                 .then(|| wheel_asked(ui, id, self.steps))
-                .flatten();
-            let steps = [keys, wheel, actions_asked(ui.ctx(), id)]
+                .flatten()
+                .map(Amount::steps);
+            let actions = Amount::steps(actions_asked(ui.ctx(), id));
+            let steps = [keys, wheel, Some(actions)]
                 .into_iter()
                 .flatten()
                 .reduce(|sum, steps| sum + steps)
-                .filter(|steps| *steps != 0.0);
+                .filter(|steps| *steps != Amount::default());
             let set = value_asked(ui.ctx(), id).map(|value| self.fit(value));
+            if self.steps.reads_when_done() {
+                if focus_came(ui.ctx(), id) {
+                    field::select_text(ui.ctx(), id, &self.words(*self.value));
+                }
+                match keys::ended(ui.ctx(), id) {
+                    Some(Ended::Reverted) => typed = None,
+                    Some(Ended::Read) => self.take(typed.take()),
+                    None => {}
+                }
+                if steps.is_some() {
+                    self.take(typed.take());
+                }
+            }
             let steps = steps.filter(|_| !self.unfinished(typed.as_deref()));
             if let Some(value) = set.or_else(|| steps.map(|steps| self.stepped(steps))) {
                 *self.value = value;
@@ -397,9 +460,7 @@ impl SpinBox<'_> {
             }
             if keys.is_some() || wheel.is_some() {
                 typed = None;
-            }
-            if (keys.is_some() || wheel.is_some()) && self.steps.selects() {
-                field::select_all(ui.ctx(), id, &self.words(*self.value));
+                self.select(ui.ctx(), id);
             }
         }
         let shown = self.words(*self.value);
@@ -447,17 +508,27 @@ impl SpinBox<'_> {
             ui.memory_mut(|m| m.request_focus(id));
         }
         if asked.steps != 0.0 {
+            if self.steps.reads_when_done() {
+                self.take(typed.take());
+            }
             if !self.unfinished(typed.as_deref()) {
-                *self.value = self.stepped(asked.steps);
+                *self.value = self.stepped(Amount::steps(asked.steps));
             }
             typed = None;
         }
-        if (asked.steps != 0.0 || asked.stepped) && self.steps.selects() {
-            field::select_all(ui.ctx(), id, &self.words(*self.value));
+        if asked.steps != 0.0 || asked.stepped {
+            self.select(ui.ctx(), id);
         }
         if typed.is_some() && !response.has_focus() {
             // the field was drawn with the text
-            typed = None;
+            let left = typed.take();
+            if self.steps.reads_when_done() {
+                self.take(left);
+            }
+            ui.ctx().request_repaint();
+        }
+        if self.steps.reads_when_done() && focus_came(ui.ctx(), id) {
+            field::select_text(ui.ctx(), id, &self.words(*self.value));
             ui.ctx().request_repaint();
         }
         if qt && response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
@@ -486,7 +557,8 @@ impl SpinBox<'_> {
     /// state `edited` before it: refused, the text and the caret go back to those; else its white
     /// space at both ends dropped and the separator typed on the separator stepped over, the caret
     /// with it ([`Numbers::tidied`]), and a number of the range taken. With [`Self::parse`], or
-    /// where the theme states no Qt field, the text is taken where it reads, as it is.
+    /// where the theme states no Qt field, the text is taken where it reads, as it is; WinUI's
+    /// number box reads it when it is done ([`Steps::reads_when_done`]).
     fn judge(
         &mut self,
         ctx: &egui::Context,
@@ -494,6 +566,9 @@ impl SpinBox<'_> {
         text: &mut String,
         (kept, edited): (String, Option<egui::text_edit::TextEditState>),
     ) {
+        if self.steps.reads_when_done() {
+            return;
+        }
         if self.parse.is_some() || self.steps != Steps::Qt {
             if let Reading::Number(value) = self.reading(text) {
                 *self.value = value;
@@ -561,40 +636,29 @@ impl SpinBox<'_> {
     }
 }
 
-/// The steps the keys of this pass ask of the focused field `id`, which are used; `None` where
-/// none of them was pressed ([`Steps::of_key`]).
-fn keys_asked(ctx: &egui::Context, id: egui::Id, rule: Steps) -> Option<f64> {
-    let mut steps = None;
-    if ctx.memory(|m| m.has_focus(id)) {
-        ctx.input_mut(|i| {
-            i.events.retain(|event| {
-                let egui::Event::Key {
-                    key,
-                    pressed: true,
-                    modifiers,
-                    ..
-                } = event
-                else {
-                    return true;
-                };
-                let Some(step) = rule.of_key(*key, *modifiers) else {
-                    return true;
-                };
-                *steps.get_or_insert(0.0) += step;
-                false
-            });
-        });
-    }
-    steps
-}
-
 /// The steps a screen reader asks of the field `id` in this pass.
-fn actions_asked(ctx: &egui::Context, id: egui::Id) -> Option<f64> {
+fn actions_asked(ctx: &egui::Context, id: egui::Id) -> f64 {
     use egui::accesskit::Action;
     ctx.input(|i| {
         let asked = |action| i.num_accesskit_action_requests(id, action) as f64;
-        Some(asked(Action::Increment) - asked(Action::Decrement))
+        asked(Action::Increment) - asked(Action::Decrement)
     })
+}
+
+/// Whether the field `id` has the focus and had it not before, asked in every pass; egui's own
+/// answer counts a focus the application gives between two passes as an old one.
+fn focus_came(ctx: &egui::Context, id: egui::Id) -> bool {
+    if !ctx.memory(|m| m.has_focus(id)) {
+        return false;
+    }
+    let key = id.with("native_theme_egui_widgets::spin_box::focused");
+    let pass = ctx.cumulative_pass_nr();
+    let had: Option<u64> = ctx.data_mut(|d| {
+        let had = d.get_temp(key);
+        d.insert_temp(key, pass);
+        had
+    });
+    !had.is_some_and(|pass| still_shown(ctx, pass))
 }
 
 /// The number a screen reader sets the field `id` to in this pass.
@@ -687,9 +751,13 @@ pub(crate) fn notches(ui: &egui::Ui, id: egui::Id) -> Option<f64> {
 /// The steps the wheel asks of the enabled field `id` in this pass, one a whole notch, the parts
 /// of one added up, a notch [`Steps::one`]; `None` where it was not turned over the field. The page round the field does not scroll by it. It is asked only while the
 /// field is enabled: a pass in which the field is disabled, as one without the field, drops the
-/// part of a notch turned before it.
+/// part of a notch turned before it. Under WinUI's model each event is a step, whatever its size,
+/// and without the focus the wheel is not the field's ([`Steps::one_a_wheel_event`]).
 fn wheel_asked(ui: &egui::Ui, id: egui::Id, rule: Steps) -> Option<f64> {
     let ctx = ui.ctx();
+    if rule.one_a_wheel_event() && !ctx.memory(|m| m.has_focus(id)) {
+        return None;
+    }
     let key = id.with("native_theme_egui_widgets::spin_box::wheel");
     let kept: Option<Wheel> = ctx.data(|d| d.get_temp(key));
     let kept = kept.filter(|wheel| still_shown(ctx, wheel.pass));
@@ -725,7 +793,11 @@ fn wheel_asked(ui: &egui::Ui, id: egui::Id, rule: Steps) -> Option<f64> {
                 egui::MouseWheelUnit::Page => delta.y * page / notch,
             };
             if turned.is_finite() {
-                wheel.part += f64::from(turned);
+                wheel.part += if rule.one_a_wheel_event() {
+                    f64::from(turned.signum())
+                } else {
+                    f64::from(turned)
+                };
             }
             // thirds of a notch make a whole one
             let whole = f64::from((wheel.part as f32).trunc());
@@ -748,10 +820,13 @@ struct Held {
     up: bool,
     /// When it steps again; `None` where the theme states no times.
     next: Option<f64>,
-    /// The pointer has left it: it steps no more.
+    /// The pointer has left it: it steps no more, or not until it is back
+    /// ([`Steps::rests_off_the_arrow`]).
     left: bool,
     /// It has stepped the number.
     stepped: bool,
+    /// How often it has gone since the press, by which GTK's steps grow.
+    made: u32,
 }
 
 /// What the arrows of a field ask for in a pass.
@@ -767,12 +842,29 @@ struct Asked {
 /// The steps the held arrow of the field `id` asks for by time, from what it was in the last
 /// pass (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K243): the first `ui_timings`' delay
 /// after the press and the next each an interval later, one a pass however late it comes. Over
-/// the other arrow it steps that way at once and begins again; off both it stops.
-fn repeated(ui: &egui::Ui, r: &ResolvedTheme, held: &mut Held, over: Option<bool>) -> f64 {
+/// the other arrow it steps that way at once and begins again; off both it stops. Under WinUI's
+/// model it rests off its own arrow, and begins again with the delay as the pointer is back.
+fn repeated(
+    ui: &egui::Ui,
+    r: &ResolvedTheme,
+    held: &mut Held,
+    over: Option<bool>,
+    rule: Steps,
+) -> f64 {
     let Some((delay, interval, next)) = times(r).zip(held.next).map(|((d, i), n)| (d, i, n)) else {
         return 0.0;
     };
     let now = ui.input(|i| i.time);
+    if rule.rests_off_the_arrow() {
+        let left = over != Some(held.up);
+        if held.left && !left {
+            held.next = Some(now + delay);
+        }
+        let back = std::mem::replace(&mut held.left, left);
+        if left || back {
+            return 0.0;
+        }
+    }
     let mut steps = 0.0;
     match over {
         _ if held.left => return 0.0,
@@ -783,6 +875,7 @@ fn repeated(ui: &egui::Ui, r: &ResolvedTheme, held: &mut Held, over: Option<bool
         Some(up) if up != held.up => {
             held.up = up;
             held.next = Some(now + delay);
+            held.made = 1;
             steps = 1.0;
         }
         Some(_) if now >= next => {
@@ -792,7 +885,8 @@ fn repeated(ui: &egui::Ui, r: &ResolvedTheme, held: &mut Held, over: Option<bool
             } else {
                 now + interval
             });
-            steps = 1.0;
+            steps = rule.of_held_arrow(held.made);
+            held.made = held.made.saturating_add(1);
         }
         Some(_) => {}
     }
@@ -868,7 +962,7 @@ fn arrows(
             .iter()
             .find(|(response, ..)| pointer.is_some_and(|at| response.rect.contains(at)))
             .map(|(_, step, _)| *step > 0.0);
-        asked.steps = repeated(ui, r, held, over);
+        asked.steps = repeated(ui, r, held, over, rule);
         let at = if held.up { highest } else { lowest };
         held.stepped |= asked.steps != 0.0 && !at;
     }
@@ -887,6 +981,7 @@ fn arrows(
                 next: times(r).map(|(delay, _)| now + delay),
                 left: false,
                 stepped: !at,
+                made: 1,
             });
         }
     }
@@ -901,7 +996,7 @@ fn arrows(
         let (id, half) = (response.id, response.rect);
         let up = step > 0.0;
         let state = if at || !ui.is_enabled() {
-            if step == asked.steps {
+            if step * asked.steps > 0.0 {
                 asked.steps = 0.0;
             }
             WidgetState::DISABLED

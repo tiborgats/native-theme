@@ -1,5 +1,6 @@
 //! The keys, the arrows, the wheel and Escape of a number field under each `input.interaction`
-//! (K243; GN-23, GN-83.21; F2I-1.7), and of a text field at Escape.
+//! (K243; GN-23, GN-83.21, GN-84.11, GN-84.12; F2I-1.7; windows.md E62 to E66), and of a text
+//! field at Escape, Home and End.
 
 use super::*;
 
@@ -10,11 +11,15 @@ use crate::line_field::LineField;
 
 const GTK: &str = "[widgets.input]\ninteraction = \"gtk_entry\"\nwheel_steps = true\n";
 const APPKIT: &str = "[widgets.input]\ninteraction = \"ns_text_field\"\n";
+const WINUI: &str = "[widgets.input]\ninteraction = \"win_ui_text_box\"\n";
 
-/// A spin box of 0 to 100 driven pass by pass.
+/// A spin box driven pass by pass: of 0 to 100 at 50, its step 1, unless a test sets them.
 struct Number {
     ctx: egui::Context,
     value: f64,
+    top: f64,
+    step: f64,
+    large: Option<f64>,
     id: egui::Id,
     field: egui::Rect,
     time: f64,
@@ -25,6 +30,9 @@ impl Number {
         let mut number = Self {
             ctx: installed_still(theme),
             value: 50.0,
+            top: 100.0,
+            step: 1.0,
+            large: None,
             id: egui::Id::NULL,
             field: egui::Rect::NOTHING,
             time: 10.0,
@@ -36,14 +44,24 @@ impl Number {
 
     /// One pass with `events`, two seconds after the one before.
     fn pass(&mut self, events: Vec<Event>) {
-        self.time += 2.0;
+        self.pass_after(2.0, events);
+    }
+
+    /// One pass with `events`, `seconds` after the one before.
+    fn pass_after(&mut self, seconds: f64, events: Vec<Event>) {
+        self.time += seconds;
         let input = egui::RawInput {
             events,
             ..at(self.time)
         };
+        let (top, step, large) = (self.top, self.step, self.large);
         let value = &mut self.value;
         let (_, response) = response(&self.ctx, input, |ui| {
-            ui.add(SpinBox::new(value, 0.0..=100.0).width(140.0))
+            let spin = SpinBox::new(value, 0.0..=top).step(step).width(140.0);
+            ui.add(match large {
+                Some(large) => spin.large_step(large),
+                None => spin,
+            })
         });
         self.id = response.id;
         self.field = response.rect;
@@ -65,6 +83,12 @@ impl Number {
             .map(|range| range.as_sorted_char_range())
             .map_or(0, |range| range.end.0 - range.start.0)
     }
+
+    /// The middle of its arrow up.
+    fn up(&self) -> Result<egui::Pos2, &'static str> {
+        let up = self.ctx.read_response(self.id.with("up"));
+        Ok(up.ok_or("no arrow")?.rect.center())
+    }
 }
 
 fn key(key: Key, modifiers: Modifiers) -> Event {
@@ -77,8 +101,38 @@ fn key(key: Key, modifiers: Modifiers) -> Event {
     }
 }
 
+fn released(key: Key) -> Event {
+    Event::Key {
+        key,
+        physical_key: None,
+        pressed: false,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+fn button(pos: egui::Pos2, pressed: bool) -> Event {
+    Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+/// The wheel turned up by `lines`.
+fn wheel(lines: f32, modifiers: Modifiers) -> Event {
+    Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, lines),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers,
+    }
+}
+
 /// The theme of each model, and what it states.
-fn themes() -> [(&'static str, NtTheme, Option<InputInteraction>); 4] {
+fn themes() -> [(&'static str, NtTheme, Option<InputInteraction>); 5] {
     [
         (
             "KDE",
@@ -95,7 +149,12 @@ fn themes() -> [(&'static str, NtTheme, Option<InputInteraction>); 4] {
             patched_theme(Preset::MacosTahoe, APPKIT),
             Some(InputInteraction::NsTextField),
         ),
-        ("none", NtTheme::preset(Preset::Adwaita), None),
+        (
+            "Windows",
+            patched_theme(Preset::Windows11, WINUI),
+            Some(InputInteraction::WinUiTextBox),
+        ),
+        ("none", NtTheme::preset(Preset::Ios13), None),
     ]
 }
 
@@ -105,19 +164,31 @@ fn themes() -> [(&'static str, NtTheme, Option<InputInteraction>); 4] {
 fn each_key_steps_as_its_model_measured() {
     let (none, ctrl, shift) = (Modifiers::NONE, Modifiers::CTRL, Modifiers::SHIFT);
     let rows = [
-        // key, modifiers, KDE, GNOME, macOS (none measured: egui's own), none stated
-        (Key::ArrowUp, none, [1.0, 1.0, 1.0, 1.0].map(Some)),
-        (Key::ArrowDown, none, [-1.0, -1.0, -1.0, -1.0].map(Some)),
-        (Key::PageUp, none, [10.0, 10.0, 0.0, 0.0].map(Some)),
-        (Key::PageDown, none, [-10.0, -10.0, 0.0, 0.0].map(Some)),
-        (Key::ArrowUp, ctrl, [10.0, 0.0, 0.0, 0.0].map(Some)),
-        (Key::ArrowDown, ctrl, [-10.0, 0.0, 0.0, 0.0].map(Some)),
-        (Key::PageUp, ctrl, [None, Some(0.0), None, None]),
-        (Key::PageDown, ctrl, [None, Some(0.0), None, None]),
-        (Key::ArrowUp, shift, [None, Some(0.0), None, None]),
-        (Key::PageUp, shift, [None, Some(0.0), None, None]),
-        (Key::Home, none, [0.0, 0.0, 0.0, 0.0].map(Some)),
-        (Key::End, none, [0.0, 0.0, 0.0, 0.0].map(Some)),
+        // key, modifiers, KDE, GNOME, macOS (none measured: egui's own), Windows, none stated
+        (Key::ArrowUp, none, [1.0, 1.0, 1.0, 1.0, 1.0].map(Some)),
+        (
+            Key::ArrowDown,
+            none,
+            [-1.0, -1.0, -1.0, -1.0, -1.0].map(Some),
+        ),
+        (Key::PageUp, none, [10.0, 10.0, 0.0, 10.0, 0.0].map(Some)),
+        (
+            Key::PageDown,
+            none,
+            [-10.0, -10.0, 0.0, -10.0, 0.0].map(Some),
+        ),
+        (Key::ArrowUp, ctrl, [10.0, 0.0, 0.0, 1.0, 0.0].map(Some)),
+        (Key::ArrowDown, ctrl, [-10.0, 0.0, 0.0, -1.0, 0.0].map(Some)),
+        (Key::PageUp, ctrl, [None, Some(0.0), None, Some(10.0), None]),
+        (
+            Key::PageDown,
+            ctrl,
+            [None, Some(0.0), None, Some(-10.0), None],
+        ),
+        (Key::ArrowUp, shift, [None, Some(0.0), None, None, None]),
+        (Key::PageUp, shift, [None, Some(0.0), None, None, None]),
+        (Key::Home, none, [0.0, 0.0, 0.0, 0.0, 0.0].map(Some)),
+        (Key::End, none, [0.0, 0.0, 0.0, 0.0, 0.0].map(Some)),
     ];
     for (at, (name, theme, stated)) in themes().into_iter().enumerate() {
         assert_eq!(light(&theme).input.interaction, stated, "{name}");
@@ -138,29 +209,115 @@ fn each_key_steps_as_its_model_measured() {
     }
 }
 
+/// A page is ten steps under KDE's and GNOME's models, and under WinUI's an amount of its own, 10
+/// where the application gives none (E62).
+#[test]
+fn a_page_is_ten_steps_or_an_amount_of_its_own() {
+    for ((name, theme, _), pages) in themes().into_iter().zip([
+        [20.0, 20.0],
+        [20.0, 20.0],
+        [0.0, 0.0],
+        [10.0, 25.0],
+        [0.0, 0.0],
+    ]) {
+        for (large, page) in [None, Some(25.0)].into_iter().zip(pages) {
+            let mut number = Number::of(&theme);
+            number.step = 2.0;
+            number.large = large;
+            number.focus();
+            number.pass(vec![key(Key::PageUp, Modifiers::NONE)]);
+            assert_eq!(number.value - 50.0, page, "{name}: {large:?}");
+        }
+    }
+}
+
+/// A key and an arrow held go by steps that grow under GNOME's model: 580 after 85 steps of the
+/// key (GN-84.12), 622 after 91 of the arrow (GN-84.11); under WinUI's each step is one.
+#[test]
+fn a_held_step_grows_under_gtk_alone() -> TestResult {
+    const TIMES: &str = "[timings]\nspin_repeat_delay_ms = 500\nspin_repeat_interval_ms = 50\n";
+    for (preset, model, by_key, by_arrow) in [
+        (Preset::Adwaita, GTK, 580.0, 622.0),
+        (Preset::Windows11, WINUI, 85.0, 91.0),
+    ] {
+        let theme = patched_theme(preset, &format!("{TIMES}{model}"));
+        let mut number = Number::of(&theme);
+        (number.value, number.top) = (0.0, 1e6);
+        number.focus();
+        for _ in 0..85 {
+            number.pass_after(0.03, vec![key(Key::ArrowUp, Modifiers::NONE)]);
+        }
+        assert_eq!(number.value, by_key, "{model}: the key");
+
+        // pressed again, it begins with one
+        number.value = 0.0;
+        let again = vec![released(Key::ArrowUp), key(Key::ArrowUp, Modifiers::NONE)];
+        number.pass(again);
+        assert_eq!(number.value, 1.0, "{model}: the key again");
+
+        number.value = 0.0;
+        let up = number.up()?;
+        number.pass(vec![Event::PointerMoved(up)]);
+        number.pass(vec![button(up, true)]);
+        number.pass_after(0.501, Vec::new());
+        for _ in 0..89 {
+            number.pass_after(0.051, Vec::new());
+        }
+        assert_eq!(number.value, by_arrow, "{model}: the arrow");
+    }
+    Ok(())
+}
+
 /// A press on the arrow up steps once; under KDE's and GNOME's models it gives the field the
-/// focus, held at the release too, and under KDE's selects the number.
+/// focus, held at the release too, and under KDE's selects the number. Under the others egui's
+/// own stands: none is measured.
 #[test]
 fn a_press_on_an_arrow_gives_the_focus_by_the_model() -> TestResult {
-    let want = [(true, true), (true, false), (false, false), (false, false)];
+    let want = [
+        (true, true),
+        (true, false),
+        (false, false),
+        (false, false),
+        (false, false),
+    ];
     for ((name, theme, _), (focus, selects)) in themes().into_iter().zip(want) {
         let mut number = Number::of(&theme);
-        let up = number.ctx.read_response(number.id.with("up"));
-        let pos = up.ok_or("no arrow")?.rect.center();
-        let button = |pressed| Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: Modifiers::NONE,
-        };
+        let pos = number.up()?;
         number.pass(vec![Event::PointerMoved(pos)]);
-        number.pass(vec![button(true)]);
+        number.pass(vec![button(pos, true)]);
         assert_eq!(number.value, 51.0, "{name}");
-        number.pass(vec![button(false)]);
+        number.pass(vec![button(pos, false)]);
         number.pass(Vec::new());
         assert_eq!(number.value, 51.0, "{name}: released");
         let shown = (number.focused(), number.selected() > 0);
         assert_eq!(shown, (focus, selects), "{name}: the focus, a selection");
+    }
+    Ok(())
+}
+
+/// Under WinUI's model a held arrow takes no step while the pointer is off it, and goes on once it
+/// is back (E65), where it would stop for good by the rule of the others.
+#[test]
+fn a_held_win_ui_arrow_rests_off_the_arrow() -> TestResult {
+    const TIMES: &str = "[timings]\nspin_repeat_delay_ms = 500\nspin_repeat_interval_ms = 33\n";
+    for (preset, model, back) in [
+        (Preset::Windows11, WINUI, 53.0),
+        (Preset::Adwaita, GTK, 52.0),
+    ] {
+        let mut number = Number::of(&patched_theme(preset, &format!("{TIMES}{model}")));
+        let up = number.up()?;
+        let off = number.field.left_center() + egui::vec2(20.0, 0.0);
+        number.pass(vec![Event::PointerMoved(up)]);
+        number.pass(vec![button(up, true)]);
+        number.pass_after(0.501, Vec::new());
+        assert_eq!(number.value, 52.0, "{model}: held");
+        number.pass_after(0.01, vec![Event::PointerMoved(off)]);
+        number.pass(Vec::new());
+        assert_eq!(number.value, 52.0, "{model}: off the arrow");
+        number.pass_after(0.01, vec![Event::PointerMoved(up)]);
+        assert_eq!(number.value, 52.0, "{model}: back on it");
+        number.pass_after(0.501, Vec::new());
+        assert_eq!(number.value, back, "{model}: back on it for a while");
     }
     Ok(())
 }
@@ -179,24 +336,130 @@ fn a_notch_with_a_modifier_steps_by_the_model() {
             (Modifiers::SHIFT, 1.0),
         ] {
             number.value = 50.0;
-            number.pass(vec![Event::MouseWheel {
-                unit: egui::MouseWheelUnit::Line,
-                delta: egui::vec2(0.0, 1.0),
-                phase: egui::TouchPhase::Move,
-                source: egui::MouseWheelSource::Wheel,
-                modifiers,
-            }]);
+            number.pass(vec![wheel(1.0, modifiers)]);
             number.pass(Vec::new());
             assert_eq!(number.value - 50.0, step, "{name}: {modifiers:?}");
         }
     }
 }
 
-/// Escape leaves the number field's focus where its model says so (GN-23 for GTK's spin button),
-/// and a text field's under Qt's and AppKit's alone: an entry's is not measured on GNOME.
+/// Under WinUI's model an event of the wheel is a step whatever its size, and only with the focus
+/// (E66), no `wheel_steps` stated.
+#[test]
+fn each_event_of_the_wheel_steps_a_focused_win_ui_box() {
+    let theme = patched_theme(Preset::Windows11, WINUI);
+    let mut number = Number::of(&theme);
+    let over = number.field.left_center() + egui::vec2(20.0, 0.0);
+    number.pass(vec![Event::PointerMoved(over)]);
+    number.pass(vec![wheel(1.0, Modifiers::NONE)]);
+    assert_eq!(number.value, 50.0, "without the focus");
+    number.focus();
+    for (lines, value) in [(0.2, 51.0), (3.0, 52.0), (-3.0, 51.0)] {
+        number.pass(vec![wheel(lines, Modifiers::NONE)]);
+        assert_eq!(number.value, value, "{lines} lines");
+    }
+}
+
+/// How a test ends the typing in WinUI's box.
+#[derive(Clone, Copy, Debug)]
+enum By {
+    Key(Key),
+    Release(Key),
+    /// The focus leaves it.
+    Leaving,
+}
+
+/// WinUI's box reads what was typed at a step, at Enter's release and as the focus leaves, not
+/// before; Escape's release drops it; both keys leave the focus; a number past the range is its
+/// end, and one that is none the value (E62, E64). After a step nothing is selected (E63). That
+/// an empty text is the value too is this connector's: the box holds a number always.
+#[test]
+fn a_win_ui_box_reads_typed_text_when_it_is_done() {
+    let theme = patched_theme(Preset::Windows11, WINUI);
+    for (typed, by, value) in [
+        (Some("7"), By::Key(Key::ArrowUp), 8.0),
+        (Some("x"), By::Key(Key::ArrowUp), 51.0),
+        (Some("7"), By::Key(Key::Enter), 50.0),
+        (Some("7"), By::Release(Key::Enter), 7.0),
+        (Some("250"), By::Release(Key::Enter), 100.0),
+        (Some("x"), By::Release(Key::Enter), 50.0),
+        (None, By::Release(Key::Enter), 50.0),
+        (Some("7"), By::Release(Key::Escape), 50.0),
+        (Some("7"), By::Leaving, 7.0),
+        (Some("x"), By::Leaving, 50.0),
+    ] {
+        let case = format!("{typed:?}, {by:?}");
+        let mut number = Number::of(&theme);
+        number.focus();
+        // the whole text is selected, so that what is typed replaces it
+        number.pass(vec![match typed {
+            Some(text) => Event::Text(text.to_owned()),
+            None => key(Key::Backspace, Modifiers::NONE),
+        }]);
+        assert_eq!(number.value, 50.0, "{case}: typed");
+        match by {
+            By::Key(pressed) => number.pass(vec![key(pressed, Modifiers::NONE)]),
+            By::Release(pressed) => {
+                number.pass(vec![key(pressed, Modifiers::NONE)]);
+                number.pass(vec![released(pressed)]);
+            }
+            By::Leaving => {
+                number.ctx.memory_mut(|m| m.surrender_focus(number.id));
+                number.pass(Vec::new());
+            }
+        }
+        assert_eq!(number.value, value, "{case}");
+        if matches!(by, By::Leaving) {
+            continue;
+        }
+        assert!(number.focused(), "{case}: the focus");
+        if matches!(by, By::Key(Key::ArrowUp)) {
+            assert_eq!(number.selected(), 0, "{case}: nothing selected");
+        }
+        if matches!(by, By::Release(Key::Escape)) {
+            number.pass(vec![released(Key::Enter)]);
+            assert_eq!(number.value, 50.0, "{case}: the text is the value's");
+        }
+    }
+}
+
+/// The focus by a key or by a click selects the whole text under WinUI's model (E64), and under a
+/// theme that states none the click leaves egui's caret.
+#[test]
+fn the_focus_selects_a_win_ui_boxs_text() {
+    for (theme, all) in [
+        (patched_theme(Preset::Windows11, WINUI), true),
+        (NtTheme::preset(Preset::Ios13), false),
+    ] {
+        let mut number = Number::of(&theme);
+        number.pass(vec![key(Key::Tab, Modifiers::NONE)]);
+        number.pass(Vec::new());
+        assert!(number.focused(), "{all}: by Tab");
+        assert_eq!(number.selected() == 2, all, "{all}: by Tab");
+
+        let mut number = Number::of(&theme);
+        let on = number.field.left_center() + egui::vec2(20.0, 0.0);
+        number.pass(vec![Event::PointerMoved(on)]);
+        number.pass_after(0.05, vec![button(on, true)]);
+        number.pass_after(0.05, vec![button(on, false)]);
+        number.pass_after(0.05, Vec::new());
+        assert!(number.focused(), "{all}: by a click");
+        assert_eq!(number.selected() == 2, all, "{all}: by a click");
+    }
+}
+
+/// Escape leaves the focus in a number field and in a text field where the model says so (K264,
+/// GN-23, F2I-1.7; E64 for WinUI's number box, which takes the key); WinUI's text box has no rule
+/// that was read (E67), and egui's stands there.
 #[test]
 fn escape_leaves_the_focus_by_the_model() {
-    let want = [(true, true), (true, false), (true, true), (false, false)];
+    let want = [
+        (true, true),
+        (true, true),
+        (true, true),
+        (true, false),
+        (false, false),
+    ];
     for ((name, theme, _), (number_keeps, text_keeps)) in themes().into_iter().zip(want) {
         let mut number = Number::of(&theme);
         number.focus();
@@ -219,5 +482,41 @@ fn escape_leaves_the_focus_by_the_model() {
         let _ = field(vec![key(Key::Escape, Modifiers::NONE)], false);
         let kept = field(Vec::new(), false);
         assert_eq!(kept, text_keeps, "{name}: a text field");
+    }
+}
+
+/// Home and End leave the caret of AppKit's text field where it is (F2I-1.1), Up and Down take it
+/// to the start and the end (F2I-1.5); under a theme that states none Home and End move it.
+#[test]
+fn the_caret_of_an_app_kit_field() {
+    let app_kit = patched_theme(Preset::MacosTahoe, APPKIT);
+    for (name, theme, ends) in [
+        ("macOS", app_kit, [1, 1, 0, 3]),
+        ("none", NtTheme::preset(Preset::Ios13), [0, 3, 0, 3]),
+    ] {
+        let ctx = installed_still(&theme);
+        let id = egui::Id::unique("a field");
+        let mut text = "abc".to_owned();
+        let mut field = |events: Vec<Event>| {
+            let input = egui::RawInput { events, ..idle() };
+            let _ = response(&ctx, input, |ui| ui.add(LineField::new(&mut text).id(id)));
+        };
+        field(Vec::new());
+        ctx.memory_mut(|m| m.request_focus(id));
+        field(Vec::new());
+        for (pressed, end) in [Key::Home, Key::End, Key::ArrowUp, Key::ArrowDown]
+            .into_iter()
+            .zip(ends)
+        {
+            let mut state = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default();
+            let one = egui::text::CCursorRange::one(egui::text::CCursor::new(1));
+            state.cursor.set_char_range(Some(one));
+            state.store(&ctx, id);
+            field(vec![key(pressed, Modifiers::NONE)]);
+            let caret = egui::text_edit::TextEditState::load(&ctx, id)
+                .and_then(|state| state.cursor.char_range())
+                .map(|range| range.primary.index.0);
+            assert_eq!(caret, Some(end), "{name}: {pressed:?}");
+        }
     }
 }

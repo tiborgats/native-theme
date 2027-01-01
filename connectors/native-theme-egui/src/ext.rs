@@ -3,7 +3,7 @@ use std::sync::Arc;
 use crate::atlas::carry_name_keys;
 use crate::caret_typing::TypedCaret;
 use crate::own_slider::OwnSliders;
-use crate::plugin::{ScopeLook, capped, record_scope, window_active};
+use crate::plugin::{FieldKeys, ScopeLook, capped, record_scope, window_active};
 use crate::popups::{register_entrance, register_popup};
 use crate::scroll::ScrollBars;
 use crate::style::egui_preset;
@@ -47,11 +47,12 @@ pub trait NativeThemeUiExt: sealed::Sealed {
     /// inside it takes the role's corners: the plugin uses the innermost recorded `Ui` whose
     /// final rect contains the focused widget's `interact_rect` on its layer (spec §6.18).
     ///
-    /// Where the theme states `input.interaction` `QLineEdit` (else egui's own field lets the
+    /// Where the theme states `input.interaction` `QLineEdit`, `GtkEntry` (gnome-rows.md GN-23)
+    /// or `NsTextField` (macos-rows.md F2I-1.7; else egui's own field lets the
     /// focus go at Escape), in `Role::Input` a focused text field (a `TextEdit`) inside it
     /// keeps the focus at Escape, a text area (a field framed by
     /// [`text_area_frame`](crate::text_area_frame) in the pass) where the theme states
-    /// `text_area.interaction` `QLineEdit` instead,
+    /// `text_area.interaction` `QLineEdit` or `NsTextField` instead,
     /// with its text, cursor and selection, and the key passes on to what is around it, a
     /// dialog closing at it, as KDE's fields ignore Escape (kde-more.md K264); egui's own field
     /// lets the focus go. A field in a `ScrollArea` inside the scope counts too, scrolled out of
@@ -70,7 +71,8 @@ pub trait NativeThemeUiExt: sealed::Sealed {
     /// composition (on Android the soft keyboard hides and shows again). This needs the
     /// install plugin's `on_begin_pass`: an application that runs its passes with
     /// `Context::begin_pass` rather than `Context::run_ui` gets none, and there its field lets
-    /// the focus go at Escape as egui's does.
+    /// the focus go at Escape as egui's does. Under `NsTextField` Home and End without a modifier
+    /// do not reach the focused field, whose caret stays (F2I-1.1; a text area's F2I-2.1).
     ///
     /// Two roles' scopes lay over what egui painted in them what its style has no slot for, once
     /// the contents are added. In `Role::Input` the caret of the focused field answers the keys
@@ -212,12 +214,12 @@ impl NativeThemeUiExt for egui::Ui {
             register_popup(child, role);
             let r = atlas.resolved(child.ctx());
             let field = r.filter(|_| role == Role::Input);
-            // Qt's and AppKit's rule for a field of one line and for a text area, each where the
-            // theme states it (K264; F2I-1.7, F2I-2.5)
-            let keeps = field.map_or([false; 2], |r| {
-                use native_theme::InputInteraction::{NsTextField, QLineEdit};
-                [r.input.interaction, r.text_area.interaction]
-                    .map(|stated| matches!(stated, Some(QLineEdit | NsTextField)))
+            // a field of one line and a text area, each as the theme states it
+            let keys = field.map(|r| {
+                [
+                    FieldKeys::of_line(r.input.interaction),
+                    FieldKeys::of_area(r.text_area.interaction),
+                ]
             });
             let caret = field.and_then(|r| TypedCaret::begin(child, r));
             let slider = r
@@ -225,8 +227,8 @@ impl NativeThemeUiExt for egui::Ui {
                 .map(|r| (r, OwnSliders::begin(child)));
             let first = crate::plugin::widgets_laid(child);
             let inner = add_contents(child);
-            if keeps.contains(&true) {
-                crate::plugin::mark_focused_field(child, first, keeps);
+            if let Some(keys) = keys {
+                crate::plugin::mark_focused_field(child, first, keys);
             }
             if let Some(caret) = caret
                 && let Some((id, area)) = crate::plugin::focused_field(child, first)

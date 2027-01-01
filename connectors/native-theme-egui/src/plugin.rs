@@ -11,7 +11,7 @@ use crate::convert::{Rgba, clamp_length, to_color32, u8_from_f32_saturating};
 use crate::fonts::{GlyphExtent, LargestGlyph};
 use crate::style::base::Read;
 use crate::style::push_note;
-use native_theme::Scheme;
+use native_theme::{InputInteraction, Scheme};
 
 use crate::{Note, ThemeAtlas};
 
@@ -362,20 +362,70 @@ fn is_text_area(ctx: &Context, id: Id) -> bool {
 /// and what is around it still sees the key, a dialog closing at it: KDE's `QLineEdit`,
 /// `QPlainTextEdit` and `QTextEdit` ignore Escape and pass it on (kde-more.md K264).
 /// `first` is the count of widgets on `ui`'s layer before the contents were added
-/// ([`widgets_laid`]). `keeps` is whether the theme states Qt's rule for a field of one line
-/// (`input.interaction`) and for a text area (`text_area.interaction`): a field whose frame
-/// [`crate::text_area_frame`] gave in this pass is a text area.
-pub(crate) fn mark_focused_field(ui: &egui::Ui, first: usize, keeps: [bool; 2]) {
+/// ([`widgets_laid`]). `keys` is what the theme states of a field of one line
+/// (`input.interaction`) and of a text area (`text_area.interaction`): a field whose frame
+/// [`crate::text_area_frame`] gave in this pass is a text area. Where they say so, Home and End
+/// without a modifier are taken out of that pass's input: AppKit's fields leave the caret where
+/// it is (macos-rows.md F2I-1.1, F2I-2.1).
+pub(crate) fn mark_focused_field(ui: &egui::Ui, first: usize, keys: [FieldKeys; 2]) {
     let Some((id, is_area)) = focused_field(ui, first) else {
         return;
     };
-    let [line, area] = keeps;
+    let [line, area] = keys;
     let ruled = if is_area { area } else { line };
-    if ruled {
+    if ruled != FieldKeys::default() {
         let ctx = ui.ctx();
         let key = field_key_of(ctx.viewport_id());
-        ctx.data_mut(|d| d.insert_temp(key, id));
+        ctx.data_mut(|d| d.insert_temp(key, (id, ruled)));
     }
+}
+
+/// What the theme states of the keys of a text field that egui's `TextEdit` does otherwise.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct FieldKeys {
+    /// The field keeps the focus at Escape.
+    pub(crate) keeps_escape: bool,
+    /// Home and End do not move the caret.
+    pub(crate) still_at_ends: bool,
+}
+
+impl FieldKeys {
+    /// Of a field of one line: Escape by Qt (kde-more.md K264), GTK's entry (gnome-rows.md
+    /// GN-23) and AppKit (macos-rows.md F2I-1.7).
+    pub(crate) fn of_line(stated: Option<InputInteraction>) -> Self {
+        Self {
+            keeps_escape: matches!(
+                stated,
+                Some(
+                    InputInteraction::QLineEdit
+                        | InputInteraction::GtkEntry
+                        | InputInteraction::NsTextField
+                )
+            ),
+            still_at_ends: stated == Some(InputInteraction::NsTextField),
+        }
+    }
+
+    /// Of a text area: a GTK text view's Escape is not measured.
+    pub(crate) fn of_area(stated: Option<InputInteraction>) -> Self {
+        let line = Self::of_line(stated);
+        Self {
+            keeps_escape: line.keeps_escape && stated != Some(InputInteraction::GtkEntry),
+            ..line
+        }
+    }
+}
+
+/// A key event of Home or End with no modifier.
+fn is_end_key(event: &egui::Event) -> bool {
+    matches!(
+        event,
+        egui::Event::Key {
+            key: egui::Key::Home | egui::Key::End,
+            modifiers,
+            ..
+        } if !modifiers.any()
+    )
 }
 
 /// The focused widget where it is a text field (a `TextEdit`) that `ui`'s contents added, and
@@ -1125,7 +1175,7 @@ impl NativeThemePlugin {
         ctx.data_mut(|data| {
             for viewport in closed {
                 data.remove::<FocusEntry>(focus_key_of(viewport));
-                data.remove::<Id>(field_key_of(viewport));
+                data.remove::<(Id, FieldKeys)>(field_key_of(viewport));
                 data.remove::<bool>(crate::caret::held_key_of(viewport));
             }
         });
@@ -1371,7 +1421,8 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     /// go of the focus on: the field's focus filter takes the key, so egui keeps the focus, where
     /// the input holds no arrow or Tab and egui lets the filter be set (the field had the focus
     /// a pass before); else `on_begin_pass` gives it back (K264, [`mark_focused_field`]). The
-    /// focus is read as egui's memory holds it, that of the last pass it ran.
+    /// focus is read as egui's memory holds it, that of the last pass it ran. Home and End are
+    /// taken out of the input there where the theme's fields do nothing at them.
     ///
     /// Then the base styles become the pair of the window the pass is for, active where its
     /// `RawInput::focused` holds (E9), where they are still the atlas's own.
@@ -1433,13 +1484,18 @@ impl egui::plugin::Plugin for NativeThemePlugin {
         self.set_click_distance(ctx, input, atlas.as_ref());
         let field = ctx.data_mut(|d| {
             let key = field_key_of(input.viewport_id);
-            let field = d.get_temp::<Id>(key);
-            d.remove::<Id>(key);
+            let field = d.get_temp::<(Id, FieldKeys)>(key);
+            d.remove::<(Id, FieldKeys)>(key);
             field
         });
         let focused = ctx.memory(|m| m.focused());
+        let field = field.filter(|(id, _)| focused == Some(*id));
+        if field.is_some_and(|(_, keys)| keys.still_at_ends) {
+            input.events.retain(|event| !is_end_key(event));
+        }
         let escape = input.events.iter().any(is_escape);
-        match field.filter(|id| escape && focused == Some(*id)) {
+        let kept = field.filter(|(_, keys)| escape && keys.keeps_escape);
+        match kept.map(|(id, _)| id) {
             Some(id) => {
                 // egui's `Focus::begin_pass` keeps a focus whose filter takes the key, and a
                 // focus kept is not given again, which would interrupt the IME's composition

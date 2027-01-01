@@ -369,21 +369,31 @@ fn edges(ui: &egui::Ui, field: &egui::Response, r: &ResolvedTheme) {
 }
 
 /// Whether a field of one line keeps the focus at Escape under `r`, the key passed on: where it
-/// states `input.interaction` `QLineEdit` (K264, K270) or `NsTextField` (F2I-1.7).
+/// states `input.interaction` `QLineEdit` (K264, K270), `GtkEntry` (gnome-rows.md GN-23) or
+/// `NsTextField` (F2I-1.7).
 pub(crate) fn keeps_escape(r: &ResolvedTheme) -> bool {
     matches!(
         r.input.interaction,
-        Some(InputInteraction::QLineEdit | InputInteraction::NsTextField)
+        Some(
+            InputInteraction::QLineEdit
+                | InputInteraction::GtkEntry
+                | InputInteraction::NsTextField
+        )
     )
 }
 
 /// Puts the keyboard focus in the field `id` with all of `text` selected.
 pub(crate) fn select_all(ctx: &egui::Context, id: egui::Id, text: &str) {
+    select_text(ctx, id, text);
+    ctx.memory_mut(|m| m.request_focus(id));
+}
+
+/// Selects all of `text` in the field `id`, the focus left where it is.
+pub(crate) fn select_text(ctx: &egui::Context, id: egui::Id, text: &str) {
     let mut state = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
     let all = egui::text::CCursorRange::select_all_str(text);
     state.cursor.set_char_range(Some(all));
     state.store(ctx, id);
-    ctx.memory_mut(|m| m.request_focus(id));
 }
 
 /// Puts the cursor of the field `id` behind all of `text`.
