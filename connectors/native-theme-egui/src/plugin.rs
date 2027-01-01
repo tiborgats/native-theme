@@ -809,6 +809,25 @@ pub(crate) fn cap_at_install(ctx: &Context, atlas: &ThemeAtlas) {
     }
 }
 
+/// Whether `key`, pressed alone, is a modifier or a lock and no key of its own
+/// ([`FocusOrigin::read`] has the list's source).
+pub(crate) fn is_modifier(key: egui::Key) -> bool {
+    use egui::Key;
+    matches!(
+        key,
+        Key::ShiftLeft
+            | Key::ShiftRight
+            | Key::ControlLeft
+            | Key::ControlRight
+            | Key::AltLeft
+            | Key::AltRight
+            | Key::SuperLeft
+            | Key::SuperRight
+            | Key::CapsLock
+            | Key::NumLock
+    )
+}
+
 /// What one viewport's focus followed (D4): its inputs' kinds and its focused widget.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct FocusOrigin {
@@ -848,7 +867,6 @@ impl FocusOrigin {
     /// other event changes nothing. A pass after the first of a frame gets no events (egui 0.37.0
     /// `src/data/input/raw_input.rs:124-143`), so its previous pass is the one that had them.
     fn read(&mut self, events: &[egui::Event]) {
-        use egui::Key;
         self.key_before = self.key_now;
         self.key_now = false;
         self.pointer_now = false;
@@ -857,19 +875,7 @@ impl FocusOrigin {
                 egui::Event::Key {
                     key, pressed: true, ..
                 } => {
-                    if !matches!(
-                        key,
-                        Key::ShiftLeft
-                            | Key::ShiftRight
-                            | Key::ControlLeft
-                            | Key::ControlRight
-                            | Key::AltLeft
-                            | Key::AltRight
-                            | Key::SuperLeft
-                            | Key::SuperRight
-                            | Key::CapsLock
-                            | Key::NumLock
-                    ) {
+                    if !is_modifier(*key) {
                         self.key_last = true;
                         self.key_now = true;
                     }

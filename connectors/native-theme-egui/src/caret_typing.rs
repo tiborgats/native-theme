@@ -10,6 +10,7 @@ use egui::{Id, Shape, Ui};
 use native_theme::{CaretTyping, ResolvedTheme};
 
 use crate::caret::CaretBlink;
+use crate::plugin::is_modifier;
 
 /// The times a caret's blink counts from, in egui's seconds (`InputState::time`).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -37,7 +38,8 @@ struct Clock {
 /// What happened to the focused field in a pass.
 #[derive(Clone, Copy, Debug, Default)]
 struct Happened {
-    /// A key's press, a repeat a press too.
+    /// A key's press, a repeat a press too; a modifier's alone is none, and leaves the blink as it
+    /// is (kde-more.md K955).
     pressed: bool,
     /// A key's release, a modifier's among them.
     released: bool,
@@ -191,9 +193,10 @@ pub(crate) fn keep_clock(
     let rect = ctx.viewport(|v| v.this_pass.widgets.get(field).map(|w| w.interact_rect));
     let (now, modifiers, pressed, released, pointer, deleted) = ctx.input(|i| {
         let key = |down: bool| {
-            i.events
-                .iter()
-                .any(|event| matches!(event, egui::Event::Key { pressed, .. } if *pressed == down))
+            i.events.iter().any(|event| {
+                matches!(event, egui::Event::Key { key, pressed, .. }
+                    if *pressed == down && !(down && is_modifier(*key)))
+            })
         };
         let held = i.pointer.any_down()
             && i.pointer

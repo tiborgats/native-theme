@@ -614,13 +614,14 @@ fn the_caret_of_a_text_edit_answers_the_keys() -> TestResult {
                     if top.x == bottom.x)
             })
         };
-        let end = |pressed: bool| Event::Key {
-            key: egui::Key::End,
+        let key = |key: egui::Key, pressed: bool| Event::Key {
+            key,
             physical_key: None,
             pressed,
             repeat: false,
             modifiers: egui::Modifiers::NONE,
         };
+        let end = |pressed: bool| key(egui::Key::End, pressed);
         for time in [10.0, 10.01, 10.02] {
             lay(&mut stage, time, Vec::new(), true);
         }
@@ -630,6 +631,11 @@ fn the_caret_of_a_text_edit_answers_the_keys() -> TestResult {
         assert!(
             !lay(&mut stage, 10.04 + on + 0.5 * off, Vec::new(), false),
             "area {area}: the blink's hidden half"
+        );
+        let shift = vec![key(egui::Key::ShiftLeft, true)];
+        assert!(
+            !lay(&mut stage, 10.04 + on + 0.55 * off, shift, false),
+            "area {area}: a modifier's press leaves the blink alone (K955)"
         );
         let pressed = 10.04 + on + 0.6 * off;
         assert!(
