@@ -30,9 +30,9 @@ use super::list_keys::{RowAsk, TypedLetters, hear_keys, leave, letter_in, letter
 use super::list_row::margin_of;
 use super::list_select::{reveal_left, stroke_key, watched};
 use super::{
-    A11yDisabled, BUTTON_ICON_SIZE, ButtonIcon, CurrentKey, FrameParts, LabelFont, OwnTrigger,
-    PartFrame, RingHomes, ThemeSource, at_opacity, colour_at, focus_seen, item_icon_opacity,
-    item_opacity, item_own_colours, scroll_area,
+    A11yDisabled, BUTTON_ICON_SIZE, ButtonIcon, CurrentKey, FrameParts, LabelFont, PartFrame,
+    RingHomes, ThemeSource, at_opacity, colour_at, focus_seen, item_icon_opacity, item_opacity,
+    item_own_colours, scroll_area,
 };
 use crate::icons::OwnColours;
 use crate::{Mapped, Unmapped};
@@ -200,9 +200,12 @@ struct Section {
 /// KDE's (kde-more.md K360): Enter and Return activate it alone, telling
 /// its handler and leaving it unselected; Space selects it again, through
 /// its handler, told as Space. Control
-/// with Space on a current item that is not chosen chooses it. After a key the current item has the theme's
-/// focus ring where the theme states one for `sidebar.container`; a click
-/// takes it away until the next key. The current item goes back to the
+/// with Space on a current item that is not chosen chooses it. After a key
+/// the current item has the focus ring the theme states for `sidebar.item`,
+/// by its own offset from the item's fill, none where it states none for
+/// it; where it states nothing for the item, the one it states for
+/// `sidebar.container`, or the theme's own where it states nothing there
+/// either; a click takes it away until the next key. The current item goes back to the
 /// chosen one when the application chooses another or changes how many
 /// there are, and stays where it was, unselected, when the application
 /// chooses none.
@@ -1648,14 +1651,9 @@ impl RowContext<'_> {
             fade.settle(marked);
         }
         let theme = ThemeSource::of(cx);
-        let ring = theme.filter(|_| marked).and_then(|t| {
-            t.ring(
-                true,
-                OwnTrigger::KeyboardOnly,
-                |r, s| r.sidebar.container(s),
-                RING,
-            )
-        });
+        let ring = theme
+            .filter(|_| marked)
+            .and_then(|t| super::part_rings::item_ring(t, state, RING));
         let ring = fade.drawn(ring, window, cx);
         // `Look::of` mapped the item at rest; a state it cannot draw shows
         // the resting one.

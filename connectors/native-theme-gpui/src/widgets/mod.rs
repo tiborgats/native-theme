@@ -1903,3 +1903,8 @@ pub use mnemonic::mnemonic_line_unmapped;
 mod mnemonic_line;
 
 pub use mnemonic_line::mnemonic_line_root;
+
+// The focus rings round a whole slider, a view's row and a side bar's item.
+mod part_rings;
+
+pub use part_rings::part_rings_unmapped;

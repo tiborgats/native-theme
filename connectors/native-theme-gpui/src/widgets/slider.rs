@@ -335,9 +335,9 @@ struct SliderReads {
 /// the minimum, and a change emits `SliderEvent::Change` then `Release`; a
 /// horizontal slider in a right-to-left layout (`LayoutDirection::global`)
 /// swaps Left and Right. These are gpui-base's slider's rules (gpui-base
-/// 1.0.0 slider.rs, `key_delta`, `step_thumb`), ported in `slider/steps.rs`. The
-/// thumb's centre travels the widget's length less one thumb radius at each
-/// end, so the thumb stays inside the widget.
+/// 1.0.0 slider.rs, `key_delta`, `step_thumb`), ported in `slider/steps.rs`. Its
+/// focus ring is the thumb's, and `slider.container`'s round it all where stated.
+/// The thumb's centre travels the length less a thumb radius at each end.
 ///
 /// A horizontal slider runs from the start edge of the layout direction, the
 /// right in a right-to-left layout, where gpui-base maps the pointer from
@@ -1130,21 +1130,11 @@ impl RenderOnce for Slider {
                 .absolute()
                 .inset_0()
         });
-        // The thumb's own ring where the theme states one, else the global
-        // ring, round the thumb.
-        let at = super::checked_disabled(false, disabled);
+        // The thumb's own ring and the whole slider's where the theme states
+        // them, else the global ring, round the thumb.
+        let states = (super::checked_disabled(false, disabled), at);
         let seen = super::focus_seen((id.clone(), "focus-visible"), focused, window, cx);
-        let ring = seen.and_then(|by_key| {
-            // Read again: the keyed states took `cx` mutably.
-            ThemeSource::of(cx)?.ring(
-                by_key,
-                super::OwnTrigger::AnyFocus,
-                move |r, focus| r.slider.thumb(focus | at),
-                super::RingHomes::SLIDER,
-            )
-        });
-        let ring = super::ring_fade::RingFade::of((id.clone(), "focus-ring"), window, cx)
-            .drawn(ring, window, cx);
+        let [ring, whole_ring] = super::part_rings::slider_rings(&id, states, seen, window, cx);
         let framed = |state: WidgetState| {
             let ThemeSource::Next(r) = ThemeSource::of(cx)?;
             let frame = framed_thumb(r, state, look.thumb, disabled, fill_line)?;
@@ -1350,7 +1340,8 @@ impl RenderOnce for Slider {
                     window.listener_for(&state, |state, _, _, cx| state.handle_release(cx)),
                 )
             })
-            .child(track);
+            .child(track)
+            .when_some(whole_ring, |root, ring| ring.draw(root, window));
         // Registered for gpui-kit's test API outside the disabled mark, so its
         // snapshot sees the flag, and the focus bound after the registration,
         // so the snapshot sees the binding (gpui-base a11y_disabled.rs:63-72,

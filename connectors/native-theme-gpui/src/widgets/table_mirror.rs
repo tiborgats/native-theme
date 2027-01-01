@@ -33,7 +33,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, AppContext as _, Background, Bounds, Context, Div, DragMoveEvent, Edges,
-    Entity, EntityId, FocusHandle, Focusable as _, InteractiveElement as _, IntoElement,
+    ElementId, Entity, EntityId, FocusHandle, Focusable as _, InteractiveElement as _, IntoElement,
     MouseButton, MouseDownEvent, ParentElement as _, Pixels, Render, RenderOnce, SharedString,
     Stateful, StatefulInteractiveElement as _, Styled as _, Window, canvas, div,
     prelude::FluentBuilder as _, px,
@@ -45,6 +45,7 @@ use gpui_component::table::{
     TableSelection, TableState,
 };
 use gpui_component::{ActiveTheme as _, Icon, IconName, Sizable as _, Size, h_flex};
+use native_theme::WidgetState;
 
 mod gtk;
 
@@ -2427,6 +2428,49 @@ impl<S: TableSource> TableMirror<S> {
         }
     }
 
+    /// `row`, the element the source handed for row `row_ix`, `disabled` and
+    /// `chosen` as given, with the focus ring the theme states for
+    /// `list.row` while the row holds the focused table's current cell:
+    /// round the element as high as the row, its lower line too, over its
+    /// cells.
+    fn with_ring(
+        &self,
+        mut row: Stateful<Div>,
+        row_ix: usize,
+        (disabled, chosen): (bool, bool),
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) -> Stateful<Div> {
+        let mut state = WidgetState::NONE;
+        for (set, flag) in [
+            (disabled, WidgetState::DISABLED),
+            (chosen, WidgetState::SELECTED),
+            (!self.focused, WidgetState::UNFOCUSED_VIEW),
+        ] {
+            if set {
+                state |= flag;
+            }
+        }
+        let current = self.held.get()
+            && self.focused
+            && (self.current.get().get()).is_some_and(|(current, _)| current == row_ix);
+        let id = ElementId::from((
+            ElementId::from(("native-table", cx.entity_id())),
+            format!("row-{row_ix}"),
+        ));
+        let query = super::table_parts::table(state);
+        let Some(ring) = super::part_rings::row_ring(&id, query, current, window, cx) else {
+            return row;
+        };
+        let height = row
+            .style()
+            .size
+            .height
+            .unwrap_or_else(|| self.source.size(cx).table_row_height().into());
+        let whole = div().absolute().top_0().left_0().w_full().h(height);
+        row.child(super::table::Layered::new(ring.draw(whole, window)))
+    }
+
     /// Where the [`super::TablePlace`] holding the table sets the radius of
     /// the header's outer top corners, which the header's
     /// [`super::TableParts`] are rendered with.
@@ -3099,10 +3143,11 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
                 && unit == SelectionUnit::Rows
                 && self.change_selection(|selection| selection.is_selected(row_ix, 0))
         });
+        let chosen = !disabled
+            && (owned == Some(true) || self.followed.get() == TableSelection::Row(row_ix));
         let state = super::table_parts::RowState {
             disabled,
-            chosen: !disabled
-                && (owned == Some(true) || self.followed.get() == TableSelection::Row(row_ix)),
+            chosen,
             cells: self.cells.get(),
             owned,
             scale: Some(window.scale_factor()),
@@ -3117,6 +3162,11 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         let strip: Option<StripPlace> =
             (disabled && self.owned.get().is_some()).then(StripPlace::default);
         let row = self.with_strip(row, at, strip.clone(), window, cx);
+        let row = if laid {
+            self.with_ring(row, row_ix, (disabled, chosen), window, cx)
+        } else {
+            row
+        };
         if !disabled {
             return row;
         }

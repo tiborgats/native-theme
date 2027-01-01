@@ -342,6 +342,10 @@ pub(super) fn margin_of(part: &PartStyle) -> [f32; 4] {
 ///   `FOCUS_VISIBLE`. A disabled current row, never selected, takes it
 ///   with `DISABLED` too (kde-more.md K275 (5)); a disabled view's rows
 ///   take none.
+/// - Over all of it, the focus ring the theme states for `list.row`, round
+///   the row's rectangle by its own offset, on the same current row: where
+///   its trigger is the keyboard, once a key made the row current or gave
+///   its view the focus, until the row is current no more.
 ///
 /// In a view without the focus ([`ListRow::view_focused`]) the row is drawn
 /// at its state with `UNFOCUSED_VIEW`, as Qt draws a view's rows from the
@@ -478,7 +482,8 @@ impl ListRow {
 
     /// Marks the row its view's current one, the one the keys act on, which
     /// in a view with the focus takes `list.item_focus`'s frame, as KDE
-    /// rings a focused view's current, unselected item (kde-more.md K267).
+    /// rings a focused view's current, unselected item (kde-more.md K267),
+    /// and `list.row`'s focus ring where the theme states one.
     #[must_use]
     pub fn current(mut self, current: bool) -> Self {
         self.current = current;
@@ -658,6 +663,8 @@ impl RenderOnce for ListRow {
             state |= WidgetState::DISABLED;
         }
         let query = ListQuery::new(state).alternate(self.alternate);
+        let current = self.current && !self.unfocused && !self.view_disabled;
+        let ring = super::part_rings::row_ring(&self.id, query, current, window, cx);
         let Some(source) = ThemeSource::of(cx) else {
             return self.fallback();
         };
@@ -808,10 +815,7 @@ impl RenderOnce for ListRow {
                     part.stated
                         .intersects(PartStated::FILL | PartStated::STROKE)
                 };
-                self.current
-                    && !self.unfocused
-                    && !self.view_disabled
-                    && (drawn(&parts.rest) || drawn(&parts.hovered) || drawn(&parts.pressed))
+                current && (drawn(&parts.rest) || drawn(&parts.hovered) || drawn(&parts.pressed))
             });
         // In a row with an icon the box begins the row's leading padding
         // before the text, the icon outside it; where a padding is a
@@ -1008,6 +1012,7 @@ impl RenderOnce for ListRow {
             .children(check)
             .children(icon)
             .child(label)
+            .when_some(ring, |row, ring| ring.draw(row, window))
             .into_any_element()
     }
 }
