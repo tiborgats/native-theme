@@ -129,7 +129,8 @@ fn the_other_buttons_reach_the_field_round_its_text(base: &mut TestAppContext) {
         (Right, Some(ADDONS[0])),
         (Right, Some(ADDONS[1])),
     ] {
-        let mut app = base.clone();
+        // gpui-base opens no menu in an application with one open.
+        let mut app = base.new_app();
         let held: Rc<RefCell<Option<Entity<InputState>>>> = Rc::default();
         let kept = held.clone();
         let cx = window_with(

@@ -248,6 +248,10 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
         include_str!("../examples/showcase-gpui/tests.rs"),
     ),
     (
+        "tests/direction.rs",
+        include_str!("../examples/showcase-gpui/tests/direction.rs"),
+    ),
+    (
         "tests/icon_alpha.rs",
         include_str!("../examples/showcase-gpui/tests/icon_alpha.rs"),
     ),
@@ -258,6 +262,10 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
     (
         "tests/kit_toggles.rs",
         include_str!("../examples/showcase-gpui/tests/kit_toggles.rs"),
+    ),
+    (
+        "tests/tooltip_bubble.rs",
+        include_str!("../examples/showcase-gpui/tests/tooltip_bubble.rs"),
     ),
 ];
 

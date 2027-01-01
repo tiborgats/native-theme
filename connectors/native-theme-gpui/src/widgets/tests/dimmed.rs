@@ -1158,10 +1158,16 @@ pub(super) fn drawn(
         crate::widgets::frame::take_paths();
         repaint(cx);
     }
-    // kde-breeze's handle and check box, laid as paths.
+    // A part laid as a path, kde-breeze's handle and check box and macOS 26's
+    // fields, is no ink.
     let mut colours = painted(cx);
-    let paths = crate::widgets::frame::take_paths().into_iter();
-    colours.extend(paths.map(|(_, _, c)| (Kind::Quad, c)));
+    for (_, _, c) in crate::widgets::frame::take_paths() {
+        let ink = |(kind, ink): &(Kind, Hsla)| *kind == Kind::Ink && same(*ink, c);
+        if let Some(at) = colours.iter().position(ink) {
+            colours.remove(at);
+        }
+        colours.push((Kind::Quad, c));
+    }
     colours
 }
 

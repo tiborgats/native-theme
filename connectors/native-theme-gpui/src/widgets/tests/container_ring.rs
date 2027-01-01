@@ -60,13 +60,16 @@ fn toggle(round: bool) -> Build {
     })
 }
 
-/// The control given the focus by a key, in the theme `r`.
+/// The control given the focus by a key, in the theme `r`, Tab reaching it
+/// under macOS too (`button.takes_tab`).
 fn focused<'a>(
     cx: &'a mut TestAppContext,
     r: &ResolvedTheme,
     round: bool,
 ) -> &'a mut VisualTestContext {
-    let cx = window_with_preset_resolved(cx, r, toggle(round));
+    let mut r = r.clone();
+    r.button.takes_tab = Some(true);
+    let cx = window_with_preset_resolved(cx, &r, toggle(round));
     a_key_that_moves_no_focus(cx);
     focus_next(cx);
     redraw(cx);

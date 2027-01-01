@@ -1237,10 +1237,10 @@ fn a_square_tool_button_is_a_circle(cx: &mut TestAppContext) {
             gpui::size(px(width), px(36.)),
             "precondition"
         );
-        let colour = crate::hsla(fill);
+        let red = |drawn| super::dimmed::same(drawn, crate::hsla(fill));
         let paths = take_paths();
         assert_eq!(
-            paths.iter().any(|(_, _, drawn)| *drawn == colour),
+            paths.iter().any(|(_, _, drawn)| red(*drawn)),
             !circle,
             "{width} wide, as a path"
         );
@@ -1248,7 +1248,7 @@ fn a_square_tool_button_is_a_circle(cx: &mut TestAppContext) {
             let scale = window.scale_factor();
             scene_quads(window)
                 .into_iter()
-                .find(|quad| quad.background.as_solid() == Some(colour))
+                .find(|quad| quad.background.as_solid().is_some_and(red))
                 .map(|quad| quad.corner_radii.top_left.0 / scale)
         });
         assert_eq!(radius, circle.then_some(18.0), "{width} wide, as a quad");

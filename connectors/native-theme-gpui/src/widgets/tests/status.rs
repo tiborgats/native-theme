@@ -2938,7 +2938,7 @@ fn a_message_draws_its_icon_and_its_symbol(base: &mut TestAppContext) {
                 Box::new(move |_, _| Message::new("m", kind, "Text").into_any_element()),
             );
             cx.update(|_, cx| cx.set_global(StandIn::default()));
-            redraw(cx);
+            repaint(cx);
             let (icon, symbol) = (r.message.icon(kind), r.message.symbol(kind));
             let mut want = vec![(
                 Named::Role(role),

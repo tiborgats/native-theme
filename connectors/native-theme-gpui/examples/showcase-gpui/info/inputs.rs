@@ -1127,7 +1127,7 @@ fn slider_shape(info: WidgetInfo, vertical: bool, range: bool) -> WidgetInfo {
         info
     };
     if vertical {
-        info.instance("axis", "vertical: the minimum at the bottom, as gpui-base maps the pointer (slider.rs, SliderState::update_value_by_position)")
+        info.instance("axis", "vertical: the minimum at the bottom, as gpui-base maps the pointer (gpui-base/slider.rs, SliderState::update_value_by_position)")
     } else {
         info
     }

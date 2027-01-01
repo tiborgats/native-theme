@@ -1373,8 +1373,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   Under kde-breeze the last 200 of the 600 ms over which ours vanishes, at an
   opacity of 0.013 and less, fall under one of gpui-component's that comes.
   What a press, a key or the wheel does to a tooltip still to come is measured
-  for KDE alone: under `GtkTooltip` ours treats it as a shown one, under
-  `WinUiToolTip` a left press calls it off and Ctrl does not. Under
+  for KDE and GNOME, where ours does the same; under `WinUiToolTip` a left
+  press calls it off and Ctrl does not. Under
   `GtkTooltip` a modifier alone closes at its press only while something in the
   window has the focus, else at its release, as gpui tells it. Under
   `WinUiToolTip` ours cannot tell whether a control captures the pointer, so a

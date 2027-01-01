@@ -184,19 +184,36 @@ pub(super) fn fills(cx: &mut VisualTestContext) -> Vec<(Bounds<Pixels>, Hsla)> {
     })
 }
 
-/// The last solid colour painted exactly over `b`, within half a device
-/// pixel.
-pub(super) fn fill_on(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Option<Hsla> {
-    let near = |x: Pixels, y: Pixels| (x - y).abs() <= px(0.25);
-    fills(cx)
+/// The fills painted as paths, as those of parts with continuous corners are
+/// (macOS 26's and 27's), in logical pixels, each where it ends under its
+/// part's line.
+fn curved_fills(cx: &mut VisualTestContext) -> Vec<(Bounds<Pixels>, Hsla)> {
+    crate::widgets::frame::take_paths();
+    repaint(cx);
+    let scale = cx.update(|window, _| window.scale_factor());
+    crate::widgets::frame::take_paths()
         .into_iter()
-        .rfind(|(q, _)| {
-            near(q.origin.x, b.origin.x)
-                && near(q.origin.y, b.origin.y)
-                && near(q.size.width, b.size.width)
-                && near(q.size.height, b.size.height)
-        })
-        .map(|(_, colour)| colour)
+        .filter(|(_, width, _)| width.is_none())
+        .map(|(b, _, colour)| (logical(b, scale), colour))
+        .collect()
+}
+
+/// The last solid colour painted exactly over `b`, within half a device
+/// pixel, or as a path inside a line of 1 on it.
+pub(super) fn fill_on(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Option<Hsla> {
+    let over = |all: Vec<(Bounds<Pixels>, Hsla)>, inside: f32| {
+        let gap =
+            |out: Pixels, own: Pixels| (-0.25..=inside + 0.25).contains(&f32::from(own - out));
+        all.into_iter()
+            .rfind(|(q, _)| {
+                gap(b.left(), q.left())
+                    && gap(b.top(), q.top())
+                    && gap(q.right(), b.right())
+                    && gap(q.bottom(), b.bottom())
+            })
+            .map(|(_, colour)| colour)
+    };
+    over(fills(cx), 0.).or_else(|| over(curved_fills(cx), 1.))
 }
 
 fn viewport(cx: &mut VisualTestContext) -> Bounds<Pixels> {
@@ -3335,8 +3352,10 @@ fn a_sheet_hides_the_window_s_content_under_it(base: &mut TestAppContext) {
             assert_eq!(opened, Shown::Ours, "{what}");
             let sheet = bounds(&mut cx, "native-sheet");
             let near = |a: Pixels, b: Pixels| (a - b).abs() <= px(4.);
-            let grounds: Vec<Hsla> = fills(&mut cx)
+            let quads = fills(&mut cx);
+            let grounds: Vec<Hsla> = quads
                 .into_iter()
+                .chain(curved_fills(&mut cx))
                 .filter(|(b, _)| {
                     near(b.size.width, sheet.size.width)
                         && near(b.size.height, sheet.size.height)

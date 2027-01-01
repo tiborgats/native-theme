@@ -2062,7 +2062,7 @@ fn a_calendar_without_stated_parts_is_components(cx: &mut TestAppContext) {
         }
         let room = cx.update(|window, _| f32::from(window.rem_size()) * 0.75);
         let grid = cx.debug_bounds("native-calendar-grid");
-        let panel = panel_round(&mut cx, "native-calendar-grid");
+        let panel = cx.debug_bounds("date-calendar");
         let (Some(grid), Some(panel)) = (grid, panel) else {
             faults.push(format!("{name}: no panel"));
             continue;

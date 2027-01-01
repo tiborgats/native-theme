@@ -2286,10 +2286,11 @@ fn a_refused_day_is_struck_through(base: &mut TestAppContext) {
         crate::widgets::frame::take_paths();
         repaint(cx);
         let day = bounds(cx, "native-day-2020-12-23").center();
+        let scale = cx.update(|window, _| window.scale_factor());
         let lines: Vec<_> = crate::widgets::frame::take_paths()
             .into_iter()
             .filter(|(_, width, colour)| {
-                *width == Some(strike.width) && *colour == crate::hsla(strike.color)
+                *width == Some(strike.width * scale) && *colour == crate::hsla(strike.color)
             })
             .map(|(line, _, _)| line)
             .collect();
@@ -2297,10 +2298,10 @@ fn a_refused_day_is_struck_through(base: &mut TestAppContext) {
         for line in lines {
             let [x, y] = [day.x, day.y].map(f32::from);
             let ends = [
-                line.left().0 - x,
-                line.top().0 - y,
-                line.right().0 - x,
-                line.bottom().0 - y,
+                line.left().0 / scale - x,
+                line.top().0 / scale - y,
+                line.right().0 / scale - x,
+                line.bottom().0 / scale - y,
             ];
             for (end, want) in ends.into_iter().zip([-9.0_f32, -9.0, 9.0, 9.0]) {
                 assert!((end - want).abs() < 0.01, "right to left {rtl}: {ends:?}");
@@ -2331,10 +2332,11 @@ fn a_refused_today_is_struck_in_its_numbers_colour(cx: &mut TestAppContext) {
     crate::widgets::frame::take_paths();
     repaint(cx);
     let paths = crate::widgets::frame::take_paths();
+    let wide = strike.width * cx.update(|window, _| window.scale_factor());
     for colour in [number, crate::hsla(strike.color)] {
         let lines = paths
             .iter()
-            .filter(|(_, width, drawn)| *width == Some(strike.width) && *drawn == colour)
+            .filter(|(_, width, drawn)| *width == Some(wide) && *drawn == colour)
             .count();
         assert_eq!(lines, 1, "{colour:?}");
     }
@@ -2894,14 +2896,14 @@ mod text {
         let want = crate::hsla(accent);
         let mut app = painted(base);
         let (cx, _) = opened(&mut app, Some(&heavy), DateLocale::default());
-        all(cx, "native-calendar-name-text-0", want, true);
+        all(cx, "native-calendar-name-0", want, true);
 
         let mut bare = windows;
         bare.calendar.weekday_label = native_theme::TextStyle::default();
         let mut app = painted(base);
         let (cx, _) = opened(&mut app, Some(&bare), DateLocale::default());
         let muted = cx.update(|_, cx| gpui_component::ActiveTheme::theme(cx).muted_foreground);
-        all(cx, "native-calendar-name-text-0", muted, false);
+        all(cx, "native-calendar-name-0", muted, false);
     }
 
     /// Sundays of the month, the chosen one too, take the holiday colour,

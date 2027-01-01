@@ -7,6 +7,7 @@
 //! table that selects cells or columns, which AppKit has not.
 
 use gpui::{KeyDownEvent, Keystroke, WeakEntity};
+use gpui_base::actions::{Cancel, SelectNextColumn, SelectPrevColumn};
 
 use super::super::RowSelection;
 use super::super::list_keys::{RowAsk, TypedLetters, hear_keys, letter_in};
@@ -329,8 +330,22 @@ impl AppKitRoom {
         } else {
             super::super::keys::TABLE_MAC
         };
+        // Escape, Left and Right stay component's: taken as its actions they
+        // reach no key listener, and end the wait as any key does.
+        let ends: Rc<dyn Fn(&Window, &mut App)> = Rc::new({
+            let (focus, received) = (focus.clone(), received.clone());
+            move |window, cx| {
+                if focus.is_focused(window) {
+                    received(cx);
+                }
+            }
+        });
+        let [cancel, left, right] = [ends.clone(), ends.clone(), ends];
         let own = move |window: &Window, _: &App| focus.is_focused(window);
         ended_by_keys(room, window.modifiers(), own, move |cx| received(cx))
+            .capture_action(move |_: &Cancel, window, cx| cancel(window, cx))
+            .capture_action(move |_: &SelectPrevColumn, window, cx| left(window, cx))
+            .capture_action(move |_: &SelectNextColumn, window, cx| right(window, cx))
             .key_context(context)
             .capture_any_mouse_down(move |event, _, cx| pressed(event, cx))
             .on_key_down(move |event, window, cx| {

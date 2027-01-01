@@ -779,13 +779,12 @@ fn a_pressed_bar_focuses_its_view_and_stays_hovered(cx: &mut TestAppContext) {
     );
 }
 
-/// Without `scrollbar.interaction` (adwaita) a press on the bar is
-/// gpui-base's: on the track it moves the handle's middle there and holds
-/// nothing, so a move after it drags nothing, and it focuses nothing. Under
-/// `QScrollBar` (kde-breeze) it gives the view the focus and the jumped
-/// handle follows the pointer until the release (K212, K345, K923).
+/// A press on the track moves the handle's middle there and holds it, so
+/// that it follows the pointer until the release (K345, K923), and gives the
+/// view the focus under `QScrollBar` alone (kde-breeze, K212): without
+/// `scrollbar.interaction` (adwaita) it focuses nothing, as gpui-base's.
 #[gpui::test]
-fn a_track_press_holds_and_focuses_only_under_qscrollbar(cx: &mut TestAppContext) {
+fn a_track_press_holds_the_handle_and_focuses_only_under_qscrollbar(cx: &mut TestAppContext) {
     for (preset, qt) in [(Preset::Adwaita, false), (Preset::KdeBreeze, true)] {
         let r = preset_resolved(preset, &ThemeContext::light());
         assert_eq!(
@@ -811,7 +810,7 @@ fn a_track_press_holds_and_focuses_only_under_qscrollbar(cx: &mut TestAppContext
         cx.simulate_mouse_move(below, MouseButton::Left, Modifiers::default());
         redraw(cx);
         let moved = bounds(cx, THUMB).top() != jumped.top();
-        assert_eq!(moved, qt, "{preset:?}: the handle followed the pointer");
+        assert!(moved, "{preset:?}: the handle followed the pointer");
         release(cx, below);
     }
 }

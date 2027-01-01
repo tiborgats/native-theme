@@ -74,6 +74,9 @@ fn macoss_table_leaves_left_and_right(base: &mut TestAppContext) {
     for mode in [None, ONE] {
         let mut base = base.new_app();
         let (cx, table) = mac_window(&mut base, mode, &[]);
+        cx.update(|window, cx| {
+            gpui::Focusable::focus_handle(table.state.read(cx), cx).focus(window, cx);
+        });
         assert_eq!(rows_of(cx, &table), (None, vec![]), "{mode:?}: the focus");
         key(cx, "down");
         assert_eq!(rows_of(cx, &table), (Some(0), vec![0]), "{mode:?}: Down");
@@ -138,7 +141,7 @@ fn macoss_table_passes_a_disabled_row(base: &mut TestAppContext) {
 #[gpui::test]
 fn macoss_half_row_of_a_table_is_shown_after_the_wait(base: &mut TestAppContext) {
     for mode in [None, ONE, SEVERAL] {
-        for typed in [false, true] {
+        for typed in [None, Some("escape"), Some("left"), Some("right")] {
             let mut base = base.new_app();
             let (cx, table) = rows_window_high(&mut base, mode, &[], 200., |r| {
                 r.list.interaction = Some(ListInteraction::NsTableView);
@@ -175,16 +178,16 @@ fn macoss_half_row_of_a_table_is_shown_after_the_wait(base: &mut TestAppContext)
             );
             cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
             cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
-            let what = format!("{mode:?}, {typed}");
+            let what = format!("{mode:?}, {typed:?}");
             assert_eq!(rows_of(cx, &table), (Some(0), vec![0]), "{what}");
-            if typed {
-                key(cx, "escape");
+            if let Some(typed) = typed {
+                key(cx, typed);
             }
             pass(cx, 499);
             assert!((down(cx) - half).abs() < 0.5, "{what}: before the wait");
             pass(cx, 1);
             let whole = down(cx) < 0.5;
-            assert_eq!(whole, !typed, "{what}: after it");
+            assert_eq!(whole, typed.is_none(), "{what}: after it");
         }
     }
 }

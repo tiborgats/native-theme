@@ -211,14 +211,16 @@ fn a_bar_at_rest_asks_for_no_frame(cx: &mut TestAppContext) {
     let widens = stating(None, 1).scrollbar.track(WidgetState::NONE);
     let widens = widens.transition.map(|way| way.duration_ms);
     assert_eq!(widens, Some(200), "precondition: GN-84.19");
-    let (cx, _) = area(cx, Some(ScrollbarReveal::ScrollOrBar), 1);
-    cx.update(|_, cx| cx.set_reduce_motion(false));
-    let fade = Duration::from_millis(50);
-    cx.update(|_, cx| {
-        let bars = &mut gpui_base::Theme::global_mut(cx).scrollbar;
-        let motion = bars.motion().with_enter(fade).with_exit(fade);
-        *bars = bars.clone().with_motion(motion);
+    let mut r = stating(Some(ScrollbarReveal::ScrollOrBar), 1);
+    let fade = Some(native_theme::Transition {
+        duration_ms: 50,
+        delay_ms: 0,
+        timing: native_theme::Timing::Linear,
     });
+    r.scrollbar.reveal_transition = fade;
+    r.scrollbar.hide_transition = fade;
+    let (cx, _) = area_under(cx, &r);
+    cx.update(|_, cx| cx.set_reduce_motion(false));
     for (at, shows, way) in [(ON_BAR, true, 200), (AWAY, false, 50)] {
         move_to(cx, at);
         assert!(pass(cx, 1) > 0, "{at:?}: on its way");

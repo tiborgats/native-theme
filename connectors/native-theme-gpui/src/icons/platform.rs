@@ -344,7 +344,8 @@ mod tests {
     /// own symbol, or glyph, so the same thing looks the same drawn by either
     /// name; but for those listed: the chevrons, which are not the roles'
     /// arrows or turning chevrons, and, for Segoe, the roles of a stock icon
-    /// in several colours.
+    /// in several colours and those of a message, a disc under a second
+    /// picture there (`message_symbol_name`, windows.md E140).
     #[test]
     fn a_role_s_name_has_the_role_s_icon() {
         let differs = |icon: &IconName, listed: &[IconName]| {
@@ -368,7 +369,15 @@ mod tests {
             let segoe = segoe_fluent_name_for_gpui_icon(icon.clone());
             let of_role = role_name(role, IconSet::SegoeFluent);
             let glyph = of_role.is_some_and(|name| !name.contains('_'));
+            let of_message = matches!(
+                role,
+                IconRole::MessageInfo
+                    | IconRole::MessageWarning
+                    | IconRole::MessageError
+                    | IconRole::MessageSuccess
+            );
             if glyph
+                && !of_message
                 && !differs(
                     &icon,
                     &[

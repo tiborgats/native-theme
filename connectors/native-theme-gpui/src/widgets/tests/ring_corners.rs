@@ -129,7 +129,15 @@ const CASES: [Case; 8] = [
                     .into_any_element()
             })
         },
-        |r, s| r.switch.track(s),
+        // Round the whole control where the theme rings that (windows-11).
+        |r, s| {
+            let whole = r.switch.container(s);
+            if whole.stated.contains(native_theme::PartStated::FOCUS) {
+                whole
+            } else {
+                r.switch.track(s)
+            }
+        },
         RingHomes::SWITCH,
     ),
 ];

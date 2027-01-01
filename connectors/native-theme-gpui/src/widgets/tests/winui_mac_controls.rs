@@ -74,6 +74,8 @@ fn winuis_space_draws_no_switch_pressed(base: &mut TestAppContext) {
             &r,
             Box::new(move |_, _| build(false, noted.clone())),
         );
+        // At rest with its ring, as after a Tab.
+        a_key_that_moves_no_focus(cx);
         focus_next(cx);
         let [rest, held] = super::button::space_held_look(cx);
         assert_eq!(held != rest, pressed, "{what}: Space held");

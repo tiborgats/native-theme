@@ -1062,9 +1062,20 @@ fn diff_lines_down_the_middle(cx: &mut VisualTestContext, showcase: &Entity<Show
 fn a_nested_scroller_keeps_the_wheel_to_itself(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     // windows-11's list rows (40px) are the tallest any bundled preset
-    // states, so the List's six sample rows and the Tree's are certain to
-    // overflow their 200px boxes; the other sites overflow under it too.
+    // states, so the List's six sample rows are certain to overflow their
+    // 200px box; the other sites overflow under it too, and the Tree's six
+    // rows once they are as high, where the preset's are 32.
     use_preset(&mut cx, &showcase, "windows-11");
+    let r = theme(&mut cx, &showcase);
+    assert!(r.is_some(), "windows-11 is not installed");
+    let Some(mut r) = r else { return };
+    r.apply_patch(
+        &native_theme::ThemePatch::new().tree(
+            native_theme::TreeRule::new()
+                .row(native_theme::PartPatch::new().min_size([None, Some(40.0)])),
+        ),
+    );
+    install_next(&mut cx, &r);
 
     let sites: [(Page, &'static str, ScrolledTo); 8] = [
         (Page::Data, "data-table", |cx, showcase| {
@@ -23923,8 +23934,10 @@ fn a_hovered_list_row_takes_the_hover_border(cx: &mut TestAppContext) {
 /// The Data page's unselected Tree row under the pointer is outlined in
 /// `list.highlight(HOVER)`'s stroke, a box in its suffix
 /// (`demo::tree_row`) over the highlight, the row inset by
-/// `list.highlight(HOVER).margin` (`demo::RowBox`), and at rest it is not,
-/// under kde-breeze light.
+/// `list.highlight(HOVER).margin` (`demo::RowBox`), which with the `widgets`
+/// feature begins after the two columns of the row's level
+/// (`tree.highlight_after_arrow`), and at rest it is not, under kde-breeze
+/// light.
 #[gpui::test]
 fn a_hovered_tree_row_takes_the_hover_border(cx: &mut TestAppContext) {
     use native_theme::WidgetState;
@@ -23970,6 +23983,13 @@ fn a_hovered_tree_row_takes_the_hover_border(cx: &mut TestAppContext) {
     if let (Some((edge, _)), Some(m)) = (edge, margin) {
         let bounds = bounds_of(&mut cx, row);
         let scale = cx.update(|window, _| window.scale_factor());
+        let columns = r
+            .as_ref()
+            .map(|r| (r.tree.highlight_after_arrow, r.tree.indent));
+        let columns = match columns {
+            Some((Some(true), Some(indent))) if cfg!(feature = "widgets") => 2.0 * indent,
+            _ => 0.0,
+        };
         let outlined = quads_inside(&mut cx, row)
             .into_iter()
             .enumerate()
@@ -23987,7 +24007,7 @@ fn a_hovered_tree_row_takes_the_hover_border(cx: &mut TestAppContext) {
         assert_eq!(
             outlined,
             Some([
-                bounds.left().as_f32() + m.left,
+                bounds.left().as_f32() + columns + m.left,
                 bounds.top().as_f32() + m.top,
                 bounds.right().as_f32() - m.right,
                 bounds.bottom().as_f32() - m.bottom,
@@ -25760,12 +25780,13 @@ fn a_hovered_drop_down_stroked_as_none_draws_no_edge(cx: &mut TestAppContext) {
 /// frame draws the focused part as the theme resolves it, and the theme's
 /// focus ring marks the focus (`widgets::TextField`). The edges they state,
 /// one outside the field and one of two colours, are given as one line
-/// inside it, the one this test can read over the field's bounds.
+/// inside it, and its corners, continuous ones in macOS 26 and 27, as
+/// circles: the line this test can read over the field's bounds.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_focused_number_field_keeps_its_edge_under_macos(cx: &mut TestAppContext) {
     use crate::info::{state_stroke_color_of, stroke_color_of};
-    use native_theme::{Color, InputRule, PartPatch, Stroke, ThemePatch, WidgetState};
+    use native_theme::{Color, Corners, InputRule, PartPatch, Stroke, ThemePatch, WidgetState};
     let line = Color::rgb(1.0, 0.0, 0.0);
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     cx.update(|_window, cx| cx.set_reduce_motion(true));
@@ -25775,7 +25796,9 @@ fn a_focused_number_field_keeps_its_edge_under_macos(cx: &mut TestAppContext) {
         let r = theme(&mut cx, &showcase);
         assert!(r.is_some(), "{preset}: no 0.8.0 theme is installed");
         let Some(mut r) = r else { return };
-        let edge = PartPatch::new().stroke(Stroke::uniform(1.0, line));
+        let edge = PartPatch::new()
+            .stroke(Stroke::uniform(1.0, line))
+            .corners(Corners::uniform(6.0));
         r.apply_patch(&ThemePatch::new().input(InputRule::new().field(edge)));
         install_next(&mut cx, &r);
         assert!(
