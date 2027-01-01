@@ -843,11 +843,12 @@ mod shadows {
     /// The shadow a panel casts where its theme states none goes, while the
     /// panel fades, by the cube of the panel's opacity on top of it, as
     /// gpui-component's (`popover.rs`, `dropdown_popup`; `notification.rs`),
-    /// so it stays out of sight under a panel seen through.
+    /// and lies outside the panel alone till the panel covers it: below its
+    /// edge what a Gaussian of 3 leaves 3.5 inside a shadow moved 4 down.
     #[gpui::test]
     fn a_fading_panels_shadow_goes_by_the_cube(cx: &mut TestAppContext) {
         let theme = preset_resolved(Preset::Material3, &ThemeContext::light());
-        for share in [0.25, 0.5, 1.0] {
+        for share in [0.25_f32, 0.5, 1.0] {
             let part = theme.popover.panel.clone();
             let ink = gpui::black();
             let mut cx = window(
@@ -869,6 +870,17 @@ mod shadows {
                 shadows.map(|shadow| shadow.color).collect()
             });
             let want = ink.opacity(share * share.powi(3));
+            if share < 1.0 {
+                let panel = Bounds::new(point(px(40.)), size(px(100.), px(60.)));
+                let (below, under) = super::super::cast::cut_shadow(&mut cx, panel);
+                let left = below.map(|alpha| alpha / want.a);
+                assert!(
+                    left.is_some_and(|left| (left - 0.877).abs() < 0.01),
+                    "at {share}: {below:?} below the panel, {left:?} of the whole"
+                );
+                assert!(!under && cast.is_empty(), "at {share}: under the panel");
+                continue;
+            }
             assert!(
                 matches!(cast.as_slice(), [colour] if same(*colour, want)),
                 "at {share}: want {}, cast {:?}",
@@ -887,10 +899,12 @@ mod shadows {
             for surface in SURFACES {
                 let what = format!("{name}, {}", surface.name);
                 let mut cx = (surface.open)(cx, &theme);
-                let Some(panel) = panel_round(&mut cx, surface.inner) else {
-                    faults.push(format!("{what}: no panel is painted"));
+                let Some(inner) = cx.debug_bounds(surface.inner) else {
+                    faults.push(format!("{what}: no panel is laid out"));
                     continue;
                 };
+                crate::widgets::frame::take_casts();
+                repaint(&mut cx);
                 let ink = match surface.ink {
                     Ink::Theme => crate::hsla(theme.colors.shadow),
                     Ink::Component => gpui::black().opacity(0.1),
@@ -900,7 +914,16 @@ mod shadows {
                 } else {
                     &[]
                 };
-                let cast = shadows_of_box(&mut cx, panel);
+                let cast: Vec<(Layer, Hsla)> = crate::widgets::frame::take_casts()
+                    .into_iter()
+                    .filter(|(panel, _)| panel.contains(&inner.center()))
+                    .flat_map(|(_, shadows)| shadows)
+                    .map(|s| {
+                        let [y, blur, spread] =
+                            [s.offset.y, s.blur_radius, s.spread_radius].map(f32::from);
+                        ((y, blur, spread), s.color)
+                    })
+                    .collect();
                 let has = |want: &Layer| {
                     cast.iter().any(|(layer, colour)| {
                         near(layer.0, want.0)

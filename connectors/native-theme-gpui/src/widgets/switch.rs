@@ -11,15 +11,15 @@ use gpui::{
 use gpui_base::{LogicalStyledExt as _, Switch as BaseSwitch, SwitchThumb, SwitchTrack, spring};
 use gpui_component::{ActiveTheme as _, Disableable as _, FocusableExt as _, StyledExt as _};
 
-use super::frame::FramePointer;
+use super::frame::{
+    FramePointer, LayerFade, painted_fill as fill, painted_state_fill as state_fill_of,
+};
 
 use super::{
     FrameParts, KitDisabled, Part, PartBounds, PartFrame, ThemeSource, faded, finite, length, over,
     part_bounds,
 };
-use crate::{
-    Mapped, Unmapped, fill, hsla, radius, state_fill_of, stated, text_color, text_color_of,
-};
+use crate::{Mapped, Unmapped, hsla, radius, stated, text_color, text_color_of};
 
 /// The space between the track and the label where the theme states no
 /// `switch.label_gap`: gpui-component's own, `gap_2` (switch.rs:273).
@@ -49,7 +49,9 @@ pub struct SwitchLook {
     /// or 0 where the thumb overhangs its track, which it then meets flush,
     /// as qqc2-desktop-style's handle does (docs/platform-facts.md §2.21).
     pub end_inset: Pixels,
-    /// The track's colour in this state.
+    /// The track's colour in this state; of a fill with linear gradients what
+    /// lies under them, transparent for gradients alone, which the widget
+    /// paints over it. So is `thumb_color`.
     pub track: Hsla,
     /// The track's colour under the pointer, where the control is enabled.
     pub hover_track: Option<Hsla>,
@@ -95,6 +97,10 @@ pub struct SwitchLook {
     /// The whole control's opacity: `switch.disabled_opacity` when disabled,
     /// on top of the disabled colours (docs/platform-facts.md §2.1.6), else 1.
     pub opacity: f32,
+    /// What the look made of `track`, for the gradients over it.
+    track_layers: LayerFade,
+    /// What the look made of `thumb_color`, for the gradients over it.
+    thumb_layers: LayerFade,
 }
 
 impl SwitchLook {
@@ -180,6 +186,7 @@ impl SwitchLook {
                             "switch.track(DISABLED|CHECKED).fill",
                         ]),
                     )?,
+                    layers: [LayerFade::NONE; 2],
                     hover,
                     thumb: fill(
                         &s.thumb(state),
@@ -243,6 +250,7 @@ impl SwitchLook {
         let [upstream_width, upstream_height] = UPSTREAM_TRACK;
         let track_height = length(s.track_height.unwrap_or(upstream_height))?;
         let thumb = length(s.thumb_diameter.unwrap_or(UPSTREAM_THUMB))?;
+        let [track_layers, thumb_layers] = s.layers;
         Some(Self {
             track_width: length(s.track_width.unwrap_or(upstream_width))?,
             track_height,
@@ -262,6 +270,8 @@ impl SwitchLook {
             label: s.label,
             label_gap: s.label_gap,
             opacity: super::disabled_opacity_of(disabled, s.disabled_opacity),
+            track_layers,
+            thumb_layers,
         })
     }
 
@@ -288,6 +298,8 @@ impl SwitchLook {
             thumb_border: self.thumb_border.map(|edge| faded(ground, track, edge, a)),
             label: faded(ground, ground, self.label, a),
             opacity: 1.,
+            track_layers: self.track_layers.over(ground, a),
+            thumb_layers: self.thumb_layers.over(ground, a),
             ..self
         }
     }
@@ -595,6 +607,9 @@ impl SwitchLabelFont {
 struct SwitchReads {
     base: Hsla,
     track: Hsla,
+    /// What was made of the track's fill and of the thumb's, for the
+    /// gradients over them.
+    layers: [LayerFade; 2],
     hover: Option<Hsla>,
     thumb: Hsla,
     track_border: Option<Hsla>,
@@ -637,13 +652,15 @@ impl SwitchReads {
         let line = |stated: bool, under, line: Option<Hsla>| {
             line.map(|line| if stated { line } else { kit.line(under, line) })
         };
+        let (thumb, thumb_layers) = if thumb_states(PartStated::FILL) {
+            (self.thumb, LayerFade::NONE)
+        } else {
+            (kit.on_fill(self.base, self.thumb), kit.layers_on_fill())
+        };
         Self {
             track: kit.part(self.base),
-            thumb: if thumb_states(PartStated::FILL) {
-                self.thumb
-            } else {
-                kit.on_fill(self.base, self.thumb)
-            },
+            thumb,
+            layers: [kit.layers(), thumb_layers],
             track_border: line(track_lined, self.base, self.track_border),
             thumb_border: line(
                 thumb_states(PartStated::STROKE),
@@ -1047,73 +1064,89 @@ impl Frames {
         };
         let track = parts(&|s| r.switch.track(s), f32::from(look.track_radius));
         let thumb = parts(&|s| r.switch.thumb(s), f32::from(look.thumb) / 2.);
-        let frame = |id: &'static str, parts, home, fills, line: Option<Hsla>| {
-            let frame = PartFrame::answering(id, parts, home)?
-                .filled(fills)
-                .sharing(pointer);
-            Ok(match line.filter(|_| fades) {
-                Some(line) => frame.lined(|_| line),
-                None => frame,
-            })
+        let lined = |frame: PartFrame, line: Option<Hsla>| match line.filter(|_| fades) {
+            Some(line) => frame.lined(|_| line),
+            None => frame,
+        };
+        let frame = |id: &'static str,
+                     parts: &FrameParts,
+                     home: &'static str,
+                     (fills, layers): ([Hsla; 3], LayerFade)|
+         -> Mapped<PartFrame> {
+            Ok(PartFrame::answering(id, parts, home)?
+                .filled(fills, |own| layers.of(own))
+                .sharing(pointer))
         };
         let thumb = frame(
             "thumb-frame",
             &thumb,
             "switch.thumb",
-            pointed_fills(
-                |s| r.switch.thumb(s),
-                state,
-                look.thumb_color,
-                None,
-                "switch.thumb",
-            )?,
-            look.thumb_border,
+            (
+                pointed_fills(
+                    |s| r.switch.thumb(s),
+                    state,
+                    look.thumb_color,
+                    None,
+                    "switch.thumb",
+                )?,
+                look.thumb_layers,
+            ),
         )?;
+        let thumb = lined(thumb, look.thumb_border);
         let breeze = r.switch.slide_fill == Some(native_theme::SlideFill::BreezeTrack);
         let Some((disabled, ground)) = slides.filter(|_| breeze) else {
-            return Ok(Self {
-                track: frame(
-                    "track-frame",
-                    &track,
-                    "switch.track",
-                    pointed_fills(
-                        |s| r.switch.track(s),
-                        state,
-                        look.track,
-                        look.hover_track,
-                        "switch.track",
-                    )?,
-                    look.track_border,
-                )?,
-                thumb,
-                slide: None,
-            });
-        };
-        let fills = |checked: bool| -> Mapped<[Hsla; 3]> {
-            let look = SwitchLook::of(r, checked, disabled)?.faded_over(ground);
-            let state = super::checked_disabled(checked, disabled);
-            pointed_fills(
+            let fills = pointed_fills(
                 |s| r.switch.track(s),
                 state,
                 look.track,
                 look.hover_track,
                 "switch.track",
-            )
+            )?;
+            let fills = (fills, look.track_layers);
+            let track = frame("track-frame", &track, "switch.track", fills)?;
+            return Ok(Self {
+                track: lined(track, look.track_border),
+                thumb,
+                slide: None,
+            });
         };
-        let clear = gpui::transparent_black();
-        let fill = |id, fills| frame(id, &track, "switch.track", fills, None);
+        // The fill of the switch `checked` or not, ending under the line the
+        // switch is shown with.
+        let fill = |id: &'static str, checked: bool| -> Mapped<PartFrame> {
+            let look = SwitchLook::of(r, checked, disabled)?.faded_over(ground);
+            let fills = pointed_fills(
+                |s| r.switch.track(s),
+                super::checked_disabled(checked, disabled),
+                look.track,
+                look.hover_track,
+                "switch.track",
+            )?;
+            let fills = (fills, look.track_layers);
+            let filled = |s: WidgetState| {
+                let off = s.difference(WidgetState::CHECKED);
+                let own = r.switch.track(if checked {
+                    off | WidgetState::CHECKED
+                } else {
+                    off
+                });
+                let mut part = r.switch.track(s);
+                part.fill = own.fill;
+                part.stated =
+                    part.stated.difference(PartStated::FILL) | (own.stated & PartStated::FILL);
+                part
+            };
+            let track = parts(&filled, f32::from(look.track_radius));
+            Ok(frame(id, &track, "switch.track", fills)?.lined(|_| gpui::transparent_black()))
+        };
+        let line = PartFrame::answering("track-line", &track, "switch.track")?
+            .line_only()
+            .sharing(pointer);
         Ok(Self {
-            track: fill("track-frame", fills(false)?)?.lined(|_| clear),
+            track: fill("track-frame", false)?,
             thumb,
             slide: Some((
-                fill("track-checked-fill", fills(true)?)?.lined(|_| clear),
-                frame(
-                    "track-line",
-                    &track,
-                    "switch.track",
-                    [clear; 3],
-                    look.track_border,
-                )?,
+                fill("track-checked-fill", true)?,
+                lined(line, look.track_border),
             )),
         })
     }

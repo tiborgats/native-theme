@@ -1424,6 +1424,88 @@ fn a_long_body_scrolls_between_two_area_lines(cx: &mut TestAppContext) {
     }
 }
 
+/// A dialog grows to `dialog.panel`'s greatest height and no further, its
+/// body scrolling between its title and its buttons, and to what the window
+/// leaves it where the theme states more (backlog 3248). Without the limit
+/// the first is as high as the window, as gpui-component's dialog is.
+#[gpui::test]
+fn a_dialog_is_at_most_as_high_as_stated(cx: &mut TestAppContext) {
+    for (most, height) in [(300., 300.), (2000., 784.)] {
+        let mut r = kde();
+        r.dialog.panel.max_size[1] = Some(most);
+        let (mut cx, _) = themed(cx, &r);
+        open(&mut cx, |dialog| sample(dialog, 2000.));
+        settle(&mut cx);
+        settle(&mut cx);
+        let panel = bounds(&mut cx, "native-dialog-0");
+        assert_eq!(panel.size.height, px(height), "at most {most}");
+        let footer = bounds(&mut cx, "native-dialog-footer");
+        assert!(footer.bottom() <= panel.bottom(), "the buttons inside");
+        assert_eq!(
+            bounds(&mut cx, "native-dialog-body").bottom(),
+            footer.top(),
+            "the body down to the buttons"
+        );
+    }
+}
+
+/// The buttons' row lies on `dialog.button_row`'s fill from the panel's line
+/// to its line and down to its foot, rounded there as the panel inside its
+/// line, in a panel higher than its content too. Without it the panel's fill
+/// shows behind the buttons.
+#[gpui::test]
+fn a_dialogs_buttons_lie_on_their_rows_fill(cx: &mut TestAppContext) {
+    use native_theme::{Color, DialogPatch, Paint, PartPatch, ThemePatch};
+    let ink = Color::rgb(1.0, 0.0, 1.0);
+    let row = PartPatch::new().fill(Paint::Solid(ink));
+    for least in [None, Some(400.)] {
+        for stated in [false, true] {
+            let mut r = preset_resolved(Preset::Windows11, &ThemeContext::light());
+            if stated {
+                let dialog = DialogPatch::new().button_row(row.clone());
+                r.apply_patch(&ThemePatch::new().dialog(dialog));
+                r.dialog.panel.min_size[1] = least;
+            }
+            let (mut cx, _) = themed(cx, &r);
+            open(&mut cx, |dialog| sample(dialog, 50.));
+            settle(&mut cx);
+            settle(&mut cx);
+            repaint(&mut cx);
+            let panel = bounds(&mut cx, "native-dialog-0");
+            let found: Vec<gpui::Quad> = cx.update(|window, _| {
+                let fill = crate::hsla(ink);
+                let inked = |quad: &gpui::Quad| quad.background.as_solid() == Some(fill);
+                scene_quads(window).into_iter().filter(inked).collect()
+            });
+            if !stated {
+                assert!(found.is_empty(), "no fill stated: {found:?}");
+                continue;
+            }
+            assert_eq!(found.len(), 1, "one row: {found:?}");
+            let line = crate::stroke_width_of(&r.dialog.panel).unwrap_or_default();
+            let radius = crate::radius_of(&r.dialog.panel).unwrap_or_default();
+            let scale = cx.update(|window, _| window.scale_factor());
+            for quad in found {
+                let near = |device: f32, b: f32| (device / scale - b).abs() <= 1.0;
+                let (b, p) = (quad.bounds, panel);
+                assert!(
+                    near(b.left().0, f32::from(p.left()) + line)
+                        && near(b.right().0, f32::from(p.right()) - line)
+                        && near(b.bottom().0, f32::from(p.bottom()) - line),
+                    "{b:?} at the foot of {p:?}"
+                );
+                let corners = quad.corner_radii;
+                assert_eq!((corners.top_left.0, corners.top_right.0), (0.0, 0.0));
+                let inside = (radius - line).max(0.0);
+                assert!(
+                    near(corners.bottom_left.0, inside) && near(corners.bottom_right.0, inside),
+                    "{corners:?} inside a corner of {radius}"
+                );
+            }
+        }
+    }
+}
+
 /// A body higher than its room scrolls under bars that lie over it too.
 #[gpui::test]
 fn a_long_body_scrolls_under_adwaita(cx: &mut TestAppContext) {
@@ -2111,6 +2193,39 @@ fn the_entrance_at_half_time_and_at_zero_duration(cx: &mut TestAppContext) {
     let (mut window, _) = themed(cx, &still);
     open(&mut window, |dialog| sample(dialog, 40.));
     assert_eq!(bounds(&mut window, "native-dialog-0"), rest);
+}
+
+/// A dialog whose theme states an entrance and no shadow (adwaita,
+/// windows-11, material-3) casts its shadow outside the panel while it
+/// fades: half way in, it is quads round the panel. As gpui's shadow, which
+/// lies under the whole box, it darkened the panel, and no quad lay there.
+#[gpui::test]
+fn a_fading_dialogs_shadow_lies_outside_it(cx: &mut TestAppContext) {
+    for preset in [Preset::Adwaita, Preset::Windows11, Preset::Material3] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let panel = &r.dialog.panel;
+        assert!(
+            !panel.stated.contains(native_theme::PartStated::SHADOWS),
+            "precondition: {preset:?} states no shadow of it"
+        );
+        let entrance = r.dialog.entrance_transition.expect("a stated entrance");
+        let (mut window, _) = themed(cx, &r);
+        open(&mut window, |dialog| sample(dialog, 40.));
+        later(&mut window, u64::from(entrance.duration_ms) / 2);
+        let panel = bounds(&mut window, "native-dialog-0");
+        let filled = fills(&mut window);
+        assert!(
+            filled
+                .iter()
+                .any(|(b, c)| (b.size.width - panel.size.width).abs() <= px(1.)
+                    && (b.size.height - panel.size.height).abs() <= px(1.)
+                    && c.a > 0.0
+                    && c.a < 1.0),
+            "precondition: {preset:?}'s panel {panel:?} is on its way: {filled:?}"
+        );
+        let (below, _) = super::cast::cut_shadow(&mut window, panel);
+        assert!(below.is_some(), "{preset:?}: no quad below the panel");
+    }
 }
 
 /// K62, K189: leaving is the entrance backwards; the page gets the pointer

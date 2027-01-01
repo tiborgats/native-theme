@@ -45,8 +45,10 @@
 //! each control out under every native preset, at its platform's DPI, and
 //! checks that the text lies inside it at text scales 1, 1.1 and 2. Where
 //! the theme states no height, the builder sets the line height alone and
-//! the control keeps the toolkit's own height; a [`button`] whose theme
-//! states a top or bottom padding side takes an automatic height there, so
+//! the control keeps the toolkit's own height. A [`button`] takes its stated
+//! height as a minimum and an automatic height at every text scale, as
+//! [`crate::widgets::Button`] does, and one whose theme
+//! states a top or bottom padding side alone an automatic height, so
 //! that padding is drawn. The rule is for single-line
 //! controls. A `DataTable` row and header follow it through
 //! [`data_table_size`] and [`list_header_height`], which compute the growth

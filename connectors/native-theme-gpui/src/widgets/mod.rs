@@ -982,6 +982,24 @@ impl KitDisabled {
         }
     }
 
+    /// What [`part`](Self::part) makes of a fill, for the gradients over it.
+    fn layers(self) -> frame::LayerFade {
+        if self.halves {
+            frame::LayerFade::dimmed(KIT_DISABLED)
+        } else {
+            frame::LayerFade::NONE
+        }
+    }
+
+    /// What [`on_fill`](Self::on_fill) makes of one, for the gradients over
+    /// it.
+    fn layers_on_fill(self) -> frame::LayerFade {
+        match self.ground {
+            Some(ground) if self.halves => frame::LayerFade::NONE.over(ground, KIT_DISABLED),
+            _ => self.layers(),
+        }
+    }
+
     /// `colour` of a mark or a thumb on the control's enabled fill `under`:
     /// opaque, as it shows over the window's background, so that the faded
     /// fill does not show through it (styled.rs, `disabled_on_fill`).

@@ -36,7 +36,7 @@ use button_row::Narrow;
 use centred::{Centred, Centring};
 
 use super::button::{BUTTON_ICON_SIZE, GROUP, bands_inside, icon_button_height, roomless};
-use super::frame::{Fade, Motion, cover, round_half_toward_zero};
+use super::frame::{Fade, Ground, Motion, cover, round_half_toward_zero};
 use super::named_icon::{ByName, Named, icon_size, named_icon, on_a_button};
 use super::{
     Button, ButtonIcon, ButtonLook, LabelFont, PartFrame, ThemeSource, keys, scroll_area, shadows,
@@ -174,7 +174,9 @@ impl RoleRow {
 /// What [`open_dialog`]'s closure is given and returns: a title, a body
 /// (its children), an accepting and a rejecting button.
 ///
-/// The theme draws it from `dialog.*` and `colors.scrim`. Escape and the
+/// The theme draws it from `dialog.*` and `colors.scrim`, its buttons' row
+/// on `dialog.button_row`'s fill where that is stated, at the panel's foot.
+/// Escape and the
 /// close button reject it, as its rejecting button does. Its keys and its
 /// scrim are `dialog.interaction`'s:
 ///
@@ -419,6 +421,9 @@ pub struct DialogLook {
     /// `RoundedHalfUp` (K269 (4)), else half the spare room as gpui lays it.
     title_centring: Centring,
     panel: PartStyle,
+    /// `dialog.button_row`'s fill under the whole buttons' row, rounded as
+    /// the panel's lower corners inside its line, where stated.
+    button_row: Option<Ground>,
     /// The panel's own sides, unstated ones gpui-component's 16 px.
     padding: Edges<f32>,
     /// How deep the panel's line lies inside its edge, on each side.
@@ -605,6 +610,11 @@ impl DialogLook {
                 Some(_) => return Err(Unmapped("dialog.title_placement")),
             },
             panel: d.panel.clone(),
+            button_row: button_row::ground(
+                &d.button_row,
+                &d.panel,
+                [bands.top, bands.right, bands.bottom, bands.left],
+            )?,
             padding,
             bands,
             rows,
@@ -1580,6 +1590,7 @@ impl DialogLayer {
             most,
             size,
             rules,
+            opacity,
         }
         .drawn(window, cx)?;
         keys::claim(cx);
@@ -1804,6 +1815,8 @@ struct Panel<'a> {
     size: Option<f32>,
     /// Whose keys it keeps, for its Tab order.
     rules: DialogRules,
+    /// The opacity of the element round it.
+    opacity: f32,
 }
 
 impl Panel<'_> {
@@ -1940,6 +1953,9 @@ impl Panel<'_> {
             .flex()
             .flex_col()
             .flex_shrink(1.0)
+            // A row with a fill of its own stands at the panel's foot, a
+            // panel higher than its content too.
+            .when(look.button_row.is_some(), |body| body.flex_grow(1.0))
             .min_h_0()
             .child(
                 scroll_area(
@@ -2033,6 +2049,7 @@ impl Panel<'_> {
                 .flex_none()
                 .flex()
                 .flex_row_dir(cx)
+                .children(look.button_row.as_ref().map(Ground::over))
                 .child(button_row::laid(
                     &self.key,
                     buttons,
@@ -2061,7 +2078,8 @@ impl Panel<'_> {
                 PartFrame::new(&look.panel, "dialog.panel")
                     .ok()?
                     .casting(&look.panel, shadows::modal())
-                    .sized(self.size),
+                    .sized(self.size)
+                    .faded_by(self.opacity),
                 look.bands.map(|v| px(*v)),
             )
             .flex()

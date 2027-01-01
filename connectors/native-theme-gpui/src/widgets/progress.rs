@@ -16,11 +16,12 @@ use gpui_component::{ActiveTheme as _, StyledExt as _};
 use native_theme::{Color, WidgetState};
 
 use super::dim::Dim;
+use super::frame::painted_fill;
 use super::{
     A11yDisabled, LabelFont, Part, PartBounds, PartFrame, ThemeSource, finite, length, line_widths,
     part_bounds,
 };
-use crate::{Mapped, control_line, fill, radius};
+use crate::{Mapped, control_line, radius};
 
 mod busy;
 
@@ -79,7 +80,9 @@ pub struct ProgressBarLook {
     pub border_sides: Option<[Pixels; 4]>,
     /// `progress_bar.track(NONE).stroke.color`.
     pub border: Hsla,
-    /// `progress_bar.track(NONE).fill`.
+    /// `progress_bar.track(NONE).fill`; of a fill with linear gradients what
+    /// lies under them, transparent for gradients alone, which the widget
+    /// paints over it. So is `fill`.
     pub track: Hsla,
     /// `progress_bar.fill(NONE).fill`.
     pub fill: Hsla,
@@ -123,8 +126,8 @@ impl ProgressBarLook {
                 radius: radius(&track, "progress_bar.track(NONE).corners")?,
                 border_widths,
                 border,
-                track: fill(&track, "progress_bar.track(NONE).fill")?,
-                fill: fill(&filled, "progress_bar.fill(NONE).fill")?,
+                track: painted_fill(&track, "progress_bar.track(NONE).fill")?,
+                fill: painted_fill(&filled, "progress_bar.fill(NONE).fill")?,
             }),
             "progress_bar.track(NONE)",
         )
@@ -679,7 +682,7 @@ impl Frames {
         let track = rounded(dim.part_over(state, ground, |s| p.track(s)));
         let track = || {
             PartFrame::new(&track, "progress_bar.track(NONE).stroke.color")
-                .map(|frame| frame.filled([look.track; 3]))
+                .map(|frame| frame.filled([look.track; 3], |faded_already| faded_already))
         };
         let fill_state = if loading {
             state | WidgetState::INDETERMINATE
@@ -696,11 +699,11 @@ impl Frames {
             } else {
                 track()?.lined(|_| clear)
             },
-            fill: filled.filled([look.fill; 3]),
+            fill: filled.filled([look.fill; 3], |faded_already| faded_already),
             edge: if own {
                 None
             } else {
-                Some(track()?.filled([clear; 3]))
+                Some(track()?.line_only())
             },
         })
     }
@@ -763,7 +766,7 @@ impl Stripes {
         let stripes = p.indeterminate_stripes.as_ref()?;
         let width = length(stripes.width).filter(|width| *width > px(0.))?;
         let dim = Dim::of(r);
-        let first = fill(
+        let first = crate::fill(
             &dim.part_over(WidgetState::INDETERMINATE | state, ground, |s| p.fill(s)),
             "progress_bar.fill(INDETERMINATE).fill",
         )

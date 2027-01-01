@@ -43,7 +43,6 @@ pub(crate) fn button(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(geometry::button_from(&geometry::ButtonFrame {
         line_height: line_height(r),
         line: stated_line(&label),
-        text_scale: r.context.text_scale,
         min_width: body.min_size[0],
         min_height: least_height(&body, &label),
         padding: padding_of(&body),

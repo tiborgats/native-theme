@@ -684,6 +684,98 @@ fn a_bar_whose_tab_curves_out_stands_on_no_line(cx: &mut TestAppContext) {
     assert!(quads_over(cx, border, last, 1.0).is_empty());
 }
 
+/// Under no stated layout the bottom side of `tab.bar`'s stroke, where the
+/// theme states it, lies on the bar's bottom from its start to its end, over
+/// the resting tabs' fills, alone and over the pages, and not under the
+/// selected tab, whose fill here is half clear; the bar is as high as
+/// without it. Drawn as gpui-component's alone is, under windows-11, whose
+/// selected tab curves out, no line would show at all.
+#[gpui::test]
+fn a_stated_line_is_open_under_the_selected_tab(cx: &mut TestAppContext) {
+    use native_theme::{
+        Color, Paint, PartPatch, Stroke, StrokeAlign, StrokeSide, TabRule, ThemePatch,
+    };
+    let ink = Color::rgb(1.0, 0.0, 1.0);
+    let side = StrokeSide {
+        width: 1.0,
+        paint: Paint::Solid(ink),
+    };
+    let none = StrokeSide::default;
+    let line = Stroke::sides(none(), none(), side, none(), StrokeAlign::default());
+    let clear = Paint::Solid(Color::new(0.5, 0.5, 0.5, 0.5));
+    let silent = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    let mut stated = silent.clone();
+    stated.apply_patch(&ThemePatch::new().tab(TabRule::new().bar(PartPatch::new().stroke(line))));
+    stated.apply_patch(
+        &ThemePatch::new().tab(
+            TabRule::new()
+                .states(WidgetState::SELECTED)
+                .tab(PartPatch::new().fill(clear)),
+        ),
+    );
+    for pages in [None, Some(TabPages::Document), Some(TabPages::Framed)] {
+        let mut heights = Vec::new();
+        for (r, draws) in [(&silent, false), (&stated, true)] {
+            let mut app = cx.clone();
+            let cx = window_with_preset_resolved(
+                &mut app,
+                r,
+                Box::new(move |_, _| {
+                    let bar = TabBar::new("t")
+                        .w_full()
+                        .child(Tab::new("One").debug_selector(|| "one".into()))
+                        .child(Tab::new("Two").debug_selector(|| "two".into()))
+                        .child(Tab::new("Three").debug_selector(|| "three".into()))
+                        .selected_index(1);
+                    match pages {
+                        Some(pages) => bar.over_pages(pages),
+                        None => bar,
+                    }
+                    .into_any_element()
+                }),
+            );
+            cx.simulate_scale_factor_change(1.0);
+            redraw(cx);
+            let bar = bounds(cx, "native-tab-bar");
+            heights.push(bar.size.height);
+            let last = Bounds::new(
+                gpui::point(bar.left(), bar.bottom() - px(1.)),
+                gpui::size(bar.size.width, px(1.)),
+            );
+            let ink = crate::hsla(ink);
+            let runs = runs_on(cx, ink, last);
+            if !draws {
+                assert!(runs.is_empty(), "{pages:?}: no line stated: {runs:?}");
+                continue;
+            }
+            let two = bounds(cx, "two");
+            let wanted = [
+                (f32::from(bar.left()), f32::from(two.left())),
+                (f32::from(two.right()), f32::from(bar.right())),
+            ];
+            assert_eq!(runs.len(), 2, "{pages:?}: {runs:?}");
+            for (run, wanted) in runs.iter().zip(wanted) {
+                assert!(
+                    (run.0 - wanted.0).abs() <= 1.0 && (run.1 - wanted.1).abs() <= 1.0,
+                    "{pages:?}: {run:?}, not {wanted:?}"
+                );
+            }
+            for name in ["one", "three"] {
+                let tab = bounds(cx, name);
+                let own = cx.update(|window, _| {
+                    scene_quads(window).iter().any(|q| {
+                        q.background.as_solid() == Some(ink)
+                            && on(f32::from(last.top()), q.bounds.origin.y.0, 1.0)
+                            && within_columns(q, tab, 1.0)
+                    })
+                });
+                assert!(own, "{pages:?}: tab {name} draws no line over its fill");
+            }
+        }
+        assert_eq!(heights.first(), heights.last(), "{pages:?}: no higher");
+    }
+}
+
 /// GN-46, GN-78, GN-80, `TabLayout::GtkNotebook`: the bar stands on the
 /// bottom side of `tab.bar`'s stroke, as thick as it states, on the bar's
 /// bottom across the whole bar, though its tabs start at its padding, in

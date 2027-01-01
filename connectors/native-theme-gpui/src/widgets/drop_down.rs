@@ -30,7 +30,9 @@ use native_theme::{
 };
 
 use super::dim::Dim;
-use super::frame::{Fade, FramePointer, Motion, Tint, line_room, pointer_area, under_pointer};
+use super::frame::{
+    Fade, FramePointer, Motion, Place, Spot, Tint, line_room, pointer_area, under_pointer,
+};
 use super::popup::{Inert, QtPlaced};
 use super::{
     ButtonIcon, FrameParts, LabelFont, ListRow, Mark, OwnTrigger, Part, PartBounds, PartFrame,
@@ -88,6 +90,9 @@ pub struct DropDownLook {
     /// `marks.arrow` at the chevron's size and stroke, where all three are
     /// stated.
     arrow: Option<(MarkShape, f32, f32)>,
+    /// `combo_box.chevron_shape` likewise, which the trigger draws as it
+    /// stands in place of `marks.arrow`.
+    chevron_shape: Option<(MarkShape, f32, f32)>,
     /// The chevron's size where stated, for component's chevron.
     chevron_size: Option<f32>,
     /// `combo_box.arrow_area_width`.
@@ -113,15 +118,17 @@ impl DropDownLook {
     ///
     /// [`Unmapped`], naming the home, where the label
     /// leaves its colour unstated at `state`, or its family, size, weight or
-    /// slant unstated at rest, or where `combo_box.field` states in one of
-    /// its three looks what a [`PartFrame`] cannot draw. [`DropDown`] draws
+    /// slant unstated at rest, or where `combo_box.field` or
+    /// `combo_box.arrow_area` states in one of its three looks what a
+    /// [`PartFrame`] cannot draw. [`DropDown`] draws
     /// gpui-component's look in its place then.
     pub fn of(r: &ResolvedTheme, state: WidgetState) -> Mapped<Self> {
-        Self::dimmed(r, state, Dim::default())
+        Self::dimmed(r, state, Dim::default()).map(|(look, _)| look)
     }
 
-    /// [`Self::of`], a disabled trigger's parts dimmed by `dim`.
-    fn dimmed(r: &ResolvedTheme, state: WidgetState, dim: Dim) -> Mapped<Self> {
+    /// [`Self::of`], a disabled trigger's parts dimmed by `dim`, and the box
+    /// behind its chevron ([`arrow_area`]).
+    fn dimmed(r: &ResolvedTheme, state: WidgetState, dim: Dim) -> Mapped<(Self, Option<Spot>)> {
         let field = FrameParts::of(state, |s| dim.part(s, |s| r.combo_box.field(s)));
         PartFrame::answering("look", &field, "combo_box.field")?;
         let on = |s| on_field(r, s, dim);
@@ -141,11 +148,9 @@ impl DropDownLook {
             .then_some(chevron.stroke_width)
             .flatten()
             .filter(|w| w.is_finite() && *w > 0.0);
-        let arrow = match (r.marks.arrow.clone(), size, stroke) {
-            (Some(mark), Some(size), Some(stroke)) => Some((mark, size, stroke)),
-            _ => None,
-        };
-        Ok(Self {
+        let drawn = |shape: &Option<MarkShape>| Some((shape.clone()?, size?, stroke?));
+        let area = arrow_area(r, state, dim)?;
+        let look = Self {
             field,
             label,
             hover_label,
@@ -155,7 +160,8 @@ impl DropDownLook {
             .or_else(|| crate::text_color_of(&on(state).text(state, |s| r.input.placeholder(s)))),
             chevron: chevron_colour,
             hover_chevron,
-            arrow,
+            arrow: drawn(&r.marks.arrow),
+            chevron_shape: drawn(&r.combo_box.chevron_shape),
             chevron_size: size,
             column: r
                 .combo_box
@@ -170,8 +176,55 @@ impl DropDownLook {
                 r.typography.line_height_multiplier,
                 "combo_box.label",
             )?,
-        })
+        };
+        Ok((look, area))
     }
+}
+
+/// `combo_box.arrow_area`, the box behind the chevron of a combo box at
+/// `state`, dimmed by `dim`; `None` where the theme states neither a size, a
+/// fill nor a line for it.
+fn arrow_area(r: &ResolvedTheme, state: WidgetState, dim: Dim) -> Mapped<Option<Spot>> {
+    let part = |s| dim.part(s, |s| r.combo_box.arrow_area(s));
+    let parts = if state.contains(WidgetState::DISABLED) {
+        FrameParts::inert(state, false, part)
+    } else {
+        FrameParts::of(state, part)
+    };
+    Spot::boxed(&parts, "combo_box.arrow_area", Place::Middle)
+}
+
+/// `arrow`, the chevron's column, with `area` behind the chevron, which then
+/// stands in its middle; `free`, where the theme states no width for the
+/// column, as wide as the box and its margin.
+fn on_area<E: Styled + ParentElement>(arrow: E, area: Spot, free: bool) -> E {
+    let [top, right, bottom, left] = area.room();
+    let [width, _] = area.size();
+    let arrow = if free {
+        arrow.min_w(px(left + width + right))
+    } else {
+        arrow
+    };
+    arrow
+        .pt(px(top))
+        .pr(px(right))
+        .pb(px(bottom))
+        .pl(px(left))
+        .self_stretch()
+        .child(area.over())
+}
+
+/// The bar at the start of a row of the open list at `state`,
+/// `combo_box.selection_indicator`; `None` where the theme states no fill
+/// for it.
+fn row_bar(r: &ResolvedTheme, state: WidgetState) -> Mapped<Option<Spot>> {
+    let part = |s| Dim::of(r).part(s, |s| r.combo_box.selection_indicator(s));
+    let parts = if state.contains(WidgetState::DISABLED) {
+        FrameParts::inert(state, r.list.interaction.is_some(), part)
+    } else {
+        FrameParts::pointed(state, part)
+    };
+    Spot::of(&parts, "combo_box.selection_indicator", Place::Start)
 }
 
 /// `dim` for what stands on `combo_box.field` at `state`, over the window's
@@ -1428,7 +1481,8 @@ fn beside(icon: Option<AnyElement>, label: Div, cx: &App) -> Div {
 impl DropRow {
     /// A row of a [`ColorField`] whose theme `r` states the `swatch`, an
     /// item view's row: `list.highlight` at the row's state, `HOVER` the
-    /// pointer's row, laid `highlight_margin` inside it, the content over it
+    /// pointer's row, laid `highlight_margin` inside it, a combo box's bar
+    /// (`combo_box.selection_indicator`) at its start, the content over it
     /// in `list.item_label`'s font and colour. A disabled row is never the
     /// current one, and a held button changes nothing on it (kde-more.md
     /// K213, K214); where the theme states no `list.interaction` it does not
@@ -1453,9 +1507,13 @@ impl DropRow {
         };
         let pointer = FramePointer::through_keys();
         let margin = swatch.highlight_margin;
-        let Ok(frame) =
+        let frame =
             PartFrame::answering((self.id.clone(), "highlight"), &highlight, "list.highlight")
-        else {
+                .and_then(|frame| {
+                    let bar = row_bar(r, state)?;
+                    Ok(frame.children(bar.map(|bar| bar.sharing(&pointer).over())))
+                });
+        let Ok(frame) = frame else {
             return ListRow::new(self.id)
                 .selected(self.selected && !self.disabled)
                 .disabled(self.disabled)
@@ -1559,6 +1617,14 @@ impl DropRow {
             return ListRow::new(self.id)
                 .selected(self.selected)
                 .disabled(self.disabled)
+                .when_some(r, |row, r| {
+                    let state = match (self.disabled, self.selected) {
+                        (true, _) => WidgetState::DISABLED,
+                        (false, true) => WidgetState::SELECTED,
+                        (false, false) => WidgetState::NONE,
+                    };
+                    row.bar(row_bar(r, state))
+                })
                 .when(square, |row| row.rounded(px(radius.max(0.0))))
                 .when(left.is_none(), |row| row.pl(side))
                 .when(right.is_none(), |row| row.pr(side))
@@ -1592,7 +1658,9 @@ impl DropRow {
                 )
                 .into_any_element();
         };
-        let Ok(frame) = PartFrame::new(&r.combo_box.item(state), "combo_box.item") else {
+        let frame = PartFrame::new(&r.combo_box.item(state), "combo_box.item")
+            .and_then(|frame| Ok(frame.children(row_bar(r, state)?.map(Spot::over))));
+        let Ok(frame) = frame else {
             return ListRow::new(self.id)
                 .selected(self.selected)
                 .disabled(self.disabled)
@@ -1774,11 +1842,15 @@ pub(super) fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize
 ///   (K250, K254); the chosen title in `combo_box.label`'s font
 ///   and colour, under the pointer `combo_box.label(HOVER)`'s, or the
 ///   placeholder in `combo_box.placeholder`'s colour (K820), else
-///   `input.placeholder`'s; the arrow `marks.arrow` at
+///   `input.placeholder`'s; the arrow `combo_box.chevron_shape`, else
+///   `marks.arrow`, at
 ///   `combo_box.chevron`'s size and stroke in its colour, under the pointer
 ///   its HOVER colour, centred in a column `combo_box.arrow_area_width` wide
 ///   at the line's inner edge (mirrored right to left), else component's
-///   chevron; the theme's ring while it has the focus; a disabled one's
+///   chevron; behind it, where the theme states its fill or line, the box
+///   `combo_box.arrow_area` at the field's state, in the middle of the
+///   field's height and of what its margin leaves of the column, the arrow
+///   in the box's middle; the theme's ring while it has the focus; a disabled one's
 ///   parts each dimmed once by `combo_box.disabled_opacity` where the theme
 ///   states no other look for them at DISABLED. Where the application gives it no
 ///   width and the theme states `combo_box.text_end_room`, as wide as the
@@ -1801,7 +1873,8 @@ pub(super) fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize
 ///   states the item (K132: the pointer moves the current row, a single
 ///   choice shows no check), else the list's own [`ListRow`], as
 ///   `combo_box.item`'s contract says, with component's `Select`'s rows'
-///   padding on each side `list.row` leaves unstated; a
+///   padding on each side `list.row` leaves unstated; a bar at the selected
+///   row's start where `combo_box.selection_indicator` states its fill; a
 ///   chosen row of a multiple choice is marked by `marks.check`.
 /// * **Keys:** as `QComboBox` (K185), closed: Down, Page Down, Up, Page Up,
 ///   Home, End and a letter choose without opening, Space, Alt+Down and F4
@@ -2273,8 +2346,9 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
 ///   the pointer on the column alone; its colour, where unstated,
 ///   `combo_box.chevron`'s, else the
 ///   toolkit's, as a [`DropDown`]'s (K160). `marks.arrow` at its size and stroke, each
-///   `combo_box.chevron`'s where unstated, else component's chevron. A
-///   press on the column opens or closes the list.
+///   `combo_box.chevron`'s where unstated, else component's chevron, on
+///   `combo_box.arrow_area`'s box as a [`DropDown`]'s, hovered with the
+///   arrow. A press on the column opens or closes the list.
 /// * **List:** the [`DropDown`]'s panel and rows. A choice sets the text to
 ///   the row's title and gives the field the focus back.
 /// * **Keys** (`QComboBox`, kde-more.md K185): Up and Down choose the row
@@ -2592,6 +2666,18 @@ fn edit_arrow(
         return column
             .text_color(cx.theme().muted_foreground)
             .child(Icon::new(IconName::ChevronDown));
+    };
+    let column = match arrow_area(r, at, dim) {
+        Ok(Some(area)) => {
+            let free = r.combo_box.arrow_area_width.is_none();
+            let pointer = FramePointer::default();
+            on_area(
+                column.child(pointer_area(&pointer)),
+                area.sharing(&pointer),
+                free,
+            )
+        }
+        _ => column,
     };
     let on_field =
         move |r: &ResolvedTheme, s| dim.on(s, r.colors.window.background, |s| r.input.field(s));
@@ -2920,7 +3006,8 @@ fn keep_custom(
 /// `row_inset` round the box (kde-more.md K213, K315). Its rows are a list's:
 /// `list.highlight` at `highlight_margin` inside the row, under the box, a
 /// ring round it on the current row and, where a key moved that away, on
-/// the pointer's; at most `max_rows` of them show (K213). Unstated, the box
+/// the pointer's, at its start the bar `combo_box.selection_indicator` where
+/// stated; at most `max_rows` of them show (K213). Unstated, the box
 /// fills the label's room and the row's content room, with square corners,
 /// in a [`DropDown`]'s rows.
 ///
@@ -3162,7 +3249,7 @@ fn themed(
     });
     let disabled = at.contains(WidgetState::DISABLED);
     let dim = Dim::by(r, r.combo_box.disabled_opacity);
-    let Ok(mut look) = DropDownLook::dimmed(r, at | shown, dim) else {
+    let Ok((mut look, area)) = DropDownLook::dimmed(r, at | shown, dim) else {
         return Err((trigger, label));
     };
     // The arrow turns on any focus, as Breeze's on `State_HasFocus` (K44),
@@ -3213,7 +3300,13 @@ fn themed(
             }
         }
     });
-    let glyph = match &look.arrow {
+    let pointer = FramePointer::default();
+    let area = area.map(|area| area.sharing(&pointer));
+    let frame = match area {
+        Some(_) if !disabled => frame.sharing(&pointer),
+        _ => frame,
+    };
+    let glyph = match look.chevron_shape.as_ref().or(look.arrow.as_ref()) {
         Some((mark, size, stroke)) => {
             Mark::in_text_colour(mark, px(*size), px(*stroke)).into_any_element()
         }
@@ -3243,6 +3336,12 @@ fn themed(
             })
         })
         .when_some(look.column, |a, w| a.w(px(w)).self_stretch())
+        // Centred in the field's whole height, past its padding and line.
+        .when_some(area, |a, area| {
+            let above = px(-(top + bands[0]));
+            let below = px(-(bottom + bands[2]));
+            on_area(a.mt(above).mb(below), area, look.column.is_none())
+        })
         .child(glyph);
     // Leading and trailing: the right is the trailing side, the left right
     // to left (`LayoutDirection::global`).

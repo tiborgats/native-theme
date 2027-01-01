@@ -15,12 +15,15 @@ use gpui_component::{ActiveTheme as _, StyledExt as _};
 
 use native_theme::{PartStated, WidgetState};
 
-use super::frame::{Fading, FramePointer};
+use super::frame::{
+    Fading, FramePointer, Place, Spot, has_gradients, painted_fill as fill,
+    painted_state_fill as state_fill_of,
+};
 use super::{
     A11yDisabled, FrameParts, KIT_DISABLED, Part, PartBounds, PartFrame, ThemeSource, faded,
     length, over, part_bounds,
 };
-use crate::{Mapped, control_line, fill, state_fill_of, state_stroke_color, stated};
+use crate::{Mapped, control_line, state_stroke_color, stated};
 
 /// The alpha of the thumb's outline, which `SliderWidget` does not state:
 /// gpui-component's own, its fill colour at half alpha round the thumb
@@ -49,7 +52,10 @@ pub struct SliderLook {
     pub thumb: Pixels,
     /// The widget's height: the larger of the thumb and the rail.
     pub height: Pixels,
-    /// The rail: `slider.track(NONE).fill`, or `(DISABLED)`'s disabled.
+    /// The rail: `slider.track(NONE).fill`, or `(DISABLED)`'s disabled; of a
+    /// fill with linear gradients what lies under them, transparent for
+    /// gradients alone, which the widget paints over it. So are `fill` and
+    /// `thumb_color`.
     pub track: Hsla,
     /// The filled part: `slider.active_track(NONE).fill`, or `(DISABLED)`'s disabled.
     pub fill: Hsla,
@@ -230,8 +236,8 @@ impl SliderLook {
     /// # Errors
     ///
     /// [`Unmapped`](crate::Unmapped) where the theme leaves one of them
-    /// unstated, states a fill gpui cannot draw, or gives a length that is
-    /// not finite.
+    /// unstated, states a fill, or a dot (`slider.thumb_dot`), gpui cannot
+    /// draw, or gives a length that is not finite.
     pub fn of(r: &native_theme::ResolvedTheme, disabled: bool) -> Mapped<Self> {
         let s = &r.slider;
         let state = if disabled {
@@ -241,6 +247,7 @@ impl SliderLook {
         };
         let at = |none: &'static str, off: &'static str| if disabled { off } else { none };
         let rest_thumb = s.thumb(WidgetState::NONE);
+        thumb_dot(r, state, disabled, |colour| colour)?;
         super::finite(
             Self::from_reads(
                 &SliderReads {
@@ -370,6 +377,10 @@ struct SliderReads {
 /// round thumb drawn included, and nowhere else, the rail taking none,
 /// fading as its fades state (K1113, K1114, K1116; native-theme
 /// `SliderInteraction`, "The hover"): its hitbox is that box.
+///
+/// Where the theme states `slider.thumb_dot`'s fill, a dot of its size at
+/// rest, hovered, pressed and disabled lies in the middle of the thumb
+/// (Windows' accent dot).
 ///
 /// Its length is the caller's (`Styled`): a horizontal slider's width, a
 /// vertical one's height, gpui-component's 120 px where not given. Without a
@@ -598,7 +609,7 @@ impl TickMarks {
                 } else {
                     at
                 };
-                let colour = fill(&tick(state), "slider.tick.fill").ok()?;
+                let colour = crate::fill(&tick(state), "slider.tick.fill").ok()?;
                 Some(((v - min) / range, colour))
             })
             .collect::<Vec<_>>();
@@ -824,8 +835,9 @@ fn thumb_part(
 /// answering the pointer over the part's `transition`; disabled, the part
 /// at `DISABLED`, its fill and line in what `fade` makes of them, the
 /// slider's fade over its filled rail ([`SliderLook::faded_over`]). `None`
-/// where the theme states no line at rest, the thumb
-/// then taking gpui-component's ring ([`SliderLook::outline`]).
+/// where the theme states neither a line nor a shadow nor a dot at rest nor a
+/// linear gradient, the
+/// thumb then taking gpui-component's ring ([`SliderLook::outline`]).
 fn framed_thumb(
     r: &native_theme::ResolvedTheme,
     state: WidgetState,
@@ -837,31 +849,68 @@ fn framed_thumb(
     if !disabled && let Some(frame) = fading_thumb(r, state, size) {
         return Some(frame);
     }
-    if !r
-        .slider
-        .thumb(WidgetState::NONE)
-        .stated
-        .contains(PartStated::STROKE)
-    {
+    let rest = r.slider.thumb(WidgetState::NONE);
+    let shadowed = rest
+        .shadows
+        .as_deref()
+        .is_some_and(|layers| !layers.is_empty());
+    let dot = r.slider.thumb_dot(WidgetState::NONE);
+    let drawn = rest.stated.contains(PartStated::STROKE)
+        || dot.stated.contains(PartStated::FILL)
+        || has_gradients(&rest)
+        || (disabled && has_gradients(&r.slider.thumb(WidgetState::DISABLED)));
+    if !drawn && !shadowed {
         return None;
     }
     if disabled {
         let part = thumb_part(r, WidgetState::DISABLED, size);
         let home = "slider.thumb(DISABLED)";
         let frame = PartFrame::new(&part, home).ok()?.lined(&fade);
-        return match crate::fill_of(&part, home) {
-            Ok(Some(fill)) => Some(frame.filled([fade(fill); 3])),
-            _ => Some(frame),
+        return match fill(&part, home) {
+            Ok(fill) => Some(frame.filled([fade(fill); 3], fade)),
+            Err(_) => Some(frame),
         };
     }
     let parts = FrameParts::pointed(state, |state| thumb_part(r, state, size));
     PartFrame::answering("thumb", &parts, "slider.thumb").ok()
 }
 
+/// The dot in the middle of a thumb at `state`, `slider.thumb_dot`, at its
+/// size in each state; disabled, in what `fade` makes of its colour where
+/// the theme states no other for `DISABLED`. `None` where the theme states
+/// no fill for it.
+///
+/// # Errors
+///
+/// [`Unmapped`](crate::Unmapped) where the theme states a dot gpui cannot
+/// draw.
+fn thumb_dot(
+    r: &native_theme::ResolvedTheme,
+    state: WidgetState,
+    disabled: bool,
+    fade: impl Fn(Hsla) -> Hsla,
+) -> Mapped<Option<Spot>> {
+    let dot = |s: WidgetState| r.slider.thumb_dot(s);
+    let parts = if disabled {
+        FrameParts::inert(WidgetState::DISABLED, false, dot)
+    } else {
+        FrameParts::pointed(state, dot)
+    };
+    let own = disabled && parts.rest.fill != dot(WidgetState::NONE).fill;
+    let spot = Spot::of(&parts, "slider.thumb_dot", Place::Middle)?;
+    Ok(spot.map(|spot| {
+        if disabled && !own {
+            spot.filled(fade)
+        } else {
+            spot
+        }
+    }))
+}
+
 /// The rail, or its filled part, as `part` draws it: `colour`, the look's,
-/// and the line the part states, in what `line` makes of its colour; `pill`
-/// round where the theme states no corners, as gpui-component's rail is
-/// unless the theme squares its corners (slider.rs:246). `part` is given the
+/// under the gradients the part states and its line, in what `line` makes of
+/// their colours; `pill` round where the theme states no corners, as
+/// gpui-component's rail is unless the theme squares its corners (slider.rs:246). `part` is given the
 /// pointer's flags: an enabled slider's (`pointer`, which it answers) takes
 /// the looks the theme states under the pointer and pressed.
 fn groove(
@@ -883,7 +932,9 @@ fn groove(
     };
     let Some(pointer) = pointer else {
         let part = round(WidgetState::NONE);
-        return Ok(PartFrame::new(&part, home)?.filled([colour; 3]).lined(line));
+        return Ok(PartFrame::new(&part, home)?
+            .filled([colour; 3], &line)
+            .lined(line));
     };
     let pointed = WidgetState::HOVER;
     let fills = [
@@ -893,7 +944,7 @@ fn groove(
     ];
     let parts = FrameParts::pointed(WidgetState::NONE, round);
     Ok(PartFrame::answering(home, &parts, home)?
-        .filled(fills)
+        .filled(fills, &line)
         .lined(line)
         .sharing(pointer))
 }
@@ -1096,7 +1147,13 @@ impl RenderOnce for Slider {
             .drawn(ring, window, cx);
         let framed = |state: WidgetState| {
             let ThemeSource::Next(r) = ThemeSource::of(cx)?;
-            framed_thumb(r, state, look.thumb, disabled, fill_line)
+            let frame = framed_thumb(r, state, look.thumb, disabled, fill_line)?;
+            let Ok(Some(dot)) = thumb_dot(r, state, disabled, fill_line) else {
+                return Some(frame);
+            };
+            let pointer = FramePointer::default();
+            let dot = dot.sharing(&pointer).over();
+            Some(frame.sharing(&pointer).child(dot))
         };
         let end_frame = framed(seen.map_or(WidgetState::NONE, super::focus_state));
         let start_frame = framed(WidgetState::NONE);

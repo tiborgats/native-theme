@@ -4,8 +4,9 @@
 //! document mode (kde-more.md K249, K440, K813, K814, K1008); under
 //! `GtkNotebook` (native-theme `TabLayout::GtkNotebook`) the same stroke's
 //! bottom side across the whole bar, taking no room (gnome-black-box.md
-//! GN-46, GN-78); under no stated layout gpui-component's own where the bar
-//! stands alone: [`TabPages`], [`BarLine`], [`rows`] and [`painter`].
+//! GN-46, GN-78); under no stated layout the same side too, open under the
+//! selected tab, and where `tab.bar` states no stroke gpui-component's own
+//! where the bar stands alone: [`TabPages`], [`BarLine`], [`rows`] and [`painter`].
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -72,6 +73,9 @@ pub(crate) enum Rows {
     /// gpui lays it: as many device rows as gpui rounds a stroke to, at
     /// least one (gpui `round_stroke_to_device_pixel`).
     Kit,
+    /// The theme's own stroke this many logical px thick, laid as
+    /// gpui-component's.
+    Border(f32),
 }
 
 /// The rows a line laid as `rows` covers on a bar whose bottom edge lies at
@@ -81,12 +85,14 @@ pub(crate) fn rows(rows: Rows, bottom: f32, scale: f32) -> Option<(f32, f32)> {
     if !(scale.is_finite() && scale > 0.0 && bottom.is_finite()) {
         return None;
     }
+    let border = |width: f32| {
+        let device = round_half_toward_zero(width * scale).max(1.0);
+        (bottom - device / scale, bottom)
+    };
     match rows {
         Rows::Band(width) => (width > 0.0).then_some((bottom - width, bottom)),
-        Rows::Kit => {
-            let device = round_half_toward_zero(KIT_LINE * scale).max(1.0);
-            Some((bottom - device / scale, bottom))
-        }
+        Rows::Kit => Some(border(KIT_LINE)),
+        Rows::Border(width) => (width > 0.0).then(|| border(width)),
         Rows::LastDeviceRow => {
             let edge = bottom * scale;
             let row = (edge - GRID_SLACK).ceil() - 1.0;
@@ -146,49 +152,48 @@ impl BarLine {
     /// document mode, else `Standard`), laid as [`TabPages`] says, alone on
     /// the bar's last device row; `None` where `tab.bar` draws no line at
     /// its bottom. Under `GtkNotebook`, alone or not, [`Self::notebook`].
-    /// Under no stated layout, gpui-component's own ([`KIT_LINE`]) alone,
-    /// `None` where the selected tab curves out at its feet
-    /// (`tab.active_outward_corner_radius`), as its `Folder` variant, whose
-    /// tab does, has none; and `None` over its pages, where what parts the
-    /// bar from them is the application's.
+    /// Under no stated layout the same side too, alone or over the pages,
+    /// under every tab but the selected one ([`KitLine`]: WinUI's
+    /// `BottomBorderLine`); where `tab.bar` states no stroke,
+    /// gpui-component's own ([`KIT_LINE`]) alone, `None` where the selected
+    /// tab curves out at its feet (`tab.active_outward_corner_radius`), as
+    /// its `Folder` variant, whose tab does, has none; and `None` over its
+    /// pages, where what parts the bar from them is the application's.
     ///
     /// # Errors
     ///
     /// [`Unmapped`](crate::Unmapped) where `tab.bar`'s stroke is a paint
-    /// gpui cannot draw as one colour, under `QTabBar` or `GtkNotebook`.
+    /// gpui cannot draw as one colour.
     pub(super) fn of(
         r: &ResolvedTheme,
         state: WidgetState,
         pages: Option<TabPages>,
         cx: &App,
     ) -> crate::Mapped<Option<Self>> {
-        let curves_out = r.tab.active_outward_corner_radius.is_some_and(|r| r > 0.0);
-        match r.tab.layout {
-            Some(TabLayout::QTabBar) => {}
-            Some(TabLayout::GtkNotebook) => return Self::notebook(r, state).map(Some),
-            _ if pages.is_some() || curves_out => return Ok(None),
-            _ => {
-                return Ok(Some(Self {
-                    color: colour_at(cx.theme().border, Dim::of(r).at(state)),
-                    rows: Rows::Kit,
-                    below: 0.0,
-                    padding: [None; 4],
-                    qt: false,
-                    inset: true,
-                }));
-            }
+        if r.tab.layout == Some(TabLayout::GtkNotebook) {
+            return Self::notebook(r, state).map(Some);
         }
         let variant = match pages {
             Some(TabPages::Document) => TabVariant::Document,
             Some(TabPages::Framed) | None => TabVariant::Standard,
         };
         let bar = Dim::of(r).part(state, |s| r.tab.bar(TabQuery::new(s).variant(variant)));
-        let Some([_, _, bottom, _]) = crate::stroke_sides(&bar, "tab.bar(NONE).stroke")? else {
-            return Ok(None);
+        let stated = crate::stroke_sides(&bar, "tab.bar(NONE).stroke")?;
+        let qt = r.tab.layout == Some(TabLayout::QTabBar);
+        let Some([_, _, bottom, _]) = stated else {
+            let curves_out = r.tab.active_outward_corner_radius.is_some_and(|r| r > 0.0);
+            let kits = !qt && pages.is_none() && !curves_out;
+            return Ok(kits.then(|| {
+                let color = colour_at(cx.theme().border, Dim::of(r).at(state));
+                Self::across(color, Rows::Kit)
+            }));
         };
         let Some((color, width)) = bottom.filter(|(_, width)| width.is_finite()) else {
             return Ok(None);
         };
+        if !qt {
+            return Ok(Some(Self::across(color, Rows::Border(width))));
+        }
         Ok(Some(match pages {
             None => Self {
                 color,
@@ -215,6 +220,19 @@ impl BarLine {
                 inset: true,
             },
         }))
+    }
+
+    /// The line of a bar under no stated layout, in `color` on `rows`: across
+    /// the bar's whole box, taking no room.
+    fn across(color: Hsla, rows: Rows) -> Self {
+        Self {
+            color,
+            rows,
+            below: 0.0,
+            padding: [None; 4],
+            qt: false,
+            inset: true,
+        }
     }
 
     /// The line of a bar at `state` under `tab.layout` `GtkNotebook`
@@ -353,10 +371,14 @@ impl Opening {
 /// tab is clear, so its line shows under it, where a theme's fill, laid
 /// after the line, would cover it. The line then leaves out the resting tabs
 /// and each draws its part over its fill ([`KitLine::part`]); the selected
-/// one covers it, as gpui-component's.
+/// one covers it, as gpui-component's. A theme's own line under no stated
+/// layout lies alike, and is left out under the selected tab
+/// ([`KitLine::open`]), whose fill may be translucent.
 #[derive(Clone)]
 pub(super) struct KitLine {
     color: Hsla,
+    /// Whether it is the theme's own.
+    stated: bool,
     /// The line, once the frame is laid out.
     drawn: Rc<Cell<Option<Bounds<Pixels>>>>,
     /// Where the tabs draw it, from and to in the window.
@@ -364,13 +386,46 @@ pub(super) struct KitLine {
 }
 
 impl KitLine {
-    /// Of `line`; `None` for a theme's own, which its tabs cover.
+    /// Of `line`; `None` for a theme's own under a stated layout, which its
+    /// tabs cover.
     pub(super) fn of(line: &BarLine) -> Option<Self> {
-        (line.rows == Rows::Kit).then(|| Self {
+        let stated = match line.rows {
+            Rows::Kit => false,
+            Rows::Border(_) => true,
+            Rows::LastDeviceRow | Rows::Band(_) => return None,
+        };
+        Some(Self {
             color: line.color,
+            stated,
             drawn: Rc::default(),
             tabs: Rc::default(),
         })
+    }
+
+    /// The part of the line on the tab at `tab`, as far as the strip shows
+    /// it, which the line then leaves out; `None` where it does not cross it.
+    fn take(&self, tab: Bounds<Pixels>, window: &Window) -> Option<Bounds<Pixels>> {
+        let seen = tab.intersect(&window.content_mask().bounds);
+        let part = self.drawn.get()?.intersect(&seen);
+        let some = part.size.width > px(0.) && part.size.height > px(0.);
+        some.then(|| {
+            let ends = (f32::from(part.left()), f32::from(part.right()));
+            self.tabs.borrow_mut().push(ends);
+            part
+        })
+    }
+
+    /// What opens a theme's own line under the selected tab, told its outer
+    /// bounds; `None` for gpui-component's.
+    pub(super) fn open(
+        &self,
+    ) -> Option<impl FnOnce(Bounds<Pixels>, &mut Window, &mut App) + use<>> {
+        let line = self.stated.then(|| self.clone())?;
+        Some(
+            move |tab: Bounds<Pixels>, window: &mut Window, _: &mut App| {
+                line.take(tab, window);
+            },
+        )
     }
 
     /// The line over a resting tab, laid over the tab's outer box after its
@@ -379,17 +434,7 @@ impl KitLine {
     pub(super) fn part(self) -> gpui::Canvas<Option<Bounds<Pixels>>> {
         let color = self.color;
         canvas(
-            move |bounds, window, _| {
-                let line = self.drawn.get()?;
-                let seen = bounds.intersect(&window.content_mask().bounds);
-                let part = line.intersect(&seen);
-                let some = part.size.width > px(0.) && part.size.height > px(0.);
-                some.then(|| {
-                    let ends = (f32::from(part.left()), f32::from(part.right()));
-                    self.tabs.borrow_mut().push(ends);
-                    part
-                })
-            },
+            move |bounds, window, _| self.take(bounds, window),
             move |_, part, window, _| {
                 if let Some(part) = part {
                     window.paint_quad(gpui::fill(part, color));
@@ -498,7 +543,7 @@ pub(super) fn painter(
                         ));
                     }
                 }
-                Rows::LastDeviceRow | Rows::Kit => {
+                Rows::LastDeviceRow | Rows::Kit | Rows::Border(_) => {
                     let parts = match &kit {
                         Some(kit) => kit.rest(drawn),
                         None => vec![drawn],

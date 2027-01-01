@@ -1,13 +1,19 @@
 //! How a dialog's buttons stand along its footer, and where they have no
 //! room beside one another (`dialog.button_row_stacks`,
-//! `dialog.button_row_shares`).
+//! `dialog.button_row_shares`); and the fill under them, `dialog.button_row`
+//! (docs/platform-facts.md §2.9: WinUI's `ContentDialog`'s command space).
 
 use gpui::{
     AnyElement, App, Div, ElementId, ParentElement as _, Pixels, Styled as _, Window, div,
     prelude::FluentBuilder as _, px, relative,
 };
 use gpui_base::{LayoutDirection, LogicalStyledExt as _};
-use native_theme::{DialogButtonAlign, DialogButtonShares, DialogWidget};
+use native_theme::{
+    CornerRadius, DialogButtonAlign, DialogButtonShares, DialogWidget, PartStated, PartStyle,
+};
+
+use crate::Mapped;
+use crate::widgets::frame::Ground;
 
 /// How the buttons stand where one row has no room for them.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -140,4 +146,40 @@ fn stacked(
                 });
             }
         })
+}
+
+/// What `row` draws over `panel`'s fill: its own, its lower corners the
+/// panel's inside a line `bands` wide (top, right, bottom, left); `None`
+/// where the theme states no fill for the row.
+///
+/// # Errors
+///
+/// [`Unmapped`](crate::Unmapped) where the theme states a fill or the panel
+/// corners gpui cannot draw.
+pub(super) fn ground(
+    row: &PartStyle,
+    panel: &PartStyle,
+    bands: [f32; 4],
+) -> Mapped<Option<Ground>> {
+    if !row.stated.contains(PartStated::FILL) {
+        return Ok(None);
+    }
+    let mut part = PartStyle::default();
+    part.fill = row.fill.clone();
+    part.opacity = row.opacity;
+    part.stated |= PartStated::FILL;
+    if panel.stated.contains(PartStated::CORNERS) {
+        let [_, _, bottom_right, bottom_left] =
+            crate::widgets::ring_corners(&panel.corners, "dialog.panel.corners")?;
+        let [_, right, bottom, left] = bands;
+        part.corners = panel.corners.clone();
+        part.corners.radius = CornerRadius::PerCorner {
+            top_left: 0.0,
+            top_right: 0.0,
+            bottom_right: (bottom_right - bottom.max(right)).max(0.0),
+            bottom_left: (bottom_left - bottom.max(left)).max(0.0),
+        };
+        part.stated |= PartStated::CORNERS;
+    }
+    Ground::of(&part, "dialog.button_row")
 }

@@ -600,6 +600,24 @@ fn fill_under_line(
     Some(painted.size_full().into_any_element())
 }
 
+/// The colour of the outline down the selected tab's flares, which lies over
+/// their fill ([`flare_quads`]): the stated one, and where the line lies
+/// outside the fill (`StrokeAlign::Outside`) and lets what is under it show,
+/// that on the bar, which is what lies there, as beside the tab's sides
+/// ([`fill_under_line`]).
+fn flare_line(
+    r: &native_theme::ResolvedTheme,
+    chosen: native_theme::WidgetState,
+    look: &TabLook,
+) -> Hsla {
+    let align = super::frame::align_of(&Dim::of(r).part(chosen, |s| r.tab.tab(s)).stroke);
+    if align == native_theme::StrokeAlign::Outside && look.border.a < 1.0 && look.bar.a >= 1.0 {
+        over(look.bar, look.border)
+    } else {
+        look.border
+    }
+}
+
 /// The 8-bit colour `c` is drawn in, as the theme stated it.
 fn qt_colour(c: Hsla) -> native_theme::Color {
     let rgba: gpui::Rgba = c.into();
@@ -1000,7 +1018,11 @@ type TabReorder = Rc<dyn Fn(usize, usize, &mut Window, &mut App)>;
 /// bottom edge. The flares are painted after every tab, over a hovered
 /// neighbour too, and inside the row's clip, so a tab scrolled away takes
 /// its flares with it; the row keeps that radius free at both ends, so the
-/// end tabs' flares show. Nothing else marks it: gpui-component's own
+/// end tabs' flares show, and beside a selected tab scrolled just into view.
+/// Where the theme states `tab.separator`'s fill and width for the flags of
+/// the two, a line lies on the boundary of two neighbours, its margin above
+/// and below it.
+/// Nothing else marks the selected tab: gpui-component's own
 /// variants add a primary underline or a frame in `border`
 /// (tab/tab.rs, `TabVariant`), whatever the platform draws. Every tab is at
 /// least `tab.tab(NONE).min_size`'s width by its height, its label the stated padding
@@ -1121,7 +1143,9 @@ type TabReorder = Rc<dyn Fn(usize, usize, &mut Window, &mut App)>;
 /// (K813, K814, K1008; `line::Rows`). Under `tab.layout` `GtkNotebook` it
 /// is the same side as thick as stated on the bar's last rows, across the
 /// whole bar, taking no room, a tab with no fill showing it
-/// (gnome-black-box.md GN-46, GN-78). Under no stated layout it is
+/// (gnome-black-box.md GN-46, GN-78). Under no stated layout it is the same
+/// side too at the bar's bottom, over the resting tabs' fills and open under
+/// the selected tab, and where `tab.bar` states no stroke
 /// gpui-component's, 1 px in its `border` token at the bar's bottom, over
 /// the resting tabs' fills and covered by the selected tab's, none
 /// under a selected tab that curves out at its feet, and none over its pages.
@@ -1858,6 +1882,9 @@ impl RenderOnce for TabBar {
         let Ok(bar_line) = line::BarLine::of(r, state, self.pages, cx) else {
             return self.fallback();
         };
+        let Ok(separators) = separator::Separators::of(r, state, self.tabs.len()) else {
+            return self.fallback();
+        };
         let kit_line = bar_line.as_ref().and_then(line::KitLine::of);
         let qt_layout = r.tab.layout == Some(native_theme::TabLayout::QTabBar);
         let opening = match look.border_sides {
@@ -1971,6 +1998,7 @@ impl RenderOnce for TabBar {
         let selected = self.selected;
         let observer = self.observer.clone();
         let outward = look.outward_radius;
+        let flare_line = flare_line(r, chosen, &look);
         let wrapped = self.wrap;
         // The selected tab's outer bounds, recorded while the frame is laid
         // out, for the flares painted after the tabs.
@@ -2298,6 +2326,13 @@ impl RenderOnce for TabBar {
                             part_bounds_above(Part::Tab(ix), o, look.border_width, bottom)
                         }),
                     )
+                    // A selected tab, which nothing else of it follows the
+                    // pointer on, is drawn anew as the pointer comes and goes.
+                    .when_some(separators.as_ref(), |tab, lines| {
+                        let recorder = lines.recorder(ix);
+                        tab.when(is_selected, |tab| tab.hover(|style| style))
+                            .child(outer_edge(look.border_width, bottom, recorder))
+                    })
                     .children(observer.clone().map(|o| {
                         // Laid out inside the strip's clip, which the window's
                         // content mask holds while the tab is.
@@ -2311,6 +2346,13 @@ impl RenderOnce for TabBar {
                             recorded.set(Some(b));
                         }))
                     })
+                    .children(
+                        kit_line
+                            .as_ref()
+                            .filter(|_| is_selected)
+                            .and_then(line::KitLine::open)
+                            .map(|open| outer_edge(look.border_width, bottom, open)),
+                    )
                     // Where the line opens under the selected tab, where it lies
                     // and the part of it the strip shows.
                     .when_some(opening_at.clone().filter(|_| is_selected), |tab, at| {
@@ -2523,7 +2565,14 @@ impl RenderOnce for TabBar {
             .debug_selector(|| TAB_STRIP_SELECTOR.into())
             .track_scroll(&laid)
             .children(tabs)
-            .children(outward.map(|_| flares(selected_bounds, look)));
+            .children(separators.map(|lines| lines.painter(selected, look.gap)))
+            .children(outward.map(|_| {
+                let look = TabLook {
+                    border: flare_line,
+                    ..look
+                };
+                flares(selected_bounds, look)
+            }));
         let wheel = selects.then(|| {
             let turned = window.use_keyed_state(format!("{}-wheel", self.id), cx, |_, _| 0.0_f32);
             wheel_chooses(
@@ -2626,6 +2675,15 @@ impl RenderOnce for TabBar {
                 line
             }
         });
+        let by_hand = window
+            .use_keyed_state(format!("{}-by-hand", self.id), cx, |_, _| {
+                flare::ByHand::default()
+            })
+            .read(cx)
+            .clone();
+        let clearing = outward
+            .filter(|_| !self.wrap && !disabled && paged.is_none() && dragged.is_none())
+            .map(|room| flare::clearing(scroll.clone(), selected, room, by_hand));
         let width_check = width_probe(current, scroll.clone(), selected, total, self.wrap);
         if let Some((_, picture)) = picture {
             moving.update(cx, |moving, _| {
@@ -2669,6 +2727,7 @@ impl RenderOnce for TabBar {
                     .map(|suffix| div().flex_none().self_center().child(suffix)),
             )
             .children(overflow_probe)
+            .children(clearing)
             .child(width_check)
             .children(follow)
             .into_any_element()
@@ -2693,6 +2752,12 @@ pub(super) mod line;
 
 // A movable bar's drag (`TabBar::on_reorder`).
 mod drag;
+
+// The room beside a revealed tab that curves out.
+mod flare;
+
+// The lines between the tabs.
+mod separator;
 
 // The page under the bar and its keys.
 mod page;
