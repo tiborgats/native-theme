@@ -1727,6 +1727,17 @@ fn contrast_themes_colour_switch_slider_and_scroll_bar() {
                 t.gray,
             ),
             ("handle", look(&theme.slider.thumb(REST)).0, t.button_text),
+            ("dot", look(&theme.slider.thumb_dot(REST)).0, t.button_text),
+            (
+                "dot, hovered",
+                look(&theme.slider.thumb_dot(HOVER)).0,
+                t.highlight,
+            ),
+            (
+                "dot, disabled",
+                look(&theme.slider.thumb_dot(DISABLED)).0,
+                t.gray,
+            ),
             (
                 "scroll thumb",
                 look(&theme.scrollbar.thumb(REST)).0,
@@ -2058,6 +2069,20 @@ fn the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it() -> TestResult
             (&row_ring.stroke, &row_ring.inner_stroke, row_ring.trigger),
             (&ring.stroke, &ring.inner_stroke, ring.trigger)
         );
+        // Round the whole control, 7 px out at the sides: a check box's and a radio button's 3 px
+        // out above and below, a slider's on its edge (windows.md E6, W-8).
+        for (part, offset) in [
+            (theme.checkbox.container(WidgetState::NONE), 1.0),
+            (theme.radio.container(WidgetState::NONE), 1.0),
+            (theme.slider.container(WidgetState::NONE), -2.0),
+        ] {
+            let Some(control_ring) = part.focus.as_deref() else {
+                return Err("the control states no focus ring".into());
+            };
+            let mut want = ring.clone();
+            (want.offset, want.offset_sides) = (offset, Some(5.0));
+            assert_eq!(control_ring, &want);
+        }
     }
     let [window_text, window] = [1, 2].map(|b| Color::from_srgb8(0, 0, b, 0xff));
     let colors = OsColors {

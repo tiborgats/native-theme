@@ -1313,6 +1313,10 @@ const LIST_ROW_FOCUS_RING_OFFSET: f32 = -3.0;
 // `defaults.focus_ring_offset`: platform-facts.md (§2.1.5): Button FocusVisualMargin -3 around a
 // 2px outer and a 1px inner ring
 const FOCUS_RING_OFFSET: f32 = 1.0;
+// the ring round a whole check box or radio button, FocusVisualMargin -7,-3,-7,-3, and round a
+// slider, -7,0,-7,0: its outer edge 7 px out at the sides (windows.md E6, W-8)
+const CONTROL_FOCUS_RING_OFFSET_SIDES: f32 = 5.0;
+const SLIDER_FOCUS_RING_OFFSET: f32 = -2.0;
 // `defaults.focus_ring_keyboard_only`: platform-facts.md (§2.1.5): focus_ring_keyboard_only: the
 // focus visual is drawn only in the Keyboard focus state (focusmgr.cpp:2731-2733,
 // microsoft-ui-xaml 2.5.1)
@@ -1496,6 +1500,14 @@ const SLIDER_TRACK_CORNER_RADIUS: f32 = 2.0;
 // `slider.thumb_diameter`: the outer thumb 22, its 1 px edge included (windows.md U24, W-10)
 const SLIDER_THUMB_DIAMETER: f32 = 22.0;
 const SLIDER_THUMB_BORDER_WIDTH: f32 = 1.0;
+// SliderInnerThumbWidth 12 at the scales 0.86, 1.167 and 0.71 of its states, disabled as hovered
+// (windows.md X10)
+const SLIDER_DOT_DIAMETER: f32 = 10.3;
+const SLIDER_DOT_DIAMETER_HOVER: f32 = 14.0;
+const SLIDER_DOT_DIAMETER_PRESSED: f32 = 8.5;
+// SliderHorizontalHeight, SliderVerticalWidth: the whole control's least size across its groove
+// (windows.md W-10)
+const SLIDER_MIN_THICKNESS: f32 = 32.0;
 // `slider.tick_mark_length`: 0.7.2 windows-11.toml (uncited)
 const SLIDER_TICK_LENGTH: f32 = 4.0;
 
@@ -3529,10 +3541,14 @@ fn check_label(
         .build()
 }
 
-/// The whole control of a check box or a radio button: its least size alone.
-fn check_row() -> RuleSet<PartStyle, PartProp> {
+/// The whole control of a check box or a radio button: its least size and its
+/// focus ring, which lies round the box and the label together.
+fn check_row(c: &SchemeColors, roles: &ColorRoles) -> RuleSet<PartStyle, PartProp> {
     RuleBuilder::new(PartStyle::default())
-        .base([PartProp::MinSize(CHECKBOX_MIN_SIZE)])
+        .base([
+            PartProp::MinSize(CHECKBOX_MIN_SIZE),
+            control_focus(c, roles, FOCUS_RING_OFFSET),
+        ])
         .build()
 }
 
@@ -3725,7 +3741,7 @@ fn checkbox(
         indicator,
         checkmark,
         check_label(c, hc, typography),
-        check_row(),
+        check_row(c, roles),
         CHECKBOX_LABEL_GAP,
         // 0.7.2: `checkbox.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),
@@ -3874,7 +3890,7 @@ fn radio(
         indicator,
         dot,
         check_label(c, hc, typography),
-        check_row(),
+        check_row(c, roles),
         CHECKBOX_LABEL_GAP,
         // 0.7.2: `checkbox.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),
@@ -3898,6 +3914,14 @@ fn focus_ring(c: &SchemeColors, roles: &ColorRoles, offset: f32) -> FocusIndicat
             FocusTrigger::Always
         }),
     )
+}
+
+/// The focus visual round a whole control, `offset` above and below it and
+/// [`CONTROL_FOCUS_RING_OFFSET_SIDES`] at its sides.
+fn control_focus(c: &SchemeColors, roles: &ColorRoles, offset: f32) -> PartProp {
+    let mut ring = focus_ring(c, roles, offset);
+    ring.offset_sides = Some(CONTROL_FOCUS_RING_OFFSET_SIDES);
+    PartProp::Focus(Some(Arc::new(ring)))
 }
 
 /// The fills of an item in `builder`, a list row's, a sidebar item's and a
@@ -4422,7 +4446,8 @@ fn link(
 /// The slider: a groove in `ControlStrongFillColorDefault` of an exact
 /// thickness, its filled part in the accent's fill, each with its disabled
 /// colour; the handle in its own colour and the elevation border, of an exact
-/// diameter.
+/// diameter; the dot in it in the accent's fills, larger hovered and smaller
+/// pressed (X10); the focus ring round the whole control (E6).
 fn slider(c: &SchemeColors, hc: &HighContrast, roles: &ColorRoles) -> SliderWidget {
     let track_height = if hc.active() {
         HIGH_CONTRAST_SLIDER_TRACK_HEIGHT
@@ -4470,7 +4495,57 @@ fn slider(c: &SchemeColors, hc: &HighContrast, roles: &ColorRoles) -> SliderWidg
             [fill(c.slider_thumb)],
         )
         .build();
-    SliderWidget::new(
+    // SliderThumbBackground, …PointerOver, …Pressed and …Disabled: the accent's fills, under high
+    // contrast the button text, the highlight, the link's colour and the grey text
+    // (Slider_themeresources.xaml at microsoft-ui-xaml 2.7.2).
+    let dot = |diameter: f32, color: Color| {
+        [
+            fill(color),
+            PartProp::MinSize([Some(diameter); 2]),
+            PartProp::MaxSize([Some(diameter); 2]),
+        ]
+    };
+    let thumb_dot = RuleBuilder::new(PartStyle::default())
+        .base(dot(
+            SLIDER_DOT_DIAMETER,
+            hc.button_text.unwrap_or(c.accent_fill),
+        ))
+        .rule(
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            dot(
+                SLIDER_DOT_DIAMETER_HOVER,
+                hc.highlight
+                    .unwrap_or(c.accent_fill.mul_alpha(ACCENT_FILL_SECONDARY_OPACITY)),
+            ),
+        )
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            dot(
+                SLIDER_DOT_DIAMETER_PRESSED,
+                hc.hotlight
+                    .unwrap_or(c.accent_fill.mul_alpha(ACCENT_FILL_TERTIARY_OPACITY)),
+            ),
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            dot(
+                SLIDER_DOT_DIAMETER_HOVER,
+                hc.gray_text.unwrap_or(c.accent_fill_disabled),
+            ),
+        )
+        .build();
+    let container = RuleBuilder::new(PartStyle::default())
+        .base([control_focus(c, roles, SLIDER_FOCUS_RING_OFFSET)])
+        .rule(
+            RuleSelector::on(WidgetState::NONE).orientation(Orientation::Vertical),
+            [PartProp::MinSize([Some(SLIDER_MIN_THICKNESS), None])],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::NONE).orientation(Orientation::Horizontal),
+            [PartProp::MinSize([None, Some(SLIDER_MIN_THICKNESS)])],
+        )
+        .build();
+    let mut slider = SliderWidget::new(
         WidgetOrigin::Native,
         track,
         active_track,
@@ -4479,7 +4554,10 @@ fn slider(c: &SchemeColors, hc: &HighContrast, roles: &ColorRoles) -> SliderWidg
         SLIDER_TICK_LENGTH,
         // 0.7.2: `slider.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),
-    )
+    );
+    slider.thumb_dot = thumb_dot;
+    slider.container = container;
+    slider
 }
 
 /// The progress bar: a groove in `ControlStrongStrokeColorDefault` with no

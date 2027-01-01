@@ -37035,3 +37035,277 @@ scheme = "dark"
 at = "combo_box.chevron(NONE).stroke_width"
 value = 1.0
 source = "fits.md M8"
+
+# the focus rings round whole controls: the outer edge 7 px out at the sides, 3 above and below, a slider's 0
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.container(NONE).focus.offset"
+value = 1.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.container(NONE).focus.offset"
+value = 1.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.container(NONE).focus.offset_sides"
+value = 5.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.container(NONE).focus.offset_sides"
+value = 5.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "radio.container(NONE).focus.offset"
+value = 1.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "radio.container(NONE).focus.offset"
+value = 1.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "radio.container(NONE).focus.offset_sides"
+value = 5.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "radio.container(NONE).focus.offset_sides"
+value = 5.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.container(NONE).focus.offset"
+value = -2.0
+source = "E6, W-51: FocusVisualMargin -7,0,-7,0, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.container(NONE).focus.offset"
+value = -2.0
+source = "E6, W-51: FocusVisualMargin -7,0,-7,0, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.container(NONE).focus.offset_sides"
+value = 5.0
+source = "E6, W-51: FocusVisualMargin -7,0,-7,0, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.container(NONE).focus.offset_sides"
+value = 5.0
+source = "E6, W-51: FocusVisualMargin -7,0,-7,0, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.container(NONE; orientation=Horizontal).min_size[1]"
+value = 32.0
+source = "W-10: SliderHorizontalHeight 32"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.container(NONE; orientation=Horizontal).min_size[1]"
+value = 32.0
+source = "W-10: SliderHorizontalHeight 32"
+
+# the dot in the slider's handle
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(NONE).min_size"
+value = [10.3, 10.3]
+source = "X10: 12 at 0.86"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(NONE).min_size"
+value = [10.3, 10.3]
+source = "X10: 12 at 0.86"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(HOVER).min_size"
+value = [14.0, 14.0]
+source = "X10: 12 at 1.167"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(HOVER).min_size"
+value = [14.0, 14.0]
+source = "X10: 12 at 1.167"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(PRESSED).min_size"
+value = [8.5, 8.5]
+source = "X10: 12 at 0.71"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(PRESSED).min_size"
+value = [8.5, 8.5]
+source = "X10: 12 at 0.71"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(DISABLED).min_size"
+value = [14.0, 14.0]
+source = "W-10: 12 at 1.167"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(DISABLED).min_size"
+value = [14.0, 14.0]
+source = "W-10: 12 at 1.167"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(NONE).fill"
+value = "#0067c0"
+source = "X10: AccentFillColorDefault"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(NONE).fill"
+value = "#4cc2ff"
+source = "X10: AccentFillColorDefault"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(HOVER).fill"
+value = "#0067c0e6"
+source = "X10: AccentFillColorSecondary"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(HOVER).fill"
+value = "#4cc2ffe6"
+source = "X10: AccentFillColorSecondary"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(PRESSED).fill"
+value = "#0067c0cc"
+source = "X10: AccentFillColorTertiary"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(PRESSED).fill"
+value = "#4cc2ffcc"
+source = "X10: AccentFillColorTertiary"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(DISABLED).fill"
+value = "#00000037"
+source = "X10: AccentFillColorDisabled"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(DISABLED).fill"
+value = "#ffffff28"
+source = "X10: AccentFillColorDisabled"
