@@ -1537,7 +1537,7 @@ macro_rules! a_patch_states {
         fn $name() {
             assert_eq!(patched([]).$($field).+, Some($value));
             for &preset in Preset::ALL {
-                if preset != Preset::KdeBreeze {
+                if !matches!(preset, Preset::KdeBreeze | Preset::Windows11) {
                     let theme = Theme::preset(preset).resolve_current();
                     assert_eq!(theme.$($field).+, None, "{preset:?}");
                 }

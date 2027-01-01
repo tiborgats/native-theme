@@ -5705,7 +5705,12 @@ fn a_mnemonic_s_line_follows_breeze_s_mode() {
             .resolve(&ThemeContext::light())
             .typography
             .mnemonic_underline;
-        let want = (preset == Preset::KdeBreeze).then_some(MnemonicUnderline::WhileAltHeld);
+        let want = match preset {
+            Preset::KdeBreeze => Some(MnemonicUnderline::WhileAltHeld),
+            // windows.md E24
+            Preset::Windows11 => Some(MnemonicUnderline::Never),
+            _ => None,
+        };
         assert_eq!(stated, want, "{preset:?}");
     }
 }
