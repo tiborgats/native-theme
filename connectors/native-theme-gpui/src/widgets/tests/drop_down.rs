@@ -350,6 +350,54 @@ fn check_trigger(cx: &mut TestAppContext, ctx: &ThemeContext) {
     }
 }
 
+/// Backlog 3564: under the pointer the field is `combo_box.field(HOVER)`, its
+/// fill and its line, in both schemes, and at rest again once the pointer has
+/// left. gpui-component's own `Select` has no hovered look (1.2.0
+/// `select.rs`).
+#[gpui::test]
+fn the_field_under_the_pointer_is_the_hovered_one(cx: &mut TestAppContext) {
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let (rest, hovered) = (
+            r.combo_box.field(WidgetState::NONE),
+            r.combo_box.field(WidgetState::HOVER),
+        );
+        assert!(
+            !same(line_of(&rest), line_of(&hovered)),
+            "precondition: kde-breeze tells the two lines apart"
+        );
+        let (cx, _) = drop_window(
+            cx,
+            Setup {
+                ctx: ctx.clone(),
+                ..Setup::kde()
+            },
+        );
+        let trigger = field_in(bounds(cx, "dd"), &r);
+        for (at, want, what) in [
+            (point(px(600.), px(600.)), &rest, "before"),
+            (centre(trigger), &hovered, "under the pointer"),
+            (point(px(600.), px(600.)), &rest, "after"),
+        ] {
+            cx.simulate_mouse_move(at, None, Modifiers::default());
+            settle(cx);
+            let quad = framed(cx, trigger).expect("the field is painted with its line");
+            assert!(
+                quad.background
+                    .as_solid()
+                    .is_some_and(|c| same(c, fill_of(want))),
+                "{:?}, {what}: the field's fill",
+                ctx.scheme
+            );
+            assert!(
+                same(quad.border_color, line_of(want)),
+                "{:?}, {what}: the field's line",
+                ctx.scheme
+            );
+        }
+    }
+}
+
 /// windows-11 states a column of its own (38) and no `marks.arrow`.
 #[gpui::test]
 fn the_arrow_column_is_each_themes(cx: &mut TestAppContext) {

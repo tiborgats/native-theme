@@ -80,6 +80,58 @@ fn breeze() -> native_theme::ResolvedTheme {
     preset_resolved(Preset::KdeBreeze, &ThemeContext::light())
 }
 
+/// Backlog 3055: a label colour the theme states for a check box is the one
+/// its label is lettered in, unchecked and checked. No preset's is used: the
+/// one stated here is unlike the window's text, which gpui-component's own
+/// `Checkbox` letters every label in (1.2.0 `checkbox.rs`). GPUI Fast alone,
+/// whose scene a test can read the glyphs of ([`scene_read::scene_glyphs`]).
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_check_boxs_label_is_in_the_stated_colour(base: &mut TestAppContext) {
+    use native_theme::{CheckboxRule, Color, TextPatch, ThemePatch};
+
+    let stated = Color::new(1.0, 0.0, 1.0, 1.0);
+    let mut r = breeze();
+    r.apply_patch(
+        &ThemePatch::new().checkbox(CheckboxRule::new().label(TextPatch::new().color(stated))),
+    );
+    for checked in [false, true] {
+        let mut app = TestAppContext::build_with_text_system(
+            base.dispatcher.clone(),
+            None,
+            std::sync::Arc::new(scene_read::PaintedGlyphs),
+        );
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(move |_, _| checkbox(checked, Rc::new(Cell::new(checked)))),
+        );
+        after(cx, 1000);
+        let (row, indicator) = (
+            bounds(cx, "native-checkbox-row"),
+            bounds(cx, "native-checkbox-indicator"),
+        );
+        let glyphs = cx.update(|window, _| {
+            let scale = window.scale_factor();
+            let (row, indicator) = (row.scale(scale), indicator.scale(scale));
+            scene_read::scene_glyphs(window)
+                .into_iter()
+                .filter(|(g, _)| row.contains(&g.center()) && !indicator.contains(&g.center()))
+                .map(|(_, c)| c)
+                .collect::<Vec<_>>()
+        });
+        assert!(
+            !glyphs.is_empty(),
+            "checked {checked}: the label is painted"
+        );
+        let want = crate::hsla(stated);
+        assert!(
+            glyphs.iter().all(|c| *c == want),
+            "checked {checked}: the label in the stated colour: {glyphs:?}"
+        );
+    }
+}
+
 /// The box a polyline through `points` covers, stroked `width` wide with
 /// square ends and mitred corners: each piece's band, half the width out on
 /// each side, the two ends carried half the width on, and each corner's
