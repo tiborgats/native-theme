@@ -950,7 +950,8 @@ fn windowss_editable_tells_the_old_row_after_a_text(cx: &mut TestAppContext) {
     assert_eq!(*edited.opened.log.borrow(), told, "and told");
 }
 
-/// E60: the arrow opens the editable one's list at the release.
+/// E60, W-127: the arrow opens the editable one's list at the release, and a
+/// second click closes it at the release too, not at the press.
 #[gpui::test]
 fn windowss_editable_arrow_opens_at_the_release(cx: &mut TestAppContext) {
     let (cx, edited) = windowss_editable(cx);
@@ -962,7 +963,10 @@ fn windowss_editable_arrow_opens_at_the_release(cx: &mut TestAppContext) {
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
     settle(cx);
     assert_eq!(now(cx, &edited.opened).0, Some(0), "released");
-    cx.simulate_click(at, Modifiers::default());
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+    settle(cx);
+    assert_eq!(now(cx, &edited.opened).0, Some(0), "pressed again");
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
     settle(cx);
     assert_eq!(now(cx, &edited.opened).0, None, "a second click closes it");
 }
@@ -1092,12 +1096,236 @@ fn windowss_editable_arrow_selects_the_text(base: &mut TestAppContext) {
     }
 }
 
+/// Gives the arrow of GNOME's editable one the focus by a press let go off
+/// it, which opens nothing (GN-92.23).
+fn on_the_arrow(cx: &mut VisualTestContext, edited: &Edited) {
+    let arrow = bounds(cx, "ec-arrow");
+    let off = arrow.center() + gpui::point(px(0.), px(200.));
+    cx.simulate_mouse_move(arrow.center(), None, Modifiers::default());
+    cx.simulate_mouse_down(arrow.center(), MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(off, Some(MouseButton::Left), Modifiers::default());
+    cx.simulate_mouse_up(off, MouseButton::Left, Modifiers::default());
+    settle(cx);
+    assert_eq!(now(cx, &edited.opened).0, None, "let go off the arrow");
+    assert!(arrow_has_focus(cx, edited), "the focus stays on the arrow");
+}
+
+fn arrow_has_focus(cx: &mut VisualTestContext, edited: &Edited) -> bool {
+    let state = edited.opened.state();
+    cx.update(|window, cx| state.read(cx).arrow_focus.is_focused(window))
+}
+
+/// GN-92.23, GN-92.26: on GNOME's closed editable one Alt+Down opens the
+/// list from the text and from the arrow, Space and Return from the arrow
+/// alone, Down and Up take the next word and the one before, nothing of it
+/// selected, the caret at its start and the focus where it was, and F4 does
+/// nothing. Every key but the text's own did nothing before.
+#[gpui::test]
+fn gnomes_editable_keys(base: &mut TestAppContext) {
+    for arrow in [false, true] {
+        for (key, opens) in [
+            ("alt-down", true),
+            ("space", arrow),
+            ("enter", arrow),
+            ("f4", false),
+        ] {
+            let mut base = base.clone();
+            let (cx, edited) = caret_at_two(&mut base, gtk, true);
+            if arrow {
+                on_the_arrow(cx, &edited);
+            }
+            press(cx, key);
+            let current = opens.then_some(0);
+            let is = now(cx, &edited.opened).0;
+            assert_eq!(is, current, "{key}, on the arrow: {arrow}");
+        }
+        for (key, chosen, word) in [("down", 3, "Dracula"), ("up", 1, "Breeze")] {
+            let mut base = base.clone();
+            let (cx, edited) = caret_at_two(&mut base, gtk, true);
+            if arrow {
+                on_the_arrow(cx, &edited);
+            }
+            press(cx, key);
+            let case = format!("{key}, on the arrow: {arrow}");
+            assert_eq!(now(cx, &edited.opened), (None, Some(chosen)), "{case}");
+            assert_eq!(text(cx, &edited), (word.to_owned(), !arrow), "{case}");
+            assert_eq!(arrow_has_focus(cx, &edited), arrow, "{case}");
+            assert_eq!(selected(cx, &edited), 0..0, "{case}");
+            let told = [vec![SharedString::from(word)]];
+            assert_eq!(*edited.opened.log.borrow(), told, "{case}");
+        }
+    }
+}
+
+/// GN-92.26: the arrow of GNOME's editable one is the Tab stop after its
+/// text.
+#[gpui::test]
+fn gnomes_editable_arrow_is_a_tab_stop(cx: &mut TestAppContext) {
+    let (cx, edited) = caret_at_two(cx, gtk, true);
+    focus_next(cx);
+    settle(cx);
+    assert!(arrow_has_focus(cx, &edited));
+}
+
+/// GN-92.24, GN-92.25: a press beside GNOME's open editable one, on its
+/// arrow or its text or elsewhere, closes the list at once, the focus in the
+/// text and all of it selected, and its release neither moves the caret nor
+/// opens the list again.
+#[gpui::test]
+fn gnomes_editable_list_closes_at_the_press(base: &mut TestAppContext) {
+    for beside in ["the arrow", "the text", "nothing"] {
+        let mut base = base.clone();
+        let (cx, edited) = caret_at_two(&mut base, gtk, true);
+        let (arrow, field) = (bounds(cx, "ec-arrow"), bounds(cx, "ec"));
+        cx.simulate_click(arrow.center(), Modifiers::default());
+        settle(cx);
+        assert_eq!(now(cx, &edited.opened).0, Some(0), "precondition");
+        let at = match beside {
+            "the arrow" => arrow.center(),
+            "the text" => gpui::point(field.left() + px(20.), field.center().y),
+            _ => gpui::point(field.right() + px(20.), field.center().y),
+        };
+        cx.simulate_mouse_move(at, None, Modifiers::default());
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+        settle(cx);
+        for step in ["pressed", "released"] {
+            let case = format!("{beside}, {step}");
+            assert_eq!(now(cx, &edited.opened), (None, Some(2)), "{case}");
+            assert_eq!(text(cx, &edited), ("Cinnamon".into(), true), "{case}");
+            assert_eq!(selected(cx, &edited), 0..8, "{case}");
+            if step == "pressed" {
+                cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+                settle(cx);
+            }
+        }
+    }
+}
+
+/// GN-92.29: a row of GNOME's editable one is taken, and the list closes, at
+/// the press.
+#[gpui::test]
+fn gnomes_editable_row_is_taken_at_the_press(cx: &mut TestAppContext) {
+    let (cx, edited) = caret_at_two(cx, gtk, true);
+    let at = centre(bounds(cx, "ec-arrow"));
+    cx.simulate_click(at, Modifiers::default());
+    settle(cx);
+    let row = centre(bounds(cx, "native-drop-row-0-3"));
+    cx.simulate_mouse_move(row, None, Modifiers::default());
+    cx.simulate_mouse_down(row, MouseButton::Left, Modifiers::default());
+    settle(cx);
+    assert_eq!(now(cx, &edited.opened), (None, Some(3)));
+    assert_eq!(text(cx, &edited), ("Dracula".into(), true));
+    assert_eq!(selected(cx, &edited), 0..7);
+    cx.simulate_mouse_up(row, MouseButton::Left, Modifiers::default());
+    settle(cx);
+    let told = [vec![SharedString::from("Dracula")]];
+    assert_eq!(*edited.opened.log.borrow(), told, "told once");
+}
+
+/// GN-92.27: GNOME's editable one opens with its first row lit, though
+/// another is chosen; once the text is not the chosen row's no row is
+/// chosen, and nobody is told.
+#[gpui::test]
+fn gnomes_editable_first_row_is_lit(cx: &mut TestAppContext) {
+    let (cx, edited) = caret_at_two(cx, gtk, true);
+    press(cx, "alt-down");
+    assert!(lit(cx, "native-drop-row-0-0"), "the first row");
+    assert!(!lit(cx, "native-drop-row-0-2"), "the chosen one");
+    press(cx, "escape");
+    assert_eq!(now(cx, &edited.opened).1, Some(2), "precondition");
+    cx.simulate_input("x");
+    settle(cx);
+    assert_eq!(text(cx, &edited).0, "x", "all of it was selected");
+    assert_eq!(now(cx, &edited.opened).1, None, "typed");
+    assert!(edited.opened.log.borrow().is_empty(), "not told");
+}
+
+/// GN-92.28: under adwaita the ring stands round the text's part of an
+/// editable one while the text has the focus, round the arrow's while the
+/// arrow has it after a key, and round neither after a press on the arrow or
+/// while the list is open.
+#[gpui::test]
+fn gnomes_editable_rings_the_part_with_the_focus(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let (cx, edited) = edit_window_under(cx, &r);
+    activate(cx);
+    settle(cx);
+    let ring = |cx: &mut VisualTestContext| {
+        cx.debug_bounds(crate::widgets::FOCUS_RING_SELECTOR)
+            .map(|ring| [ring.left(), ring.right()].map(f32::from))
+    };
+    let field = bounds(cx, "ec");
+    let [left, right] = [field.left(), field.right()].map(f32::from);
+    let near = |ring: Option<[f32; 2]>, [from, to]: [f32; 2]| {
+        ring.is_some_and(|[a, b]| (a - from).abs() < 0.6 && (b - to).abs() < 0.6)
+    };
+    on_the_arrow(cx, &edited);
+    assert_eq!(ring(cx), None, "a press gives the arrow no ring");
+    let input = edited.input();
+    cx.update(|window, cx| input.read(cx).focus_handle(cx).focus(window, cx));
+    settle(cx);
+    let seen = ring(cx);
+    assert!(near(seen, [left, right - 36.]), "the text's: {seen:?}");
+    cx.simulate_keystrokes("tab");
+    focus_arrow_by_key(cx, &edited);
+    let seen = ring(cx);
+    assert!(near(seen, [right - 36., right]), "the arrow's: {seen:?}");
+    press(cx, "alt-down");
+    assert!(now(cx, &edited.opened).0.is_some(), "precondition");
+    assert_eq!(ring(cx), None, "none while the list is open");
+}
+
+/// Gives the arrow the focus after a key press, where Tab has not.
+fn focus_arrow_by_key(cx: &mut VisualTestContext, edited: &Edited) {
+    let arrow = edited.opened.state();
+    cx.update(|window, cx| {
+        let arrow = arrow.read(cx).arrow_focus.clone();
+        arrow.focus(window, cx);
+    });
+    settle(cx);
+}
+
+/// W-129: windows-11 draws nothing behind the arrow of its editable one at
+/// rest, and under the pointer a box 30 wide, 4 from the field's top, end
+/// and bottom, which a press fills otherwise; the pointer on the text brings
+/// none.
+#[gpui::test]
+fn windowss_editable_arrow_has_its_box(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    let fill = |state| fill_of(&r.combo_box.edit_arrow_area(state));
+    let hover = fill(WidgetState::HOVER);
+    let pressed = fill(WidgetState::HOVER | WidgetState::PRESSED);
+    let (cx, _edited) = edit_window_under(cx, &r);
+    activate(cx);
+    settle(cx);
+    let field = bounds(cx, "ec");
+    let place = Bounds::from_corners(
+        gpui::point(field.right() - px(34.), field.top() + px(4.)),
+        gpui::point(field.right() - px(4.), field.bottom() - px(4.)),
+    );
+    let drawn = |cx: &mut VisualTestContext, colour| {
+        filled(cx, place)
+            .is_some_and(|quad| quad.background.as_solid().is_some_and(|c| same(c, colour)))
+    };
+    let arrow = centre(bounds(cx, "ec-arrow"));
+    let on_text = gpui::point(field.left() + px(20.), field.center().y);
+    cx.simulate_mouse_move(on_text, None, Modifiers::default());
+    settle(cx);
+    assert!(!drawn(cx, hover), "the pointer on the text");
+    cx.simulate_mouse_move(arrow, None, Modifiers::default());
+    settle(cx);
+    assert!(drawn(cx, hover), "the pointer on the arrow");
+    cx.simulate_mouse_down(arrow, MouseButton::Left, Modifiers::default());
+    settle(cx);
+    assert!(drawn(cx, pressed), "pressed");
+}
+
 /// F2I-5.2: Down alone opens macOS's editable one, Alt+Down and a letter do
-/// not, and no key chooses a row; under GNOME's rules, which know no such
-/// control, and a silent theme no key does anything but the text's.
+/// not, and no key chooses a row; under a silent theme no key does anything
+/// but the text's.
 #[gpui::test]
 fn the_editable_keys_are_the_toolkits(base: &mut TestAppContext) {
-    for toolkit in [Some(APPKIT), Some(GTK), None] {
+    for toolkit in [Some(APPKIT), None] {
         let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
         r.combo_box.interaction = toolkit;
         let mut base = base.clone();

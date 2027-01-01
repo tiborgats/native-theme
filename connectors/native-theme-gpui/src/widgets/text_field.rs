@@ -16,12 +16,13 @@ use gpui_base::input::{DiagnosticColors, InputEditorStyle, TextDecoration};
 use gpui_base::{LayoutDirection, Placement, TimeFieldState, TimeSegment};
 use gpui_component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_component::{ActiveTheme as _, Disableable as _, IconName, Sizable as _};
-use native_theme::{IconStated, IconStyle, PartStyle, ResolvedTheme, WidgetState};
+use native_theme::{FocusIndicator, IconStated, IconStyle, PartStyle, ResolvedTheme, WidgetState};
 
 use super::NumberFieldState;
 use super::dim::Dim;
-use super::frame::{Fading, Tint};
+use super::frame::{Fading, Spot, Tint};
 use super::interaction::Toolkit;
+use super::ring_part::RingPart;
 use super::text_row::{Laid, TextRow, on_row};
 use super::{
     FocusRing, FrameParts, Mark, MenuBuilder, OwnTrigger, PartFrame, RingHomes, ThemeSource,
@@ -142,9 +143,10 @@ struct Own {
     disabled: bool,
     #[cfg_attr(any(target_os = "macos", target_os = "windows"), allow(dead_code))]
     menu: Option<MenuRows>,
-    /// Whether the field is an editable combo box's, ringed by
-    /// `combo_box.edit_focus` where the theme states it ([`EDIT_RINGS`]).
-    edit_focus: bool,
+    /// The arrow beside an editable combo box's text, where the field is one,
+    /// ringed by `combo_box.edit_focus` where the theme states it
+    /// ([`EDIT_RINGS`]).
+    edit: Option<Beside>,
     /// Whether a control of the connector's may lie in the padding at the
     /// trailing end: a combo box's arrow, a number's steps, a text area's
     /// scroll bar.
@@ -162,6 +164,55 @@ const EDIT_RINGS: RingHomes = RingHomes {
     corners: "combo_box.edit_focus.corners",
     offset: "combo_box.edit_focus.offset",
 };
+
+/// The same of its arrow's ring, `combo_box.edit_arrow_focus`.
+const ARROW_RINGS: RingHomes = RingHomes {
+    kind: "combo_box.edit_arrow_focus.kind",
+    stroke: "combo_box.edit_arrow_focus.stroke.color",
+    inner_stroke: "combo_box.edit_arrow_focus.inner_stroke.color",
+    corners: "combo_box.edit_arrow_focus.corners",
+    offset: "combo_box.edit_arrow_focus.offset",
+};
+
+/// An editable combo box's arrow as the field it lies in draws it.
+#[derive(Default)]
+pub(super) struct Beside {
+    /// Where the theme rings the arrow alone
+    /// (`combo_box.edit_arrow_focus`), how wide its part of the field is, and
+    /// its ring in this frame; the text's ring then stands round the rest.
+    pub(super) apart: Option<(f32, Option<FocusRing>)>,
+    /// Whether the arrow has the focus.
+    pub(super) focused: bool,
+    /// Whether the list is open, while which neither of two rings is drawn.
+    pub(super) open: bool,
+    /// The box behind the arrow, `combo_box.edit_arrow_area`.
+    pub(super) area: Option<Spot>,
+}
+
+/// The ring `focus` states, whose fields have the `homes`, by `theme`'s
+/// rules, its control focused by a key where `by_key`.
+fn stated_ring(
+    theme: ThemeSource<'_>,
+    by_key: bool,
+    focus: &FocusIndicator,
+    homes: RingHomes,
+) -> Option<FocusRing> {
+    let part = |_: &ResolvedTheme, _: WidgetState| {
+        let mut part = PartStyle::default();
+        part.focus = Some(std::sync::Arc::new(focus.clone()));
+        part.stated |= native_theme::PartStated::FOCUS;
+        part
+    };
+    theme.ring(by_key, OwnTrigger::AnyFocus, part, homes)
+}
+
+/// The ring of an editable combo box's arrow, focused by a key where
+/// `by_key`; `None` where the theme states none that shows.
+pub(super) fn arrow_ring(theme: ThemeSource<'_>, by_key: bool) -> Option<FocusRing> {
+    let ThemeSource::Next(r) = theme;
+    let focus = r.combo_box.edit_arrow_focus.as_ref()?;
+    stated_ring(theme, by_key, focus, ARROW_RINGS)
+}
 
 /// What an application makes of a field's context menu rows
 /// ([`TextField::context_menu`]).
@@ -307,10 +358,11 @@ impl TextField {
         self
     }
 
-    /// The field as an editable combo box's, ringed by `combo_box.edit_focus`
-    /// where the theme states it, else by `input.field`'s focus.
-    pub(crate) fn edit_focus(mut self) -> Self {
-        self.own.edit_focus = true;
+    /// The field as an editable combo box's with this `arrow`, ringed by
+    /// `combo_box.edit_focus` where the theme states it, else by
+    /// `input.field`'s focus.
+    pub(super) fn editing_beside(mut self, arrow: Beside) -> Self {
+        self.own.edit = Some(arrow);
         self
     }
 
@@ -2133,14 +2185,16 @@ fn layered<S: press::Pressed>(
     cx: &mut App,
     build: impl FnOnce(Option<&Letters>) -> AnyElement,
 ) -> AnyElement {
-    let (disabled, edit, controls) = (own.disabled, own.edit_focus, own.controls);
+    let (disabled, edit, controls) = (own.disabled, own.edit, own.controls);
     let id = ElementId::from(("native-text-field", state.entity_id()));
     let read = state.read(cx);
     let off = disabled || read.is_off();
     // gpui-base fills the selection of a field that keeps the focus, a
     // disabled one's too (`TextElement::layout_selections`).
     let selecting = read.selection_focused(window, cx);
-    let focused = !off && selecting;
+    // One ring round the whole box is the arrow's too.
+    let on_arrow = (edit.as_ref()).is_some_and(|arrow| arrow.focused && arrow.apart.is_none());
+    let focused = !off && (selecting || on_arrow);
     // A masked field draws no decoration (gpui-base): its whole text takes
     // the selected text's colour while all of it is selected (*Open* 12).
     let masked_all = selecting && !read.selected().is_empty() && read.masked_all_selected();
@@ -2195,19 +2249,11 @@ fn layered<S: press::Pressed>(
         return build(None);
     };
     let frame = frame.fading(fading);
-    let edit_focus = r.combo_box.edit_focus.as_ref().filter(|_| edit);
-    let ring: Option<FocusRing> = seen.and_then(|by_key| match edit_focus {
-        Some(focus) => theme.ring(
-            by_key,
-            OwnTrigger::AnyFocus,
-            move |r, s| {
-                let mut part = kind.part(r, s);
-                part.focus = Some(std::sync::Arc::new(focus.clone()));
-                part.stated |= native_theme::PartStated::FOCUS;
-                part
-            },
-            EDIT_RINGS,
-        ),
+    let edit_focus = (r.combo_box.edit_focus.as_ref()).filter(|_| edit.is_some());
+    let hidden = (edit.as_ref()).is_some_and(|arrow| arrow.open && arrow.apart.is_some());
+    let shows = seen.filter(|_| !hidden);
+    let ring: Option<FocusRing> = shows.and_then(|by_key| match edit_focus {
+        Some(focus) => stated_ring(theme, by_key, focus, EDIT_RINGS),
         None => theme.ring(
             by_key,
             OwnTrigger::AnyFocus,
@@ -2298,6 +2344,7 @@ fn layered<S: press::Pressed>(
     }
     let beside = room.map(|room| press::area(state, room, anchor));
     let state = state.clone();
+    let (apart, area) = edit.map_or((None, None), |arrow| (arrow.apart, arrow.area));
     let editor = canvas(
         move |_, window, cx| {
             state.update(cx, |s, cx| {
@@ -2321,6 +2368,7 @@ fn layered<S: press::Pressed>(
         .flex()
         .children(pressed)
         .children(beside)
+        .children(area.map(Spot::over))
         .child(editor)
         .child(
             div()
@@ -2350,7 +2398,18 @@ fn layered<S: press::Pressed>(
         )
         .children(caret)
         .children(menu);
-    ringed(framed, ring, window)
+    let Some((wide, arrows)) = apart else {
+        return ringed(framed, ring, window);
+    };
+    let right = !LayoutDirection::global(cx).is_rtl();
+    let rings = [(ring, true), (arrows, false)];
+    rings
+        .into_iter()
+        .filter_map(|(ring, rest)| Some((ring?, RingPart { right, wide, rest })))
+        .fold(framed, |framed, (ring, part)| {
+            ring.draw_part(framed, part, window)
+        })
+        .into_any_element()
 }
 
 /// `input.caret_typing` `SolidUntilRelease` (kde-more.md K806, K828, K954,

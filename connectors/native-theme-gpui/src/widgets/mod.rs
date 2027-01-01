@@ -1889,6 +1889,9 @@ mod ring_stay;
 // How a focus ring comes and goes (`FocusIndicator::transition`).
 mod ring_fade;
 
+// A focus ring round a part of its control (`combo_box.edit_arrow_focus`).
+mod ring_part;
+
 pub(crate) use ring_stay::hear_presses;
 
 // The caret a text field draws where gpui-base's cannot be the theme's.
