@@ -12972,7 +12972,7 @@ fn open_menu_insets_first_item() -> Result<(), String> {
 /// the header take a table's `list.header_separator` fill where the theme states it, the column line over
 /// the rows `list.grid_color`: kde-breeze light's Breeze `WindowText` at `frameContrast`,
 /// #23262933 (docs/platform-facts.md §2.15), laid once over the header's fill; adwaita states
-/// no line's width, and draws none, egui_extras' own.
+/// its own clear (gnome-rows.md GN-91.3) and no line's width, and draws none.
 #[test]
 fn the_table_headers_lines_take_the_header_separator_colour() -> Result<(), String> {
     use native_theme::ListVariant;
@@ -12995,7 +12995,7 @@ fn the_table_headers_lines_take_the_header_separator_colour() -> Result<(), Stri
             );
             stated.unwrap_or(grid)
         } else {
-            assert_eq!(stated, None, "{preset}");
+            assert_eq!(stated, Some(egui::Color32::TRANSPARENT), "{preset}");
             grid
         };
         let header = place_of(&harness, "basic.table.header");
@@ -23470,14 +23470,15 @@ fn the_disabled_tool_button_takes_the_stated_disabled_look() -> Result<(), Strin
 /// label (the lib's `a_disabled_tool_button_is_lettered_in_the_disabled_label`), and its icon,
 /// loaded in the scope's text colour, is painted from the texture Save's icon loaded in that
 /// colour takes (a cache hit of the same key in the same context, so an icon loaded in any other
-/// colour fails), not the label at rest. Where the theme states its greys (kde-breeze, light and
+/// colour fails), not the label at rest: windows-11 states the icon's own colour, the label's
+/// (windows.md E140). Where the theme states its greys (kde-breeze, light and
 /// dark), the texture is the greyed icon of the label at rest, drawn at half its strength: the
 /// enabled window text's grey, 37 and 252 (kde-more.md K224), not that of an icon in a tool bar.
 #[cfg(feature = "material-icons")]
 #[test]
 fn the_disabled_tool_button_takes_the_stated_disabled_label() -> Result<(), String> {
     use native_theme::icons::IconRole;
-    use native_theme::{IconStated, TextStated, WidgetState};
+    use native_theme::{IconRenderingMode, IconStated, TextStated, WidgetState};
     use native_theme_egui::icons::{IconKey, custom_icon_to_gray_image, custom_icon_to_image};
     use native_theme_egui::to_color32;
     const ID: &str = "basic.icons.save";
@@ -23506,8 +23507,13 @@ fn the_disabled_tool_button_takes_the_stated_disabled_label() -> Result<(), Stri
             ));
         }
         let icon = r.toolbar.button_icon(WidgetState::DISABLED);
-        let own = icon.from_state.contains(IconStated::COLOR);
-        assert_eq!(own, preset == "kde-breeze", "{preset}'s disabled icon");
+        let stated = icon.from_state.contains(IconStated::COLOR);
+        assert_eq!(stated, preset != "material-3", "{preset}'s disabled icon");
+        let own = stated && icon.rendering_mode == IconRenderingMode::Grayscale;
+        assert_eq!(own, preset == "kde-breeze", "{preset}'s greyed icon");
+        if stated && !own {
+            assert_eq!(icon.color, label.color, "{preset}: one colour for both");
+        }
         let rest = r.toolbar.button_label(WidgetState::NONE).color;
         // kde-breeze's are its greys, drawn at half their strength (K224).
         let (want, tint) = if own {
