@@ -2336,7 +2336,10 @@ fn without_a_drawable_panel_the_sidebar_is_components(cx: &mut TestAppContext) {
             .find(|q| q.background.as_solid().is_some_and(|c| same(c, button)))
             .map(|q| px(q.bounds.size.width.0 / scale))
     });
-    let want = r.sidebar.width.map_or(SIDEBAR_WIDTH, px);
+    let want = match r.sidebar.width {
+        Some(native_theme::SidebarWidth::Fixed(width)) => px(width),
+        _ => SIDEBAR_WIDTH,
+    };
     assert_eq!(width, Some(want));
     // Its first item lies under its 12 px inset.
     cx.simulate_click(point(px(60.), px(28.)), Modifiers::default());

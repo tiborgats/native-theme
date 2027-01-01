@@ -303,7 +303,7 @@ pub use layout::{
 };
 pub use marks::{MarkShape, Marks};
 pub use motion::{
-    CaretDirectionMark, CaretShape, CaretSpec, DialogEntranceStyle, MotionTokens,
+    CaretDirectionMark, CaretShape, CaretSpec, DialogEntranceStyle, DragRule, MotionTokens,
     ThemeChangePolicy, Timing, TooltipCharTime, Transition, UiTimings,
 };
 pub use paint::{
@@ -313,6 +313,7 @@ pub use palette::Palette;
 pub use patch::{
     AccentPatch, CaretPatch, ColorPatch, IconPatch, LayoutPatch, MarksPatch, PartPatch,
     SelectionPatch, StatusPatch, SurfacePatch, TextPatch, ThemePatch, TimingsPatch, WidgetPatchMap,
+    WindowPatch,
 };
 pub use patch::{
     BadgePatch, BadgeRule, BreadcrumbPatch, BreadcrumbRule, CalendarPatch, GroupBoxPatch,
@@ -343,9 +344,9 @@ pub use qt_rect::{
 };
 pub use query::{
     ButtonKind, ButtonQuery, ButtonShape, ButtonVariant, Contrast, ControlSize, Direction,
-    GroupPosition, InputQuery, InputVariant, ListKind, ListQuery, ListVariant, MotionPreference,
-    Orientation, Scheme, StatusQuery, StyleQuery, Surface, TabQuery, TabVariant, ThemeContext,
-    WidgetState,
+    DisplayBackend, GroupPosition, InputQuery, InputVariant, ListKind, ListQuery, ListVariant,
+    MotionPreference, Orientation, Scheme, StatusQuery, StyleQuery, Surface, TabQuery, TabVariant,
+    ThemeContext, WidgetState,
 };
 #[cfg(feature = "__reader-cases")]
 #[doc(hidden)]
@@ -371,6 +372,10 @@ pub use style::{
 pub use typography::{
     Antialiasing, FontHinting, MnemonicLinePlacement, MnemonicUnderline, SubpixelOrder,
     TextMetrics, TextRendering, Typography,
+};
+pub use widgets::{
+    ArcMotion, ArcTurns, BusyMotion, BusySegment, ButtonFocus, SidebarWidth, SpinnerSpokes,
+    StepButtons,
 };
 pub use widgets::{
     BadgeParts, BadgeWidget, BevelFrame, BreadcrumbParts, BreadcrumbWidget, CalendarWidget,

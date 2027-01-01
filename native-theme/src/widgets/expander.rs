@@ -31,6 +31,7 @@ pub struct ExpanderWidget {
     pub(crate) header: PartRules,
     pub(crate) header_label: TextRules,
     pub(crate) arrow: IconRules,
+    pub(crate) arrow_button: PartRules,
 }
 
 /// The parts of an expander for one query.
@@ -45,6 +46,8 @@ pub struct ExpanderParts {
     pub header_label: TextStyle,
     /// The disclosure arrow.
     pub arrow: IconStyle,
+    /// The box round the disclosure arrow.
+    pub arrow_button: PartStyle,
 }
 
 impl ExpanderWidget {
@@ -74,6 +77,7 @@ impl ExpanderWidget {
             header,
             header_label,
             arrow,
+            arrow_button: unstated_part(),
         }
     }
 
@@ -123,6 +127,17 @@ impl ExpanderWidget {
         self.arrow.eval(&query.into())
     }
 
+    /// The style for `query` of the box round the arrow, asked with the
+    /// header's flags: its fill, line and corners, its size the `min_size`,
+    /// the arrow in its middle, its `margin` its distance from the header's
+    /// edge. [`arrow_gap`](ExpanderWidget::arrow_gap) then lies between the
+    /// box and the text. Where it states no size, the arrow stands alone, as
+    /// without this part.
+    #[must_use]
+    pub fn arrow_button(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.arrow_button.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<StyleQuery>) -> ExpanderParts {
@@ -132,6 +147,7 @@ impl ExpanderWidget {
             header: self.header.eval(&query),
             header_label: self.header_label.eval(&query),
             arrow: self.arrow.eval(&query),
+            arrow_button: self.arrow_button.eval(&query),
         }
     }
 
@@ -143,6 +159,7 @@ impl ExpanderWidget {
             ("expander.header", self.header.dead_rules()),
             ("expander.header_label", self.header_label.dead_rules()),
             ("expander.arrow", self.arrow.dead_rules()),
+            ("expander.arrow_button", self.arrow_button.dead_rules()),
         ]
     }
 }

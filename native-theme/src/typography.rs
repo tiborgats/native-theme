@@ -58,17 +58,20 @@ pub struct Typography {
     /// thickness. `None` where no source states it.
     pub composition_underline: Option<TextDecoration>,
     /// When the line under a label's mnemonic shows. `None` where no source
-    /// states it: the platform's toolkits then have no mnemonics, and a
-    /// connector shows a label written with Qt's `&` marks without them,
-    /// with no line and no key. `kde-breeze` states it from the user's
+    /// states it: a connector then shows a label written with Qt's `&` marks
+    /// without them, with no line and no key, as under
+    /// [`MnemonicUnderline::Off`], which a platform without mnemonics
+    /// states. `kde-breeze` states it from the user's
     /// Breeze setting ([`SystemOverrides::mnemonic_underline`](crate::SystemOverrides::mnemonic_underline)),
     /// [`MnemonicUnderline::WhileAltHeld`] where none is read (kde-more.md
     /// K593). A theme file or a patch states it as `[typography]
-    /// mnemonic_underline` (`"while_alt_held"`, `"always"`, `"never"`). It
+    /// mnemonic_underline` (`"while_alt_held"`, `"always"`, `"never"`,
+    /// `"off"`). It
     /// states when the line shows, not where or how thick it is drawn, which
     /// [`mnemonic_line`](Self::mnemonic_line) states.
     ///
-    /// Where it states a mode, [`MnemonicUnderline::Never`] too, the labels'
+    /// Where it states a mode other than [`MnemonicUnderline::Off`],
+    /// [`MnemonicUnderline::Never`] too, the labels'
     /// mnemonics take Qt's keys (kde-more.md K616 to K679): Alt and a
     /// label's letter clicks its control or gives it the focus, as each kind
     /// of control does; controls that share a letter take it in turns, in
@@ -108,6 +111,11 @@ pub struct Typography {
     /// line by its rule where it is stated, whatever the mode or the label's
     /// metrics, and not where it is `None`.
     pub mnemonic_line: Option<MnemonicLinePlacement>,
+    /// How long Alt is held, in milliseconds, before the lines under the
+    /// mnemonics show under [`MnemonicUnderline::WhileAltHeld`]; the keys do
+    /// not wait for it, and the lines go when Alt is released. `None` where
+    /// no source states it: at once.
+    pub mnemonic_delay_ms: Option<u32>,
 }
 
 /// Where and how thick the line under a label's mnemonic is drawn on device
@@ -383,8 +391,8 @@ impl TextRendering {
 }
 
 /// When the line under a label's mnemonic (its keyboard accelerator, the
-/// character Qt marks with `&`) shows. The keys work in every mode; only the
-/// line follows it (kde-more.md K593 to K595).
+/// character Qt marks with `&`) shows. The keys work in every mode but
+/// [`Off`](Self::Off); only the line follows it (kde-more.md K593 to K595).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 // no `Default`: the type stands only in `Option` fields, where a default would be an invented value
 #[non_exhaustive]
@@ -396,13 +404,16 @@ impl TextRendering {
 pub enum MnemonicUnderline {
     /// Only while Alt is held, on a menu bar's titles and on an open menu's
     /// entries alike; not at rest, nor after Alt is released, even in a menu
-    /// Alt+letter opened (kde-more.md K593).
+    /// Alt+letter opened (kde-more.md K593). Alt counts as held once it has
+    /// been down for [`Typography::mnemonic_delay_ms`].
     WhileAltHeld,
     /// Always: a menu bar's titles at rest, an open menu's entries whenever
     /// it is open (kde-more.md K594).
     Always,
-    /// Never, Alt held or not (kde-more.md K595).
+    /// Never, Alt held or not (kde-more.md K595); the keys work.
     Never,
+    /// Neither the line nor the keys: the platform has no mnemonics (macOS).
+    Off,
 }
 
 /// Font antialiasing.

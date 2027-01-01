@@ -1293,6 +1293,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             tooltip_linger_ms: None,
             double_click_ms: None,
             drag_threshold_px: None,
+            drag_rule: None,
             double_click_distance_px: None,
             scrollbar_auto_hide_ms: None,
             menu_hover_open_ms: None,
@@ -1752,6 +1753,7 @@ fn typography(c: &SchemeColors, text_scale: f32) -> Typography {
         font_whole_pixels: None,
         text_metrics: None,
         mnemonic_line: None,
+        mnemonic_delay_ms: None,
     }
 }
 

@@ -446,7 +446,7 @@ use native_theme_egui::{NativeThemeUiExt, Role, RoleVariant};
 fn sidebar(ui: &mut egui::Ui, t: &ResolvedTheme, filter: &mut String) {
     let panel = egui::Panel::left("sidebar").resizable(true);
     let panel = match t.sidebar.width {
-        Some(width) => panel.default_size(width),
+        Some(width) => panel.default_size(width.in_window(ui.ctx().content_rect().width())),
         None => panel,
     };
     panel.show_inside(ui, |ui| {
@@ -1050,7 +1050,7 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `visuals.selection` in every state; `native-theme-egui-widgets`' `Button`
   draws a button that is on, and a tool button, in each state's own look, and
   leaves a tool button out of the Tab order where the theme says
-  (`toolbar.button_takes_focus`). `toolbar_button_checked` stays for an
+  (`toolbar.button_focus`). `toolbar_button_checked` stays for an
   application that draws egui's own. egui tints a button's image by
   multiplying, so for the state's icon colour load the icon white
   (`IconKey::tint(Color32::WHITE)`) and switch the widget's

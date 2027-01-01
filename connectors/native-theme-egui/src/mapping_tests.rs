@@ -1761,7 +1761,7 @@ const MODEL_ONLY: &[&str] = &[
     "toolbar.button_label(HOVER).color",
     "toolbar.button_label(PRESSED).color",
     "toolbar.button_label_spaces",
-    "toolbar.button_takes_focus",
+    "toolbar.button_focus",
     "toolbar.separator(NONE).fill",
     "toolbar.separator(NONE).min_size[0]",
     "expander.container(NONE).fill",
