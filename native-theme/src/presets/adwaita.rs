@@ -26,53 +26,61 @@
 //! `_colors.scss:43`); `view_bg` is `view_bg_color`; `header_bg` is
 //! `headerbar_bg_color`, the active title bar; `sidebar_bg` is
 //! `sidebar_bg_color`; `surface_bg` is `card_bg_color`, `dialog_bg_color`
-//! and `popover_bg_color`, the card's, the dialog's and the popover's
-//! panels; `foreground` is every `*_fg_color` of those surfaces, the window
-//! text the preset letters its widgets in, and the tooltip's text with
-//! `tooltip_bg` (§7: one text colour for the eight surfaces), and with it the
-//! push button's fills, the window text at libadwaita's `$button_*_color`
-//! alphas, and with them the drop-down's, the entry's and the toggle group's
-//! track's, and the toolbar's and the flat button's hovered, pressed and
-//! checked layers of the window text (`currentColor` at 7, 16 and 10 %), and
-//! the hovered toggle's at 7 %;
+//! and `popover_bg_color`, the card's, the dialog's, the popover's and the
+//! menu's panels; `foreground` is every `*_fg_color` of those surfaces, the
+//! window text the preset letters its widgets in, and the tooltip's text with
+//! `tooltip_bg` (§7: one text colour for the eight surfaces), and with it
+//! every layer of the window text (`currentColor` at a part of its alpha):
+//! the fills of the push button, the drop-down, the entry and the toggle
+//! group's track, the hovered, pressed and checked layers of the toolbar's
+//! and the flat button, a toggle, a list's row, a menu's item, a menu bar's
+//! title, a card and an expander's header, the scroll bar's handle and
+//! groove, the slider's and the progress bar's groove, and the dimmed texts
+//! (the placeholder, a list header's label, a closed expander's arrow, an
+//! inactive window's title, a disabled link, flat or toolbar button and
+//! toggle);
 //! `accent` is `accent_bg_color`, the accent's fill and the tab's active
-//! indicator, from which the focus ring is derived again through
-//! `adw_standalone`; `error`, `warning` and `success` are
-//! `destructive_bg_color`, `warning_bg_color` and `success_bg_color`. A slot
-//! with no libadwaita colour of its name states its role alone (§7):
-//! `foreground_muted`, `border` (the default
-//! border, and so every outline drawn in it), `divider`, `accent_fg`,
-//! `selection_bg`, `selection_fg`, `link`, `caret` and `info`; the
+//! indicator, from which the focus ring and an open expander's arrow are
+//! derived again through `adw_standalone`; `error`, `warning` and `success`
+//! are `destructive_bg_color`, `warning_bg_color` and `success_bg_color`, the
+//! destructive button's colour derived from the first through the same
+//! kernel. A slot with no libadwaita colour of its name states its role alone
+//! (§7): `foreground_muted`, `border` (the default
+//! border, and so every outline drawn in it, and the menu's separator),
+//! `divider`, `accent_fg`, `selection_bg`, `selection_fg`, `link` (a hovered
+//! link too), `caret` and `info`; the
 //! selection's slots stand over the accent the preset would take them from
 //! (spec §6: a derivation never replaces a colour a palette states in a slot
 //! of its own), and the unfocused and the text selection, which the preset
 //! takes from the selection, follow them, as the disabled text follows the
 //! window text. Every other colour keeps the preset's value: the fills the
-//! preset states as libadwaita's translucent layers already laid over its
-//! own window (the hover fills) or as fixed layers of its own window text
-//! (the tab's hover, the sidebar's pressed row),
-//! the placeholder, the switch's and the slider's colours, the
-//! status colours' text. An explicit accent is libadwaita's accent as the system's accent
+//! preset states as fixed layers of its own window text (the hovered tab's
+//! and sidebar row's, a pressed row's),
+//! the unchecked box's and the separator's line, the tooltip's outline, the
+//! switch's and the slider's colours, the status colours' text. An explicit accent is libadwaita's accent as the system's accent
 //! is ([`lay_accent_over`]), the later statement of layer 3: it replaces the
 //! palette's `accent`, `selection_bg`, `info`, and with the accent its text
 //! (`accent_fg`, `selection_fg`), which are then the preset's.
 //!
 //! Defined by the preset (spec §1, "Axis values without data"): the variants
-//! `ButtonVariant::Primary` (0.7.2's `primary_*` fields) and
-//! `ButtonVariant::Flat` (libadwaita's `.flat` button), a list's alternate
-//! rows (`ListKind::alternate`), the two orientations of the scroll bar and
+//! `ButtonVariant::Primary` (0.7.2's `primary_*` fields),
+//! `ButtonVariant::Destructive` (libadwaita's `.destructive-action` button)
+//! and `ButtonVariant::Flat` (its `.flat` button), a list's alternate rows (`ListKind::alternate`), the two orientations of the scroll bar and
 //! of the slider's groove, no control size, and the contrast levels `Normal`
 //! and `High`. `High` states values of its own: the focus ring's alpha
 //! 0.8, which the focused text field's outline takes too
 //! ([`FOCUS_RING_ALPHA_HIGH`]); the disabled opacity 0.4, which every
-//! widget's `disabled_opacity` takes ([`DISABLED_OPACITY_HIGH`]); the border
+//! widget's `disabled_opacity` takes ([`DISABLED_OPACITY_HIGH`]), and the
+//! disabled colours of a link and a checked toolbar button, which carry it,
+//! a flat button's and a toggle's stating as much more as keeps them at 0.3
+//! with it ([`strongly_disabled`]); the border
 //! opacity 0.5 (`layout.border_opacity`, [`BORDER_OPACITY_HIGH`]); and the
 //! notebook's line under its tabs and a hovered tab's line at 0.5 of the
 //! window text ([`TAB_LINE_ALPHA_HIGH`]); and the default border colour, the
-//! separator's line, the unchecked box's and circle's outline and the
-//! splitter's line, the window text at 0.5, translucent
+//! menu's separator, the separator's line, the unchecked box's and circle's
+//! outline and the splitter's line, the window text at 0.5, translucent
 //! ([`lay_high_contrast_lines_over`]; a palette's `border` slot stays its
-//! own), the last three from GN-46's high-contrast dumps. Every other value
+//! own), the last four from GN-46's high-contrast dumps. Every other value
 //! at `High` is `Normal`'s, except what GN-46's section I lists beyond these
 //! lines (inset lines on buttons and fields, other alphas), a known error
 //! for 0.8.4 (docs/todo.md). A query for anything else returns
@@ -89,11 +97,11 @@
 //! combinations a source does not state"); the precedences, each with its
 //! source:
 //! - the button's body: the pressed fill over the hovered fill (0.7.2's
-//!   pressed colours win over its hover colours), both over the checked fill,
-//!   for which no source the builder reads states a hovered or a pressed look;
-//!   the primary fill over all of them, as 0.7.2's connectors keep
-//!   `primary_background` in every state. Its label: the disabled colour over
-//!   the primary one;
+//!   pressed colours win over its hover colours), both over the checked fill
+//!   alone and under the checked and hovered or pressed one's own; a
+//!   variant's fills over all of these, each variant's pressed fill over its
+//!   hovered one and both over its rest fill. Its label: the disabled colour
+//!   over the checked one, and a variant's disabled colour over that;
 //! - the check box's and the radio button's indicator: the checked fill and
 //!   outline over the hovered fill, as 0.7.2's egui connector draws a checked
 //!   box ("`checkbox.hover_background` is the unchecked box's hover fill, so
@@ -112,15 +120,13 @@
 //!   selected item with the selection's fill over its hovered look (egui
 //!   0.37.0 `src/style.rs`, `Style::interact_selectable`). The list row's
 //!   label: the disabled colour over the selection's;
-//! - the toolbar's button: the checked fill over the hovered and the pressed
-//!   fills, as 0.7.2's gpui connector draws a toolbar button that is on (a
-//!   selected button takes no hover or press style:
-//!   `connectors/native-theme-gpui/src/geometry.rs`,
-//!   `toolbar_button_checked`), and the pressed fill over the hovered one.
+//! - the toolbar's button: the pressed fill over the hovered one, the checked
+//!   and hovered or pressed fills over the checked one (gnome.md 1.36).
 //!
 //! An inactive window (`ThemeContext::window_active` false) has the inactive
-//! title bar (`window.inactive_title_bar_background`) and, as 0.7.2 resolves
-//! `window.inactive_title_bar_text_color`, the active title's colour.
+//! title bar (`window.inactive_title_bar_background`, the active one's fill
+//! but under a palette) and its title at half opacity (gnome.md 3.14,
+//! measured/gnome.md R13); its content is an active window's.
 //!
 //! Of the context it acts on the scheme, on the contrast (`High`, above) and
 //! on the direction: the preset states every per-side value with equal left
@@ -169,7 +175,8 @@ use crate::presets::helpers::{
     rest_color_rules,
 };
 use crate::query::{
-    ButtonVariant, Contrast, Direction, Orientation, Scheme, ThemeContext, WidgetState,
+    ButtonVariant, Contrast, Direction, InputVariant, Orientation, Scheme, ThemeContext,
+    WidgetState,
 };
 use crate::reader::{OsFont, SystemOverrides};
 use crate::required::Unstated;
@@ -210,41 +217,43 @@ use crate::window::WindowChrome;
 #[derive(Clone, Copy)]
 struct SchemeColors {
     window_background: Color,
+    /// libadwaita's `window_fg_color`, which the view's, the header bar's,
+    /// the sidebar's, the card's and the popover's text colours equal.
     window_foreground: Color,
-    /// libadwaita's `window_fg_color`, which `view_fg_color` and
-    /// `card_fg_color` equal: a list row's text.
-    row_foreground: Color,
     window_foreground_muted: Color,
     window_border: Color,
     view_background: Color,
+    dialog_background: Color,
     accent: Color,
+    /// libadwaita's standalone colour of the accent, `--accent-color`: the
+    /// focus ring's, and an expanded row's arrow's.
+    accent_standalone: Color,
     accent_foreground: Color,
-    focus_ring: Color,
     link: Color,
+    link_hover: Color,
     shadow: Color,
     error: Color,
+    /// libadwaita's standalone colour of the error ([`standalone`]): the
+    /// destructive button's.
+    error_standalone: Color,
     error_foreground: Color,
     warning: Color,
     warning_foreground: Color,
     success: Color,
     success_foreground: Color,
-    checkbox_background: Color,
     trough_active: Color,
     trough_hover: Color,
     view_active: Color,
     active_layer: Color,
     hover_layer: Color,
     frame: Color,
-    row_hover: Color,
-    placeholder: Color,
-    menu_hover: Color,
+    menu_separator: Color,
     popover_background: Color,
-    scrollbar_thumb_hover: Color,
-    scrollbar_thumb_pressed: Color,
+    /// The line round an overlay scroll bar's handle.
+    scrollbar_thumb_edge: Color,
     segment_selected: Color,
     segment_selected_foreground: Color,
     sidebar_background: Color,
-    sidebar_hover: Color,
     slider_thumb: Color,
     slider_thumb_hover: Color,
     /// The paned separator's line, in every state.
@@ -255,8 +264,9 @@ struct SchemeColors {
     switch_thumb_off: Option<Color>,
     tooltip_background: Color,
     tooltip_foreground: Color,
-    /// The active window's title bar, where stated; unstated, 0.7.2's
-    /// `window.title_bar_background` is `defaults.surface_color`.
+    tooltip_border: Color,
+    /// The active window's title bar, where a palette states it; else the
+    /// window's background shows through it.
     title_bar_background: Option<Color>,
     /// The card's fill, where stated; unstated, 0.7.2's
     /// `card.background_color` is `defaults.surface_color`.
@@ -267,29 +277,29 @@ struct SchemeColors {
 const LIGHT: SchemeColors = SchemeColors {
     // `defaults.background_color`: platform-facts.md (§2.1.3): window_bg_color #fafafb (libadwaita
     // 1.10.0 _colors.scss:32)
-    // `tab.active_background`: 0.7.2 adwaita.toml (uncited)
+    // `window.title_bar(…).fill`: gnome.md E9 and the 0.8.4 specification §3 (gnome-rows.md
+    // GN-20): a header bar in an AdwToolbarView has no fill of its own, the window's #fafafb shows
     // `window.inactive_title_bar_background`: platform-facts.md (§2.2): headerbar:backdrop fills
     // --headerbar-backdrop-color = @window_bg_color #fafafb (libadwaita 1.10.0
     // _header-bar.scss:41-42, _colors.scss:43, :32)
     window_background: srgb8(0xfafa_fbff),
-    // `defaults.text_color`: ❓ platform-facts.md (§2.1.3): no source for #2e3436 at libadwaita
-    // 1.10.0 (docs/todo.md, "Presets: colours with no reproducible source")
+    // `defaults.text_color`, `button.font.color`, `input.font.color`, `popover.font.color`,
+    // `sidebar.font.color`, `window.title_bar_font.color`, `switch.label`: gnome.md 1.1:
+    // window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and
+    // popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71 at libadwaita
+    // 1.10.0), the alpha kept; 0.8 × 255 = 204 = 0xcc
+    // `button.hover_text_color`, `button.active_text_color`, `button.checked_text_color`,
+    // `list.hover_text_color`, `menu.hover_text_color`, `tab.active_text_color`,
+    // `tab.hover_text_color`: gnome.md 1.1: no hover, pressed or checked rule sets a text colour
+    // (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)
     // `defaults.disabled_text_color`: platform-facts.md (§2.1.3): the normal text colour;
     // libadwaita dims a disabled widget by opacity alone
     // `input.caret_color`: platform-facts.md (§2.4): caret-color currentColor, the entry's text
     // colour, input.font.color (libadwaita 1.10.0 _entries.scss:11)
-    // `button.font.color`, `button.hover_text_color`, `button.active_text_color`,
-    // `button.checked_text_color`, `input.font.color`, `list.hover_text_color`,
-    // `menu.hover_text_color`, `popover.font.color`, `sidebar.font.color`,
-    // `tab.active_text_color`, `tab.hover_text_color`, `window.title_bar_font.color`,
-    // `expander.arrow_color`: 0.7.2 adwaita.toml (uncited)
-    window_foreground: srgb8(0x2e34_36ff),
-    // `switch.label`: window_fg_color, view_fg_color and card_fg_color RGB(0 0 6 / 80%)
-    // (_colors.scss:33, :37, :62 at libadwaita 1.10.0); 0.8 × 255 = 204 = 0xcc
-    row_foreground: srgb8(0x0000_06cc),
-    // `defaults.muted_color`: ❓ platform-facts.md (§2.1.3): no source for #929292 at libadwaita
-    // 1.10.0 (docs/todo.md, "Presets: colours with no reproducible source")
-    window_foreground_muted: srgb8(0x9292_92ff),
+    window_foreground: srgb8(0x0000_06cc),
+    // `defaults.muted_color`: gnome.md 1.2: .dimmed { opacity: var(--dim-opacity) }, 55 %
+    // (_labels.scss:13-15, _colors.scss:319 at libadwaita 1.10.0), of the text: 0.8 × 0.55 = 0.44
+    window_foreground_muted: srgb8(0x0000_0670),
     // `defaults.border.color`: platform-facts.md (§2.1.3): $border_color, window fg RGB(0 0 6 /
     // 80%) at --border-opacity 15% over #fafafb (libadwaita 1.10.0 _colors.scss:32-33, :257,
     // :263, :318); gnome-black-box.md GN-46 (measured: `frame__rest`'s PNG draws the line #dcdcdd
@@ -300,7 +310,12 @@ const LIGHT: SchemeColors = SchemeColors {
     // `list.header_background`: platform-facts.md (§2.15): the header's buttons are transparent
     // (_column-view.scss:12-13) over the column view's .view fill, --view-bg-color #ffffff
     // (_column-view.scss:72-76, _views.scss:1-4, _colors.scss:36, libadwaita 1.10.0)
+    // `list.container`, `text_area.field` fill: gnome.md 3.5, 3.17: var(--view-bg-color)
+    // (_lists.scss:5-8, _views.scss:1-4 at libadwaita 1.10.0)
     view_background: srgb8(0xffff_ffff),
+    // `dialog.panel` fill: gnome.md 3.2: var(--dialog-bg-color) (_message-dialog.scss:53-58 at
+    // libadwaita 1.10.0); gnome-rows.md GN-56 (measured): #fafafb
+    dialog_background: srgb8(0xfafa_fbff),
     // `defaults.accent_color`: platform-facts.md (§2.1.3): the portal accent; libadwaita's
     // default, blue #3584e4 (libadwaita 1.10.0 adw-accent-color.c:16, :53-54)
     // `defaults.selection_background`: platform-facts.md (§2.1.3): theme_selected_bg_color =
@@ -323,37 +338,37 @@ const LIGHT: SchemeColors = SchemeColors {
     // :307, :146; adw-accent-color.c:130-157)
     // `input.focus_border_color`: platform-facts.md §2.4 focus_border_color: $focus_border_color,
     // the focus ring's colour (_entries.scss:17, _colors.scss:307)
-    focus_ring: srgb8(0x0461_be80),
+    // `expander.arrow` OPEN: gnome.md 1.22: color var(--accent-color) (_lists.scss:408-415)
+    accent_standalone: srgb8(0x0461_beff),
     // `defaults.link_color`: ❓ platform-facts.md (§2.1.3): no source for #1b6acb at libadwaita
     // 1.10.0 (docs/todo.md, "Presets: colours with no reproducible source")
-    // `link.disabled_text_color`: platform-facts.md (§2.1.6): the enabled link colour, at
-    // disabled_opacity
-    // `link.hover_text_color`, `link.active_text_color`: 0.7.2 adwaita.toml (uncited)
     link: srgb8(0x1b6a_cbff),
+    // `link.hover_text_color`: gnome.md 1.4: HSL(from $link_color h calc(s * 1.1) calc(l * 1.1))
+    // (_links.scss:11-13 at libadwaita 1.10.0); gnome-rows.md GN-59 (measured): #006adb
+    link_hover: srgb8(0x006a_dbff),
     // `defaults.shadow_color`: ❓ platform-facts.md (§2.1.3): no source for #00000018 at
     // libadwaita 1.10.0 (docs/todo.md, "Presets: colours with no reproducible source")
     shadow: srgb8(0x0000_0018),
     // `defaults.danger_color`: platform-facts.md (§2.1.4): destructive_bg_color @red_3 #e01b24
     // (libadwaita 1.10.0 _colors.scss:12, _palette.scss:23)
     error: srgb8(0xe01b_24ff),
+    // `button.label` `variant=Destructive`: gnome.md E11; gnome-rows.md GN-38 (measured): #c30000
+    error_standalone: srgb8(0xc300_00ff),
     // `defaults.danger_text_color`: platform-facts.md (§2.1.4): destructive_fg_color white
     // (libadwaita 1.10.0 _colors.scss:13)
     error_foreground: srgb8(0xffff_ffff),
     // `defaults.warning_color`: platform-facts.md (§2.1.4): warning_bg_color @yellow_5 #e5a50a
     // (libadwaita 1.10.0 _colors.scss:19, _palette.scss:15)
     warning: srgb8(0xe5a5_0aff),
-    // `defaults.warning_text_color`: ❓ platform-facts.md (§2.1.4): no source for #2e3436 at
-    // libadwaita 1.10.0 (docs/todo.md, "Presets: colours with no reproducible source")
-    warning_foreground: srgb8(0x2e34_36ff),
+    // `defaults.warning_text_color`: gnome.md 1.10: warning_fg_color RGB(0 0 0 / 80%)
+    // (_colors.scss:20 at libadwaita 1.10.0)
+    warning_foreground: srgb8(0x0000_00cc),
     // `defaults.success_color`: platform-facts.md (§2.1.4): success_bg_color @green_4 #2ec27e
     // (libadwaita 1.10.0 _colors.scss:16, _palette.scss:9)
     success: srgb8(0x2ec2_7eff),
     // `defaults.success_text_color`: platform-facts.md (§2.1.4): success_fg_color white
     // (libadwaita 1.10.0 _colors.scss:17)
     success_foreground: srgb8(0xffff_ffff),
-    // `checkbox.unchecked_background`: no disabled_background / disabled_text_color:
-    // platform-facts.md (§2.1.6), a disabled check is its enabled self at disabled_opacity
-    checkbox_background: srgb8(0xffff_ffff),
     // a pressed unchecked check box's and off switch's fill: $trough_active_color, the text at
     // 25 % (_checks.scss:42-44, _switch.scss:9, _colors.scss:282)
     trough_active: srgb8(0x0000_0633),
@@ -371,6 +386,8 @@ const LIGHT: SchemeColors = SchemeColors {
     // `tab.hover_background`: a notebook tab hovered or pressed, `&:hover, &:active {
     // background-color: $hover_color }`, the text at 7 % (_notebook.scss:127-129,
     // _colors.scss:268)
+    // `sidebar.hover_background`: gnome.md 2.7: $hover_color (_sidebars.scss:126-127);
+    // gnome-rows.md GN-50 (measured): fg 7 %
     hover_layer: srgb8(0x0000_060e),
     // `checkbox.unchecked_border_color`, `separator.line_color`: gnome-black-box.md GN-46's dumps
     // (`out/sheet/run{1,2}/light_normal_t1/`, both runs alike): `separator__rest`'s line and the
@@ -378,28 +395,24 @@ const LIGHT: SchemeColors = SchemeColors {
     // $border_color, the window text at 15 %, translucent (0.12 × 255 = 30.6, 0x1f), where 0.7.2
     // adwaita.toml stated #d5d5d5 without a source
     frame: srgb8(0x0000_061f),
-    // `list.hover_background`, `expander.hover_background`: 0.7.2 adwaita.toml (uncited)
-    row_hover: srgb8(0xebeb_edff),
-    // `input.placeholder_color`: 0.7.2 adwaita.toml (uncited)
-    placeholder: srgb8(0x9295_95ff),
-    // `menu.hover_background`: 0.7.2 adwaita.toml (uncited)
-    menu_hover: srgb8(0xe8e8_e8ff),
+    // `menu.separator_color`: gnome.md 3.4: $border_color, the text at 15 % (_menus.scss:68-70 at
+    // libadwaita 1.10.0); gnome-rows.md GN-47 (measured): 1 px fg 15 %
+    menu_separator: srgb8(0x0000_061f),
     // `popover.background_color`: popover_bg_color #ffffff (libadwaita 1.10.0 _colors.scss:70)
+    // `menu.panel` fill: gnome.md 3.3: a menu is a popover (_popovers.scss:16)
     popover_background: srgb8(0xffff_ffff),
-    // `scrollbar.thumb_hover_color`: 0.7.2 adwaita.toml (uncited)
-    scrollbar_thumb_hover: srgb8(0x6e6e_6eff),
-    // `scrollbar.thumb_active_color`: 0.7.2 adwaita.toml (uncited)
-    scrollbar_thumb_pressed: srgb8(0x4e4e_4eff),
+    // `scrollbar.thumb` shadows, the overlay handle's edge: gnome.md 3.11: 1 px of white at 60 %
+    // (_scrolling.scss:76-77, _colors.scss:80 at libadwaita 1.10.0)
+    scrollbar_thumb_edge: srgb8(0xffff_ff99),
     // `segmented_control.active_background`: platform-facts.md (§2.25): AdwToggleGroup's checked
     // toggle is `--active-toggle-bg-color`, "`#ffffff` in light", and --active-toggle-fg-color
     // RGB(0 0 6 / 80%) over it (libadwaita 1.10.0 _toggle-group.scss:79-81, _colors.scss:238-239)
     segment_selected: srgb8(0xffff_ffff),
-    // `segmented_control.active_text_color`: 0.7.2 adwaita.toml (uncited)
-    segment_selected_foreground: srgb8(0x3333_38ff),
+    // `segmented_control.active_text_color`: gnome.md 2.6: RGB(0 0 6 / 80%) (_toggle-group.scss:81,
+    // _colors.scss:239 at libadwaita 1.10.0), its alpha kept as the other texts'
+    segment_selected_foreground: srgb8(0x0000_06cc),
     // `sidebar.background_color`: sidebar_bg_color #ebebed (libadwaita 1.10.0 _colors.scss:48)
     sidebar_background: srgb8(0xebeb_edff),
-    // `sidebar.hover_background`: 0.7.2 adwaita.toml (uncited)
-    sidebar_hover: srgb8(0xe0e0_e2ff),
     // `slider.thumb_color`: platform-facts.md §2.9 thumb_color: $slider_color, white 80 % over the
     // view's #ffffff (libadwaita 1.10.0 _scale.scss:50, _colors.scss:288, :36)
     slider_thumb: srgb8(0xffff_ffff),
@@ -416,10 +429,15 @@ const LIGHT: SchemeColors = SchemeColors {
     // `switch.thumb_background`: 0.7.2 adwaita.toml (uncited)
     switch_thumb: srgb8(0xffff_ffff),
     switch_thumb_off: None,
-    // `tooltip.background_color`: 0.7.2 adwaita.toml (uncited)
-    tooltip_background: srgb8(0x2e34_36ff),
-    // `tooltip.font.color`: 0.7.2 adwaita.toml (uncited)
+    // `tooltip.background_color`: gnome.md 2.9: RGB(0 0 6 / 80%) (_tooltip.scss:5 at libadwaita
+    // 1.10.0); gnome-rows.md GN-69 (measured): rgba(0,0,6,0.8), light and dark alike
+    tooltip_background: srgb8(0x0000_06cc),
+    // `tooltip.font.color`: gnome-rows.md GN-22 (measured): white, light and dark alike
     tooltip_foreground: srgb8(0xffff_ffff),
+    // `tooltip.border.color`: gnome.md 3.12: RGB(255 255 255 / 10%) (_tooltip.scss:7,
+    // _colors.scss:299 at libadwaita 1.10.0); gnome-rows.md GN-69 (measured): the same, under high
+    // contrast too
+    tooltip_border: srgb8(0xffff_ff1a),
     title_bar_background: None,
     card_background: None,
 };
@@ -427,7 +445,8 @@ const LIGHT: SchemeColors = SchemeColors {
 /// The dark scheme's constants.
 const DARK: SchemeColors = SchemeColors {
     // `defaults.background_color`: window_bg_color #222226 (libadwaita 1.10.0 _colors.scss:95)
-    // `tab.active_background`: 0.7.2 adwaita.toml (uncited)
+    // `window.title_bar(…).fill`: gnome.md E9 and the 0.8.4 specification §3 (gnome-rows.md
+    // GN-20): a header bar in an AdwToolbarView has no fill of its own, the window's #222226 shows
     // `window.inactive_title_bar_background`: platform-facts.md (§2.2): headerbar:backdrop fills
     // --headerbar-backdrop-color = @window_bg_color #222226 (libadwaita 1.10.0
     // _header-bar.scss:41-42, _colors.scss:43, :95)
@@ -446,15 +465,15 @@ const DARK: SchemeColors = SchemeColors {
     // `sidebar.font.color`: sidebar_fg_color white (libadwaita 1.10.0 _colors.scss:111)
     // `window.title_bar_font.color`: headerbar_fg_color white (libadwaita 1.10.0
     // _colors.scss:104)
-    // `input.font.color`, `list.hover_text_color`, `menu.hover_text_color`,
-    // `tab.active_text_color`, `tab.hover_text_color`, `expander.arrow_color`: 0.7.2
-    // adwaita.toml (uncited)
+    // `input.font.color`, `switch.label`: view_fg_color and card_fg_color white (_colors.scss:100,
+    // :124 at libadwaita 1.10.0)
+    // `list.hover_text_color`, `menu.hover_text_color`, `tab.active_text_color`,
+    // `tab.hover_text_color`: gnome.md 1.1: no hover, pressed or checked rule sets a text colour
+    // (_lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)
     window_foreground: srgb8(0xffff_ffff),
-    // `switch.label`: window_fg_color, view_fg_color and card_fg_color white (_colors.scss:96,
-    // :100, :124 at libadwaita 1.10.0)
-    row_foreground: srgb8(0xffff_ffff),
-    // `defaults.muted_color`: 0.7.2 adwaita.toml (uncited)
-    window_foreground_muted: srgb8(0x9292_92ff),
+    // `defaults.muted_color`: gnome.md 1.2: .dimmed { opacity: var(--dim-opacity) }, 55 %
+    // (_labels.scss:13-15, _colors.scss:319 at libadwaita 1.10.0), of the text
+    window_foreground_muted: srgb8(0xffff_ff8c),
     // `defaults.border.color`: platform-facts.md (§2.1.3): $border_color, white at
     // --border-opacity 15% over #222226 (libadwaita 1.10.0 _colors.scss:95-96, :257, :263, :318);
     // gnome-black-box.md GN-46 (measured: `frame__rest`'s PNG draws the line #434346 over
@@ -465,11 +484,18 @@ const DARK: SchemeColors = SchemeColors {
     // `list.header_background`: platform-facts.md (§2.15): the header's buttons are transparent
     // (_column-view.scss:12-13) over the column view's .view fill, --view-bg-color #1d1d20
     // (_column-view.scss:72-76, _views.scss:1-4, _colors.scss:99, libadwaita 1.10.0)
+    // `list.container`, `text_area.field` fill: gnome.md 3.5, 3.17: var(--view-bg-color)
+    // (_lists.scss:5-8, _views.scss:1-4 at libadwaita 1.10.0)
     view_background: srgb8(0x1d1d_20ff),
+    // `dialog.panel` fill: gnome.md 3.2: var(--dialog-bg-color) #36363a
+    // (_message-dialog.scss:53-58, _colors.scss:128 at libadwaita 1.10.0)
+    dialog_background: srgb8(0x3636_3aff),
     // `defaults.accent_color`: accent-color's default 'blue' (gsettings-desktop-schemas 51.0
     // org.gnome.desktop.interface.gschema.xml.in:314-315), #3584e4 (libadwaita 1.10.0
     // adw-accent-color.c:53-54)
-    // `defaults.selection_background`, `defaults.info_color`: 0.7.2 adwaita.toml (uncited)
+    // `defaults.selection_background`: 0.7.2 adwaita.toml (uncited)
+    // `defaults.info_color`: gnome.md 1.8: the deprecated GtkInfoBar's info type is
+    // --accent-bg-color, with no dark variant (_deprecated.scss:174 at libadwaita 1.10.0)
     // `tab.active_indicator_color`: platform-facts.md (§2.11): a checked notebook tab is inset 0
     // -4px var(--accent-bg-color) (_notebook.scss:19)
     accent: srgb8(0x3584_e4ff),
@@ -477,41 +503,40 @@ const DARK: SchemeColors = SchemeColors {
     // adw-style-manager.c:161)
     // `defaults.selection_text_color`: a selected view row's text, --view-fg-color, white
     // (libadwaita 1.10.0 _views.scss:3, :11-17; _colors.scss:100)
-    // `defaults.info_text_color`: 0.7.2 adwaita.toml (uncited)
+    // `defaults.info_text_color`: gnome.md 1.8: accent_fg_color white, the text on the accent
+    // (libadwaita 1.10.0 adw-style-manager.c:161)
     accent_foreground: srgb8(0xffff_ffff),
     // `defaults.focus_ring_color`: platform-facts.md §2.1.5 focus_ring_color: $focus_border_color,
     // the standalone accent #81d0ff at 50 % (libadwaita 1.10.0 _drawing.scss:20, _colors.scss:260,
     // :307, :151; adw-accent-color.c:130-157)
     // `input.focus_border_color`: platform-facts.md §2.4 focus_border_color: $focus_border_color,
     // the focus ring's colour (_entries.scss:17, _colors.scss:307)
-    focus_ring: srgb8(0x81d0_ff80),
+    // `expander.arrow` OPEN: gnome.md 1.22: color var(--accent-color) (_lists.scss:408-415)
+    accent_standalone: srgb8(0x81d0_ffff),
     // `defaults.link_color`: 0.7.2 adwaita.toml (uncited)
-    // `link.disabled_text_color`: platform-facts.md (§2.1.6): the enabled link colour, at
-    // disabled_opacity
-    // `link.hover_text_color`, `link.active_text_color`: 0.7.2 adwaita.toml (uncited)
     link: srgb8(0x5b9b_f8ff),
+    // `link.hover_text_color`: gnome.md 1.4: HSL(from $link_color h calc(s * 1.1) calc(l * 1.1))
+    // (_links.scss:11-13 at libadwaita 1.10.0); gnome-rows.md GN-59 (measured): #ccedff
+    link_hover: srgb8(0xcced_ffff),
     // `defaults.shadow_color`: 0.7.2 adwaita.toml (uncited)
     shadow: srgb8(0x0000_0040),
     // `defaults.danger_color`: destructive_bg_color @red_4 #c01c28 (libadwaita 1.10.0
     // _colors.scss:83, _palette.scss:24)
     error: srgb8(0xc01c_28ff),
+    // `button.label` `variant=Destructive`: gnome.md E11; gnome-rows.md GN-38 (measured): #ff938c
+    error_standalone: srgb8(0xff93_8cff),
     // `defaults.danger_text_color`: destructive_fg_color white (libadwaita 1.10.0 _colors.scss:13)
     error_foreground: srgb8(0xffff_ffff),
     // `defaults.warning_color`: warning_bg_color #cd9309 (libadwaita 1.10.0 _colors.scss:85)
     warning: srgb8(0xcd93_09ff),
-    // `defaults.warning_text_color`: ❓ platform-facts.md (§2.1.4): no source for #ffffff at
-    // libadwaita 1.10.0, whose warning_fg_color is RGB(0 0 0 / 80%) in both schemes
-    // (_colors.scss:20; the dark block, :82-143, does not redefine it) (docs/todo.md, "Presets:
-    // colours with no reproducible source")
-    warning_foreground: srgb8(0xffff_ffff),
+    // `defaults.warning_text_color`: gnome.md 1.10: warning_fg_color RGB(0 0 0 / 80%), which the
+    // dark block, :82-143, does not redefine (_colors.scss:20 at libadwaita 1.10.0)
+    warning_foreground: srgb8(0x0000_00cc),
     // `defaults.success_color`: success_bg_color @green_5 #26a269 (libadwaita 1.10.0
     // _colors.scss:84, _palette.scss:10)
     success: srgb8(0x26a2_69ff),
     // `defaults.success_text_color`: success_fg_color white (libadwaita 1.10.0 _colors.scss:17)
     success_foreground: srgb8(0xffff_ffff),
-    // `checkbox.unchecked_background`: no disabled_background / disabled_text_color:
-    // platform-facts.md (§2.1.6), a disabled check is its enabled self at disabled_opacity
-    checkbox_background: srgb8(0x3030_34ff),
     // a pressed unchecked check box's and off switch's fill: $trough_active_color, the text at
     // 25 % (_checks.scss:42-44, _switch.scss:9, _colors.scss:282)
     trough_active: srgb8(0xffff_ff40),
@@ -528,6 +553,8 @@ const DARK: SchemeColors = SchemeColors {
     // `tab.hover_background`: a notebook tab hovered or pressed, `&:hover, &:active {
     // background-color: $hover_color }`, the text at 7 % (_notebook.scss:127-129,
     // _colors.scss:268)
+    // `sidebar.hover_background`: gnome.md 2.7: $hover_color (_sidebars.scss:126-127);
+    // gnome-rows.md GN-50 (measured): fg 7 %
     hover_layer: srgb8(0xffff_ff12),
     // `checkbox.unchecked_border_color`, `separator.line_color`: gnome-black-box.md GN-46's dumps
     // (`out/sheet/run{1,2}/dark_normal_t1/`, both runs alike): `separator__rest`'s line and the
@@ -535,18 +562,16 @@ const DARK: SchemeColors = SchemeColors {
     // window text at 15 %, translucent (0.15 × 255 = 38.25, 0x26), where 0.7.2 adwaita.toml stated
     // #4a4a4e without a source
     frame: srgb8(0xffff_ff26),
-    // `list.hover_background`, `expander.hover_background`: 0.7.2 adwaita.toml (uncited)
-    row_hover: srgb8(0x3030_34ff),
-    // `input.placeholder_color`: 0.7.2 adwaita.toml (uncited)
-    placeholder: srgb8(0x8b8b_8bff),
-    // `menu.hover_background`: 0.7.2 adwaita.toml (uncited)
-    menu_hover: srgb8(0x3a3a_3eff),
+    // `menu.separator_color`: gnome.md 3.4: $border_color, the text at 15 % (_menus.scss:68-70 at
+    // libadwaita 1.10.0); gnome-rows.md GN-47 (measured): 1 px fg 15 %
+    menu_separator: srgb8(0xffff_ff26),
     // `popover.background_color`: popover_bg_color #36363a (libadwaita 1.10.0 _colors.scss:132)
+    // `menu.panel` fill: gnome.md 3.3: a menu is a popover (_popovers.scss:16)
     popover_background: srgb8(0x3636_3aff),
-    // `scrollbar.thumb_hover_color`: 0.7.2 adwaita.toml (uncited)
-    scrollbar_thumb_hover: srgb8(0xa0a0_a0ff),
-    // `scrollbar.thumb_active_color`: 0.7.2 adwaita.toml (uncited)
-    scrollbar_thumb_pressed: srgb8(0xc0c0_c0ff),
+    // `scrollbar.thumb` shadows, the overlay handle's edge: gnome.md 3.11: 1 px of RGB(0 0 12 /
+    // 95%) at 60 % (_scrolling.scss:76-77, _colors.scss:142 at libadwaita 1.10.0); 0.57 × 255 =
+    // 145 = 0x91
+    scrollbar_thumb_edge: srgb8(0x0000_0c91),
     // `segmented_control.active_background`: platform-facts.md (§2.25): AdwToggleGroup's checked
     // toggle is `--active-toggle-bg-color`, "`rgb(255 255 255 / 20%)` in dark", a layer over the
     // group's own fill (the track), and --active-toggle-fg-color #ffffff over it (libadwaita
@@ -557,8 +582,6 @@ const DARK: SchemeColors = SchemeColors {
     segment_selected_foreground: srgb8(0xffff_ffff),
     // `sidebar.background_color`: sidebar_bg_color #2e2e32 (libadwaita 1.10.0 _colors.scss:110)
     sidebar_background: srgb8(0x2e2e_32ff),
-    // `sidebar.hover_background`: 0.7.2 adwaita.toml (uncited)
-    sidebar_hover: srgb8(0x3636_3aff),
     // `slider.thumb_color`: platform-facts.md §2.9 thumb_color: $slider_color, white 80 % over the
     // view's #1d1d20 (libadwaita 1.10.0 _scale.scss:50, _colors.scss:288, :99)
     slider_thumb: srgb8(0xd2d2_d2ff),
@@ -575,14 +598,16 @@ const DARK: SchemeColors = SchemeColors {
     // `switch.unchecked_thumb_background`: platform-facts.md (§2.21): $slider_color, white 80% over
     // view_bg_color #1d1d20; checked is white
     switch_thumb_off: Some(srgb8(0xd2d2_d2ff)),
-    // `tooltip.background_color`: 0.7.2 adwaita.toml (uncited)
-    tooltip_background: srgb8(0x3a3a_3eff),
-    // `tooltip.font.color`: 0.7.2 adwaita.toml (uncited)
+    // `tooltip.background_color`: gnome.md 2.9: RGB(0 0 6 / 80%) (_tooltip.scss:5 at libadwaita
+    // 1.10.0); gnome-rows.md GN-69 (measured): rgba(0,0,6,0.8), light and dark alike
+    tooltip_background: srgb8(0x0000_06cc),
+    // `tooltip.font.color`: gnome-rows.md GN-22 (measured): white, light and dark alike
     tooltip_foreground: srgb8(0xffff_ffff),
-    // `window.title_bar_background`: platform-facts.md (§2.2): headerbar fills
-    // --headerbar-bg-color = headerbar_bg_color #2e2e32 (libadwaita 1.10.0 _header-bar.scss:3,
-    // _colors.scss:103)
-    title_bar_background: Some(srgb8(0x2e2e_32ff)),
+    // `tooltip.border.color`: gnome.md 3.12: RGB(255 255 255 / 10%) (_tooltip.scss:7,
+    // _colors.scss:299 at libadwaita 1.10.0); gnome-rows.md GN-69 (measured): the same, under high
+    // contrast too
+    tooltip_border: srgb8(0xffff_ff1a),
+    title_bar_background: None,
     // `card.background_color`: platform-facts.md (§2.26): .card fills var(--card-bg-color) =
     // card_bg_color RGB(255 255 255 / 8%), alpha 0x14 (libadwaita 1.10.0 _misc.scss:203,
     // _colors.scss:123)
@@ -855,6 +880,109 @@ const BUTTON_CHECKED_PRESSED_ALPHA: f32 = 0.4;
 /// 1.10.0), 20 % of 255 being 51 exactly.
 const CHECKED_PRESSED_LAYER: Color = srgb8(0x0000_0633);
 
+/// The alpha of its text a destructive button is filled with at rest.
+// `button.body` `variant=Destructive`: gnome.md E11; gnome-rows.md GN-38 (measured): #c3000026
+// light and #ff938c26 dark, the button's text #c30000 / #ff938c at 15 %
+const DESTRUCTIVE_ALPHA: f32 = 0.15;
+
+/// The alpha of its text a hovered destructive button is filled with.
+// gnome.md E11; gnome-rows.md GN-38 (measured): #c3000033 light; dark computed by the same part
+const DESTRUCTIVE_HOVER_ALPHA: f32 = 0.2;
+
+/// The alpha of its text a pressed destructive button is filled with.
+// gnome.md E11; gnome-rows.md GN-38 (measured): #c3000059 light; dark computed by the same part
+const DESTRUCTIVE_PRESSED_ALPHA: f32 = 0.35;
+
+/// The part of its opacity a disabled flat button, toolbar button, toggle
+/// label or link keeps.
+// gnome.md 3.23: $strong_disabled_opacity 30 %, `&:disabled:not(:checked)` (_buttons.scss:272-274,
+// _colors.scss:311 at libadwaita 1.10.0); measured/gnome.md 4d and R6, gnome.md E8 (measured):
+// 0.3 for a flat and a toolbar button, a link and a toggle's label
+const STRONG_DISABLED_OPACITY: f32 = 0.3;
+
+/// The alpha of the text in dimmed text: the placeholder and a closed
+/// expander's arrow.
+// `input.placeholder_color`, `expander.arrow_color`: gnome.md 1.35, 1.22: .dimmed { opacity:
+// var(--dim-opacity) }, 55 % (_entries.scss:20-22, _lists.scss:389-390, _labels.scss:13-15,
+// _colors.scss:319 at libadwaita 1.10.0); gnome-rows.md GN-39 (measured)
+const DIM_OPACITY: f32 = 0.55;
+
+/// The alpha of the window text a hovered list row is filled with.
+// `list.hover_background`: gnome.md 2.3: $view_hover_color, currentColor 4 % (_lists.scss:75-76,
+// _colors.scss:274 at libadwaita 1.10.0); a hovered card's layer too: gnome.md E13,
+// gnome-rows.md GN-53 (measured): #00000608 / #ffffff0a
+const VIEW_HOVER_ALPHA: f32 = 0.04;
+
+/// The alpha of the window text in a pressed card's layer.
+// gnome.md E13; gnome-rows.md GN-53 (measured): #00000610 / #ffffff14
+const CARD_PRESSED_ALPHA: f32 = 0.08;
+
+/// The alpha of the window text a hovered expander's header is filled with.
+// `expander.hover_background`: gnome.md 1.21: %boxed_list_row's :hover, currentColor 3 %
+// (_lists.scss:352-355, :524-526 at libadwaita 1.10.0); gnome-rows.md GN-54 (measured): #00000606
+const BOXED_ROW_HOVER_ALPHA: f32 = 0.03;
+
+/// The alpha of the window text a hovered or open menu item is filled with.
+// `menu.hover_background`, `menu_bar.item` HOVER, OPEN: gnome.md 2.4: $selected_color,
+// currentColor 10 % (_menus.scss:141-144, _colors.scss:270 at libadwaita 1.10.0); gnome.md E14;
+// gnome-rows.md GN-47, GN-83.14 (measured): #00000614 / #ffffff1a
+const MENU_HOVER_ALPHA: f32 = 0.1;
+
+/// The alpha of the window text a pressed menu item is filled with.
+// gnome.md 3.4: $selected_active_color, currentColor 19 % (_menus.scss:146-148, _colors.scss:272
+// at libadwaita 1.10.0)
+const MENU_PRESSED_ALPHA: f32 = 0.19;
+
+/// The alpha of the window text in a list header's label at rest.
+// gnome.md 3.15: a column title at 40 % (_column-view.scss:27-48 at libadwaita 1.10.0);
+// gnome-rows.md GN-49 (measured): #00000652
+const LIST_HEADER_ALPHA: f32 = 0.4;
+
+/// The alpha of the window text in a hovered list header's label; a
+/// pressed one's is the whole text.
+// gnome.md 3.15: 70 % hovered, 100 % pressed (_column-view.scss:27-48 at libadwaita 1.10.0)
+const LIST_HEADER_HOVER_ALPHA: f32 = 0.7;
+
+/// The alpha of the window text the scroll bar's handle is filled with at
+/// rest.
+// `scrollbar.thumb_color`: gnome.md 1.19: currentColor 20 % (_scrolling.scss:19 at libadwaita
+// 1.10.0); gnome-rows.md GN-45 (measured)
+const SCROLLBAR_THUMB_ALPHA: f32 = 0.2;
+
+/// The alpha of the window text a hovered handle is filled with.
+// `scrollbar.thumb_hover_color`: gnome.md 2.5: currentColor 40 % (_scrolling.scss:21 at
+// libadwaita 1.10.0); gnome-rows.md GN-45 (measured)
+const SCROLLBAR_THUMB_HOVER_ALPHA: f32 = 0.4;
+
+/// The alpha of the window text a pressed handle is filled with.
+// `scrollbar.thumb_active_color`: gnome.md 1.20: currentColor 60 % (_scrolling.scss:23 at
+// libadwaita 1.10.0); gnome-rows.md GN-45 (measured)
+const SCROLLBAR_THUMB_PRESSED_ALPHA: f32 = 0.6;
+
+/// The alpha of the window text an overlay scroll bar's groove is filled
+/// with under the pointer; at rest it has no fill.
+// gnome.md 3.11: the trough at 10 % with the pointer on the bar (_scrolling.scss:47-63 at
+// libadwaita 1.10.0); gnome-rows.md GN-84.19 (measured): #00000614
+const SCROLLBAR_TRACK_HOVER_ALPHA: f32 = 0.1;
+
+/// The opacity of an inactive window's title.
+// `window.title` of an inactive window: gnome.md 3.14: `&:backdrop > windowhandle { opacity: 0.5
+// }` (_header-bar.scss:41-47 at libadwaita 1.10.0); measured/gnome.md R13 (GN-5, GN-66): the
+// header bar's whole content at 0.5
+const BACKDROP_OPACITY: f32 = 0.5;
+
+/// The switch's thumb's shadow, off and on, in both schemes.
+// gnome.md 3.19: 0 2px 4px RGB(0 0 6 / 20%) (_switch.scss:29 at libadwaita 1.10.0);
+// gnome-rows.md GN-42 (measured): #00000633, blur 4, 2 down
+const SWITCH_THUMB_SHADOW: ShadowLayer = ShadowLayer {
+    offset_x: 0.0,
+    offset_y: 2.0,
+    blur: 4.0,
+    spread: 0.0,
+    color: srgb8(0x0000_0633),
+    inset: false,
+};
+
 /// The switch's ring offset: `switch` includes `focus-ring($offset: 1px,
 /// $outer: true)` (_switch.scss:18 at libadwaita 1.10.0), outside the track.
 const SWITCH_FOCUS_RING_OFFSET: f32 = 1.0;
@@ -872,6 +1000,11 @@ const SEGMENT_FOCUS_RING_OFFSET: f32 = 0.0;
 /// (_lists.scss:524-526 at libadwaita 1.10.0), which includes
 /// `focus-ring($offset: -1px)` (:343-344).
 const EXPANDER_HEADER_FOCUS_RING_OFFSET: f32 = -1.0;
+
+/// An activatable card's ring offset: the ring's outer edge 1 px outside the
+/// card, so its inner edge 1 px inside.
+// gnome.md E13; gnome-rows.md GN-15 (measured): 2 px, 1 px outside, radius 13 round the card's 12
+const CARD_FOCUS_RING_OFFSET: f32 = -1.0;
 
 /// The focus ring's alpha: libadwaita's `$focus_border_color`, the
 /// standalone accent at 50 % (libadwaita 1.10.0 `_colors.scss:260`, `:307`;
@@ -956,6 +1089,12 @@ const CARET_BLINK_OFF_MS: u32 = 600;
 // (org.gnome.desktop.interface.gschema.xml.in:78-85 at gsettings-desktop-schemas 51.0)
 const CARET_BLINK_TIMEOUT_MS: u32 = 10_000;
 
+/// The weight of a button's, a drop-down's and a toggle's label.
+// `button.label`, `segmented_control.label`, `combo_box.label` weight: gnome.md 3.1: font-weight:
+// bold (_buttons.scss:24, _toggle-group.scss:30 at libadwaita 1.10.0); gnome-rows.md GN-52
+// (measured): a drop-down's label Bold 11
+const BUTTON_LABEL_WEIGHT: u16 = 700;
+
 /// The push button's least width.
 // `button.min_width`: 0.7.2 adwaita.toml (uncited)
 const BUTTON_MIN_WIDTH: f32 = 64.0;
@@ -994,6 +1133,11 @@ const CHECKBOX_INDICATOR_SIZE: f32 = 20.0;
 // `checkbox.border.corner_radius`: platform-facts.md §2.5 border.corner_radius: $check_radius 6
 // (libadwaita 1.10.0 _checks.scss:1, :67-68)
 const CHECKBOX_CORNER_RADIUS: f32 = 6.0;
+
+/// The width of an unchecked check box's and radio button's outline.
+// `checkbox.border.line_width`: gnome.md 1.18: inset 0 0 0 2px (_checks.scss:27, :35 at libadwaita
+// 1.10.0); gnome-rows.md GN-41 (measured): a 2 px inset line
+const CHECKBOX_OUTLINE_WIDTH: f32 = 2.0;
 
 /// The indicator's padding left and right.
 // `checkbox.border.padding.left`, `checkbox.border.padding.right`: platform-facts.md (§2.5):
@@ -1040,6 +1184,10 @@ const SCROLLBAR_GROOVE_WIDTH: f32 = 12.0;
 /// The handle's thickness.
 // `scrollbar.thumb_width`: 0.7.2 adwaita.toml (uncited)
 const SCROLLBAR_THUMB_WIDTH: f32 = 8.0;
+
+/// The width of the line round an overlay scroll bar's handle.
+// gnome.md 3.11: 1 px (_scrolling.scss:76-77 at libadwaita 1.10.0)
+const SCROLLBAR_THUMB_EDGE_WIDTH: f32 = 1.0;
 
 /// The handle's least length.
 // `scrollbar.min_thumb_length`: 0.7.2 adwaita.toml (uncited)
@@ -1146,6 +1294,16 @@ const SPINNER_MIN_DIAMETER: f32 = 16.0;
 /// The spinner's stroke width.
 // `spinner.stroke_width`: 0.7.2 adwaita.toml (uncited)
 const SPINNER_STROKE_WIDTH: f32 = 2.0;
+
+/// The menu panel's padding, on every side.
+// `menu.panel` padding: gnome.md 3.4: _menus.scss:61-65 at libadwaita 1.10.0; gnome-rows.md GN-47
+// (measured): 6
+const MENU_PANEL_PADDING: f32 = 6.0;
+
+/// The room above and below a menu's separator.
+// `menu.separator` margin: gnome.md 3.4: _menus.scss:68-70 at libadwaita 1.10.0; gnome-rows.md
+// GN-47 (measured): 6 px above and below
+const MENU_SEPARATOR_MARGIN: f32 = 6.0;
 
 /// A menu row's height, exact.
 // `menu.row_height`: 0.7.2 adwaita.toml (uncited)
@@ -1616,20 +1774,25 @@ fn title_size(ui_size: Option<FontSize>, factor: f32, preset_pt: f32) -> FontSiz
 /// `scheme` (spec §8, "The GNOME part", *Derived by the `adwaita`
 /// builder*; 0.7.2's `gnome::apply_gnome_accent`): it is the accent's fill,
 /// the selection's background, the tab's active indicator and the info
-/// status's fill, and the focus ring's colour, which the focused text
-/// field's outline takes too, is libadwaita's standalone colour of the
-/// accent for `scheme` ([`adw_standalone`]), clamped and held in 8 bits as
-/// 0.7.2 holds it, at [`FOCUS_RING_ALPHA`] ([`roles`] takes it to
-/// [`FOCUS_RING_ALPHA_HIGH`] under `Contrast::High`).
+/// status's fill, and its standalone colour for `scheme` ([`standalone`]) is
+/// an expanded row's arrow's and, at [`FOCUS_RING_ALPHA`] or
+/// [`FOCUS_RING_ALPHA_HIGH`] ([`roles`]), the focus ring's, which the focused
+/// text field's outline takes too.
 fn lay_accent_over(c: &mut SchemeColors, accent: Color, scheme: Scheme) {
     c.accent = accent;
-    let [r, g, b, a] = adw_standalone([accent.r, accent.g, accent.b, accent.a], scheme);
-    c.focus_ring = translucent(Color::new(r, g, b, a), FOCUS_RING_ALPHA);
+    c.accent_standalone = standalone(accent, scheme);
+}
+
+/// libadwaita's standalone colour of `c` for `scheme` ([`adw_standalone`]),
+/// opaque, clamped and held in 8 bits as 0.7.2 holds it.
+fn standalone(c: Color, scheme: Scheme) -> Color {
+    let [r, g, b, a] = adw_standalone([c.r, c.g, c.b, c.a], scheme);
+    translucent(Color::new(r, g, b, a), 1.0)
 }
 
 /// Lays `Contrast::High`'s lines over the scheme's colours `c`: the default
-/// border colour (every outline drawn in it, the list's grid, the menu's
-/// separator and the menu bar's line), the separator's line and the
+/// border colour (every outline drawn in it, the list's grid and the menu
+/// bar's line), the menu's separator, the separator's line and the
 /// unchecked box's and circle's outline (`frame`), and the splitter's and the
 /// segmented control's line (`splitter_line`), each the window text at
 /// [`BORDER_OPACITY_HIGH`], translucent, as libadwaita's `$border_color`
@@ -1648,8 +1811,9 @@ fn lay_high_contrast_lines_over(c: &mut SchemeColors) {
     // separators and the outlines draw rgba(0,0,6,0.12) / rgba(255,255,255,0.15); `frame__rest`'s
     // PNG reads #969699 light over #fafafb and #919193 dark over #222226, the layer laid over the
     // window
-    let line = layer_of(c.row_foreground, BORDER_OPACITY_HIGH);
+    let line = layer_of(c.window_foreground, BORDER_OPACITY_HIGH);
     c.window_border = line;
+    c.menu_separator = line;
     c.frame = line;
     c.splitter_line = line;
 }
@@ -1665,15 +1829,18 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, scheme: Scheme) {
     c.title_bar_background = Some(p.header_bg);
     c.sidebar_background = p.sidebar_bg;
     c.card_background = Some(p.surface_bg);
+    c.dialog_background = p.surface_bg;
     c.popover_background = p.surface_bg;
     c.tooltip_background = p.tooltip_bg;
     c.window_foreground = p.foreground;
-    c.row_foreground = p.foreground;
     c.tooltip_foreground = p.foreground;
     c.window_foreground_muted = p.foreground_muted;
     c.window_border = p.border;
+    c.menu_separator = p.border;
     c.link = p.link;
+    c.link_hover = p.link;
     c.error = p.error;
+    c.error_standalone = standalone(p.error, scheme);
     c.warning = p.warning;
     c.success = p.success;
     lay_accent_over(c, p.accent, scheme);
@@ -1834,11 +2001,10 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         marks: Marks::default(),
         unstated: Unstated::default(),
         button: button(c, &colors, &typography, &layout),
-        checkbox: checkbox(c, &colors, &typography, &layout),
-        radio: radio(c, &colors, &typography, &layout),
+        checkbox: checkbox(c, &colors, &typography),
+        radio: radio(c, &colors, &typography),
         scrollbar: scrollbar(
             c,
-            &colors,
             system
                 .and_then(|s| s.overlay_scrollbars)
                 .unwrap_or(SCROLLBAR_OVERLAY),
@@ -1846,11 +2012,11 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         list: list(c, &colors, &typography, &layout),
         tab: tab(c, &colors, &typography, ctx.contrast),
         menu: menu(c, &colors, &typography, ctx.direction),
-        menu_bar: menu_bar(&colors),
+        menu_bar: menu_bar(c, &colors),
         sidebar: sidebar(c, &colors, &typography, &layout, ctx.direction),
         toolbar: toolbar(c, &colors, &typography),
         status_bar: status_bar(&colors, &typography, ctx.direction),
-        tooltip: tooltip(&colors, &typography, &layout),
+        tooltip: tooltip(c, &colors, &typography, &layout),
         window: window(
             c,
             &colors,
@@ -1860,35 +2026,25 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             &layout,
             ctx.window_active,
         ),
-        input: input(
-            c,
-            &colors,
-            &typography,
-            &layout,
-            Edges::symmetric(INPUT_PADDING_VERTICAL, INPUT_PADDING_HORIZONTAL),
-            Some(INPUT_MIN_HEIGHT),
-        ),
-        text_area: input(
-            c,
-            &colors,
-            &typography,
-            &layout,
-            Edges::symmetric(TEXT_AREA_PADDING_VERTICAL, TEXT_AREA_PADDING_HORIZONTAL),
-            None,
-        ),
-        link: link(&colors, &typography),
+        input: input(c, &colors, &typography, input_field(c, &colors, &layout)),
+        text_area: input(c, &colors, &typography, text_area_field(c)),
+        link: link(c, &colors, &typography),
         slider: slider(c, &colors),
-        progress_bar: progress_bar(&colors, &layout),
+        progress_bar: progress_bar(c, &colors, &layout),
         splitter: splitter(c),
         separator: separator(c, &layout),
         spinner: spinner(&colors),
         popover: popover(c, &typography, &layout),
         switch: switch(c, &colors, &typography),
         dialog: dialog(
+            c.dialog_background,
             &colors,
             &typography,
-            title_size(ui_size, TITLE_2_FACTOR, DIALOG_TITLE_SIZE_PT),
-            units,
+            dialog_title(
+                &typography,
+                title_size(ui_size, TITLE_2_FACTOR, DIALOG_TITLE_SIZE_PT),
+                units,
+            ),
             &layout,
             ctx.direction,
             motion,
@@ -2010,10 +2166,13 @@ fn roles(
             foreground: accent_slots.map_or(c.accent_foreground, |p| p.accent_fg),
             standalone: None,
         },
-        focus_ring: match contrast {
-            Contrast::High => translucent(c.focus_ring, FOCUS_RING_ALPHA_HIGH),
-            Contrast::Normal | Contrast::Increased => c.focus_ring,
-        },
+        focus_ring: translucent(
+            c.accent_standalone,
+            match contrast {
+                Contrast::High => FOCUS_RING_ALPHA_HIGH,
+                Contrast::Normal | Contrast::Increased => FOCUS_RING_ALPHA,
+            },
+        ),
         caret: palette.map_or(c.window_foreground, |p| p.caret),
         link: c.link,
         // 0.7.2: `link.visited_text_color` is `defaults.link_color` where unstated.
@@ -2270,17 +2429,37 @@ fn label(body: &TextStyle, color: Option<Color>) -> TextStyle {
     label
 }
 
+/// A button's label, a drop-down's and a toggle's too: [`label`] in `color`
+/// at [`BUTTON_LABEL_WEIGHT`].
+fn button_label(typography: &Typography, color: Color) -> TextStyle {
+    let mut label = label(&typography.body, Some(color));
+    label.weight = BUTTON_LABEL_WEIGHT;
+    label.stated |= TextStated::WEIGHT;
+    label
+}
+
+/// `text` of a part libadwaita draws at [`STRONG_DISABLED_OPACITY`] when
+/// disabled, in a widget the connector fades once to the widget's own
+/// `disabled_opacity`: the two together give that opacity.
+fn strongly_disabled(text: Color, roles: &ColorRoles) -> Color {
+    layer_of(text, STRONG_DISABLED_OPACITY / roles.disabled_opacity)
+}
+
 /// The push button: `$button_color` with no outline (`button.border.line_width`
 /// 0, in the default border colour, 0.7.2's `button.border.color`), the
 /// default corners, its hovered, pressed and checked fills; the primary
 /// variant filled with the accent and lettered in its text (0.7.2:
 /// `primary_background` and `primary_text_color` are `defaults.accent_color`
-/// and `defaults.accent_text_color` where unstated). Its label is the window's
-/// text in every state, the disabled one the disabled text's colour (0.7.2:
-/// `button.disabled_text_color` is `defaults.disabled_text_color` where
-/// unstated), which is the window's text; the primary button's is the
-/// accent's text in every state, the disabled one too: GNOME's disabled
-/// widget keeps its colours, at the disabled opacity.
+/// and `defaults.accent_text_color` where unstated), hovered and pressed
+/// under [`checked_layers`]; the destructive one lettered in the error's
+/// standalone colour and filled with it, translucent. Its label, bold, is the
+/// window's text in every state, the disabled one the disabled text's colour
+/// (0.7.2: `button.disabled_text_color` is `defaults.disabled_text_color`
+/// where unstated), which is the window's text; the primary button's is the
+/// accent's text and the destructive one's its own in every state, the
+/// disabled one too: GNOME's disabled widget keeps its colours, at the
+/// disabled opacity. A flat button that is disabled and not checked is
+/// fainter, its label and icon [`strongly_disabled`].
 fn button(
     c: &SchemeColors,
     roles: &ColorRoles,
@@ -2293,18 +2472,25 @@ fn button(
             shape: None,
         })
     };
+    let destructive = |state: WidgetState| {
+        RuleSelector::on(state).matcher(ButtonMatcher {
+            variant: Some(ButtonVariant::Destructive),
+            shape: None,
+        })
+    };
     let flat = |state: WidgetState| {
         RuleSelector::on(state).matcher(ButtonMatcher {
             variant: Some(ButtonVariant::Flat),
             shape: None,
         })
     };
+    let [accent_hover, accent_pressed] = checked_layers(roles);
     // The fills of `%button_basic_raised`, libadwaita's one table of them (_buttons.scss:1-6,
     // :28-55 at libadwaita 1.10.0): the window text at BUTTON_ALPHA, BUTTON_HOVER_ALPHA,
     // BUTTON_PRESSED_ALPHA and BUTTON_CHECKED_ALPHA, translucent over what lies behind as
     // libadwaita's `background-color` is, where 0.7.2 stated the rest fill laid over the window
     // and uncited solids hovered, pressed and checked.
-    let layer = |alpha: f32| fill(c.row_foreground.mul_alpha(alpha));
+    let layer = |alpha: f32| fill(c.window_foreground.mul_alpha(alpha));
     let body = RuleBuilder::with_exclusive(PartStyle::default(), PRESSED_HOVER)
         .base([layer(BUTTON_ALPHA)])
         .base(border(roles, BUTTON_BORDER_WIDTH))
@@ -2362,6 +2548,33 @@ fn button(
                 focus_ring(roles, PRIMARY_BUTTON_FOCUS_RING_OFFSET),
             ],
         )
+        // The suggested action hovered and pressed: the accent under white at 10 % and under
+        // #00000633, the checked check's layers (gnome.md E2; gnome-rows.md GN-38, measured).
+        .rule(
+            primary(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [fill(accent_hover)],
+        )
+        .rule(
+            primary(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            [fill(accent_pressed)],
+        )
+        // The destructive action: its text at DESTRUCTIVE_ALPHA, DESTRUCTIVE_HOVER_ALPHA and
+        // DESTRUCTIVE_PRESSED_ALPHA (gnome.md E11; gnome-rows.md GN-38, measured).
+        .rule(
+            destructive(WidgetState::NONE),
+            [fill(layer_of(c.error_standalone, DESTRUCTIVE_ALPHA))],
+        )
+        .rule(
+            destructive(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [fill(layer_of(c.error_standalone, DESTRUCTIVE_HOVER_ALPHA))],
+        )
+        .rule(
+            destructive(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            [fill(layer_of(
+                c.error_standalone,
+                DESTRUCTIVE_PRESSED_ALPHA,
+            ))],
+        )
         // The flat button (`.flat`, `%button_basic_flat`), after the push button's rules so that
         // its own win (_buttons.scss:234-273 at libadwaita 1.10.0; `docs/facts/gnome/button.toml`
         // on `v0.8.0-rc1` at `78ee0efd`): at rest `background: transparent` and `box-shadow:
@@ -2375,35 +2588,45 @@ fn button(
         )
         .rule(
             flat(WidgetState::HOVER).except(WidgetState::DISABLED),
-            [fill(layer_of(c.row_foreground, TOOLBAR_BUTTON_HOVER_ALPHA))],
+            [fill(layer_of(
+                c.window_foreground,
+                TOOLBAR_BUTTON_HOVER_ALPHA,
+            ))],
         )
         .rule(
             flat(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(layer_of(
-                c.row_foreground,
+                c.window_foreground,
                 TOOLBAR_BUTTON_PRESSED_ALPHA,
             ))],
         )
         .rule(
             flat(WidgetState::CHECKED),
             [fill(layer_of(
-                c.row_foreground,
+                c.window_foreground,
                 TOOLBAR_BUTTON_CHECKED_ALPHA,
             ))],
         )
         .rule(
             flat(WidgetState::CHECKED | WidgetState::HOVER).except(WidgetState::DISABLED),
-            [fill(c.row_foreground.mul_alpha(FLAT_CHECKED_HOVER_ALPHA))],
+            [fill(
+                c.window_foreground.mul_alpha(FLAT_CHECKED_HOVER_ALPHA),
+            )],
         )
         .rule(
             flat(WidgetState::CHECKED | WidgetState::PRESSED).except(WidgetState::DISABLED),
-            [fill(c.row_foreground.mul_alpha(FLAT_CHECKED_PRESSED_ALPHA))],
+            [fill(
+                c.window_foreground.mul_alpha(FLAT_CHECKED_PRESSED_ALPHA),
+            )],
         )
         .build();
-    // `button.hover_text_color`, `active_text_color`: 0.7.2 adwaita.toml (uncited);
-    // `checked_text_color`: platform-facts.md (§2.3), "no :checked rule sets a label colour"; each
-    // stated for its state (spec §2, `from_state`).
-    let label = RuleBuilder::new(label(&typography.body, Some(c.window_foreground)))
+    // `button.hover_text_color`, `active_text_color`: gnome.md 1.1: no hover or pressed rule sets
+    // a text colour (_buttons.scss:35-55 at libadwaita 1.10.0); `checked_text_color`:
+    // platform-facts.md (§2.3), "no :checked rule sets a label colour"; each stated for its state
+    // (spec §2, `from_state`).
+    // A flat button that is disabled and not checked is at 0.3 of its opacity (gnome.md 3.23).
+    let flat_disabled = strongly_disabled(c.window_foreground, roles);
+    let label = RuleBuilder::new(button_label(typography, c.window_foreground))
         .rules(
             [
                 RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
@@ -2416,24 +2639,45 @@ fn button(
             primary(WidgetState::NONE),
             [TextProp::Color(roles.accent.foreground)],
         )
+        // The destructive action's text, the error's standalone colour (gnome.md E11;
+        // gnome-rows.md GN-38, measured: #c30000 light, #ff938c dark).
+        .rule(
+            destructive(WidgetState::NONE),
+            [TextProp::Color(c.error_standalone)],
+        )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
             [TextProp::Color(roles.disabled_text)],
         )
-        // Disabled, the primary button's label as at rest, stated for DISABLED (spec §2,
-        // `from_state`): platform-facts.md (§2.1.6), `disabled_opacity`: "a disabled widget keeps
-        // its normal colours"; §2.3, `disabled_text_color`: the font's colour by the same
-        // opacity rule; gnome-black-box.md GN-51, "disabled: the button at opacity 0.5".
+        // Disabled, the primary button's and the destructive one's label as at rest, stated for
+        // DISABLED (spec §2, `from_state`): platform-facts.md (§2.1.6), `disabled_opacity`: "a
+        // disabled widget keeps its normal colours"; §2.3, `disabled_text_color`: the font's
+        // colour by the same opacity rule; gnome-black-box.md GN-51, "disabled: the button at
+        // opacity 0.5".
         .rule(
             primary(WidgetState::DISABLED),
             [TextProp::Color(roles.accent.foreground)],
+        )
+        .rule(
+            destructive(WidgetState::DISABLED),
+            [TextProp::Color(c.error_standalone)],
+        )
+        .rule(
+            flat(WidgetState::DISABLED).except(WidgetState::CHECKED),
+            [TextProp::Color(flat_disabled)],
+        )
+        .build();
+    let icon = RuleBuilder::new(IconStyle::default())
+        .rule(
+            flat(WidgetState::DISABLED).except(WidgetState::CHECKED),
+            [IconProp::Color(flat_disabled)],
         )
         .build();
     ButtonWidget::new(
         WidgetOrigin::Native,
         body,
         label,
-        RuleBuilder::new(IconStyle::default()).build(),
+        icon,
         BUTTON_ICON_TEXT_GAP,
         // 0.7.2: `button.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),
@@ -2441,27 +2685,24 @@ fn button(
 }
 
 /// The box of a check box or the circle of a radio button, which 0.7.2's
-/// `checkbox.*` serves both: its unchecked fill in its outline at the default
-/// border width (0.7.2: `checkbox.border.line_width` is
-/// `defaults.border.line_width` where unstated), no shadow, padded; unchecked
-/// under the pointer, the hover outline alone; checked, the accent (0.7.2:
-/// `checkbox.checked_background` is `defaults.accent_color` where unstated)
-/// with no outline (`box-shadow: none`, _checks.scss:52-56 at libadwaita
-/// 1.10.0; the outline is the inset box-shadow, :27), hovered and pressed
-/// libadwaita's layers over it ([`checked_layers`]). Disabled, the rest
-/// fill: a disabled check is its enabled self at the disabled opacity
-/// (`checkbox.unchecked_background`'s citation; `check:disabled, radio:disabled`
+/// `checkbox.*` serves both: unchecked its outline alone, with no fill, no
+/// shadow, padded; unchecked under the pointer, the hover outline; checked,
+/// the accent (0.7.2: `checkbox.checked_background` is
+/// `defaults.accent_color` where unstated) with no outline (`box-shadow:
+/// none`, _checks.scss:52-56 at libadwaita 1.10.0; the outline is the inset
+/// box-shadow, :27), hovered and pressed libadwaita's layers over it
+/// ([`checked_layers`]). Disabled, as at rest: a disabled check is its
+/// enabled self at the disabled opacity (`check:disabled, radio:disabled`
 /// change no colour, _checks.scss:62-64).
-fn indicator(
-    c: &SchemeColors,
-    roles: &ColorRoles,
-    layout: &LayoutMetrics,
-) -> RuleBuilder<PartStyle, PartProp> {
+fn indicator(c: &SchemeColors, roles: &ColorRoles) -> RuleBuilder<PartStyle, PartProp> {
     let [checked_hover, checked_pressed] = checked_layers(roles);
     RuleBuilder::new(PartStyle::default())
         .base([
-            fill(c.checkbox_background),
-            stroke(layout.border_width, c.frame),
+            // `checkbox.unchecked_background`: gnome.md 1.16: an unchecked indicator sets only
+            // its box-shadow (_checks.scss:20-40 at libadwaita 1.10.0); gnome-rows.md GN-41
+            // (measured)
+            PartProp::Fill(Paint::None),
+            stroke(CHECKBOX_OUTLINE_WIDTH, c.frame),
             // `checkbox.border.shadow_enabled`: platform-facts.md §2.5 border.shadow_enabled: no
             // shadow
             PartProp::Shadows(None),
@@ -2472,20 +2713,20 @@ fn indicator(
             PartProp::MinSize([Some(CHECKBOX_INDICATOR_SIZE); 2]),
             PartProp::MaxSize([Some(CHECKBOX_INDICATOR_SIZE); 2]),
         ])
-        // An unchecked check or radio under the pointer: its outline $trough_hover_color, its fill
+        // An unchecked check or radio under the pointer: its outline $trough_hover_color, no fill,
         // as at rest, `&:not(:checked):not(:indeterminate) { &:hover { box-shadow: inset 0 0 0
         // 2px $trough_hover_color; } }` (_checks.scss:33-40 at libadwaita 1.10.0), where 0.7.2
         // filled it with an uncited `button_hover`; the rest fill stated for HOVER (spec §2,
         // `from_state`); a checked one keeps its checked look.
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
-            [fill(c.checkbox_background)],
+            [PartProp::Fill(Paint::None)],
         )
         .rule(
             RuleSelector::on(WidgetState::HOVER)
                 .except(WidgetState::DISABLED)
                 .except(WidgetState::CHECKED),
-            [stroke(layout.border_width, c.trough_hover)],
+            [stroke(CHECKBOX_OUTLINE_WIDTH, c.trough_hover)],
         )
         .rule(
             RuleSelector::on(WidgetState::CHECKED),
@@ -2507,7 +2748,7 @@ fn indicator(
         // its checked fill.
         .rule(
             RuleSelector::on(WidgetState::DISABLED).except(WidgetState::CHECKED),
-            [fill(c.checkbox_background)],
+            [PartProp::Fill(Paint::None)],
         )
         // An unchecked check or radio pressed: $trough_active_color and no outline, one rule for
         // both (_checks.scss:42-44 at libadwaita 1.10.0; gnome.md 3.16). A checked one keeps its
@@ -2553,12 +2794,7 @@ fn check_label(roles: &ColorRoles, typography: &Typography) -> RuleSet<TextStyle
 /// The check box: [`indicator`] with its corners, a check mark in the
 /// accent's text colour (0.7.2: `checkbox.indicator_color` is
 /// `defaults.accent_text_color` where unstated), [`check_label`].
-fn checkbox(
-    c: &SchemeColors,
-    roles: &ColorRoles,
-    typography: &Typography,
-    layout: &LayoutMetrics,
-) -> CheckboxWidget {
+fn checkbox(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> CheckboxWidget {
     // Hovered, pressed and disabled, the mark as at rest: a checked or mixed check's `color:
     // var(--accent-fg-color)` holds in every state, :hover and :active lay a layer over the box,
     // not the mark, and :disabled changes no colour, only the control's opacity
@@ -2580,7 +2816,7 @@ fn checkbox(
     // A mixed box is drawn as a checked one, the accent with no outline, hovered and pressed under
     // the checked one's layers, in every state (`&:checked, &:indeterminate`, _checks.scss:52-59).
     let [checked_hover, checked_pressed] = checked_layers(roles);
-    let indicator = indicator(c, roles, layout)
+    let indicator = indicator(c, roles)
         .base([corners(CHECKBOX_CORNER_RADIUS)])
         .rule(
             RuleSelector::on(WidgetState::INDETERMINATE),
@@ -2611,12 +2847,7 @@ fn checkbox(
 
 /// The radio button: [`indicator`] (0.7.2 states no corners for it), a dot
 /// in the accent's text colour (`checkbox.indicator_color`), [`check_label`].
-fn radio(
-    c: &SchemeColors,
-    roles: &ColorRoles,
-    typography: &Typography,
-    layout: &LayoutMetrics,
-) -> RadioWidget {
+fn radio(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> RadioWidget {
     // Hovered, pressed and disabled, the dot as at rest, as the check box's mark: a checked
     // radio's `color: var(--accent-fg-color)` holds in every state, :hover and :active lay a layer
     // over the circle, not the dot, and :disabled changes no colour, only the control's opacity
@@ -2638,7 +2869,7 @@ fn radio(
         .build();
     RadioWidget::new(
         WidgetOrigin::Native,
-        indicator(c, roles, layout).build(),
+        indicator(c, roles).build(),
         dot,
         check_label(roles, typography),
         RuleBuilder::new(PartStyle::default()).build(),
@@ -2648,16 +2879,16 @@ fn radio(
     )
 }
 
-/// The list or table view: the window's background (0.7.2's
-/// `list.background_color` where unstated, `resolve_safety_nets`) in the
-/// default frame and corners (`resolve_border_inheritance`); rows padded
+/// The list or table view: the view's background in the default frame and
+/// corners (`resolve_border_inheritance`); rows padded
 /// (spec §5, `L4`), an alternate row with no fill of its own (GN-49); the highlight's hovered and
 /// selected fills (0.7.2: `list.selection_background` and
 /// `selection_text_color` are the selection's where unstated); the window's
 /// text, which a hovered row keeps (`list.hover_text_color`), the selection's
 /// text on a selected row, disabled or not, and the disabled text's colour on
 /// another disabled one (0.7.2: `list.disabled_text_color` is
-/// `defaults.disabled_text_color` where unstated); headers in the view's background, of a stated height; the grid
+/// `defaults.disabled_text_color` where unstated); headers in the view's background, of a stated
+/// height, their label small, bold and faint, stronger hovered and pressed; the grid
 /// in the default border colour (0.7.2: `list.grid_color` is
 /// `defaults.border.color` where unstated), not shown as made (GN-49). 0.7.2 states no row height
 /// ("sizes to content") and no header separator.
@@ -2668,7 +2899,7 @@ fn list(
     layout: &LayoutMetrics,
 ) -> ListWidget {
     let container = RuleBuilder::new(PartStyle::default())
-        .base(roles.window.background.map(fill))
+        .base([fill(c.view_background)])
         .base(border(roles, layout.border_width))
         .base([corners(layout.corner_radius)])
         .build();
@@ -2690,7 +2921,7 @@ fn list(
     let highlight = RuleBuilder::new(PartStyle::default())
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
-            [fill(c.row_hover)],
+            [fill(layer_of(c.window_foreground, VIEW_HOVER_ALPHA))],
         )
         // `row.activatable:active`: $view_active_color (_lists.scss:75-78 at libadwaita 1.10.0).
         .rule(
@@ -2702,8 +2933,9 @@ fn list(
             [fill(roles.selection.background)],
         )
         .build();
-    // `list.hover_text_color`: 0.7.2 adwaita.toml (uncited), stated for `HOVER` (spec §2,
-    // `from_state`), before the rules of the states that replace it.
+    // `list.hover_text_color`: gnome.md 1.1: a row's :hover sets no text colour (_lists.scss:75-78
+    // at libadwaita 1.10.0), stated for `HOVER` (spec §2, `from_state`), before the rules of the
+    // states that replace it.
     let item_label = RuleBuilder::new(label(&typography.body, None))
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
@@ -2730,6 +2962,32 @@ fn list(
             PartProp::MinSize([None, Some(LIST_HEADER_HEIGHT)]),
         ])
         .build();
+    // `list.header_font`: gnome.md 3.15: a column title is the text at 40 %, hovered 70 %, pressed
+    // 100 %, at 82 % of the size, bold (_column-view.scss:27-48, _labels.scss:64-67 at libadwaita
+    // 1.10.0); gnome-rows.md GN-49 (measured): Bold 9.02 pt, #00000652
+    let mut header_text = label(
+        &typography.body,
+        Some(layer_of(c.window_foreground, LIST_HEADER_ALPHA)),
+    );
+    header_text.size_px *= CAPTION_FACTOR;
+    header_text.defined_size = header_text
+        .defined_size
+        .map(|size| scaled(size, CAPTION_FACTOR));
+    header_text.weight = HEADLINE_WEIGHT;
+    header_text.stated |= TextStated::WEIGHT;
+    let header_label = RuleBuilder::new(header_text)
+        .rule(
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [TextProp::Color(layer_of(
+                c.window_foreground,
+                LIST_HEADER_HOVER_ALPHA,
+            ))],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            [TextProp::Color(c.window_foreground)],
+        )
+        .build();
     let mut list = ListWidget::new(
         WidgetOrigin::Native,
         container,
@@ -2737,7 +2995,7 @@ fn list(
         highlight,
         item_label,
         header,
-        RuleBuilder::new(label(&typography.body, None)).build(),
+        header_label,
         RuleBuilder::new(PartStyle::default()).build(),
         c.window_border,
     );
@@ -2776,30 +3034,45 @@ fn across(
         )
 }
 
-/// The scroll bar: a groove in the window's background (0.7.2's
-/// `scrollbar.track_color` where unstated, `resolve_safety_nets`) and a
-/// handle in the muted foreground (0.7.2: `scrollbar.thumb_color` is
-/// `defaults.muted_color` where unstated), each of an exact thickness across
-/// the bar; the hovered and the pressed handle's own colours. It overlays the
-/// content where `overlay` (the system's setting, else the preset's).
-fn scrollbar(c: &SchemeColors, roles: &ColorRoles, overlay: bool) -> ScrollbarWidget {
+/// The scroll bar: a groove with no fill and a handle in the window's text,
+/// translucent, stronger hovered and pressed, each of an exact thickness
+/// across the bar. It overlays the content where `overlay` (the system's
+/// setting, else the preset's): its handle then has a line round it and its
+/// groove a fill under the pointer.
+fn scrollbar(c: &SchemeColors, overlay: bool) -> ScrollbarWidget {
+    let layer = |alpha: f32| fill(layer_of(c.window_foreground, alpha));
+    let hovered = || RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED);
+    // `scrollbar.track_color`: gnome.md 3.11: no fill (_scrolling.scss:47-63 at libadwaita
+    // 1.10.0); gnome-rows.md GN-45 (measured): a classic bar has none under the pointer either,
+    // GN-84.19 (measured): an overlay bar's appears there
     let track = across(
-        RuleBuilder::new(PartStyle::default()).base(roles.window.background.map(fill)),
+        RuleBuilder::new(PartStyle::default()).base([PartProp::Fill(Paint::None)]),
         SCROLLBAR_GROOVE_WIDTH,
     )
+    .rules(overlay.then(hovered), [layer(SCROLLBAR_TRACK_HOVER_ALPHA)])
     .build();
+    // The overlay handle's 1 px edge lies outside its fill, which alone is the thickness
+    // gnome-rows.md GN-26 and GN-84.19 measured: a layer with a spread and no blur.
+    let edge = overlay.then(|| {
+        PartProp::Shadows(Some(Arc::from([ShadowLayer {
+            offset_x: 0.0,
+            offset_y: 0.0,
+            blur: 0.0,
+            spread: SCROLLBAR_THUMB_EDGE_WIDTH,
+            color: c.scrollbar_thumb_edge,
+            inset: false,
+        }])))
+    });
     let thumb = across(
         RuleBuilder::with_exclusive(PartStyle::default(), PRESSED_HOVER)
-            .base(roles.window.foreground_muted.map(fill)),
+            .base([layer(SCROLLBAR_THUMB_ALPHA)])
+            .base(edge),
         SCROLLBAR_THUMB_WIDTH,
     )
-    .rule(
-        RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
-        [fill(c.scrollbar_thumb_hover)],
-    )
+    .rule(hovered(), [layer(SCROLLBAR_THUMB_HOVER_ALPHA)])
     .rule(
         RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
-        [fill(c.scrollbar_thumb_pressed)],
+        [layer(SCROLLBAR_THUMB_PRESSED_ALPHA)],
     )
     .build();
     ScrollbarWidget::new(
@@ -2811,25 +3084,24 @@ fn scrollbar(c: &SchemeColors, roles: &ColorRoles, overlay: bool) -> ScrollbarWi
     )
 }
 
-/// The tooltip: the tooltip's colours, the default corners and border
-/// (`resolve_border_inheritance`), padded and of a greatest width.
-fn tooltip(roles: &ColorRoles, typography: &Typography, layout: &LayoutMetrics) -> TooltipWidget {
+/// The tooltip: the tooltip's colours and its own outline, the default
+/// corners (`resolve_border_inheritance`), padded and of a greatest width.
+fn tooltip(
+    c: &SchemeColors,
+    roles: &ColorRoles,
+    typography: &Typography,
+    layout: &LayoutMetrics,
+) -> TooltipWidget {
     let mut panel = PartStyle::default();
-    for prop in roles
-        .tooltip
-        .background
-        .map(fill)
-        .into_iter()
-        .chain([
-            corners(layout.corner_radius),
-            PartProp::Padding(Edges::symmetric(
-                TOOLTIP_PADDING_VERTICAL,
-                TOOLTIP_PADDING_HORIZONTAL,
-            )),
-            PartProp::MaxSize([Some(TOOLTIP_MAX_WIDTH), None]),
-        ])
-        .chain(border(roles, layout.border_width))
-    {
+    for prop in roles.tooltip.background.map(fill).into_iter().chain([
+        corners(layout.corner_radius),
+        PartProp::Padding(Edges::symmetric(
+            TOOLTIP_PADDING_VERTICAL,
+            TOOLTIP_PADDING_HORIZONTAL,
+        )),
+        PartProp::MaxSize([Some(TOOLTIP_MAX_WIDTH), None]),
+        stroke(layout.border_width, c.tooltip_border),
+    ]) {
         panel.apply(&prop);
     }
     TooltipWidget::new(
@@ -2842,14 +3114,12 @@ fn tooltip(roles: &ColorRoles, typography: &Typography, layout: &LayoutMetrics) 
 /// The window: its frame in the window's background (0.7.2:
 /// `window.background_color` is `defaults.background_color` where unstated)
 /// with the default border and the large corners
-/// (`resolve_border_inheritance`); the active title bar in its own colour,
-/// else the view's background (0.7.2: `window.title_bar_background` is
-/// `defaults.surface_color` where unstated); the inactive one in its own
-/// colour; the title in the UI font at its weight, in the window's text,
-/// active or not (0.7.2: `window.inactive_title_bar_text_color` is
-/// `window.title_bar_font.color` where unstated), with the system's title
-/// bar font `title_font` laid over it where given ([`laid_over`]; 0.7.2's
-/// reader states `window.title_bar_font`).
+/// (`resolve_border_inheritance`); the title bar in the window's background,
+/// the active one in a palette's own colour where it states one; the title in
+/// the UI font at its weight, in the window's text, an inactive window's at
+/// [`BACKDROP_OPACITY`] of it, with the system's title bar font `title_font`
+/// laid over it where given ([`laid_over`]; 0.7.2's reader states
+/// `window.title_bar_font`).
 fn window(
     c: &SchemeColors,
     roles: &ColorRoles,
@@ -2870,16 +3140,20 @@ fn window(
     {
         frame.apply(&prop);
     }
-    let title_bar_fill = if active {
-        c.title_bar_background.or(roles.view.background)
+    let (title_bar_fill, title_color) = if active {
+        (
+            c.title_bar_background.unwrap_or(c.window_background),
+            c.window_foreground,
+        )
     } else {
-        Some(c.window_background)
+        (
+            c.window_background,
+            layer_of(c.window_foreground, BACKDROP_OPACITY),
+        )
     };
     let mut title_bar = PartStyle::default();
-    if let Some(color) = title_bar_fill {
-        title_bar.apply(&fill(color));
-    }
-    let mut title = label(&typography.body, Some(c.window_foreground));
+    title_bar.apply(&fill(title_bar_fill));
+    let mut title = label(&typography.body, Some(title_color));
     title.weight = WINDOW_TITLE_WEIGHT;
     let title = laid_over(title, title_font, units);
     WindowChrome::new(
@@ -2896,38 +3170,33 @@ fn window(
     )
 }
 
-/// The text field, and with `padding` and no least height the text area
-/// (0.7.2's `text_area.border` takes the field's colour, radius, width and
-/// shadow where unstated, `resolve_widget_to_widget`): `$button_color` with
-/// no outline at rest, in the default border colour; the default corners; no
-/// shadow; focused, the outline in the focus ring's colour
-/// (`input.focus_border_color`); the window's text, the disabled text's
-/// colour when disabled (0.7.2: `input.disabled_text_color` is
-/// `defaults.disabled_text_color` where unstated); the placeholder's own
-/// colour.
-fn input(
+/// The text field's box: `$button_color` with no outline at rest, in the
+/// default border colour; the default corners; no shadow; padded, of a least
+/// height; focused, the outline in the focus ring's colour
+/// (`input.focus_border_color`).
+fn input_field(
     c: &SchemeColors,
     roles: &ColorRoles,
-    typography: &Typography,
     layout: &LayoutMetrics,
-    padding: Edges,
-    min_height: Option<f32>,
-) -> InputWidget {
+) -> RuleSet<PartStyle, PartProp, Option<InputVariant>> {
     // `input.background_color`: platform-facts.md §2.4 background_color: an entry fills with
     // $button_color, `color-mix(in srgb, currentColor 10%, transparent)` (_entries.scss:9,
     // _buttons.scss:1 at libadwaita 1.10.0), the window text at BUTTON_ALPHA, translucent over
     // what lies behind as libadwaita's `background-color` is, where 0.7.2 stated it laid over the
     // window.
-    let field = RuleBuilder::new(PartStyle::default())
-        .base([fill(c.row_foreground.mul_alpha(BUTTON_ALPHA))])
+    RuleBuilder::new(PartStyle::default())
+        .base([fill(c.window_foreground.mul_alpha(BUTTON_ALPHA))])
         .base(border(roles, INPUT_BORDER_WIDTH))
         .base([
             corners(layout.corner_radius),
             // `input.border.shadow_enabled`: platform-facts.md §2.4 border.shadow_enabled: no shadow
             PartProp::Shadows(None),
-            PartProp::Padding(padding),
+            PartProp::Padding(Edges::symmetric(
+                INPUT_PADDING_VERTICAL,
+                INPUT_PADDING_HORIZONTAL,
+            )),
+            PartProp::MinSize([None, Some(INPUT_MIN_HEIGHT)]),
         ])
-        .base(min_height.map(|height| PartProp::MinSize([None, Some(height)])))
         // Hovered and pressed, the outline as at rest: an entry has no :hover or :active rule
         // (_entries.scss:1-60 at libadwaita 1.10.0); the click focuses it, and its focus ring is
         // FOCUSED's (:focus-within, _entries.scss:17; _drawing.scss:12-22).
@@ -2944,7 +3213,42 @@ fn input(
             RuleSelector::on(WidgetState::FOCUSED),
             [stroke(INPUT_BORDER_WIDTH, roles.focus_ring)],
         )
-        .build();
+        .build()
+}
+
+/// The text area's box: the view's background, square, with no outline, no
+/// shadow and no focus ring of its own, in every state.
+fn text_area_field(c: &SchemeColors) -> RuleSet<PartStyle, PartProp, Option<InputVariant>> {
+    RuleBuilder::new(PartStyle::default())
+        // `text_area.background_color`, `text_area.border`: gnome.md 3.17: a text view is a
+        // `.view` (gtktextview.c:1999 at GTK 4.24.1), which fills var(--view-bg-color) and draws
+        // no frame (_views.scss:1-4, :20-45 at libadwaita 1.10.0); gnome-rows.md GN-40 (measured):
+        // #ffffff / #1d1d20, no frame and no ring when focused
+        .base([
+            fill(c.view_background),
+            PartProp::Stroke(Stroke::None),
+            PartProp::Corners(Corners::NONE),
+            PartProp::Shadows(None),
+            PartProp::Padding(Edges::symmetric(
+                TEXT_AREA_PADDING_VERTICAL,
+                TEXT_AREA_PADDING_HORIZONTAL,
+            )),
+            PartProp::Focus(None),
+        ])
+        .build()
+}
+
+/// The text field, and the text area, in the box `field` ([`input_field`],
+/// [`text_area_field`]): the window's text, the disabled text's colour when
+/// disabled (0.7.2: `input.disabled_text_color` is
+/// `defaults.disabled_text_color` where unstated); the placeholder the
+/// window's text dimmed.
+fn input(
+    c: &SchemeColors,
+    roles: &ColorRoles,
+    typography: &Typography,
+    field: RuleSet<PartStyle, PartProp, Option<InputVariant>>,
+) -> InputWidget {
     // Hovered and pressed, the text as at rest: an entry has no :hover or :active rule of its
     // own, only its icons' opacity (_entries.scss:1-60 at libadwaita 1.10.0).
     let text = RuleBuilder::new(label(&typography.body, Some(c.window_foreground)))
@@ -2961,7 +3265,7 @@ fn input(
         )
         .build();
     let placeholder = RuleBuilder::new(TextStyle::default())
-        .base([TextProp::Color(c.placeholder)])
+        .base([TextProp::Color(layer_of(c.window_foreground, DIM_OPACITY))])
         .build();
     InputWidget::new(
         WidgetOrigin::Native,
@@ -2976,8 +3280,9 @@ fn input(
 
 /// The link: a transparent background, at rest and under the pointer; the
 /// link colour (0.7.2: `link.font.color` and `visited_text_color` are
-/// `defaults.link_color` where unstated) in every state, underlined.
-fn link(roles: &ColorRoles, typography: &Typography) -> LinkWidget {
+/// `defaults.link_color` where unstated), hovered and pressed its own,
+/// disabled the window's text, faint; underlined.
+fn link(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> LinkWidget {
     let container = RuleBuilder::new(PartStyle::default())
         .base([fill(LINK_BACKGROUND)])
         .rule(
@@ -2985,9 +3290,12 @@ fn link(roles: &ColorRoles, typography: &Typography) -> LinkWidget {
             [fill(LINK_BACKGROUND)],
         )
         .build();
-    // `link.hover_text_color`, `active_text_color`: 0.7.2 adwaita.toml (uncited);
-    // `disabled_text_color`: platform-facts.md (§2.1.6), the enabled link colour, at
-    // `disabled_opacity`; each stated for its state (spec §2, `from_state`).
+    // `link.hover_text_color`: the constant's citation; `link.active_text_color`: no row names a
+    // pressed colour, and a pressed control keeps the pointer's state too (gnome-rows.md GN-84.9,
+    // measured: the flags ACTIVE and PRELIGHT). `link.disabled_text_color`: measured/gnome.md R6:
+    // a disabled link button's text is rgba(0,0,6,0.4) / rgba(255,255,255,0.5), the window's text
+    // at the disabled opacity, under an opacity of 0.3; the model states a link no opacity, so its
+    // colour is the two together. Each stated for its state (spec §2, `from_state`).
     let label = RuleBuilder::new(label(&typography.body, Some(roles.link)))
         .base([TextProp::Decoration(TextDecoration {
             kind: LINK_DECORATION,
@@ -2998,22 +3306,35 @@ fn link(roles: &ColorRoles, typography: &Typography) -> LinkWidget {
             [
                 RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
                 RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
-                RuleSelector::on(WidgetState::DISABLED),
             ],
-            [TextProp::Color(roles.link)],
+            [TextProp::Color(c.link_hover)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [TextProp::Color(layer_of(
+                c.window_foreground,
+                roles.disabled_opacity * STRONG_DISABLED_OPACITY,
+            ))],
         )
         .build();
     LinkWidget::new(WidgetOrigin::Native, container, label)
 }
 
-/// The slider: a groove in the muted foreground (0.7.2: `slider.track_color`
-/// is `defaults.muted_color` where unstated) of an exact thickness, its
-/// filled part in the accent (`slider.fill_color` is `defaults.accent_color`
+/// The slider: a groove in the window's text, translucent, stronger hovered,
+/// of an exact thickness, its filled part in the accent (`slider.fill_color` is `defaults.accent_color`
 /// where unstated), the handle in `$slider_color` and its hover colour.
 fn slider(c: &SchemeColors, roles: &ColorRoles) -> SliderWidget {
+    // `slider.track_color`: gnome.md 3.8: $trough_color, hovered $trough_hover_color
+    // (_scale.scss:4, :62-64 at libadwaita 1.10.0); gnome-rows.md GN-43 (measured): fg 15 %,
+    // hovered 20 %
     let track = across(
-        RuleBuilder::new(PartStyle::default()).base(roles.window.foreground_muted.map(fill)),
+        RuleBuilder::new(PartStyle::default())
+            .base([fill(layer_of(c.window_foreground, TROUGH_ALPHA))]),
         SLIDER_TRACK_HEIGHT,
+    )
+    .rule(
+        RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+        [fill(layer_of(c.window_foreground, TROUGH_HOVER_ALPHA))],
     )
     .build();
     let active_track = RuleBuilder::new(PartStyle::default())
@@ -3046,14 +3367,15 @@ fn slider(c: &SchemeColors, roles: &ColorRoles) -> SliderWidget {
     )
 }
 
-/// The progress bar: a groove in the muted foreground (0.7.2:
-/// `progress_bar.track_color` is `defaults.muted_color` where unstated) with
-/// no outline, in the default border colour, the default corners, unpadded,
-/// of an exact height and a least length; the progress in the accent
+/// The progress bar: a groove in the window's text, translucent, with no
+/// outline, in the default border colour, the default corners, unpadded, of
+/// an exact height and a least length; the progress in the accent
 /// (`progress_bar.fill_color` is `defaults.accent_color` where unstated).
-fn progress_bar(roles: &ColorRoles, layout: &LayoutMetrics) -> ProgressBarWidget {
+fn progress_bar(c: &SchemeColors, roles: &ColorRoles, layout: &LayoutMetrics) -> ProgressBarWidget {
     let track = RuleBuilder::new(PartStyle::default())
-        .base(roles.window.foreground_muted.map(fill))
+        // `progress_bar.track_color`: gnome.md 3.8: $trough_color (_progress-bar.scss:27-28 at
+        // libadwaita 1.10.0); gnome-rows.md GN-44 (measured): fg 15 %
+        .base([fill(layer_of(c.window_foreground, TROUGH_ALPHA))])
         .base(border(roles, PROGRESS_BAR_BORDER_WIDTH))
         .base([
             corners(layout.corner_radius),
@@ -3118,15 +3440,14 @@ fn spinner(roles: &ColorRoles) -> SpinnerWidget {
     )
 }
 
-/// The menu: its panel in the window's background (0.7.2:
-/// `menu.background_color` is `defaults.background_color` where unstated);
-/// items of an exact height, padded, their hover fill; the window's text,
+/// The menu: its panel a popover's, padded; items of an exact height,
+/// padded, their hovered and pressed fills; the window's text,
 /// which a hovered item keeps (`menu.hover_text_color`), the disabled text's
 /// colour when disabled (0.7.2: `menu.disabled_text_color` is
 /// `defaults.disabled_text_color` where unstated); icons at the toolbar's size
 /// (0.7.2: `menu.icon_size` is `defaults.icon_sizes.toolbar` where
-/// unstated); separators in the default border colour (0.7.2:
-/// `menu.separator_color` is `defaults.border.color` where unstated).
+/// unstated); separators in libadwaita's translucent border colour, a room
+/// above and below.
 fn menu(
     c: &SchemeColors,
     roles: &ColorRoles,
@@ -3134,7 +3455,10 @@ fn menu(
     direction: Direction,
 ) -> MenuWidget {
     let panel = RuleBuilder::new(PartStyle::default())
-        .base(roles.window.background.map(fill))
+        .base([
+            fill(c.popover_background),
+            PartProp::Padding(Edges::all(MENU_PANEL_PADDING)),
+        ])
         .build();
     let item = RuleBuilder::new(PartStyle::default())
         .base([
@@ -3147,11 +3471,16 @@ fn menu(
         ])
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
-            [fill(c.menu_hover)],
+            [fill(layer_of(c.window_foreground, MENU_HOVER_ALPHA))],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            [fill(layer_of(c.window_foreground, MENU_PRESSED_ALPHA))],
         )
         .build();
-    // `menu.hover_text_color`: 0.7.2 adwaita.toml (uncited), stated for `HOVER` (spec §2,
-    // `from_state`), before the disabled rule.
+    // `menu.hover_text_color`: gnome.md 1.1: an item's :hover sets no text colour
+    // (_menus.scss:141-148 at libadwaita 1.10.0), stated for `HOVER` (spec §2, `from_state`),
+    // before the disabled rule.
     let item_label = RuleBuilder::new(label(&typography.body, Some(c.window_foreground)))
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
@@ -3166,7 +3495,10 @@ fn menu(
         .base([IconProp::Size(ICON_TOOLBAR)])
         .build();
     let separator = RuleBuilder::new(PartStyle::default())
-        .base(roles.window.border.map(fill))
+        .base([
+            fill(c.menu_separator),
+            PartProp::Margin(Edges::symmetric(MENU_SEPARATOR_MARGIN, 0.0)),
+        ])
         .build();
     MenuWidget::new(
         WidgetOrigin::Native,
@@ -3183,8 +3515,9 @@ fn menu(
 
 /// The menu bar: no fill of its own, a line under its titles in the border
 /// colour, its titles padded and edge to edge (the GNOME black-box row
-/// GN-48); their looks unstated.
-fn menu_bar(roles: &ColorRoles) -> MenuBarWidget {
+/// GN-48), hovered and open filled as a hovered menu item; their labels
+/// unstated.
+fn menu_bar(c: &SchemeColors, roles: &ColorRoles) -> MenuBarWidget {
     let bar = RuleBuilder::new(PartStyle::default())
         // `menu_bar.bar` fill, padding and stroke: gnome-black-box.md GN-48 and the section "Read
         // again from the dumps" (a GtkPopoverMenuBar's boxes and render nodes, light and dark): no
@@ -3206,6 +3539,15 @@ fn menu_bar(roles: &ColorRoles) -> MenuBarWidget {
             MENU_BAR_ITEM_PADDING_VERTICAL,
             MENU_BAR_ITEM_PADDING_HORIZONTAL,
         ))])
+        // gnome.md E14; gnome-rows.md GN-83.14 (measured): #00000614 / #ffffff1a on the title's
+        // box, with the pointer on it and with its menu open
+        .rules(
+            [
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::OPEN).except(WidgetState::DISABLED),
+            ],
+            [fill(layer_of(c.window_foreground, MENU_HOVER_ALPHA))],
+        )
         .build();
     MenuBarWidget::new(
         WidgetOrigin::Native,
@@ -3247,7 +3589,7 @@ fn tab(
             PartProp::Padding(Edges::symmetric(0.0, TAB_BAR_PADDING_HORIZONTAL)),
             bottom_line(
                 TAB_BAR_LINE_WIDTH,
-                layer_of(c.row_foreground, bar_line_alpha),
+                layer_of(c.window_foreground, bar_line_alpha),
             ),
         ])
         .build();
@@ -3317,15 +3659,15 @@ fn tab(
                     .except(WidgetState::SELECTED),
             ],
             [
-                fill(layer_of(c.row_foreground, hover_line_alpha)),
+                fill(layer_of(c.window_foreground, hover_line_alpha)),
                 PartProp::MinSize([None, Some(TAB_INDICATOR_WIDTH)]),
                 PartProp::MaxSize([None, Some(TAB_INDICATOR_WIDTH)]),
             ],
         )
         .build();
-    // `tab.active_text_color`, `hover_text_color`: 0.7.2 adwaita.toml (uncited), each stated for
-    // its state (spec §2, `from_state`); pressed the same: a notebook tab's :hover and :active
-    // set only background-color (_notebook.scss:127-129 at libadwaita 1.10.0).
+    // `tab.active_text_color`, `hover_text_color`: gnome.md 1.1, each stated for its state (spec
+    // §2, `from_state`); pressed the same: a notebook tab's :hover and :active set only
+    // background-color (_notebook.scss:127-129 at libadwaita 1.10.0).
     let tab_label = RuleBuilder::new(label(&typography.body, Some(c.window_foreground)))
         .rules(
             [
@@ -3377,7 +3719,7 @@ fn tab(
     // unchanged hovered and pressed; at the strip's end under an opacity 0.3
     tabs.scroll_arrow = RuleBuilder::new(IconStyle::default())
         .base([
-            IconProp::Color(c.row_foreground),
+            IconProp::Color(c.window_foreground),
             IconProp::Size(TAB_SCROLL_ARROW_SIZE),
         ])
         .rule(
@@ -3391,9 +3733,9 @@ fn tab(
 /// The toolbar: the window's background (0.7.2: `toolbar.background_color`
 /// is `defaults.background_color` where unstated) with no outline, in the
 /// default border colour, no corners stated, no shadow, padded; its
-/// buttons' hovered, pressed and checked layers; icons at the toolbar's size
-/// (0.7.2: `toolbar.icon_size` is `defaults.icon_sizes.toolbar` where
-/// unstated).
+/// buttons' hovered, pressed and checked layers, a disabled button's label
+/// and icon faint; icons at the toolbar's size (0.7.2: `toolbar.icon_size` is
+/// `defaults.icon_sizes.toolbar` where unstated).
 fn toolbar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> ToolbarWidget {
     let bar = RuleBuilder::new(PartStyle::default())
         .base(roles.window.background.map(fill))
@@ -3423,25 +3765,67 @@ fn toolbar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Too
         ])
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
-            [fill(layer_of(c.row_foreground, TOOLBAR_BUTTON_HOVER_ALPHA))],
+            [fill(layer_of(
+                c.window_foreground,
+                TOOLBAR_BUTTON_HOVER_ALPHA,
+            ))],
         )
         .rule(
             RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(layer_of(
-                c.row_foreground,
+                c.window_foreground,
                 TOOLBAR_BUTTON_PRESSED_ALPHA,
             ))],
         )
         .rule(
             RuleSelector::on(WidgetState::CHECKED),
             [fill(layer_of(
-                c.row_foreground,
+                c.window_foreground,
                 TOOLBAR_BUTTON_CHECKED_ALPHA,
             ))],
         )
+        // Checked and hovered or pressed, the flat button's $selected_hover_color and
+        // $selected_active_color: gnome.md 1.36 (_buttons.scss:262-269, _colors.scss:271-272 at
+        // libadwaita 1.10.0); gnome-rows.md GN-51 (measured): 13 and 19 %.
+        .rule(
+            RuleSelector::on(WidgetState::CHECKED | WidgetState::HOVER)
+                .except(WidgetState::DISABLED),
+            [fill(layer_of(
+                c.window_foreground,
+                FLAT_CHECKED_HOVER_ALPHA,
+            ))],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED)
+                .except(WidgetState::DISABLED),
+            [fill(layer_of(
+                c.window_foreground,
+                FLAT_CHECKED_PRESSED_ALPHA,
+            ))],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::CHECKED | WidgetState::DISABLED),
+            [fill(layer_of(
+                c.window_foreground,
+                TOOLBAR_BUTTON_CHECKED_ALPHA * roles.disabled_opacity,
+            ))],
+        )
         .build();
+    // Disabled, the button at 0.3 of its opacity, checked at the disabled opacity (gnome.md 3.23;
+    // measured/gnome.md 4d, `toolbar__btn_disabled`, `toolbar__checked_disabled`). The model states
+    // a tool bar no opacity of its own, so its colours are the faded ones.
+    let disabled = layer_of(c.window_foreground, STRONG_DISABLED_OPACITY);
+    let checked_disabled = layer_of(c.window_foreground, roles.disabled_opacity);
     let button_icon = RuleBuilder::new(IconStyle::default())
         .base([IconProp::Size(ICON_TOOLBAR)])
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [IconProp::Color(disabled)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED | WidgetState::CHECKED),
+            [IconProp::Color(checked_disabled)],
+        )
         .build();
     // Hovered and pressed, the label as at rest: a raised button's :hover and :active
     // (_buttons.scss:35-42 at libadwaita 1.10.0) and a flat one's (:250-257; a toolbar flattens
@@ -3455,6 +3839,14 @@ fn toolbar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Too
         button,
         RuleBuilder::new(button_label)
             .rules(selectors, color)
+            .rule(
+                RuleSelector::on(WidgetState::DISABLED),
+                [TextProp::Color(disabled)],
+            )
+            .rule(
+                RuleSelector::on(WidgetState::DISABLED | WidgetState::CHECKED),
+                [TextProp::Color(checked_disabled)],
+            )
             .build(),
         button_icon,
         RuleBuilder::new(PartStyle::default()).build(),
@@ -3537,7 +3929,7 @@ fn sidebar(
     let item = RuleBuilder::new(PartStyle::default())
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
-            [fill(c.sidebar_hover)],
+            [fill(c.hover_layer)],
         )
         .rule(
             RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
@@ -3600,16 +3992,16 @@ fn popover(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) ->
 
 /// The switch: a track of exact sizes and corners, off and on (0.7.2:
 /// `switch.checked_background` is `defaults.accent_color` where unstated),
-/// with their hover colours; a thumb of an exact diameter, its colour when
-/// off where stated, else its colour when on (0.7.2's fallback of
-/// `unchecked_thumb_background`). 0.7.2 states no outline for either ("`None`
+/// with their hover colours; a thumb of an exact diameter and with a shadow,
+/// its colour when off where stated, else its colour when on (0.7.2's
+/// fallback of `unchecked_thumb_background`), hovered the on one's. 0.7.2 states no outline for either ("`None`
 /// draws no outline"). Its label [`switch_label`], `AdwSwitchRow`'s title,
 /// before the track, at least [`SWITCH_LABEL_GAP`] from it, the title taking
 /// the row's free width.
 fn switch(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> SwitchWidget {
     let size = [Some(SWITCH_TRACK_WIDTH), Some(SWITCH_TRACK_HEIGHT)];
     let [checked_hover, checked_pressed] = checked_layers(roles);
-    let trough = c.row_foreground.mul_alpha(TROUGH_ALPHA);
+    let trough = c.window_foreground.mul_alpha(TROUGH_ALPHA);
     let track = RuleBuilder::new(PartStyle::default())
         .base([
             fill(trough),
@@ -3625,7 +4017,7 @@ fn switch(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Swit
         )
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
-            [fill(c.row_foreground.mul_alpha(TROUGH_HOVER_ALPHA))],
+            [fill(c.window_foreground.mul_alpha(TROUGH_HOVER_ALPHA))],
         )
         // An on switch hovered and pressed: libadwaita's layers over the accent
         // ([`checked_layers`]; `&:checked { &:hover …; &:active … }`, _switch.scss:41-46 at
@@ -3660,9 +4052,16 @@ fn switch(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Swit
         .base([
             fill(c.switch_thumb_off.unwrap_or(c.switch_thumb)),
             PartProp::Stroke(Stroke::None),
+            PartProp::Shadows(Some(Arc::from([SWITCH_THUMB_SHADOW]))),
             PartProp::MinSize([Some(SWITCH_THUMB_DIAMETER); 2]),
             PartProp::MaxSize([Some(SWITCH_THUMB_DIAMETER); 2]),
         ])
+        // Hovered, $slider_hover_color, white, the on thumb's: gnome.md 3.19 (_switch.scss:36-39
+        // at libadwaita 1.10.0).
+        .rule(
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [fill(c.switch_thumb)],
+        )
         // The on thumb's diameter, `switch.thumb_diameter` (the constant's citation), stated for
         // `CHECKED` (spec §2, `from_state`).
         .rule(
@@ -3708,35 +4107,37 @@ fn switch_label(c: &SchemeColors, typography: &Typography) -> RuleSet<TextStyle,
         RuleSelector::on(WidgetState::CHECKED),
         RuleSelector::on(WidgetState::DISABLED),
     ];
-    RuleBuilder::new(label(&typography.body, Some(c.row_foreground)))
-        .rules(same, [TextProp::Color(c.row_foreground)])
+    RuleBuilder::new(label(&typography.body, Some(c.window_foreground)))
+        .rules(same, [TextProp::Color(c.window_foreground)])
         .build()
 }
 
-/// The dialog: its panel in the dialog's background where a palette states
-/// it (`dialog_bg_color`), else the window's (0.7.2's
-/// `dialog.background_color` where unstated, `resolve_safety_nets`) with the
-/// default border (`resolve_border_inheritance`), its own corners, padding
-/// and size limits; its title in the UI font at `title_size` (the preset's,
-/// or derived from the system's UI font, [`title_size`]) and its own weight,
-/// its body in the UI font (0.7.2: `dialog.title_font` and `body_font` are
-/// `defaults.font` where unstated).
+/// The dialog's title: the UI font at `size` (the preset's, or derived from
+/// the system's UI font, [`title_size`]) and its own weight (0.7.2:
+/// `dialog.title_font` is `defaults.font` where unstated).
+fn dialog_title(typography: &Typography, size: FontSize, units: FontUnits) -> TextStyle {
+    let mut title = label(&typography.body, None);
+    title.size_px = font_px(size, units);
+    title.defined_size = Some(size);
+    title.weight = DIALOG_TITLE_WEIGHT;
+    title
+}
+
+/// The dialog: its panel in the dialog's background with the default border
+/// (`resolve_border_inheritance`), its own corners, padding and size limits;
+/// its `title` ([`dialog_title`]), its body in the UI font (0.7.2:
+/// `dialog.body_font` is `defaults.font` where unstated).
 fn dialog(
+    background: Color,
     roles: &ColorRoles,
     typography: &Typography,
-    title_size: FontSize,
-    units: FontUnits,
+    title: TextStyle,
     layout: &LayoutMetrics,
     direction: Direction,
     motion: Motion,
 ) -> DialogWidget {
     let mut panel = PartStyle::default();
-    for prop in roles
-        .dialog
-        .background
-        .or(roles.window.background)
-        .map(fill)
-        .into_iter()
+    for prop in std::iter::once(fill(background))
         .chain(border(roles, layout.border_width))
         .chain([
             corners(DIALOG_CORNER_RADIUS),
@@ -3755,10 +4156,6 @@ fn dialog(
     {
         panel.apply(&prop);
     }
-    let mut title = label(&typography.body, None);
-    title.size_px = font_px(title_size, units);
-    title.defined_size = Some(title_size);
-    title.weight = DIALOG_TITLE_WEIGHT;
     let mut icon = IconStyle::default();
     icon.apply(&IconProp::Size(DIALOG_ICON_SIZE));
     DialogWidget::new(
@@ -3775,7 +4172,7 @@ fn dialog(
 
 /// The combo box: `$button_color` with no outline, in the default border
 /// colour, the default corners, no shadow, padded, of least sizes, its hover
-/// fill; the window's text, the disabled text's colour when disabled (0.7.2:
+/// fill; a button's label, the disabled text's colour when disabled (0.7.2:
 /// `combo_box.disabled_text_color` is `defaults.disabled_text_color` where
 /// unstated); its arrow's size.
 fn combo_box(
@@ -3790,7 +4187,7 @@ fn combo_box(
     // _dropdowns.scss:1-12 adds no fill): the window text at BUTTON_ALPHA, BUTTON_HOVER_ALPHA and
     // BUTTON_PRESSED_ALPHA, translucent over what lies behind as libadwaita's `background-color`
     // is, where 0.7.2 stated the rest fill laid over the window and an uncited hover solid.
-    let layer = |alpha: f32| fill(c.row_foreground.mul_alpha(alpha));
+    let layer = |alpha: f32| fill(c.window_foreground.mul_alpha(alpha));
     let field = RuleBuilder::new(PartStyle::default())
         .base([layer(BUTTON_ALPHA)])
         .base(border(roles, COMBO_BOX_BORDER_WIDTH))
@@ -3823,7 +4220,7 @@ fn combo_box(
         .build();
     // Hovered and pressed, the label as at rest: no button rule sets `color` under :hover or
     // :active (_buttons.scss:28-56).
-    let rest_label = label(&typography.body, None);
+    let rest_label = button_label(typography, c.window_foreground);
     let (selectors, color) =
         rest_color_rules(&rest_label, [WidgetState::HOVER, WidgetState::PRESSED]);
     let label = RuleBuilder::new(rest_label)
@@ -3850,7 +4247,7 @@ fn combo_box(
 /// The segmented control: a track of `$button_color` with no outline, the
 /// default corners, no shadow, padded around its segments; segments of a
 /// least height, padded, their hover fill and the selected one's own fill
-/// and text.
+/// and text, a button's label, disabled [`strongly_disabled`].
 fn segmented_control(
     c: &SchemeColors,
     roles: &ColorRoles,
@@ -3865,7 +4262,7 @@ fn segmented_control(
     // 0.7.2 stated it laid over the window.
     let track = RuleBuilder::new(PartStyle::default())
         .base([
-            fill(c.row_foreground.mul_alpha(BUTTON_ALPHA)),
+            fill(c.window_foreground.mul_alpha(BUTTON_ALPHA)),
             // `segmented_control.border.color`, `segmented_control.border.line_width`:
             // platform-facts.md (§2.25): none; AdwToggleGroup sets no `border`, its inset line is
             // drawn only under `prefers-contrast: more` (_toggle-group.scss:9-27 at libadwaita
@@ -3912,7 +4309,10 @@ fn segmented_control(
         // TOOLBAR_BUTTON_HOVER_ALPHA, where 0.7.2 stated an uncited solid.
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
-            [fill(layer_of(c.row_foreground, TOOLBAR_BUTTON_HOVER_ALPHA))],
+            [fill(layer_of(
+                c.window_foreground,
+                TOOLBAR_BUTTON_HOVER_ALPHA,
+            ))],
         )
         // Pressed: AdwToggleGroup's toggle :active, $active_color, the window text at 16 %
         // (_toggle-group.scss:69-70, _colors.scss:269 at libadwaita 1.10.0), the toolbar's
@@ -3920,7 +4320,7 @@ fn segmented_control(
         .rule(
             RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(layer_of(
-                c.row_foreground,
+                c.window_foreground,
                 TOOLBAR_BUTTON_PRESSED_ALPHA,
             ))],
         )
@@ -3930,8 +4330,9 @@ fn segmented_control(
         )
         .build();
     // Hovered and pressed, the label as at rest: the toggle sets `color` only when :checked
-    // (_toggle-group.scss:65-81).
-    let rest_label = label(&typography.body, None);
+    // (_toggle-group.scss:65-81). Disabled, at 0.3 of its opacity, the group's track and the
+    // selected toggle's fill at half (gnome.md E8, measured).
+    let rest_label = button_label(typography, c.window_foreground);
     let (selectors, color) =
         rest_color_rules(&rest_label, [WidgetState::HOVER, WidgetState::PRESSED]);
     let label = RuleBuilder::new(rest_label)
@@ -3939,6 +4340,20 @@ fn segmented_control(
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
             [TextProp::Color(c.segment_selected_foreground)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [TextProp::Color(strongly_disabled(
+                c.window_foreground,
+                roles,
+            ))],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED | WidgetState::SELECTED),
+            [TextProp::Color(strongly_disabled(
+                c.segment_selected_foreground,
+                roles,
+            ))],
         )
         .build();
     // The line between toggles: AdwToggleGroup's `> separator` (_toggle-group.scss:141-159 at
@@ -3963,13 +4378,30 @@ fn segmented_control(
 
 /// The card: its fill where stated, else the view's background (0.7.2:
 /// `card.background_color` is `defaults.surface_color` where unstated), its
-/// corners, and no outline.
+/// corners, its own focus ring, and no outline; hovered and pressed, as an
+/// activatable card, a layer of the window's text over its fill.
 fn card(c: &SchemeColors, roles: &ColorRoles) -> CardWidget {
+    let background = c.card_background.unwrap_or(c.view_background);
+    let layer = |alpha: f32| fill(layer_of(c.window_foreground, alpha).composite_over(background));
     let container = RuleBuilder::new(PartStyle::default())
-        .base(c.card_background.or(roles.view.background).map(fill))
         // platform-facts.md (§2.26) border.color, border.line_width: none; `.card` sets no border,
         // its outline is the first of its box shadows (_misc.scss:201-208 at libadwaita 1.10.0)
-        .base([corners(CARD_CORNER_RADIUS), PartProp::Stroke(Stroke::None)])
+        .base([
+            fill(background),
+            corners(CARD_CORNER_RADIUS),
+            PartProp::Stroke(Stroke::None),
+            focus_ring(roles, CARD_FOCUS_RING_OFFSET),
+        ])
+        // gnome.md E13; gnome-rows.md GN-53, GN-83.14 (measured): fg 4 % hovered, 8 % pressed
+        // over the card's fill
+        .rule(
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [layer(VIEW_HOVER_ALPHA)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            [layer(CARD_PRESSED_ALPHA)],
+        )
         .build();
     CardWidget::new(WidgetOrigin::Native, container)
 }
@@ -3977,7 +4409,8 @@ fn card(c: &SchemeColors, roles: &ColorRoles) -> CardWidget {
 /// The expander: the boxed list's fill, outline, corners and shadows, the
 /// card's; a header of a least
 /// height, padded, its hover fill, its own focus ring 1 px inside it; the
-/// arrow's size and colour, side and gap; the content unindented; the frame
+/// arrow's size, side and gap, its colour the dimmed text's, open the
+/// accent's standalone one; the content unindented; the frame
 /// drawn.
 fn expander(
     c: &SchemeColors,
@@ -4007,7 +4440,7 @@ fn expander(
         ])
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
-            [fill(c.row_hover)],
+            [fill(layer_of(c.window_foreground, BOXED_ROW_HOVER_ALPHA))],
         )
         // Pressed: the header is a %boxed_list_row (_lists.scss:524-526), whose activatable
         // :active fill is the text at 8 % (_lists.scss:352-360 at libadwaita 1.10.0).
@@ -4019,8 +4452,14 @@ fn expander(
     let arrow = RuleBuilder::new(IconStyle::default())
         .base([
             IconProp::Size(EXPANDER_ARROW_SIZE),
-            IconProp::Color(c.window_foreground),
+            IconProp::Color(layer_of(c.window_foreground, DIM_OPACITY)),
         ])
+        // Open, the arrow whole and in the accent's standalone colour: gnome.md 1.22
+        // (_lists.scss:408-415 at libadwaita 1.10.0).
+        .rule(
+            RuleSelector::on(WidgetState::OPEN),
+            [IconProp::Color(c.accent_standalone)],
+        )
         .build();
     // Hovered and pressed, the title as at rest: %boxed_list_row's :hover and :active set only
     // background-color (_lists.scss:352-360).

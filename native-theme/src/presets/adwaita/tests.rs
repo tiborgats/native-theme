@@ -112,7 +112,7 @@ fn the_notebook_s_arrows_and_the_status_bar_s_gap_are_gn_77_s_and_gn_76_s() {
             .scroll_button(WidgetState::HOVER | WidgetState::DISABLED);
         assert_eq!(end.fill, Paint::None);
         let arrow = theme.tab.scroll_arrow(WidgetState::NONE);
-        assert_eq!(arrow.color, colours.row_foreground);
+        assert_eq!(arrow.color, colours.window_foreground);
         assert_eq!(arrow.size, 16.0);
         assert_eq!(arrow.opacity, 1.0);
         let off = theme.tab.scroll_arrow(WidgetState::DISABLED);
@@ -261,13 +261,13 @@ fn under_high_contrast_the_default_border_is_the_text_at_half() {
             high.checkbox.indicator(WidgetState::NONE),
             high.radio.indicator(WidgetState::NONE),
         ] {
-            assert_eq!(indicator.stroke, Stroke::uniform(1.0, line));
+            assert_eq!(indicator.stroke, Stroke::uniform(2.0, line));
         }
-        // the tooltip's and the dialog's panel and the window's frame outline in the default
-        // border colour (0.7.2's `resolve_border_inheritance`, the preset's `border`), so at high
-        // contrast in its line too
+        // the dialog's panel and the window's frame outline in the default border colour
+        // (0.7.2's `resolve_border_inheritance`, the preset's `border`), so at high contrast in
+        // its line too; the tooltip's is its own, the same at high contrast (GN-69)
+        assert_eq!(high.tooltip, normal.tooltip);
         for (part, outline) in [
-            ("tooltip", &high.tooltip.panel.stroke),
             ("dialog", &high.dialog.panel.stroke),
             ("frame", &high.window.frame(WindowState::default()).stroke),
         ] {
@@ -280,6 +280,10 @@ fn under_high_contrast_the_default_border_is_the_text_at_half() {
             .resolve(&ctx.clone().with_contrast(Contrast::High));
         assert_eq!(laid.colors.window.border, Some(p.border));
         assert_eq!(laid.separator.color, line);
+        assert_eq!(
+            laid.menu.separator(WidgetState::NONE).fill,
+            Paint::Solid(p.border)
+        );
     }
 }
 
@@ -304,8 +308,8 @@ fn every_border_colour_is_the_text_at_the_border_opacity() {
             let ground = theme.colors.window.background.unwrap_or_default();
             // libadwaita's window text, `window_fg_color`
             let text = match ctx.scheme {
-                Scheme::Light => LIGHT.row_foreground,
-                Scheme::Dark => DARK.row_foreground,
+                Scheme::Light => LIGHT.window_foreground,
+                Scheme::Dark => DARK.window_foreground,
             };
             let want = over(text.mul_alpha(theme.layout.border_opacity), ground);
             let solid = |paint: &Paint| match paint {
@@ -407,17 +411,31 @@ fn the_preset_defines_the_normal_and_the_high_contrast() {
 
 #[test]
 fn the_constant_colours_are_their_8_bit_channels() {
-    assert_eq!(LIGHT.focus_ring.to_srgb8(), [0x04, 0x61, 0xbe, 0x80]);
+    assert_eq!(LIGHT.accent_standalone.to_srgb8(), [0x04, 0x61, 0xbe, 0xff]);
     assert_eq!(
         DARK.card_background.map(Color::to_srgb8),
         Some([0xff, 0xff, 0xff, 0x14])
     );
 }
 
+/// The standalone colours the preset states are what the kernel gives for its
+/// accent and its error, light and dark, as libadwaita shows them: the accent's
+/// (platform-facts.md §2.1.5) and the destructive button's text (GN-38, measured).
+#[test]
+fn the_standalone_constants_are_the_kernel_s() {
+    for scheme in [Scheme::Light, Scheme::Dark] {
+        let c = constants(scheme);
+        assert_eq!(standalone(c.accent, scheme), c.accent_standalone);
+        assert_eq!(standalone(c.error, scheme), c.error_standalone);
+    }
+}
+
 /// Under `Contrast::High` the focus ring, and the focused text field's
 /// outline with it, is the ring's colour at alpha 0.8, and the disabled
 /// opacity, the disabled switch label's too, is 0.4; nothing else changes
-/// but the lines the two tests before check.
+/// but the lines the two tests before check and the disabled colours that
+/// carry or allow for that opacity
+/// (`a_disabled_flat_button_link_and_toggle_are_at_0_3`).
 #[test]
 fn under_high_contrast_the_focus_ring_is_at_alpha_0_8() -> TestResult {
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
@@ -510,6 +528,7 @@ fn under_high_contrast_the_focus_ring_is_at_alpha_0_8() -> TestResult {
                 ),
                 (high.expander.header(state), normal.expander.header(state)),
                 (high.switch.track(state), normal.switch.track(state)),
+                (high.card.container(state), normal.card.container(state)),
             ];
             for (high_part, normal_part) in pairs {
                 assert_eq!(unringed(high_part), unringed(normal_part), "{state:?}");
@@ -520,6 +539,14 @@ fn under_high_contrast_the_focus_ring_is_at_alpha_0_8() -> TestResult {
         same.segmented_control.segment = normal.segmented_control.segment.clone();
         same.expander.header = normal.expander.header.clone();
         same.switch.track = normal.switch.track.clone();
+        same.card = normal.card.clone();
+        same.button.label = normal.button.label.clone();
+        same.button.icon = normal.button.icon.clone();
+        same.link = normal.link.clone();
+        same.segmented_control.label = normal.segmented_control.label.clone();
+        same.toolbar.button = normal.toolbar.button.clone();
+        same.toolbar.button_label = normal.toolbar.button_label.clone();
+        same.toolbar.button_icon = normal.toolbar.button_icon.clone();
         same.input = normal.input.clone();
         same.text_area = normal.text_area.clone();
         // the notebook's lines and the border opacity, which
@@ -530,15 +557,14 @@ fn under_high_contrast_the_focus_ring_is_at_alpha_0_8() -> TestResult {
         // unchecked outline's line, which
         // `under_high_contrast_the_default_border_is_the_text_at_half` checks: with those line
         // colours left out (the default border and the separator's at normal contrast, the one
-        // line at high), the same ([`widgets_but_line_colours_differ`])
+        // line at high; the separator's at normal contrast is a groove's fill too, so left out of
+        // both), the same ([`widgets_but_line_colours_differ`])
         #[cfg(feature = "serde")]
         {
             let normal_lines = [normal.colors.window.border, Some(normal.separator.color)];
+            let high_lines = [high.colors.window.border, Some(normal.separator.color)];
             assert_eq!(
-                widgets_but_line_colours_differ(
-                    (&same, &[high.colors.window.border]),
-                    (&normal, &normal_lines),
-                )?,
+                widgets_but_line_colours_differ((&same, &high_lines), (&normal, &normal_lines),)?,
                 Vec::<String>::new()
             );
         }
@@ -635,21 +661,30 @@ fn widgets_but_line_colours_differ(
     Ok(found)
 }
 
+/// A suggested action hovered and pressed is the accent under white at 10 % and under #00000633
+/// (gnome.md E2; GN-38, measured), the checked check's layers; checked or disabled the accent.
 #[test]
-fn a_primary_button_keeps_the_accent_fill_when_hovered_pressed_or_checked() {
+fn a_primary_button_hovered_or_pressed_lays_a_layer_over_the_accent() {
     for theme in both_schemes() {
-        for state in [
-            WidgetState::HOVER,
-            WidgetState::PRESSED,
-            WidgetState::CHECKED,
+        let accent = theme.colors.accent.fill;
+        let [hovered, pressed] = checked_layers(&theme.colors);
+        for (state, want) in [
+            (WidgetState::NONE, accent),
+            (WidgetState::HOVER, hovered),
+            (WidgetState::PRESSED, pressed),
+            (WidgetState::PRESSED | WidgetState::HOVER, pressed),
+            (WidgetState::CHECKED, accent),
+            (WidgetState::HOVER | WidgetState::DISABLED, accent),
         ] {
             let query = ButtonQuery::primary().state(state);
             assert_eq!(
                 theme.button.body(query).fill,
-                Paint::Solid(theme.colors.accent.fill),
+                Paint::Solid(want),
                 "{state:?}"
             );
         }
+        assert_eq!(hovered.to_srgb8(), [0x49, 0x90, 0xe7, 0xff]);
+        assert_eq!(pressed.to_srgb8(), [0x2a, 0x6a, 0xb8, 0xff]);
         let pressed_hover = ButtonQuery::new(WidgetState::PRESSED | WidgetState::HOVER);
         assert_eq!(
             theme.button.body(pressed_hover),
@@ -658,11 +693,77 @@ fn a_primary_button_keeps_the_accent_fill_when_hovered_pressed_or_checked() {
     }
 }
 
+/// The destructive action: its own text, filled with it at 15 %, 20 % hovered and 35 % pressed
+/// (gnome.md E11; GN-38, measured: #c30000 on #c3000026, #c3000033, #c3000059 light; #ff938c on
+/// #ff938c26 dark at rest), the same disabled.
+#[test]
+fn a_destructive_button_is_gn_38_s() {
+    for (theme, rgb) in both_schemes().into_iter().zip([0xc300_0000, 0xff93_8c00]) {
+        for (state, alpha) in [
+            (WidgetState::NONE, 0x26),
+            (WidgetState::HOVER, 0x33),
+            (WidgetState::PRESSED, 0x59),
+            (WidgetState::DISABLED, 0x26),
+            (WidgetState::DISABLED | WidgetState::HOVER, 0x26),
+        ] {
+            let query = ButtonQuery::from(ButtonVariant::Destructive).state(state);
+            assert_eq!(
+                theme.button.body(query).fill,
+                Paint::Solid(srgb8(rgb | alpha)),
+                "{state:?}"
+            );
+            assert_eq!(theme.button.label(query).color, srgb8(rgb | 0xff));
+        }
+    }
+}
+
+/// libadwaita draws a disabled flat or toolbar button that is not checked, a disabled link and a
+/// disabled toggle's label at 0.3 of their opacity, at normal and at high contrast (gnome.md 3.23
+/// and E8; measured/gnome.md 4d, R6): the button's and the toggle's colour times the widget's
+/// own fade is 0.3, the toolbar button's colour 0.3 itself, having no fade, and a link's 0.3 of
+/// the faded text. Checked, a button keeps the one fade.
+#[test]
+fn a_disabled_flat_button_link_and_toggle_are_at_0_3() -> TestResult {
+    let off = WidgetState::DISABLED;
+    let checked = off | WidgetState::CHECKED;
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        for (contrast, fade) in [(Contrast::Normal, 0.5), (Contrast::High, 0.4)] {
+            let theme =
+                Theme::preset(Preset::Adwaita).resolve(&ctx.clone().with_contrast(contrast));
+            let text = theme.colors.window.foreground.ok_or("no text")?;
+            let at = |color: Color, faded: f32, share: f32| {
+                assert_eq!([color.r, color.g, color.b], [text.r, text.g, text.b]);
+                assert!(
+                    (color.a * faded - text.a * share).abs() <= 0.5 / 255.0,
+                    "{contrast:?}: {color:?}"
+                );
+            };
+            assert_eq!(theme.button.disabled_opacity, Some(fade));
+            assert_eq!(theme.segmented_control.disabled_opacity, Some(fade));
+            let flat = ButtonQuery::flat();
+            at(theme.button.label(flat.state(off)).color, fade, 0.3);
+            at(theme.button.icon(flat.state(off)).color, fade, 0.3);
+            at(theme.button.label(flat.state(checked)).color, fade, fade);
+            let toggle = |state| theme.segmented_control.label(state).color;
+            at(toggle(off), fade, 0.3);
+            at(toggle(off | WidgetState::SELECTED), fade, 0.3);
+            at(theme.toolbar.button_label(off).color, 1.0, 0.3);
+            at(theme.toolbar.button_icon(off).color, 1.0, 0.3);
+            at(theme.toolbar.button_label(checked).color, 1.0, fade);
+            at(theme.toolbar.button_icon(checked).color, 1.0, fade);
+            at(theme.link.label(off).color, 1.0, 0.3 * fade);
+        }
+    }
+    Ok(())
+}
+
 /// A disabled button of every variant, on or off, keeps the fill and the label's colour it has
 /// enabled with the pointer away, the primary one the accent's text on the accent: GNOME fades
 /// the whole widget and changes no colour (platform-facts.md, "2.1.6 Global Geometry",
-/// `disabled_opacity`; "2.3 Button", `disabled_text_color`; gnome-black-box.md GN-51). Of both
-/// schemes, and of a palette whose accent's text is another colour than the window's.
+/// `disabled_opacity`; "2.3 Button", `disabled_text_color`; gnome-black-box.md GN-51); but for a
+/// flat button that is not on, whose label is fainter
+/// (`a_disabled_flat_button_link_and_toggle_are_at_0_3`). Of both schemes, and of a palette whose
+/// accent's text is another colour than the window's.
 #[test]
 fn a_disabled_button_keeps_the_enabled_ones_colours() {
     let palettes = [ThemeContext::light(), ThemeContext::dark()].map(|ctx| {
@@ -681,7 +782,12 @@ fn a_disabled_button_keeps_the_enabled_ones_colours() {
                 let on = ButtonQuery::from(variant).state(state);
                 let off = ButtonQuery::from(variant).state(state | WidgetState::DISABLED);
                 let (enabled, disabled) = (theme.button.label(on), theme.button.label(off));
-                assert_eq!(disabled.color, enabled.color, "{variant:?} {state:?}");
+                let fainter = variant == ButtonVariant::Flat && state == WidgetState::NONE;
+                assert_eq!(
+                    disabled.color != enabled.color,
+                    fainter,
+                    "{variant:?} {state:?}"
+                );
                 assert_eq!(
                     theme.button.body(off).fill,
                     theme.button.body(on).fill,
@@ -843,6 +949,55 @@ fn a_selected_item_wins_over_the_pointer() {
     }
 }
 
+/// An overlay scroll bar's handle has a line round it and its groove a fill under the pointer; a
+/// classic bar's neither (gnome.md 3.11; GN-45 and GN-84.19, measured).
+#[test]
+fn only_an_overlay_scroll_bar_has_an_edge_and_a_hovered_groove() {
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        for overlay in [true, false] {
+            let theme = Theme::preset(Preset::Adwaita)
+                .with_system_overrides(SystemOverrides {
+                    overlay_scrollbars: Some(overlay),
+                    ..SystemOverrides::default()
+                })
+                .resolve(&ctx);
+            let track = |state: WidgetState| theme.scrollbar.track(state).fill;
+            assert_eq!(track(WidgetState::NONE), Paint::None);
+            assert_eq!(track(WidgetState::HOVER) != Paint::None, overlay);
+            let thumb = theme.scrollbar.thumb(WidgetState::NONE);
+            assert_eq!(thumb.shadows.is_some(), overlay);
+        }
+    }
+}
+
+/// A text area is the view's box, square, with no line and no ring of its own in any state
+/// (gnome.md 3.17; GN-40, measured), where the entry keeps its fill and its ring.
+#[test]
+fn a_text_area_is_a_plain_view_as_gn_40_reads_it() {
+    for theme in both_schemes() {
+        for state in [
+            WidgetState::NONE,
+            WidgetState::HOVER,
+            WidgetState::FOCUSED,
+            WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE,
+        ] {
+            let field = theme.text_area.field(state);
+            assert_eq!(
+                Some(field.fill),
+                theme.colors.view.background.map(Paint::Solid)
+            );
+            assert_eq!(field.stroke, Stroke::None);
+            assert_eq!(field.corners, Corners::NONE);
+            assert_eq!(field.focus, None);
+            assert!(field.stated.contains(crate::style::PartStated::FOCUS));
+        }
+        assert_ne!(
+            theme.input.field(WidgetState::NONE).fill,
+            theme.text_area.field(WidgetState::NONE).fill
+        );
+    }
+}
+
 /// The line between toggles is GtkSeparator's `$border_color`, the
 /// splitter's line, 1 px wide (_misc.scss:21-24 at libadwaita 1.10.0).
 #[test]
@@ -874,7 +1029,7 @@ fn a_flat_button_lays_the_window_text_s_layers() {
         assert_eq!(rest.fill, Paint::None);
         assert_eq!(rest.shadows, None);
         assert!(rest.stated.contains(PartStated::FILL));
-        let text = c.row_foreground;
+        let text = c.window_foreground;
         for (state, alpha) in [
             (WidgetState::HOVER, TOOLBAR_BUTTON_HOVER_ALPHA),
             (WidgetState::PRESSED, TOOLBAR_BUTTON_PRESSED_ALPHA),
@@ -929,7 +1084,7 @@ fn a_checked_push_button_hovered_or_pressed_keeps_its_checked_look() {
             let checked = body(WidgetState::CHECKED | pointer);
             assert_eq!(
                 checked.fill,
-                Paint::Solid(c.row_foreground.mul_alpha(alpha)),
+                Paint::Solid(c.window_foreground.mul_alpha(alpha)),
                 "{pointer:?}"
             );
             assert_ne!(checked.fill, body(pointer).fill, "{pointer:?}");
@@ -962,7 +1117,7 @@ fn a_push_button_s_fills_are_libadwaita_s_table() {
             let body = theme.button.body(ButtonQuery::new(state));
             assert_eq!(
                 body.fill,
-                Paint::Solid(c.row_foreground.mul_alpha(percent / 100.0)),
+                Paint::Solid(c.window_foreground.mul_alpha(percent / 100.0)),
                 "{state:?}"
             );
             assert!(body.stated.contains(PartStated::FILL), "{state:?}");
@@ -1011,7 +1166,7 @@ fn the_drop_down_entry_and_toggle_group_take_libadwaita_s_fills() {
         .zip([constants(Scheme::Light), constants(Scheme::Dark)])
         .zip(literals)
     {
-        let layer = |alpha: f32| Paint::Solid(c.row_foreground.mul_alpha(alpha));
+        let layer = |alpha: f32| Paint::Solid(c.window_foreground.mul_alpha(alpha));
         for (state, alpha) in [
             (WidgetState::NONE, BUTTON_ALPHA),
             (WidgetState::HOVER, BUTTON_HOVER_ALPHA),
@@ -1025,7 +1180,6 @@ fn the_drop_down_entry_and_toggle_group_take_libadwaita_s_fills() {
         for (name, paint) in [
             ("drop-down", &theme.combo_box.field(WidgetState::NONE).fill),
             ("entry", &theme.input.field(WidgetState::NONE).fill),
-            ("text area", &theme.text_area.field(WidgetState::NONE).fill),
             (
                 "toggle group",
                 &theme.segmented_control.track(WidgetState::NONE).fill,
@@ -1041,12 +1195,12 @@ fn the_drop_down_entry_and_toggle_group_take_libadwaita_s_fills() {
         let toggle = |state| theme.segmented_control.segment(state).fill;
         assert_eq!(
             toggle(WidgetState::HOVER),
-            Paint::Solid(layer_of(c.row_foreground, TOOLBAR_BUTTON_HOVER_ALPHA))
+            Paint::Solid(layer_of(c.window_foreground, TOOLBAR_BUTTON_HOVER_ALPHA))
         );
         assert_eq!(eight_bit(&toggle(WidgetState::HOVER)), Some(toggle_hover));
         assert_eq!(
             toggle(WidgetState::PRESSED),
-            Paint::Solid(layer_of(c.row_foreground, TOOLBAR_BUTTON_PRESSED_ALPHA))
+            Paint::Solid(layer_of(c.window_foreground, TOOLBAR_BUTTON_PRESSED_ALPHA))
         );
         assert_eq!(
             eight_bit(&toggle(WidgetState::PRESSED)),
@@ -1105,15 +1259,28 @@ fn a_radio_states_the_check_box_s_states() {
     }
 }
 
+/// A checked toolbar button hovered and pressed is the window text at 13 and 19 % (gnome.md 1.36;
+/// GN-51, measured), the checked flat button's fills.
 #[test]
-fn a_checked_toolbar_button_keeps_its_fill() {
-    for theme in both_schemes() {
-        let checked = theme.toolbar.button(WidgetState::CHECKED);
-        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
-            assert_ne!(theme.toolbar.button(state), checked, "{state:?}");
+fn a_checked_toolbar_button_answers_the_pointer() {
+    for (theme, [hovered, pressed]) in both_schemes()
+        .into_iter()
+        .zip([[0x0000_061b, 0x0000_0627], [0xffff_ff21, 0xffff_ff30]])
+    {
+        for (state, want) in [
+            (WidgetState::HOVER, hovered),
+            (WidgetState::PRESSED, pressed),
+            (WidgetState::HOVER | WidgetState::PRESSED, pressed),
+        ] {
+            let on = state | WidgetState::CHECKED;
             assert_eq!(
-                theme.toolbar.button(state | WidgetState::CHECKED),
-                checked,
+                theme.toolbar.button(on).fill,
+                Paint::Solid(srgb8(want)),
+                "{state:?}"
+            );
+            assert_eq!(
+                solid(&theme.button.body(ButtonQuery::flat().state(on)).fill).map(Color::to_srgb8),
+                Some(srgb8(want).to_srgb8()),
                 "{state:?}"
             );
         }
@@ -1154,8 +1321,11 @@ fn the_toolbar_button_layers_are_the_platform_facts_values() {
     }
 }
 
+/// The header bar shows the window's colour, active or not (gnome.md E9; GN-20, measured), and an
+/// inactive window's title is at half opacity (gnome.md 3.14; measured/gnome.md R13: GN-5, GN-66);
+/// the window's content does not change (GN-5).
 #[test]
-fn an_inactive_window_has_the_inactive_title_bar() {
+fn an_inactive_window_s_title_is_at_half_opacity() {
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
         let theme = Theme::preset(Preset::Adwaita);
         let active = theme.resolve(&ctx);
@@ -1165,11 +1335,18 @@ fn an_inactive_window_has_the_inactive_title_bar() {
             Some(inactive.window.title_bar(state).fill),
             active.colors.window.background.map(Paint::Solid)
         );
-        assert_ne!(
+        assert_eq!(
             inactive.window.title_bar(state),
             active.window.title_bar(state)
         );
-        assert_eq!(inactive.window.title(state), active.window.title(state));
+        let (mut title, rest) = (inactive.window.title(state), active.window.title(state));
+        assert_eq!(title.color, layer_of(rest.color, 0.5));
+        title.color = rest.color;
+        assert_eq!(title, rest);
+        let mut content = inactive.clone();
+        content.window = active.window.clone();
+        content.context = active.context.clone();
+        assert_eq!(content, active);
     }
 }
 
@@ -1209,6 +1386,7 @@ fn at_text_scale_2_every_font_size_is_doubled() -> TestResult {
                 t.button.label(ButtonQuery::new(WidgetState::NONE)),
                 t.dialog.title.clone(),
                 t.window.title(WindowState::default()),
+                t.list.header_label(WidgetState::NONE),
             ])
         };
         for (one, two) in slots(&base)?.into_iter().zip(slots(&double)?) {
@@ -1311,7 +1489,7 @@ fn constants(scheme: Scheme) -> SchemeColors {
 fn ring_of(accent: Color, scheme: Scheme) -> Color {
     let mut c = constants(scheme);
     lay_accent_over(&mut c, accent, scheme);
-    c.focus_ring
+    translucent(c.accent_standalone, FOCUS_RING_ALPHA)
 }
 
 /// The colour of a solid paint.
@@ -1364,7 +1542,7 @@ fn a_palette_states_its_roles() {
             SelectionColors::new(p.selection_bg, p.selection_fg, None, None)
         );
         assert_eq!(colors.focus_ring, ring_of(p.accent, scheme));
-        assert_ne!(colors.focus_ring, constants(scheme).focus_ring);
+        assert_ne!(colors.focus_ring, ring_of(constants(scheme).accent, scheme));
         assert_eq!(colors.link, p.link);
         assert_eq!(colors.caret, p.caret);
         assert_eq!(colors.disabled_text, p.foreground);
@@ -1386,11 +1564,10 @@ fn a_palette_states_its_roles() {
 
 /// The widgets the preset draws in a colour a slot replaces take the slot's
 /// colour, the push button's, the entry's, the drop-down's and the toggle
-/// group's fills and the toolbar's, the flat button's and the hovered and
-/// pressed toggle's layers of the window text the palette's foreground at
-/// libadwaita's alphas; the fills the preset states as libadwaita's layers
-/// over its own window, the placeholder and the switch's hover colour keep
-/// the preset's.
+/// group's fills, the toolbar's, the flat button's and the hovered and
+/// pressed toggle's layers of the window text, and the placeholder, the
+/// palette's foreground at libadwaita's alphas; an open expander's arrow and
+/// the destructive button are derived from the palette's accent and error.
 #[test]
 fn a_palette_recolours_the_widgets_of_its_colours() {
     for scheme in [Scheme::Light, Scheme::Dark] {
@@ -1485,15 +1662,12 @@ fn a_palette_recolours_the_widgets_of_its_colours() {
                 layer,
                 "{scheme:?} flat {state:?}"
             );
-            if !state.contains(WidgetState::CHECKED) || state == WidgetState::CHECKED {
-                assert_eq!(
-                    solid(&theme.toolbar.button(state).fill).map(Color::to_srgb8),
-                    layer,
-                    "{scheme:?} toolbar {state:?}"
-                );
-            }
+            assert_eq!(
+                solid(&theme.toolbar.button(state).fill).map(Color::to_srgb8),
+                layer,
+                "{scheme:?} toolbar {state:?}"
+            );
         }
-        let c = constants(scheme);
         assert_eq!(
             solid(&theme.button.body(ButtonQuery::new(none)).fill),
             Some(p.foreground.mul_alpha(BUTTON_ALPHA))
@@ -1530,7 +1704,19 @@ fn a_palette_recolours_the_widgets_of_its_colours() {
             ),
             "{scheme:?} pressed toggle"
         );
-        assert_eq!(theme.input.placeholder(none).color, c.placeholder);
+        assert_eq!(
+            theme.input.placeholder(none).color,
+            layer_of(p.foreground, DIM_OPACITY)
+        );
+        assert_eq!(
+            theme.expander.arrow(WidgetState::OPEN).color,
+            standalone(p.accent, scheme)
+        );
+        let destructive = ButtonQuery::from(ButtonVariant::Destructive);
+        assert_eq!(
+            theme.button.label(destructive).color,
+            standalone(p.error, scheme)
+        );
         assert_eq!(
             solid(
                 &theme
@@ -1627,9 +1813,9 @@ fn an_explicit_accent_replaces_the_palette_s_accent_slots() {
 /// The parts whose libadwaita `focus-ring` takes an offset of its own state
 /// their ring there, in the global ring's width and colour: the primary
 /// button and the switch 1 px outside, the slider thumb and a segment at
-/// their edge, the expander header 1 px inside (_buttons.scss:158,
-/// _switch.scss:18, _scale.scss:29, _toggle-group.scss:63, _lists.scss:344 at
-/// libadwaita 1.10.0); a standard button and the check box keep the global
+/// their edge, the expander header and the card 1 px inside
+/// (_buttons.scss:158, _switch.scss:18, _scale.scss:29, _toggle-group.scss:63,
+/// _lists.scss:344 at libadwaita 1.10.0; the card's GN-15, measured); a standard button and the check box keep the global
 /// ring, 2 px inside.
 #[test]
 fn a_part_with_its_own_ring_offset_states_its_ring() -> TestResult {
@@ -1648,6 +1834,7 @@ fn a_part_with_its_own_ring_offset_states_its_ring() -> TestResult {
                 ("slider thumb", theme.slider.thumb(none), 0.0),
                 ("segment", theme.segmented_control.segment(none), 0.0),
                 ("expander header", theme.expander.header(none), -1.0),
+                ("card", theme.card.container(none), -1.0),
             ] {
                 let Some(ring) = part.focus.as_deref() else {
                     return Err(format!("{what} states no focus ring").into());
