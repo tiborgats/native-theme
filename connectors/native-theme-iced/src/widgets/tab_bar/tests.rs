@@ -936,10 +936,8 @@ fn a_disabled_bar_asks_every_part_so() -> TestResult {
 
 /// The arrow keys choose the selected tab's neighbour on every press,
 /// repeats too, stopping at the ends, and from right to left Left and
-/// Right change places (K231; a repeat taken as a press was read in Qt's
-/// code, not measured: the `[measure 0.8.3]` entry of claims read in Qt's
-/// code); Space
-/// and Enter are not taken.
+/// Right change places (K231; a repeat taken as a press: kde-more.md
+/// K975); Space and Enter are not taken.
 #[test]
 fn arrows_move_the_selection() -> TestResult {
     let r = kde();
@@ -1653,8 +1651,8 @@ fn more_tabs_than_fit_show_whole_tabs_and_the_selected_one() -> TestResult {
     Ok(())
 }
 
-/// The wheel over the strip chooses tabs, as `TabBar`'s doc states (not
-/// measured, the `[measure 0.8.3] (KDE K243)` entry, item 6): a whole
+/// The wheel over the strip chooses tabs, as `TabBar`'s doc states
+/// (kde-more.md K937; what passes on, not measured): a whole
 /// line, up or left the tab before, down or right
 /// the one after, not swapped from right to left, stopping at the ends; a
 /// turn up or down is kept at an end, one sideways passes on, and lines

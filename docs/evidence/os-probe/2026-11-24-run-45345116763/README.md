@@ -14,10 +14,11 @@ attempt, the iOS host job skipped. macOS 15.8.2 (image 20261118.0550.1, Xcode 16
 
 ## What is here
 
-- `os-probe-macos-{15,26}-controls/`: the controls pass as uploaded (450 PNGs each), with `controls.toml` and
+- `os-probe-macos-{15,26}-controls/`: the controls pass as uploaded but for its 450 PNGs each, which
+  `CAPTURES.sha256` lists by SHA-256 and path, with `controls.toml` and
   `controls-toolbar_sheet.toml` by `analysis/measure_controls.py`.
 - `os-probe-macos-{15,26}-controls-accent/`: the same pass with the red accent (`AppleAccentColor` written 0 before
-  the pass, read back 0: `button-pass-controls-accent/settings.txt`), 450 PNGs each, measured the same way
+  the pass, read back 0: `button-pass-controls-accent/settings.txt`), its 450 PNGs each listed there too, measured the same way
   (`--pass-dir button-pass-controls-accent`).
 - `os-probe-macos-{15,26}-button/`: the button pass, run only to check that its presses still release with the new
   `click_at` (green; every mouse-up posted to the HID event tap with `mouseUp_window_is_ours = true`, no

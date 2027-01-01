@@ -7,8 +7,9 @@ hovered and pressed, the styles read back) and the toolbar sheet (`toolbar_sheet
 whose content view lies under its transparent title bar, so its layer is solved over the backdrops), dispatched by
 hand through `.github/workflows/os-probe.yml` (jobs `probe`, passes `controls`, images macOS 15 and 26):
 <https://github.com/tiborgats/native-theme/actions/runs/45226132792>. The run is green: both probe jobs passed and the
-iOS host job was skipped. GitHub deletes the run's artifacts after 90 days; this folder keeps them whole, as the run
-uploaded them (PNGs byte for byte).
+iOS host job was skipped. GitHub deletes the run's artifacts after 90 days; this folder keeps the rest as the run
+uploaded it. The PNG captures are not kept: `CAPTURES.sha256` holds the SHA-256 and path of each
+(`docs/evidence/README.md`).
 
 | Folder | Preset | Runner | Xcode | Rust |
 |---|---|---|---|---|

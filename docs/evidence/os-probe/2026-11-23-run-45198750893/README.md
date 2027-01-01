@@ -6,8 +6,9 @@ measurement M2.FS4 of the 0.8.0 plan lists for the preset rows no source states 
 rows). Dispatched by hand through `.github/workflows/os-probe.yml` on branch `m2-fs4c` (commit `c4f33eef`), with
 `jobs=probe`, `passes=controls`, `images=["macos-15","macos-26"]`:
 <https://github.com/tiborgats/native-theme/actions/runs/45198750893>. Both jobs green, the probe exited 0 on each.
-GitHub deletes the run's artifacts after 90 days; this folder keeps them whole, as the run uploaded them (PNGs byte for
-byte).
+GitHub deletes the run's artifacts after 90 days; this folder keeps the rest as the run uploaded it.
+The PNG captures are not kept: `CAPTURES.sha256` holds the SHA-256 and path of each
+(`docs/evidence/README.md`).
 
 | Folder | Preset | Runner | Xcode | Rust |
 |---|---|---|---|---|

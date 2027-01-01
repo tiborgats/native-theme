@@ -962,7 +962,7 @@ fn a_row_acts_while_another_submenu_stays() -> TestResult {
 
 /// The row under the pointer is drawn pressed while the button is down
 /// (as `QMenu` was read to draw its current row, whichever the press went
-/// down on; not measured: the `[measure 0.8.3]` entry of claims read in
+/// down on; not measured: the `(KDE K243)` entry of claims read in
 /// Qt's code), from the press on and no longer than to the release:
 /// a row pressed while another's submenu waits to close, a row the pointer
 /// was dragged to and a row that opens a submenu, whose arrow kde-breeze
@@ -2919,7 +2919,7 @@ fn a_click_on_a_row_closes_the_menu() -> TestResult {
 /// A press of any button or of a finger outside every open menu and the bar
 /// closes the menus at the press up to the bar, as `QMenu` was read to;
 /// not measured for a bar's menus (K705 and K706 measured a context
-/// menu's; the `[measure 0.8.3]` entry of claims read in Qt's code).
+/// menu's; the `(KDE K243)` entry of claims read in Qt's code).
 #[test]
 fn a_press_outside_the_menus_closes_them() -> TestResult {
     let r = kde();
@@ -2978,7 +2978,7 @@ fn without_the_menus_rule_presses_and_releases_are_iced_aws() -> TestResult {
 
 /// A click in an open menu on none of its items closes the menus without
 /// acting, as `QMenu` was read to on a release over no action (not
-/// measured: the `[measure 0.8.3]` entry of claims read in Qt's code): in
+/// measured: the `(KDE K243)` entry of claims read in Qt's code): in
 /// the panel's side padding beside a disabled row, a
 /// separator, a row that publishes and a submenu's row, in the panel's top
 /// padding, and above a submenu's first row; a click on a separator or a
@@ -3078,7 +3078,7 @@ fn drag(window: &mut Window<'_>, down: Point, up: Point) -> usize {
 }
 
 /// A press released elsewhere does as `QMenu` was read to (not measured:
-/// the `[measure 0.8.3]` entry of claims read in Qt's code): in the press's
+/// the `(KDE K243)` entry of claims read in Qt's code): in the press's
 /// menu over another row that publishes, that row acts and the menus
 /// close; over a separator or a disabled row nothing happens; from a
 /// submenu to its parent menu the menus close without acting; from the
