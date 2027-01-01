@@ -7,8 +7,11 @@ set -euo pipefail
 # Linux assets in parallel while CI runs, compares the three showcases at rest
 # from the layout dumps the Linux screenshots' runs write
 # (scripts/check_showcase_parity.py), and finally hands the CI run to
-# scripts/generate_assets_finish.sh, which waits for it, downloads its
-# screenshots, stamps the provenance and refreshes the compatibility claim.
+# scripts/generate_assets_finish.sh, which refreshes the compatibility claim
+# where it is stale, waits for the run, downloads its screenshots and stamps the
+# provenance. A release makes the compatibility run before this script, beside
+# CI on the pushed commit (scripts/update_compatibility.sh run --stale), so that
+# it finds the claim fresh.
 # Where only that part stopped (a CI job no runner took, say), that script
 # alone finishes the run; nothing is captured again.
 #

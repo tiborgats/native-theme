@@ -2077,6 +2077,16 @@ run_check "known errors: self-test" \
     python3 -I scripts/check_known_errors.py --self-test
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Section: the compatibility run's self-test
+#
+# scripts/update_compatibility.sh in a synthetic repository, its cargo a stub;
+# whether the claims hold is the release-only section "Compatibility claims".
+# ─────────────────────────────────────────────────────────────────────────────
+print_section "Compatibility run"
+run_check "compatibility run: self-test" \
+    bash scripts/update_compatibility.sh --self-test
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Section: this script against CI
 #
 # scripts/check_ci_split.py reads ci.yml, this script's --list-steps and

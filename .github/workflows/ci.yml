@@ -527,6 +527,9 @@ jobs:
       # and test-module rules, and the step cache's (its cargo a stub).
       - run: python3 scripts/check_panic_patterns.py --self-test
       - run: bash scripts/step_cache.sh --self-test
+      # The compatibility run's choice of connectors, its stamp and its
+      # restored Cargo.lock, in a synthetic repository (its cargo a stub).
+      - run: bash scripts/update_compatibility.sh --self-test
 
   doc:
     name: Documentation

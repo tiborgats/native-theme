@@ -11,11 +11,16 @@
 #                                         -- stamp docs/COMPATIBILITY.toml with the
 #                                         versions the lockfile ended up with and
 #                                         rewrite the README's Verified line from it
+#   update_compatibility.sh run --stale [gpui|iced|egui]
+#                                         the same, but only for the connectors whose
+#                                         claim `check` finds stale; none is no error
 #   update_compatibility.sh check                 exit 0 if the stamp exists, is
 #                                         well-formed, and each connector's sources
 #                                         are the ones it was verified from; exit 1
 #                                         with a message on stdout otherwise
 #   update_compatibility.sh hash <connector>      print a connector's sources hash at HEAD
+#   update_compatibility.sh --self-test           run all of these in a synthetic
+#                                         repository, its cargo a stub
 #
 # The hash covers the git object ids of that connector's Cargo.toml, src,
 # examples and tests (for egui also mapping.toml, the manifest its showcase
@@ -30,7 +35,9 @@
 #
 # `run` needs the network and mutates Cargo.lock; the committed lockfile pins
 # the floors, which is what CI tests with --locked, so it is restored
-# unconditionally on the way out. Neither CI nor the nightly dependency canary
+# unconditionally on the way out. So it does not share its tree with another
+# build; a release starts it beside CI on the pushed commit, not after CI, as
+# the two test different lockfiles and neither needs the other. Neither CI nor the nightly dependency canary
 # runs `run` -- the canary tests the newest upstream its own way.
 set -euo pipefail
 
@@ -327,7 +334,30 @@ run_connector() {
         "$STAMP_REL" "$(readme_of "$connector")" "${commit:0:7}" "${hash:0:12}"
 }
 
+# Why a connector's claim does not hold at HEAD, in words; nothing where it
+# does.
+claim_problem() {
+    local connector="$1" crate recorded generated pairs current
+    crate=$(crate_of "$connector")
+    recorded=$(stamp_field "$crate" sources)
+    generated=$(stamp_field "$crate" generated)
+    pairs=$(stamp_block "$crate.verified" | grep -c ' = "' || true)
+    if [ -z "$recorded" ] || [ -z "$generated" ] || [ "$pairs" -eq 0 ]; then
+        echo "$crate has no verified set in $STAMP_REL"
+        return
+    fi
+    current=$(sources_hash "$connector" HEAD)
+    if [ "$recorded" != "$current" ]; then
+        echo "$crate has changed since it was verified on $generated"
+    fi
+}
+
 cmd_run() {
+    local stale_only="" problem
+    if [ "${1:-}" = "--stale" ]; then
+        stale_only=1
+        shift
+    fi
     local requested=("$@") connector
     if [ ${#requested[@]} -eq 0 ]; then
         requested=("${CONNECTORS[@]}")
@@ -340,6 +370,17 @@ cmd_run() {
     done
     trap restore_lock EXIT INT TERM
     for connector in "${requested[@]}"; do
+        if [ -n "$stale_only" ]; then
+            # Uncommitted changes are not in the hash: refused, not passed over.
+            verify_clean "$connector"
+            problem=$(claim_problem "$connector")
+            if [ -z "$problem" ]; then
+                printf '%s: verified on %s, unchanged since; not run\n' \
+                    "$(crate_of "$connector")" "$(stamp_field "$(crate_of "$connector")" generated)"
+                continue
+            fi
+            printf '%s\n' "$problem"
+        fi
         run_connector "$connector"
     done
 }
@@ -349,22 +390,15 @@ cmd_check() {
         echo "no $STAMP_REL: no connector states an upstream set it has been verified against; run ./scripts/update_compatibility.sh run"
         return 1
     fi
-    local connector crate recorded generated pairs current stale=() verified=()
+    local connector crate problem stale=() verified=()
     for connector in "${CONNECTORS[@]}"; do
         crate=$(crate_of "$connector")
-        recorded=$(stamp_field "$crate" sources)
-        generated=$(stamp_field "$crate" generated)
-        pairs=$(stamp_block "$crate.verified" | grep -c ' = "' || true)
-        if [ -z "$recorded" ] || [ -z "$generated" ] || [ "$pairs" -eq 0 ]; then
-            stale+=("$crate has no verified set in $STAMP_REL")
-            continue
+        problem=$(claim_problem "$connector")
+        if [ -n "$problem" ]; then
+            stale+=("$problem")
+        else
+            verified+=("$crate $(stamp_field "$crate" generated)")
         fi
-        current=$(sources_hash "$connector" HEAD)
-        if [ "$recorded" != "$current" ]; then
-            stale+=("$crate has changed since it was verified on $generated")
-            continue
-        fi
-        verified+=("$crate $generated")
     done
     if [ ${#stale[@]} -eq 0 ]; then
         echo "connectors verified against their upstream sets (${verified[*]})"
@@ -372,7 +406,7 @@ cmd_check() {
     fi
     local joined
     joined=$(printf '%s; ' "${stale[@]}")
-    echo "compatibility claims are stale: ${joined%; }. ./scripts/update_compatibility.sh run re-verifies and refreshes them"
+    echo "compatibility claims are stale: ${joined%; }. ./scripts/update_compatibility.sh run --stale re-verifies and refreshes them"
     return 1
 }
 
@@ -384,7 +418,108 @@ cmd_hash() {
     sources_hash "$1" HEAD
 }
 
+# ── Self-test ────────────────────────────────────────────────────────────────
+
+# This script in a synthetic repository of the three connectors, with a cargo
+# that only records its calls: which connectors a run verifies, what it leaves
+# after a pass and after a failure.
+self_test() {
+    local self work repo calls failures=0 connector p c out
+    self="$ROOT/scripts/update_compatibility.sh"
+    work=$(mktemp -d)
+    # shellcheck disable=SC2064  # the path is fixed when the trap is set
+    trap "rm -rf $(printf %q "$work")" EXIT
+    repo="$work/repo"
+    calls="$work/calls"
+    mkdir -p "$work/bin" "$repo/scripts" "$repo/docs"
+
+    expect() {
+        # $1 = label, $2 = got, $3 = wanted
+        if [ "$2" != "$3" ]; then
+            printf '  FAIL %s: got %s, wanted %s\n' "$1" "$2" "$3"
+            failures=$((failures + 1))
+        fi
+    }
+    synthetic() { (cd "$repo" && PATH="$work/bin:$PATH" STUB_CALLS="$calls" bash "$self" "$@" 2>&1); }
+    commit() {
+        git -C "$repo" add -A
+        git -C "$repo" -c user.name=t -c user.email=t@localhost -c commit.gpgsign=false \
+            commit -q --no-verify -m "$1"
+    }
+    # The connectors the recorded cargo calls name, in order.
+    verified_by() {
+        local found=""
+        [ ! -f "$calls" ] || found=$(grep -oE 'native-theme-(gpui|iced|egui)( |$)' "$calls" \
+            | tr -d ' ' | uniq | paste -sd' ' -)
+        printf '%s' "${found:-none}"
+    }
+
+    cat >"$work/bin/cargo" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$STUB_CALLS"
+if [ "$1" = update ]; then
+    echo "# updated" >>Cargo.lock
+fi
+case " $* " in
+    *" ${STUB_FAILS:-none} "*) exit 1 ;;
+esac
+EOF
+    chmod +x "$work/bin/cargo"
+    echo "" >"$repo/scripts/check_widget_coverage.py"
+    for connector in "${CONNECTORS[@]}"; do
+        while read -r p; do
+            case "$p" in
+                *.toml) mkdir -p "$repo/$(dirname "$p")" && echo "# $p" >"$repo/$p" ;;
+                *) mkdir -p "$repo/$p" && echo "$p" >"$repo/$p/file" ;;
+            esac
+        done < <(source_paths "$connector")
+        printf '<!-- compat:begin -->\nold\n<!-- compat:end -->\n' >"$repo/$(readme_of "$connector")"
+        for c in $(family_of "$connector"); do
+            printf '[[package]]\nname = "%s"\nversion = "1.0.0"\n\n' "$c" >>"$repo/Cargo.lock"
+        done
+    done
+    git -C "$repo" init -q
+    commit start
+
+    synthetic check >/dev/null && expect "check without a stamp" passes fails
+    out=$(synthetic run) || expect "run" "$out" "exit 0"
+    expect "run verifies every connector" "$(verified_by)" "native-theme-gpui native-theme-iced native-theme-egui"
+    expect "run restores Cargo.lock" "$(git -C "$repo" status --porcelain -- Cargo.lock)" ""
+    expect "run rewrites the README" \
+        "$(grep -c '^Verified against' "$repo/$(readme_of iced)")" 1
+    commit verified
+    out=$(synthetic check) || expect "check after a run" "$out" "exit 0"
+
+    rm -f "$calls"
+    out=$(synthetic run --stale) || expect "run --stale, none stale" "$out" "exit 0"
+    expect "run --stale with no stale claim runs nothing" "$(verified_by)" none
+
+    echo changed >>"$repo/connectors/native-theme-iced/src/file"
+    synthetic run --stale >/dev/null && expect "run --stale with uncommitted sources" passes fails
+    commit changed
+    out=$(synthetic check) && expect "check after a change" passes fails
+    grep -q 'native-theme-iced has changed' <<<"$out" \
+        || expect "check names the changed connector" "$out" "native-theme-iced has changed"
+
+    cp "$repo/$STAMP_REL" "$work/stamp"
+    STUB_FAILS=clippy synthetic run --stale >/dev/null && expect "a failing gate" passes fails
+    expect "a failing gate leaves the stamp" "$(cmp "$repo/$STAMP_REL" "$work/stamp" && echo same)" same
+    expect "a failing gate restores Cargo.lock" "$(git -C "$repo" status --porcelain -- Cargo.lock)" ""
+
+    rm -f "$calls"
+    out=$(synthetic run --stale) || expect "run --stale, one stale" "$out" "exit 0"
+    expect "run --stale verifies the stale connector alone" "$(verified_by)" native-theme-iced
+    out=$(synthetic check) || expect "check after run --stale" "$out" "exit 0"
+
+    if [ "$failures" -ne 0 ]; then
+        echo "self-test: $failures failure(s)"
+        return 1
+    fi
+    echo "self-test: every case passes"
+}
+
 case "${1:-}" in
+    --self-test) self_test ;;
     run)
         shift
         cmd_run "$@"
@@ -395,7 +530,7 @@ case "${1:-}" in
         cmd_hash "${1:-}"
         ;;
     *)
-        echo "usage: $0 {run [gpui|iced|egui] | check | hash <gpui|iced|egui>}" >&2
+        echo "usage: $0 {run [--stale] [gpui|iced|egui] | check | hash <gpui|iced|egui> | --self-test}" >&2
         exit 2
         ;;
 esac

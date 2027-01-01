@@ -231,10 +231,12 @@ colours); a difference `docs/showcase-exceptions.toml` lists no reason for
 fails the script, which keeps the directory for the comparator's `--merge`;
 a screenshot step that fails removes it, naming it.
 
-Its last part (`generate_assets_finish.sh`) runs `update_compatibility.sh run` (below), which needs the network,
-runs every connector's tests, clippy and documentation on the newest upstream
+Its last part (`generate_assets_finish.sh`) runs `update_compatibility.sh run
+--stale` (below): nothing where every connector's claim is fresh, as after a
+run made beside CI on the same sources. For a stale one it needs the network,
+runs the connector's tests, clippy and documentation on the newest upstream
 releases, runs `check_widget_coverage.py` (Python 3.11+), and rewrites
-`docs/COMPATIBILITY.toml` and the Verified line in the connector READMEs. A
+`docs/COMPATIBILITY.toml` and the Verified line in the connector's README. A
 connector that fails on the newest set fails the script.
 
 Requires: gh CLI (authenticated), spectacle, kscreen-doctor, qdbus6,
@@ -246,9 +248,9 @@ dbus-monitor, dbus-send, Python 3.11+, Pillow, ImageMagick 7, network access
 
 ## generate_assets_finish.sh
 
-The last part of `generate_assets_release.sh`, which calls it: waits for the
-CI screenshots run, downloads its captures, writes the provenance stamp and
-runs `update_compatibility.sh run`. By hand it finishes a pipeline that stopped
+The last part of `generate_assets_release.sh`, which calls it: runs
+`update_compatibility.sh run --stale` beside the CI screenshots run, then waits
+for that run, downloads its captures and writes the provenance stamp. By hand it finishes a pipeline that stopped
 there, without capturing again: where a CI job failed for no fault of the commit
 (no macOS runner took it, say), rerun that job and give this script the run's
 id. It refuses a run that built another commit than HEAD, and Linux captures
@@ -321,6 +323,10 @@ The upstream versions each connector has been verified against, recorded in
   `<!-- compat:begin -->` / `<!-- compat:end -->` markers. `Cargo.lock` is
   restored on exit, pass or fail. Needs the network, and Python 3.11+ for the
   coverage script.
+- `run --stale [gpui|iced|egui]` does the same for those connectors alone whose
+  claim `check` finds stale, and nothing where none is. A release starts it on
+  the pushed commit beside CI, not after it: the two test different lockfiles.
+  Not beside another build in the same tree, as it swaps `Cargo.lock`.
 - `check` exits 0 when the stamp exists and each connector's sources hash at
   HEAD matches the recorded one, and 1 with a message otherwise. It reads git
   and the stamp only, no network. `scripts/check_release.sh` runs it: a warning
@@ -333,9 +339,12 @@ The upstream versions each connector has been verified against, recorded in
   — for egui also `mapping.toml` and the egui widgets crate's `Cargo.toml` and
   `src`.
 
-There is no verb that writes the stamp without the run.
+There is no verb that writes the stamp without the run. `--self-test` runs all
+of them in a synthetic repository with a stub for cargo; `check_release.sh`
+(every mode but `--beside-ci`) and `ci.yml`'s parity job run it.
 
 ```sh
+./scripts/update_compatibility.sh run --stale
 ./scripts/update_compatibility.sh run iced
 ./scripts/update_compatibility.sh run egui
 ./scripts/update_compatibility.sh check
