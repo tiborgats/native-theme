@@ -712,7 +712,11 @@ impl eframe::App for MyApp {
             self.reading = None;
             if now != self.unwatched {
                 self.unwatched = now;
-                atlas = ThemeWatcher::system_rebuild().ok(); // or your own `rebuild`
+                // or your own `rebuild`
+                match ThemeWatcher::system_rebuild() {
+                    Ok(read) => atlas = Some(read),
+                    Err(error) => eprintln!("{error}"),
+                }
             }
         }
         if activated {
