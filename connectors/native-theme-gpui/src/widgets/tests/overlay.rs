@@ -1688,15 +1688,21 @@ fn a_short_body_has_no_area_line(cx: &mut TestAppContext) {
     assert!(!shown(&mut cx, "native-dialog-footer-line"));
 }
 
-/// kde-breeze's body ends where the buttons' row begins, whose padding is 8;
-/// adwaita's one padding keeps component's distance, its top side, at least
-/// 8.
+/// The body keeps its own padding over the buttons' row, as far from the
+/// buttons as each platform has it: kde-breeze's 0 and the row's 8
+/// (kde-more.md K136), adwaita's 9 and 12 (gnome-rows.md GN-92.18), macOS'
+/// 0 and 16 (macos-rows.md F2D-2.3), windows-11's 24 on either side of its
+/// line (windows-rows.md W-39). Without the body's own, adwaita's were 12
+/// and windows-11's 25.
 #[gpui::test]
-fn body_to_buttons_is_8_under_kde_and_unchanged_under_adwaita(cx: &mut TestAppContext) {
-    let a = adwaita();
-    let [top, ..] = crate::padding_of(&a.dialog.panel);
-    let between = top.unwrap_or(16.0).max(8.0);
-    for (r, between) in [(kde(), 8.0), (a, between)] {
+fn the_body_keeps_its_own_padding_over_the_buttons(cx: &mut TestAppContext) {
+    for (preset, between) in [
+        (Preset::KdeBreeze, 8.0),
+        (Preset::Adwaita, 21.0),
+        (Preset::MacosTahoe, 16.0),
+        (Preset::Windows11, 49.0),
+    ] {
+        let r = preset_resolved(preset, &ThemeContext::light());
         let (mut cx, _) = themed(cx, &r);
         open(&mut cx, |dialog| sample(dialog, 40.));
         settle(&mut cx);
@@ -1704,7 +1710,37 @@ fn body_to_buttons_is_8_under_kde_and_unchanged_under_adwaita(cx: &mut TestAppCo
         let button = bounds(&mut cx, "native-dialog-accept");
         assert!(
             near(f32::from(button.top() - body.bottom()), between),
-            "{body:?} to {button:?}, not {between}"
+            "{preset:?}: {body:?} to {button:?}, not {between}"
+        );
+    }
+}
+
+/// A dialog with neither title's row nor buttons ends at its body as far in
+/// as those rows end it: windows-11's 24 above and below, adwaita's 32 and
+/// 24, kde-breeze's 8 and 8, inside the panel's line. With the body's own
+/// sides there, windows-11's text stood at the upper edge and kde-breeze's
+/// at the lower one.
+#[gpui::test]
+fn a_body_alone_ends_the_dialog_as_its_rows_would(cx: &mut TestAppContext) {
+    for (preset, above, below) in [
+        (Preset::KdeBreeze, 8.0, 8.0),
+        (Preset::Adwaita, 32.0, 24.0),
+        (Preset::Windows11, 24.0, 24.0),
+    ] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let [top, _, bottom, _] =
+            crate::widgets::button::bands_inside(&r.dialog.panel, "dialog.panel")
+                .map(Option::unwrap_or_default);
+        let (mut cx, _) = themed(cx, &r);
+        // higher than every preset's least dialog
+        open(&mut cx, |dialog| dialog.child(body(300.)).closable(false));
+        settle(&mut cx);
+        let panel = bounds(&mut cx, "native-dialog-0");
+        let body = bounds(&mut cx, "body");
+        let (over, under) = (body.top() - panel.top(), panel.bottom() - body.bottom());
+        assert!(
+            near(f32::from(over), above + top) && near(f32::from(under), below + bottom),
+            "{preset:?}: {over:?} over and {under:?} under the body"
         );
     }
 }

@@ -465,6 +465,9 @@ pub struct DialogLook {
     button_row: Option<Ground>,
     /// The panel's own sides, unstated ones gpui-component's 16 px.
     padding: Edges<f32>,
+    /// The body's in a dialog with neither title's row nor buttons; each end
+    /// of it stands where that end's row is missing.
+    alone: Edges<f32>,
     /// How deep the panel's line lies inside its edge, on each side.
     bands: Edges<f32>,
     /// `dialog.header_padding` and `dialog.footer_padding`, where both are
@@ -527,25 +530,34 @@ fn within_line(
     })
 }
 
-/// `part`'s padding, each unstated side gpui-component's 16 px, and how
-/// deep its line lies inside its edge.
-fn panel_sides(part: &PartStyle, home: &'static str) -> Mapped<(Edges<f32>, Edges<f32>)> {
-    let side = |v: Option<f32>| length(v.unwrap_or(UPSTREAM_PADDING), home);
-    let [top, right, bottom, left] = crate::padding_of(part);
-    let padding = Edges {
-        top: side(top)?,
-        right: side(right)?,
-        bottom: side(bottom)?,
-        left: side(left)?,
+/// The paddings of `dialog`'s content between a title's row and buttons and
+/// of its content with neither (`DialogWidget::content_padding`), each
+/// unstated side gpui-component's 16 px, and how deep the panel's line lies
+/// inside its edge.
+fn panel_sides(dialog: &DialogWidget) -> Mapped<[Edges<f32>; 3]> {
+    const HOME: &str = "dialog.panel.padding";
+    let side = |v: Option<f32>| length(v.unwrap_or(UPSTREAM_PADDING), HOME);
+    let sides = |[top, right, bottom, left]: [Option<f32>; 4]| -> Mapped<Edges<f32>> {
+        Ok(Edges {
+            top: side(top)?,
+            right: side(right)?,
+            bottom: side(bottom)?,
+            left: side(left)?,
+        })
     };
-    let [top, right, bottom, left] = bands_inside(part, home).map(Option::unwrap_or_default);
+    let [top, right, bottom, left] =
+        bands_inside(&dialog.panel, HOME).map(Option::unwrap_or_default);
     let bands = Edges {
         top,
         right,
         bottom,
         left,
     };
-    Ok((padding, bands))
+    Ok([
+        sides(dialog.content_padding(true, true))?,
+        sides(dialog.content_padding(false, false))?,
+        bands,
+    ])
 }
 
 impl DialogLook {
@@ -565,7 +577,7 @@ impl DialogLook {
         let d = &r.dialog;
         PartFrame::new(&d.panel, "dialog.panel")?;
         PartFrame::new(&d.button, "dialog.button")?;
-        let (padding, bands) = panel_sides(&d.panel, "dialog.panel.padding")?;
+        let [padding, alone, bands] = panel_sides(d)?;
         let rows = match (d.header_padding, d.footer_padding) {
             (Some(header), Some(footer)) => {
                 let header = lengths(header, "dialog.header_padding")?;
@@ -679,6 +691,7 @@ impl DialogLook {
                 [bands.top, bands.right, bands.bottom, bands.left],
             )?,
             padding,
+            alone,
             bands,
             rows,
             way,
@@ -694,18 +707,26 @@ impl DialogLook {
     /// The paddings of the title's row, the body and the buttons' row of a
     /// dialog that has a title's row (`header`) and buttons (`footer`).
     /// Where the theme states both rows' own, the panel's is the body's
-    /// alone, without its lower side above the buttons (`DialogWidget`,
-    /// `header_padding`); else the panel's goes round the whole dialog, and
-    /// the rows lie as far apart as gpui-component lays them.
+    /// alone, its lower side above the buttons' upper one (`DialogWidget`,
+    /// `header_padding`), and where a row is missing the body ends the
+    /// dialog there (`content_padding`); else the panel's goes round the
+    /// whole dialog, and the rows lie as far apart as gpui-component lays
+    /// them.
     fn paddings(&self, header: bool, footer: bool) -> [Edges<Pixels>; 3] {
         let p = self.padding;
         let sides = |top: f32, bottom: f32| Edges { top, bottom, ..p };
-        let below = if footer { 0.0 } else { p.bottom };
         let rows = match self.rows {
-            Some((first, last)) => [first, sides(p.top, below), last],
+            Some((first, last)) => {
+                let above = if header { p.top } else { self.alone.top };
+                let below = if footer { p.bottom } else { self.alone.bottom };
+                [first, sides(above, below), last]
+            }
             None => [
                 sides(p.top, 0.0),
-                sides(if header { LEAST_GAP } else { p.top }, below),
+                sides(
+                    if header { LEAST_GAP } else { p.top },
+                    if footer { 0.0 } else { p.bottom },
+                ),
                 sides(p.top.max(LEAST_GAP), p.bottom),
             ],
         };
