@@ -426,8 +426,8 @@ fn drawn_popover(t: &Theme, r: &NtTheme) -> WidgetInfo {
         "motion",
         format!(
             "in: {}, popover.panel.transition; out: {}, popover.exit_transition; both at once under reduced motion (native-theme-gpui/widgets/popover.rs, PopoverLook)",
-            over_text(r.popover.panel.transition),
-            over_text(r.popover.exit_transition),
+            over_text(r, "popover.panel.transition", r.popover.panel.transition),
+            over_text(r, "popover.exit_transition", r.popover.exit_transition),
         ),
     );
     let sized = |side: Option<f32>| side.filter(|side| side.is_finite() && *side > 0.0);
@@ -438,10 +438,23 @@ fn drawn_popover(t: &Theme, r: &NtTheme) -> WidgetInfo {
             "none: the theme states no size of popover.arrow, and the panel opens 0.25rem from its trigger, as gpui-component's",
         );
     };
+    let (home, fill) = match fill_of(&r.popover.arrow, "popover.arrow.fill") {
+        Ok(None) => (
+            "popover.panel.fill",
+            fill_of(&r.popover.panel, "popover.panel.fill"),
+        ),
+        stated => ("popover.arrow.fill", stated),
+    };
+    if matches!(fill, Ok(None)) {
+        return info.config(
+            "arrow",
+            "none: the theme states a size of popover.arrow and no fill of it or of popover.panel, and the panel opens 0.25rem from its trigger, as gpui-component's (native-theme-gpui/widgets/popover.rs, Arrow)",
+        );
+    }
     info.colors(stated_claim(
         "arrow",
-        "popover.arrow.fill",
-        fill_of(&r.popover.arrow, "popover.arrow.fill"),
+        home,
+        fill,
         "showcase",
     ))
     .colors(edge_claim(
@@ -461,13 +474,23 @@ fn drawn_popover(t: &Theme, r: &NtTheme) -> WidgetInfo {
     )
 }
 
-/// How long `transition` takes, for a surface's motion line.
+/// How `transition`, which `r` states at `home`, is played, for a surface's
+/// motion line.
 #[cfg(feature = "widgets")]
-fn over_text(transition: Option<native_theme::Transition>) -> String {
-    transition.map_or_else(
-        || "at once, as the theme states none".to_string(),
-        |transition| format!("a fade over {}ms", transition.duration_ms),
-    )
+fn over_text(r: &NtTheme, home: &str, transition: Option<native_theme::Transition>) -> String {
+    let refused = || {
+        native_theme_gpui::widgets::transitions_unmapped(r)
+            .iter()
+            .any(|unmapped| unmapped.home() == home)
+    };
+    match transition {
+        None => "at once, as the theme states none".to_string(),
+        Some(transition) if transition.duration_ms == 0 => {
+            "at once, as the theme states 0ms".to_string()
+        }
+        Some(_) if refused() => "at once, as the theme's curve cannot be drawn".to_string(),
+        Some(transition) => format!("a fade over {}ms", transition.duration_ms),
+    }
 }
 
 /// The page's Popover, whose trigger and content both report it. `native`

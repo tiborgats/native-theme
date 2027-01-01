@@ -15519,6 +15519,60 @@ fn the_overlays_popover_is_the_themes_and_reports_itself(cx: &mut TestAppContext
     }
 }
 
+/// The Popover's info names a fade only where one is drawn, and an arrow only
+/// where it has a colour: a transition of 0 ms and one whose curve is none are
+/// played at once, and an arrow with a size takes the panel's fill where it
+/// states none, or is not drawn where the panel states none either. Each was
+/// reported as a fade, and as an arrow.
+#[cfg(feature = "widgets")]
+#[test]
+fn the_popovers_info_names_what_is_drawn() {
+    use native_theme::{PartStated, Timing, Transition};
+    let t = Theme::default();
+    let kde = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+        .resolve(&native_theme::ThemeContext::light());
+    let info_of = |r: &native_theme::ResolvedTheme| crate::info::overlays::popover(&t, Some(r));
+    let line = |info: &WidgetInfo, what: &str| {
+        let note = info.config.iter().find(|note| note.what == what);
+        note.map(|note| note.text.clone()).unwrap_or_default()
+    };
+    let over = |duration_ms, timing| {
+        let mut r = kde.clone();
+        r.popover.exit_transition = Some(Transition {
+            duration_ms,
+            delay_ms: 0,
+            timing,
+        });
+        line(&info_of(&r), "motion")
+    };
+    for (text, want) in [
+        (over(150, Timing::Linear), "out: a fade over 150ms"),
+        (over(0, Timing::Linear), "out: at once, as the theme states"),
+        (over(150, Timing::Steps(0)), "out: at once, as the theme's"),
+    ] {
+        assert!(text.contains(want), "{want}: {text}");
+    }
+
+    let mut r = kde.clone();
+    r.popover.arrow.min_size = [Some(24.), Some(12.)];
+    r.popover.arrow.stated = r.popover.arrow.stated.difference(PartStated::FILL);
+    let info = info_of(&r);
+    let arrow = info.colors.iter().find(|claim| claim.role == "arrow");
+    assert_eq!(
+        arrow.map(|claim| claim.field),
+        Some("popover.panel.fill"),
+        "the panel's fill"
+    );
+    r.popover.panel.stated = r.popover.panel.stated.difference(PartStated::FILL);
+    let info = info_of(&r);
+    assert!(
+        !info.colors.iter().any(|claim| claim.role == "arrow"),
+        "an arrow without a colour: {info:?}"
+    );
+    let text = line(&info, "arrow");
+    assert!(text.starts_with("none: "), "{text}");
+}
+
 /// K66's demo: the Overlays page's dialog of four roles, open under
 /// kde-breeze, shows Help, OK, Apply and Cancel (`native-dialog-button-` by
 /// the application's index) on one row, in the order the theme places
