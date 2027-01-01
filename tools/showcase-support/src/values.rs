@@ -471,6 +471,9 @@ pub fn ruled_style(
         ("combo_box", "edit_chevron") => Styled::Icon(theme.combo_box.edit_chevron(q.style()?)),
         ("combo_box", "placeholder") => Styled::Text(theme.combo_box.placeholder(q.style()?)),
         ("combo_box", "arrow_area") => Styled::Part(theme.combo_box.arrow_area(q.style()?)),
+        ("combo_box", "edit_arrow_area") => {
+            Styled::Part(theme.combo_box.edit_arrow_area(q.style()?))
+        }
         ("combo_box", "item_icon") => Styled::Icon(theme.combo_box.item_icon(q.style()?)),
         ("combo_box", "item_check") => Styled::Icon(theme.combo_box.item_check(q.style()?)),
         ("combo_box", "selection_indicator") => {

@@ -7148,6 +7148,7 @@
       "timeout_ms": null,
       "transition": null
     },
+    "edit_arrow_focus": null,
     "interaction": "q_combo_box",
     "chevron_shape": null,
     "item_check_place": null,
@@ -7569,6 +7570,9 @@
       ]
     },
     "arrow_area": {
+      "base": {}
+    },
+    "edit_arrow_area": {
       "base": {}
     },
     "item_icon": {

@@ -1791,6 +1791,15 @@ fn a_part_with_its_own_ring_offset_states_its_ring() -> TestResult {
             global.timeout_ms = Some(3000);
             global.transition = Some(STATE_TRANSITION);
             assert_eq!(theme.focus_ring, global);
+            // An editable combo box has an entry's ring round its text and the keyboard's round
+            // its arrow (gnome-rows.md GN-92.28); without them one stood round the whole box.
+            let combo_box = &theme.combo_box;
+            let entry = theme.input.field(none).focus;
+            assert!(entry.is_some());
+            assert_eq!(combo_box.edit_focus.as_ref(), entry.as_deref());
+            let trigger = |ring: &Option<FocusIndicator>| ring.as_ref().and_then(|r| r.trigger);
+            assert_eq!(trigger(&combo_box.edit_focus), Some(FocusTrigger::Always));
+            assert_eq!(combo_box.edit_arrow_focus.as_ref(), Some(&global));
             assert_eq!(theme.button.body(ButtonQuery::new(none)).focus, None);
             assert_eq!(theme.checkbox.indicator(none).focus, None);
             assert_eq!(theme.focus_ring.offset, FOCUS_RING_OFFSET);

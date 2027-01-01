@@ -4099,6 +4099,7 @@
     "list_enter_reaches_parent": null,
     "edit_list_as_plain": null,
     "edit_focus": null,
+    "edit_arrow_focus": null,
     "interaction": "ns_pop_up_button",
     "chevron_shape": {
       "lines": [
@@ -4525,6 +4526,9 @@
           }
         }
       ]
+    },
+    "edit_arrow_area": {
+      "base": {}
     },
     "item_icon": {
       "base": {
