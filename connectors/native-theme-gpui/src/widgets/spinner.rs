@@ -865,7 +865,7 @@ mod tests {
     #[test]
     fn a_spinner_grows_to_its_greatest_size_and_its_stroke_with_it() {
         use native_theme::{Preset, Theme, ThemeContext};
-        let mut r = Theme::preset(Preset::Windows).resolve(&ThemeContext::light());
+        let mut r = Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
         (r.spinner.diameter, r.spinner.stroke_width) = (16.0, 2.0);
         (r.spinner.min_diameter, r.spinner.room) = (4.0, None);
         let look = |r: &native_theme::ResolvedTheme, across: f32| {
