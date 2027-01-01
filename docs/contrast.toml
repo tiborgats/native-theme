@@ -1,0 +1,471 @@
+# What each text below WCAG AA's 4.5 in a corrected preset is: the platform's
+# own colours, or a question.
+#
+# Read by scripts/check_contrast.py, whose head gives the form. A
+# `[[open]]` group is a finding, which the release check refuses until the
+# preset is mended, a row is read, or a reason stands here. A connector
+# overrides none of these pairs.
+
+# ---------------------------------------------------------------------------
+# KDE: judged in 0.8.3 (docs/archive/todo_closed.md, backlog 3649)
+# ---------------------------------------------------------------------------
+
+[[reason]]
+presets = ["kde-breeze"]
+pairs = ["colors.{selection,text_selection,accent}.foreground", "{list,sidebar,menu,menu_bar}.item_label"]
+colours = ["#fcfcfc on #3daee9", "#ffffff on #3daee9"]
+row = 'platform-facts.md "`[Colors:Selection] ForegroundNormal`"'
+reason = "Breeze's own pair, Highlight #3daee9 with HighlightedText #ffffff / #fcfcfc: a selected row, a pressed menu item, a title of the menu bar hovered or open"
+
+[[reason]]
+presets = ["kde-breeze"]
+pairs = ["{list,sidebar}.item_label"]
+colours = ["#fcfcfc on #44bfff", "#ffffff on #44bfff"]
+row = 'kde-more.md K478, K479'
+reason = "a selected row under the pointer, on the Highlight made lighter, as Breeze draws it"
+
+[[reason]]
+presets = ["kde-breeze"]
+pairs = ["button.label"]
+colours = ["#fcfcfc on #3daee9", "#ffffff on #3daee9"]
+row = 'platform-facts.md "Breeze has no primary-button variant"'
+reason = "Breeze has no primary button: the preset makes it of the accent and the accent's text, KDE's own selection pair"
+
+[[reason]]
+presets = ["kde-breeze"]
+pairs = ["menu.shortcut"]
+colours = ["#fcfcfcb3 on #3daee9", "#ffffffb3 on #3daee9"]
+row = 'platform-facts.md "| `shortcut"'
+reason = "the shortcut is drawn at 0.7 of the label's colour, on a pressed item too"
+
+[[reason]]
+presets = ["kde-breeze"]
+pairs = ["colors.{window,view}.foreground_muted", "{input,text_area}.placeholder"]
+colours = ["#707d8a on #eff0f1", "#707d8a on #ffffff"]
+row = 'platform-facts.md "| `[Colors:View] ForegroundInactive` |"'
+reason = "Breeze's inactive text #707d8a"
+
+[[reason]]
+presets = ["kde-breeze"]
+pairs = ["{input,text_area}.helper_text"]
+colours = ["#707d8a on #eff0f1"]
+row = 'kde-more.md K333'
+reason = "the description under a field, #707d8a"
+
+[[reason]]
+presets = ["kde-breeze"]
+pairs = ["combo_box.placeholder"]
+colours = ["#a1a9b1 on #2f5368", "#707d8a on #c3e5f6", "#707d8a on #fcfcfc"]
+row = 'kde-more.md K820'
+reason = "the placeholder in the palette's PlaceholderText, whatever the box's fill is"
+
+[[reason]]
+presets = ["kde-breeze"]
+pairs = ["colors.link", "colors.link_visited", "link.label", "rich_text.link"]
+colours = [
+  "#9b59b6 on #141618", "#9b59b6 on #202326", "#2980b9 on #eff0f1", "#9b59b6 on #eff0f1",
+  "#2980b9 on #ffffff",
+]
+row = 'kde-more.md K837; platform-facts.md "ForegroundLink, ForegroundVisited"'
+reason = "Breeze's own link and visited link"
+
+[[reason]]
+presets = ["kde-breeze"]
+pairs = ["link.label"]
+colours = ["#0e4d79 on #202326"]
+row = 'kde.md D11'
+reason = "a pressed link, Kirigami's darker link colour"
+
+[[reason]]
+presets = ["kde-breeze"]
+pairs = ["colors.{error,success,info,warning}.standalone"]
+colours = [
+  "#da4453 on #141618", "#da4453 on #202326", "#27ae60 on #eff0f1", "#3daee9 on #eff0f1",
+  "#da4453 on #eff0f1", "#f67400 on #eff0f1", "#27ae60 on #ffffff", "#3daee9 on #ffffff",
+  "#da4453 on #ffffff", "#f67400 on #ffffff",
+]
+row = 'platform-facts.md "| `danger_color`"; platform-facts.md "`[Colors:Window] ForegroundPositive`"'
+reason = "Breeze's own status texts, ForegroundNegative, ForegroundNeutral, ForegroundPositive and the accent"
+
+[[reason]]
+presets = ["kde-breeze"]
+pairs = ["colors.{error,success,info}.foreground"]
+colours = ["#ffffff on #27ae60", "#ffffff on #3daee9", "#ffffff on #da4453"]
+row = 'todo_v0.8.3_kde-spec.md "text on that solid status colour, asked and stated for each of the four by itself"'
+reason = "KDE writes no text on a solid status colour: the model's named default, white"
+
+[[reason]]
+presets = ["kde-breeze"]
+pairs = ["calendar.holiday"]
+colours = ["#800000 on #131517", "#800000 on #141618", "#800000 on #151719", "#800000 on #3daee9"]
+row = 'kde-more.md K187, K236, K326'
+reason = "a Sunday's #800000, which KDatePicker draws the same in the dark scheme, on a chosen day and on a day outside the range"
+
+# ---------------------------------------------------------------------------
+# GNOME
+# ---------------------------------------------------------------------------
+
+[[reason]]
+presets = ["adwaita"]
+pairs = ["colors.{window,view}.foreground_muted"]
+colours = ["#00000670 on #fafafb", "#00000670 on #ffffff"]
+row = 'gnome.md 1.2'
+reason = "libadwaita's dimmed text, the text at 55 %"
+
+[[reason]]
+presets = ["adwaita"]
+pairs = ["{input,text_area}.placeholder"]
+colours = ["#00000670 on #e6e6e7", "#00000670 on #ffffff"]
+row = 'gnome.md 1.35; gnome-rows.md GN-39, GN-40'
+reason = "the placeholder is dimmed text on the field's fill"
+
+[[reason]]
+presets = ["adwaita"]
+pairs = ["menu.shortcut"]
+colours = [
+  "#ffffff8c on #4a4a4e", "#ffffff8c on #5c5c5f", "#00000670 on #d8d8d9", "#00000670 on #ebebeb",
+  "#00000670 on #ffffff",
+]
+row = 'gnome-rows.md GN-83.2; gnome-rows.md GN-47; gnome.md 3.4'
+reason = "the shortcut at 55 % of the text, on the item's fill at rest, hovered and pressed"
+
+[[reason]]
+presets = ["adwaita"]
+pairs = ["menu.section_label"]
+colours = ["#00000670 on #ffffff"]
+row = 'gnome-rows.md GN-47; gnome.md E59'
+reason = "a section's title at 55 % on the menu's fill"
+
+[[reason]]
+presets = ["adwaita"]
+pairs = ["progress_bar.label"]
+colours = ["#00000670 on #fafafb"]
+row = 'gnome-rows.md GN-44'
+reason = "the text above the bar at 55 %"
+
+[[reason]]
+presets = ["adwaita"]
+pairs = ["list.header_label"]
+colours = ["#ffffff66 on #1d1d20", "#00000652 on #ffffff"]
+row = 'gnome.md 3.15'
+reason = "a column view's title is the text at 40 %"
+
+[[reason]]
+presets = ["adwaita"]
+pairs = ["calendar.day_label"]
+colours = ["#ffffff4d on #1d1d20", "#0000063d on #ffffff"]
+row = 'gnome-rows.md GN-61; gnome.md E31'
+reason = "another month's day at 30 % of the text"
+
+[[reason]]
+presets = ["adwaita"]
+pairs = ["calendar.day_label"]
+colours = ["#ffffff on #3584e4"]
+row = 'gnome-rows.md GN-61'
+reason = "the chosen day, white on the accent"
+
+[[reason]]
+presets = ["adwaita"]
+pairs = ["button.label"]
+colours = ["#ffffff on #3584e4", "#ffffff on #4990e7"]
+row = 'gnome-rows.md GN-38'
+reason = "a suggested button, white on the accent, hovered with 10 % of white over it"
+
+[[reason]]
+presets = ["adwaita"]
+pairs = ["button.label"]
+colours = ["#ff938c on #6f494a", "#c30000 on #e7a3a3", "#c30000 on #efc8c9"]
+row = 'gnome.md E11; gnome-rows.md GN-38'
+reason = "a destructive button, its own red on that red at 20 % and 35 %"
+
+[[reason]]
+presets = ["adwaita"]
+pairs = ["colors.{accent,info}.foreground"]
+colours = ["#ffffff on #3584e4"]
+row = 'platform-facts.md "`accent_fg_color` — #ffffff in both schemes"; gnome.md 1.8'
+reason = "libadwaita's white on the accent, which it uses for the information colour too"
+
+[[reason]]
+presets = ["adwaita"]
+pairs = ["colors.success.foreground"]
+colours = ["#ffffff on #26a269", "#ffffff on #2ec27e"]
+row = 'platform-facts.md "`success_bg_color` — L `@green_4` #2ec27e"'
+reason = "libadwaita's success_fg_color, white, on its success_bg_color"
+
+[[open]]
+presets = ["adwaita"]
+pairs = ["button.label"]
+colours = ["#ffffff on #7a7a7d"]
+question = "a toggle that is on, pressed, in the dark scheme: white on white at 40 % over the window. The 40 % is libadwaita's sheet (_buttons.scss, as the preset cites it); no row of the fact files holds it. Read the pressed toggle and give it a row"
+
+# ---------------------------------------------------------------------------
+# Windows
+# ---------------------------------------------------------------------------
+
+[[reason]]
+presets = ["windows-11"]
+pairs = ["{button.label,toolbar.button_label}"]
+colours = ["#ffffffb3 on #3183ca", "#00000080 on #43a2d2"]
+row = 'windows.md X11; windows-rows.md W-25'
+reason = "pressed, the accent's fill at 0.8 (AccentFillColorTertiary) under TextOnAccentFillColorSecondary, WinUI's own pair for a primary button and for one that is on"
+
+[[reason]]
+presets = ["windows-11"]
+pairs = ["calendar.day_label"]
+colours = ["#ffffff on #3385cd"]
+row = 'windows-rows.md W-27; windows.md E130'
+reason = "today, pressed: the accent's fill at 0.8 under TextOnAccentFillColorPrimary"
+
+[[reason]]
+presets = ["windows-11"]
+pairs = ["calendar.day_label"]
+colours = ["#00000072 on #f9f9f9"]
+row = 'windows.md E130'
+reason = "another month's day, pressed: TextFillColorTertiary"
+
+[[reason]]
+presets = ["windows-11"]
+pairs = ["breadcrumb.item_label"]
+colours = ["#00000072 on #f3f3f3"]
+row = 'windows-rows.md W-21; windows-rows.md W-3'
+reason = "an item, pressed: TextFillColorTertiary #72000000"
+
+[[open]]
+presets = ["windows-11"]
+pairs = ["tab.label"]
+colours = ["#00000072 on #fbfbfb"]
+question = "a tab's label, pressed, in TextFillColorTertiary #72000000. No row of the fact files gives a pressed tab's label: platform-facts.md states it at rest and hovered (TextFillColorSecondary). Give it a row"
+
+# ---------------------------------------------------------------------------
+# macOS. A later version's preset joins an entry once its own rows say the same.
+# ---------------------------------------------------------------------------
+
+[[reason]]
+presets = ["macos-monterey", "macos-tahoe"]
+pairs = ["colors.{window,view}.foreground_muted"]
+colours = ["#0000007f on #ececec", "#0000007f on #ffffff"]
+row = 'platform-facts.md "| `muted_color`"'
+reason = "AppKit's own secondaryLabelColor"
+
+[[reason]]
+presets = ["macos-monterey", "macos-tahoe"]
+pairs = ["breadcrumb.item_label"]
+colours = ["#0000007f on #ececec", "#0000007f on #ffffff"]
+row = 'macos-rows.md MAC-CTL-7.1'
+reason = "every item of a path control in secondaryLabelColor"
+
+[[reason]]
+presets = ["macos-monterey", "macos-tahoe"]
+pairs = ["{input,text_area}.placeholder"]
+colours = ["#ffffff3f on #1e1e1e", "#ffffff3f on #3c3c3c", "#0000003f on #ffffff", "#0000007f on #ffffff"]
+row = 'platform-facts.md "| `placeholder_color`"'
+reason = "AppKit's own placeholderTextColor on a text field's ground"
+
+[[reason]]
+presets = ["macos-monterey", "macos-tahoe"]
+pairs = ["menu.shortcut"]
+colours = ["#ffffff3f on #141414", "#ffffff3f on #323232", "#0000003f on #ececec", "#0000003f on #f2f2f2"]
+row = 'macos-rows.md MENUS-4.1; macos-rows.md MENUS-4.6; macos-rows.md MAC-23.5'
+reason = "a key equivalent in the colour of a disabled item, as the menu draws it"
+
+[[reason]]
+presets = ["macos-monterey", "macos-tahoe"]
+pairs = ["menu.section_label"]
+colours = ["#ffffff3f on #141414", "#ffffff3f on #323232", "#0000003f on #ececec", "#0000003f on #f2f2f2"]
+row = 'macos.md E31; macos-rows.md MAC-23.5'
+reason = "a section's heading in the colour of a disabled item"
+
+[[reason]]
+presets = ["macos-monterey", "macos-tahoe"]
+pairs = ["colors.caret"]
+colours = ["#007aff on #1e1e1e", "#007aff on #323232", "#007aff on #ececec", "#007aff on #ffffff"]
+row = 'platform-facts.md "| `caret_color`"'
+reason = "AppKit's own textInsertionPointColor; a caret is no text, and WCAG asks 3 of it"
+
+[[reason]]
+presets = ["macos-monterey"]
+pairs = ["colors.link", "link.label"]
+colours = ["#0068da on #ececec"]
+row = 'platform-facts.md "| `link_color`"'
+reason = "AppKit's own linkColor on the window"
+
+[[reason]]
+presets = ["macos-monterey", "macos-tahoe"]
+pairs = ["colors.accent.foreground"]
+colours = ["#ffffff on #007aff"]
+row = 'platform-facts.md "| `accent_text_color`"; macos-rows.md MAC-50.1'
+reason = "AppKit's own white on its accent #007aff"
+
+[[reason]]
+presets = ["macos-monterey", "macos-tahoe"]
+pairs = ["colors.{error,success,info}.foreground"]
+colours = [
+  "#ffffff on #007aff", "#ffffff on #0088ff", "#ffffff on #0091ff", "#ffffff on #0a84ff",
+  "#ffffff on #28cd41", "#ffffff on #30d158", "#ffffff on #32d74b", "#ffffff on #34c759",
+  "#ffffff on #ff383c", "#ffffff on #ff3b30", "#ffffff on #ff4245", "#ffffff on #ff453a",
+]
+row = 'measured/macos.md R3; platform-facts.md "| `danger_color`"; platform-facts.md "| `success_color`"; platform-facts.md "| `info_color`"'
+reason = "AppKit has no text on a system colour: the model's named default, white"
+
+[[open]]
+presets = ["macos-monterey", "macos-tahoe"]
+pairs = ["button.label"]
+colours = ["#00000080 on #ececec", "#00000080 on #ffffff"]
+question = "a borderless button's label, #00000080, which the preset cites from os-probe run 41006842699; no row of the fact files holds it. Give it a row"
+
+[[reason]]
+presets = ["macos-monterey"]
+pairs = ["button.label"]
+colours = ["#ffffffd8 on #177feb", "#ffffffd8 on #187ce8", "#ffffffd8 on #257df6", "#ffffff on #2c93ff"]
+row = 'macos-rows.md MAC-50.3; macos-rows.md MAC-50.9'
+reason = "the default button and a button that is on: white on the accent's gradient, whose lightest row is the ground here"
+
+[[reason]]
+presets = ["macos-monterey"]
+pairs = ["button.label", "combo_box.label"]
+colours = ["#ffffffd8 on #7c7c7c"]
+row = 'platform-facts.md "**(measured)** L #f0f0f0, D #ffffff5c"'
+reason = "a pressed button and pop-up in the dark scheme: labelColor on white at 92/255 over the window"
+
+[[reason]]
+presets = ["macos-monterey"]
+pairs = ["button.label"]
+colours = ["#f01e14 on #656565", "#ff3b30 on #ffffff"]
+row = 'macos-rows.md MAC-27.1; measured/macos.md R3'
+reason = "an alert's destructive button, lettered in red on the plain bezel"
+
+[[open]]
+presets = ["macos-monterey"]
+pairs = ["button.label"]
+colours = ["#f01e14 on #7c7c7c", "#ff3b30 on #f0f0f0"]
+question = "a destructive button, pressed: MAC-27.1 read it at rest alone, and the preset keeps the red on the pressed bezel, at 1.03 in the dark scheme. Read a destructive button pressed"
+
+[[open]]
+presets = ["macos-monterey"]
+pairs = ["button.label"]
+colours = ["#ff3b30 on #177feb", "#f01e14 on #187ce8", "#f01e14 on #1e71e5", "#ff3b30 on #2c93ff"]
+question = "a destructive button that is on: the preset's red label stands on the accent's gradient at 1.04 to 1.14, a pair no row holds and no one can read. Either the label follows the fill (white, as every button that is on, MAC-50.9) or the destructive bezel stays; a rule of the preset"
+
+[[open]]
+presets = ["macos-monterey"]
+pairs = ["segmented_control.label"]
+colours = ["#ffffffd8 on #777777", "#ffffffd8 on #898989"]
+question = "the selected segment in the dark scheme. The preset's #e3e3e35a was taken over the window, where it gives #707070 (platform-facts.md §2.25 measured #666666), but the model lays it over the track's #ffffff0d and gets #777777, pressed #898989: a lighter ground than macOS draws. Take the track's layer out of the segment's fill"
+
+[[open]]
+presets = ["macos-monterey"]
+pairs = ["tab.label"]
+colours = ["#ffffffd8 on #828282"]
+question = "an unselected tab, pressed, in the dark scheme: #ffffff64, which the preset cites from os-probe run 45198750893; the rows hold that fill of a pressed segment alone (measured/macos-rows.md MAC-51.2). Give the tab a row"
+
+[[reason]]
+presets = ["macos-monterey"]
+pairs = ["tab.label"]
+colours = ["#ffffffd8 on #6d6d6d"]
+row = 'platform-facts.md "**(measured)** L #ffffff, D #ffffff49"'
+reason = "the selected tab: labelColor on white at 73/255"
+
+[[open]]
+presets = ["macos-monterey", "macos-tahoe"]
+pairs = ["menu.item_label", "combo_box.item_label"]
+colours = ["#ffffff on #439dfa", "#ffffff on #459efc"]
+question = "the highlighted item, light. The preset lays the highlight of a menu without Reduce Transparency (#0b82ffbf, MENUS-3.1) over the panel of one with it (#ececec, #f2f2f2, MAC-23.5); with Reduce Transparency macOS 26 draws the highlight opaque, #0064e1 and dark #0052d2 (MAC-58.16), on which white stands at 5.37 and 6.69. One of the two settings for both"
+
+[[reason]]
+presets = ["macos-tahoe"]
+pairs = ["button.label"]
+colours = ["#f01e14 on #4f2020", "#ff383c on #f5c3c4"]
+row = 'macos-rows.md MAC-27.1'
+reason = "an alert's destructive button, its red on the bezel tinted with it"
+
+[[reason]]
+presets = ["macos-tahoe"]
+pairs = ["button.label"]
+colours = [
+  "#ffffff on #0077f9", "#ffffff on #007aff", "#ffffff on #067dff", "#ffffff on #1987ff",
+  "#ffffff on #1f8aff",
+]
+row = 'fits-accents.md 2.2; macos-rows.md MAC-50.3'
+reason = "the default button and a button that is on: white on the accent"
+
+[[reason]]
+presets = ["macos-tahoe"]
+pairs = ["segmented_control.label"]
+colours = ["#ffffff on #0077f9", "#ffffff on #067dff", "#ffffff on #1f8aff"]
+row = 'fits-accents.md 2.2; platform-facts.md "0077f9 / #077dff"'
+reason = "the selected segment: white on the accent"
+
+[[reason]]
+presets = ["macos-tahoe"]
+pairs = ["tab.label"]
+colours = ["#ffffff on #0077f9", "#ffffff on #077dff"]
+row = 'platform-facts.md "on the default accent L #0077f9, D #077dff"'
+reason = "the selected tab: white on the accent"
+
+[[reason]]
+presets = ["macos-tahoe"]
+pairs = ["toolbar.button_label"]
+colours = ["#ffffff on #007aff", "#ffffff on #148eff", "#ffffff on #239dff"]
+row = 'macos.md 34; fits-accents.md 2.2; macos-rows.md MAC-57.20'
+reason = "a toolbar button that is on: white on the accent, hovered and pressed on a lighter one"
+
+[[open]]
+presets = ["macos-tahoe"]
+pairs = ["sidebar.item_label"]
+colours = ["#ffffff on #0076fb", "#ffffff on #1c96ff"]
+question = "a pressed sidebar row: white on #0076fb and dark #1c96ff, which the preset cites from os-probe run 45231684209; no row of the fact files holds them. Give them a row"
+
+# ---------------------------------------------------------------------------
+# A text whose colour the preset does not state
+# ---------------------------------------------------------------------------
+
+[[open]]
+presets = ["kde-breeze"]
+pairs = [
+  "calendar.day_label",
+  "rich_text.table_header",
+  "sidebar.section_header",
+]
+colours = ["unstated"]
+question = "the preset states this text and not its colour, so each toolkit draws its own, on the ground the preset states. Which colour does the platform draw it in? Where it is the surface's text, that is to be stated"
+
+[[open]]
+presets = ["adwaita"]
+pairs = [
+  "breadcrumb.item_label",
+  "combo_box.placeholder",
+  "input.helper_text",
+  "tag.label",
+  "text_area.helper_text",
+]
+colours = ["unstated"]
+question = "the preset states this text and not its colour, so each toolkit draws its own, on the ground the preset states. Which colour does the platform draw it in? Where it is the surface's text, that is to be stated"
+
+[[open]]
+presets = ["windows-11"]
+pairs = [
+  "combo_box.placeholder",
+  "input.helper_text",
+  "progress_bar.label",
+  "tag.label",
+  "text_area.helper_text",
+]
+colours = ["unstated"]
+question = "the preset states this text and not its colour, so each toolkit draws its own, on the ground the preset states. Which colour does the platform draw it in? Where it is the surface's text, that is to be stated"
+
+[[open]]
+presets = ["macos-monterey", "macos-tahoe"]
+pairs = [
+  "calendar.day_label",
+  "combo_box.placeholder",
+  "group_box.title",
+  "input.helper_text",
+  "menu.shortcut",
+  "menu_bar.item_label",
+  "message.label",
+  "progress_bar.label",
+  "sidebar.section_header",
+  "text_area.helper_text",
+]
+colours = ["unstated"]
+question = "the preset states this text and not its colour, so each toolkit draws its own, on the ground the preset states. Which colour does the platform draw it in? Where it is the surface's text, that is to be stated"

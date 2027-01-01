@@ -25,8 +25,10 @@
 # today, with its `[X.Y.Z]:` link ending in `...vX.Y.Z` (until the tag is
 # pushed: the date is the publishing day); the commit on origin; main an ancestor of it; the asset and
 # compatibility stamps (what publish.yml's gate checks); the release check for
-# known errors (scripts/check_known_errors.py, which the gate runs too); a successful CI run on
-# the commit; a tag of the version, where one exists, on that commit; the notes
+# known errors (scripts/check_known_errors.py, which the gate runs too) and for
+# properties left out without a reason (scripts/check_unstated_properties.py,
+# the same) and for texts below WCAG AA's contrast without a judgement
+# (scripts/check_contrast.py, the same); a successful CI run on the commit; a tag of the version, where one exists, on that commit; the notes
 # file. Then it shows what it will do and waits for the tag to be typed.
 #
 # Usage:
@@ -195,6 +197,16 @@ if [ -z "$remote_tag_commit" ] && [ "$(git rev-parse HEAD)" = "$commit" ]; then
     }
     printf '%s\n' "$known_errors" | grep -E '^(note|known errors)' || true
     ok "no known error of $version open"
+    unstated=$(python3 -I scripts/check_unstated_properties.py --version "$version" 2>&1) || {
+        printf '%s\n' "$unstated" >&2
+        die "properties left out by a corrected preset have no reason (above): docs/unstated-properties.toml; nothing was changed"
+    }
+    ok "every property a corrected preset leaves out has its reason"
+    contrast=$(python3 -I scripts/check_contrast.py --version "$version" 2>&1) || {
+        printf '%s\n' "$contrast" >&2
+        die "texts of a corrected preset below 4.5 are not judged (above): docs/contrast.toml; nothing was changed"
+    }
+    ok "every text of a corrected preset below 4.5 is judged"
 elif [ -n "$remote_tag_commit" ]; then
     skip "known errors: origin has $tag already (resumed run); publish.yml's gate checked them on the tag"
 else
