@@ -7,8 +7,9 @@
 //! What was not read under it keeps the normal level's value; but a hovered
 //! or pressed look that would then be weaker than the new one at rest is the
 //! one at rest. Increase Contrast and Reduce Transparency were not read on
-//! together: a menu, a popover and an alert then have the opaque fill and, on
-//! `macos-monterey` and `macos-tahoe`, the contrast line.
+//! together: in their opaque look a menu, a popover and an alert have the
+//! normal level's opaque fill and, on `macos-monterey` and `macos-tahoe`, the
+//! contrast line.
 //!
 //! "probe-ic" in the citations is the OS probe's report with Increase
 //! Contrast on, `docs/evidence/os-probe/2026-10-26-run-40348854007/`
@@ -397,8 +398,8 @@ pub(super) const TAHOE_LIGHT: SchemeColors = {
             // (measured, measured/macos-rows.md RUNA-1.5, MAC-58.15)
             menu_background: srgb8(0xf8f8_f8f1),
             menu_rim,
-            // (measured, measured/macos-rows.md RUNA-1.7); with Reduce Transparency on, the
-            // normal level's, as Increase Contrast leaves it alone here too
+            // (measured, measured/macos-rows.md RUNA-1.7); in the opaque look the normal level's,
+            // as Increase Contrast leaves it alone here too
             menu_row: Some(srgb8(0x0b82_ffbf)),
             // (measured, measured/macos-rows.md RUNA-1.12, MAC-58.6)
             popover_background: srgb8(0xf8f8_f8ef),

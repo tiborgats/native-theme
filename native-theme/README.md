@@ -76,8 +76,9 @@ No feature flags are required to build bundled presets or palettes; enable
   `Theme::from_system_or_default()`, or `Theme::from_toml(…)` (feature `toml`).
 - **`ThemeContext`** — the rendering context a theme is resolved for: colour
   scheme (light/dark), contrast level, motion preference, reduced transparency,
-  bold text, button shapes, differentiate without colour, window activity, text
-  scale, reading direction, and the display's scale. Build one with
+  whether the application blurs what lies behind its panels, bold text, button
+  shapes, differentiate without colour, window activity, text scale, reading
+  direction, and the display's scale. Build one with
   `ThemeContext::light()`, `::dark()`, and `.with_*` methods; a theme read
   from the OS carries the system's context via `Theme::context()`.
 - **`ResolvedTheme`** — returned by `theme.resolve(&ctx)` (or
@@ -159,6 +160,13 @@ On Linux, tell the theme what draws the window where your toolkit knows it:
 `Wayland`) is the context to resolve. X11's font size holds the system's text
 scale already, so a window on X11, through Xwayland in a Wayland session too,
 must not apply it again. Without the call the session's type decides.
+
+The macOS presets state the opaque look of the menu, the popover, the dialog and
+the title bar, the one macOS gives them under Reduce Transparency. An application
+that blurs what lies behind them itself resolves
+`theme.context().clone().with_backdrop_blur(true)` and gets their translucent
+look, unless the user has Reduce Transparency on. Without such a blur that look
+is wrong: the content behind a menu would be read through it.
 
 ## Common recipes
 

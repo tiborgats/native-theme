@@ -190,14 +190,16 @@
 //! left from left to right, the right from right to left), the margin from
 //! its accent square to its trailing edge ([`arrow_area`]) and the margin of
 //! the title bar's buttons towards the end that holds them; every other
-//! per-side value is the same on the left and on the right. Without Reduce
-//! Transparency (`ThemeContext::reduced_transparency`) the menu, the
-//! popover, the dialog and the title bar have their translucent look
-//! ([`translucent`]), with it the constants'. Under `Contrast::Increased`
-//! (Increase Contrast) the scheme's colours are [`contrast`]'s, with lines of
-//! its own round the controls ([`ContrastEdges`]), and the accent's paints
-//! are mixed by that level's weights ([`accents`]); an accent of the
-//! application's is used as given at both levels. With
+//! per-side value is the same on the left and on the right. Where the
+//! application blurs what lies behind them (`ThemeContext::backdrop_blur`)
+//! and Reduce Transparency (`ThemeContext::reduced_transparency`) is off, the
+//! menu, the popover, the dialog and the title bar have their translucent
+//! look ([`translucent`]), otherwise the constants', the opaque one. Under
+//! `Contrast::Increased` (Increase Contrast) the scheme's colours are
+//! [`contrast`]'s, with lines of its own round the controls
+//! ([`ContrastEdges`]), and the accent's paints are mixed by that level's
+//! weights ([`accents`]); an accent of the application's is used as given at
+//! both levels. With
 //! `ThemeContext::button_shapes` a toolbar button of `macos-monterey` has its
 //! outline ([`SchemeColors::toolbar_button_shape`]); with
 //! `ThemeContext::differentiate_without_color` the switch shows its marks.
@@ -573,8 +575,8 @@ struct SchemeColors {
     /// The line between two groups of a menu; `None` where it is the border.
     menu_separator: Option<Color>,
     contrast_edges: ContrastEdges,
-    /// The panels and the title bar with Reduce Transparency off; the fields
-    /// above hold their look with it on.
+    /// The panels and the title bar over a blur of what lies behind them,
+    /// with Reduce Transparency off; the fields above hold their opaque look.
     translucent: TranslucentLook,
 }
 
@@ -4246,7 +4248,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         (_, Scheme::Light) => g.light_increased,
         (_, Scheme::Dark) => g.dark_increased,
     };
-    if !ctx.reduced_transparency {
+    if ctx.backdrop_blur && !ctx.reduced_transparency {
         lay_translucent_over(&mut scheme_colors);
     }
     if ctx.button_shapes {

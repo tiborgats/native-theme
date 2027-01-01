@@ -1,9 +1,11 @@
 //! What a menu, a popover, an alert and the title bar look like while Reduce
-//! Transparency is off, which is how macOS comes
-//! (`ThemeContext::reduced_transparency`): panels of a translucent material,
-//! each in its fill's own alpha, and a title bar in another opaque fill. The
-//! opaque looks are the scheme's own ([`SchemeColors`]). The blur behind the
-//! panels is not stated: it was not measured (measured/macos.md O12).
+//! Transparency is off, which is how macOS comes: panels of a translucent
+//! material, each in its fill's own alpha, and a title bar in another opaque
+//! fill. macOS blurs what lies behind them, so this look stands only where
+//! the application does (`ThemeContext::backdrop_blur`) and Reduce
+//! Transparency (`ThemeContext::reduced_transparency`) is off; the opaque
+//! look is the scheme's own ([`SchemeColors`]). The blur itself is not
+//! stated: it was not measured (measured/macos.md O12).
 //!
 //! The text of a menu needs no colour of its own: each colour read there is
 //! the scheme's translucent text over the panel (measured/macos-rows.md

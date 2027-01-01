@@ -679,8 +679,9 @@ fn the_one_pixel_line_is_the_controls_alone() {
 /// macOS 27's in dark alone, lighter at the top and the bottom (MAC-59.4),
 /// where the window's is even; up to macOS 15 no row gives the dark ones, nor
 /// the menu's in light: there it is not stated. Before, every theme claimed
-/// there was none. All with Reduce Transparency on; the panels' with it off
-/// are [`the_panels_and_the_title_bar_have_two_looks`]'s.
+/// there was none. The panels' are the opaque look's, which the default
+/// context gives; the translucent one's are
+/// [`the_panels_and_the_title_bar_have_two_looks`]'s.
 #[test]
 fn the_dark_panels_have_a_light_line_inside_their_edge() {
     let rim = |[top, side, bottom]: [u32; 3]| {
@@ -698,9 +699,7 @@ fn the_dark_panels_have_a_light_line_inside_their_edge() {
     };
     let even = |line: u32| Stroke::uniform(1.0, hex(line));
     for (preset, scheme) in every_scheme() {
-        let ctx = ThemeContext::default()
-            .with_scheme(scheme)
-            .with_reduced_transparency(true);
+        let ctx = ThemeContext::default().with_scheme(scheme);
         let [active, inactive] = [true, false].map(|active| {
             let ctx = ctx.clone().with_window_active(active);
             Theme::preset(preset).resolve(&ctx)
@@ -2926,7 +2925,7 @@ fn a_palette_s_border_is_the_panels_line_inside_their_edge() {
             };
             let ctx = ThemeContext::default()
                 .with_scheme(scheme)
-                .with_reduced_transparency(opaque)
+                .with_backdrop_blur(!opaque)
                 .with_window_active(active);
             let plain = rims(&Theme::preset(preset).resolve(&ctx));
             let under = rims(&Theme::preset(preset).with_palette(p.clone()).resolve(&ctx));
@@ -3584,8 +3583,9 @@ fn color_at(paint: &Paint, offset: f32) -> Option<Color> {
 
 /// The parts painted in one colour have each accent's own: up to macOS 15 a
 /// slider's and a progress bar's filled part, and graphite's pop-up square in
-/// dark, on both the highlighted row of a menu (MAC-50.3). A mix of the
-/// accent misses them by up to 37 of 255 (fits-accents.md, 5).
+/// dark, on both the highlighted row of a menu (MAC-50.3), read over the
+/// translucent menu. A mix of the accent misses them by up to 37 of 255
+/// (fits-accents.md, 5).
 #[test]
 fn the_eight_accents_have_their_own_flat_colours() {
     for (preset, scheme) in every_scheme() {
@@ -3633,7 +3633,9 @@ fn the_eight_accents_have_their_own_flat_colours() {
                 0xd2,
             ),
         };
-        let ctx = ThemeContext::default().with_scheme(scheme);
+        let ctx = ThemeContext::default()
+            .with_scheme(scheme)
+            .with_backdrop_blur(true);
         for (column, accent) in system_accents(scheme).into_iter().enumerate() {
             let theme = Theme::preset(preset).with_accent(hex(accent)).resolve(&ctx);
             let graphite = column == 0;
@@ -3805,13 +3807,14 @@ fn an_accent_no_table_holds_is_painted_flat() {
 /// The highlighted row of a menu is not the selection's fill: it is the
 /// accent's own shade, translucent over the menu's material up to macOS 26
 /// (MAC-50.3, `menu_row_highlighted`), and on macOS 27 the accent itself
-/// (MAC-56.2). With Reduce Transparency on macOS 26's is an opaque one
-/// (MAC-58.16), read on the default accent alone: another keeps its shade.
+/// (MAC-56.2). In the opaque look, which the default context gives, macOS
+/// 26's is an opaque one (MAC-58.16), read on the default accent alone:
+/// another keeps its shade.
 #[test]
 fn the_highlighted_menu_item_has_its_own_fill() {
     for (preset, scheme) in every_scheme() {
-        let ctx = ThemeContext::default().with_scheme(scheme);
-        let opaque = ctx.clone().with_reduced_transparency(true);
+        let opaque = ThemeContext::default().with_scheme(scheme);
+        let translucent = opaque.clone().with_backdrop_blur(true);
         let row = |theme: Theme, ctx: &ThemeContext| {
             solid(&theme.resolve(ctx).menu.item(WidgetState::HOVER).fill)
         };
@@ -3822,26 +3825,28 @@ fn the_highlighted_menu_item_has_its_own_fill() {
             (_, Scheme::Light) => [0x0b82_ffbf; 2],
             (_, Scheme::Dark) => [0x177b_e4bf; 2],
         };
-        for (ctx, want) in [&ctx, &opaque].into_iter().zip(want) {
+        for (ctx, want) in [&translucent, &opaque].into_iter().zip(want) {
             let got = row(Theme::preset(preset), ctx);
             assert!(within(got, want, 0), "{preset:?} {scheme:?} {got:?}");
         }
         let red = || Theme::preset(preset).with_accent(hex(system_accents(scheme)[1]));
-        assert_eq!(row(red(), &opaque), row(red(), &ctx), "{preset:?}");
+        assert_eq!(row(red(), &opaque), row(red(), &translucent), "{preset:?}");
     }
 }
 
 /// A menu, a popover, an alert and the title bar are translucent, or in
-/// another fill, until Reduce Transparency is on (macos.md E8 to E10;
-/// macos-rows.md MAC-23.5, MAC-25.1, MAC-26.1, F2W-4.1, MAC-58.1 to MAC-58.25),
-/// and the flag changes nothing else. Before, the opaque look stood whatever
-/// the context said, on a Mac that had the setting off too.
+/// another fill, where the application blurs what lies behind them and Reduce
+/// Transparency is off, and opaque in the other three cases of the two flags,
+/// the default context's among them (macos.md E8 to E10; macos-rows.md
+/// MAC-23.5, MAC-25.1, MAC-26.1, F2W-4.1, MAC-58.1 to MAC-58.25); the flags
+/// change nothing else. By Reduce Transparency alone the content behind a
+/// menu would be read through it: no toolkit blurs it.
 #[test]
 fn the_panels_and_the_title_bar_have_two_looks() {
     let state = WindowState::default();
-    for ((preset, scheme), want) in every_scheme().into_iter().zip([
-        // Each with Reduce Transparency off and on: the menu, the popover, the alert, the title
-        // bar and an inactive window's.
+    for ((preset, scheme), [translucent, opaque]) in every_scheme().into_iter().zip([
+        // The translucent and the opaque look: the menu, the popover, the alert, the title bar
+        // and an inactive window's.
         [
             [
                 0xd8d8_d8c6,
@@ -3940,13 +3945,24 @@ fn the_panels_and_the_title_bar_have_two_looks() {
         ],
     ]) {
         let at = format!("{preset:?} {scheme:?}");
-        let ctx = ThemeContext::default().with_scheme(scheme);
-        let [translucent, opaque] = [false, true].map(|on| {
-            let ctx = ctx.clone().with_reduced_transparency(on);
+        let default = ThemeContext::default().with_scheme(scheme);
+        let blurred = default.clone().with_backdrop_blur(true);
+        let themes = [
+            blurred.clone(),
+            default.clone(),
+            default.with_reduced_transparency(true),
+            blurred.with_reduced_transparency(true),
+        ]
+        .map(|ctx| {
             let away = ctx.clone().with_window_active(false);
             [ctx, away].map(|ctx| Theme::preset(preset).resolve(&ctx))
         });
-        for ([theme, away], want) in [&translucent, &opaque].into_iter().zip(want) {
+        let want = [translucent, opaque, opaque, opaque];
+        for ([theme, away], want) in themes.iter().zip(want) {
+            let at = format!(
+                "{at}, blur {}, reduced {}",
+                theme.context.backdrop_blur, theme.context.reduced_transparency
+            );
             let fills = [
                 solid(&theme.menu.panel(WidgetState::NONE).fill),
                 solid(&theme.popover.panel.fill),
@@ -3963,8 +3979,12 @@ fn the_panels_and_the_title_bar_have_two_looks() {
                 "{at}"
             );
         }
-        // Every panel's line inside its edge was read with the setting off.
-        let [[theme, _], [other, _]] = [translucent, opaque];
+        let [[theme, _], [other, _], [reduced, _], [both, _]] = themes;
+        for mut same in [reduced, both] {
+            same.context = other.context.clone();
+            assert_eq!(same, other, "{at}");
+        }
+        // Every panel's line inside its edge was read in the translucent look.
         for panel in [
             theme.menu.panel(WidgetState::NONE),
             theme.popover.panel.clone(),
@@ -4245,8 +4265,8 @@ fn increase_contrast_keeps_an_accent_of_the_application_s() {
 /// Under Increase Contrast macOS 26's panels are nearly opaque and, as macOS
 /// 15's, have a stronger line inside their edge and a darker one outside it;
 /// macOS 27's line stays the glass's (RUNA-1.1 to RUNA-1.13, MAC-58.6,
-/// MAC-58.7, MAC-58.15). With Reduce Transparency on too the fills are the
-/// opaque ones.
+/// MAC-58.7, MAC-58.15), all over the application's blur. In the opaque look
+/// the fills are the normal level's.
 #[test]
 fn increase_contrast_strengthens_the_panels_edges() {
     for ((preset, scheme), (fills, lines)) in every_scheme().into_iter().zip([
@@ -4287,27 +4307,27 @@ fn increase_contrast_strengthens_the_panels_edges() {
         };
         let ctx = increased(scheme);
         let normal = ThemeContext::default().with_scheme(scheme);
-        let both = panels(&ctx.clone().with_reduced_transparency(true));
-        let opaque = panels(&normal.clone().with_reduced_transparency(true));
-        let panels = [panels(&ctx), both, opaque, panels(&normal)];
-        let [got, both, opaque, normal] = &panels;
+        let both = panels(&ctx);
+        let opaque = panels(&normal);
+        let got = panels(&ctx.with_backdrop_blur(true));
+        let normal = panels(&normal.with_backdrop_blur(true));
         for (part, (got, (fill, line))) in got.iter().zip(fills.into_iter().zip(lines)).enumerate()
         {
             let [_, side, _] = line_colours(&got.stroke);
             assert!(within(solid(&got.fill), fill, 0), "{at}, part {part}");
             assert!(within(side, line, 0), "{at}, part {part}: {side:?}");
         }
-        for (part, (both, opaque)) in both.iter().zip(opaque).enumerate() {
+        for (part, (both, opaque)) in both.iter().zip(&opaque).enumerate() {
             assert_eq!(both.fill, opaque.fill, "{at}, part {part}");
         }
         if preset != Preset::MacosGoldenGate {
-            for (part, (got, both)) in got.iter().zip(both).enumerate() {
+            for (part, (got, both)) in got.iter().zip(&both).enumerate() {
                 assert_eq!(got.stroke, both.stroke, "{at}, part {part}");
             }
         }
         // The line outside the edge is the first layer of the shadow.
         let outside = |panel: &PartStyle| layers(panel).first().map(|[.., alpha]| *alpha);
-        for (part, (got, normal)) in got.iter().zip(normal).enumerate() {
+        for (part, (got, normal)) in got.iter().zip(&normal).enumerate() {
             let same = preset == Preset::MacosGoldenGate && scheme == Scheme::Light;
             assert_eq!(
                 outside(got) == outside(normal),
@@ -4970,9 +4990,7 @@ fn golden_gate_s_fills_are_the_ones_read() {
     let (pressed, disabled) = (WidgetState::PRESSED, WidgetState::DISABLED);
     for (column, scheme) in [Scheme::Light, Scheme::Dark].into_iter().enumerate() {
         let ctx = ThemeContext::default().with_scheme(scheme);
-        let preset = Theme::preset(Preset::MacosGoldenGate);
-        let theme = preset.resolve(&ctx);
-        let opaque = preset.resolve(&ctx.with_reduced_transparency(true));
+        let theme = Theme::preset(Preset::MacosGoldenGate).resolve(&ctx);
         let bar = &theme.toolbar;
         for (row, got, want) in [
             (
@@ -5047,17 +5065,17 @@ fn golden_gate_s_fills_are_the_ones_read() {
             ),
             (
                 "MAC-58.14, menu",
-                solid(&opaque.menu.panel(none).fill),
+                solid(&theme.menu.panel(none).fill),
                 [0xffff_fffa, 0x1414_14ff],
             ),
             (
                 "MAC-58.5, alert",
-                solid(&opaque.dialog.panel.fill),
+                solid(&theme.dialog.panel.fill),
                 [0xffff_fffa, 0x1414_14ff],
             ),
             (
                 "MAC-58.5, popover",
-                solid(&opaque.popover.panel.fill),
+                solid(&theme.popover.panel.fill),
                 [0xffff_fffa, 0x1414_14ff],
             ),
         ] {

@@ -48485,6 +48485,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "menu.item(HOVER).fill"
+context = { backdrop_blur = true }
 value = "#0b82ffbf"
 source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.1"
 
@@ -48494,6 +48495,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "menu.item(HOVER).fill"
+context = { backdrop_blur = true }
 value = "#1769e6bf"
 source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.1"
 
@@ -62106,6 +62108,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "menu.panel(NONE).fill"
+context = { backdrop_blur = true }
 value = "#d8d8d8c6"
 source = "measured/macos-rows.md MENUS-1.1, MAC-23.5: Reduce Transparency off"
 
@@ -62115,6 +62118,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "menu.panel(NONE).fill"
+context = { backdrop_blur = true }
 value = "#292929ba"
 source = "measured/macos-rows.md MENUS-1.1, MAC-23.5: Reduce Transparency off"
 
@@ -62124,6 +62128,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "combo_box.list(NONE).fill"
+context = { backdrop_blur = true }
 value = "#d8d8d8c6"
 source = "measured/macos-rows.md MENUS-1.1, MAC-23.5: Reduce Transparency off, the menu that opens"
 
@@ -62133,6 +62138,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "combo_box.list(NONE).fill"
+context = { backdrop_blur = true }
 value = "#292929ba"
 source = "measured/macos-rows.md MENUS-1.1, MAC-23.5: Reduce Transparency off, the menu that opens"
 
@@ -62142,6 +62148,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "popover.panel.fill"
+context = { backdrop_blur = true }
 value = "#d7d7d7a7"
 source = "measured/macos-rows.md MAC-18.4: Reduce Transparency off"
 
@@ -62151,6 +62158,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "popover.panel.fill"
+context = { backdrop_blur = true }
 value = "#2b2b2ba2"
 source = "measured/macos-rows.md MAC-18.4: Reduce Transparency off"
 
@@ -62160,6 +62168,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "dialog.panel.fill"
+context = { backdrop_blur = true }
 value = "#d7d7d7a7"
 source = "measured/macos-rows.md F2D-4.1: Reduce Transparency off"
 
@@ -62169,6 +62178,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "dialog.panel.fill"
+context = { backdrop_blur = true }
 value = "#2b2b2ba2"
 source = "measured/macos-rows.md F2D-4.1: Reduce Transparency off"
 
@@ -62178,6 +62188,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "window.title_bar(normal).fill"
+context = { backdrop_blur = true }
 value = "#ececec"
 source = "measured/macos-rows.md F2W-4.1: Reduce Transparency off"
 
@@ -62187,6 +62198,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "window.title_bar(normal).fill"
+context = { backdrop_blur = true }
 value = "#343434"
 source = "measured/macos-rows.md F2W-4.1: Reduce Transparency off"
 
@@ -62196,6 +62208,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "menu.panel(NONE).fill"
+context = { backdrop_blur = true }
 value = "#f8f8f8b3"
 source = "measured/macos-rows.md MENUS-1.1, MAC-23.5: Reduce Transparency off"
 
@@ -62205,6 +62218,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "menu.panel(NONE).fill"
+context = { backdrop_blur = true }
 value = "#262626c4"
 source = "measured/macos-rows.md MENUS-1.1, MAC-23.5: Reduce Transparency off"
 
@@ -62214,6 +62228,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "combo_box.list(NONE).fill"
+context = { backdrop_blur = true }
 value = "#f8f8f8b3"
 source = "measured/macos-rows.md MENUS-1.1, MAC-23.5: Reduce Transparency off, the menu that opens"
 
@@ -62223,6 +62238,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "combo_box.list(NONE).fill"
+context = { backdrop_blur = true }
 value = "#262626c4"
 source = "measured/macos-rows.md MENUS-1.1, MAC-23.5: Reduce Transparency off, the menu that opens"
 
@@ -62232,6 +62248,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "popover.panel.fill"
+context = { backdrop_blur = true }
 value = "#f9f9f9b4"
 source = "measured/macos-rows.md MAC-18.9, MAC-58.3: Reduce Transparency off"
 
@@ -62241,6 +62258,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "popover.panel.fill"
+context = { backdrop_blur = true }
 value = "#1f1f1fbb"
 source = "measured/macos-rows.md MAC-18.9, MAC-58.3: Reduce Transparency off"
 
@@ -62250,6 +62268,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "dialog.panel.fill"
+context = { backdrop_blur = true }
 value = "#f7f7f7b9"
 source = "measured/macos-rows.md F2D-4.3, MAC-58.1: the most frequent value: Reduce Transparency off"
 
@@ -62259,6 +62278,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "dialog.panel.fill"
+context = { backdrop_blur = true }
 value = "#161616b1"
 source = "measured/macos-rows.md F2D-4.3, MAC-58.1: the most frequent value: Reduce Transparency off"
 
@@ -62268,6 +62288,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "window.title_bar(normal).fill"
+context = { backdrop_blur = true }
 value = "#ffffff"
 source = "measured/macos-rows.md F2W-4.3, MAC-58.25: Reduce Transparency off"
 
@@ -62277,6 +62298,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "window.title_bar(normal).fill"
+context = { backdrop_blur = true }
 value = "#1b1b1b"
 source = "measured/macos-rows.md F2W-4.3, MAC-58.25: Reduce Transparency off"
 
@@ -62286,6 +62308,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "menu.panel(NONE).fill"
+context = { backdrop_blur = true }
 value = "#fbfbfb87"
 source = "measured/macos-rows.md MAC-58.12: the narrower of the two menus read: Reduce Transparency off"
 
@@ -62295,6 +62318,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "menu.panel(NONE).fill"
+context = { backdrop_blur = true }
 value = "#48484872"
 source = "measured/macos-rows.md MAC-58.12: the narrower of the two menus read: Reduce Transparency off"
 
@@ -62304,6 +62328,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "combo_box.list(NONE).fill"
+context = { backdrop_blur = true }
 value = "#fbfbfb87"
 source = "measured/macos-rows.md MAC-58.12: the narrower of the two menus read: Reduce Transparency off, the menu that opens"
 
@@ -62313,6 +62338,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "combo_box.list(NONE).fill"
+context = { backdrop_blur = true }
 value = "#48484872"
 source = "measured/macos-rows.md MAC-58.12: the narrower of the two menus read: Reduce Transparency off, the menu that opens"
 
@@ -62322,6 +62348,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "popover.panel.fill"
+context = { backdrop_blur = true }
 value = "#fdfdfd87"
 source = "measured/macos-rows.md MAC-58.3: Reduce Transparency off"
 
@@ -62331,6 +62358,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "popover.panel.fill"
+context = { backdrop_blur = true }
 value = "#313131a6"
 source = "measured/macos-rows.md MAC-58.3: Reduce Transparency off"
 
@@ -62340,6 +62368,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "dialog.panel.fill"
+context = { backdrop_blur = true }
 value = "#fdfdfd89"
 source = "measured/macos-rows.md MAC-58.1: Reduce Transparency off"
 
@@ -62349,6 +62378,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "dialog.panel.fill"
+context = { backdrop_blur = true }
 value = "#313131a6"
 source = "measured/macos-rows.md MAC-58.1: Reduce Transparency off"
 
@@ -62358,6 +62388,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "window.title_bar(normal).fill"
+context = { backdrop_blur = true }
 value = "#ffffff"
 source = "measured/macos-rows.md MAC-58.25: Reduce Transparency off"
 
@@ -62367,6 +62398,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "window.title_bar(normal).fill"
+context = { backdrop_blur = true }
 value = "#232323"
 source = "measured/macos-rows.md MAC-58.25: Reduce Transparency off"
 
@@ -62376,7 +62408,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "window.title_bar(normal).fill"
-context = { window_active = false }
+context = { window_active = false, backdrop_blur = true }
 value = "#e4e4e4"
 source = "measured/macos-rows.md F2W-4.1: Reduce Transparency off"
 
@@ -62386,7 +62418,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "window.title_bar(normal).fill"
-context = { window_active = false }
+context = { window_active = false, backdrop_blur = true }
 value = "#242424"
 source = "measured/macos-rows.md F2W-4.1: Reduce Transparency off"
 
@@ -62396,6 +62428,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "menu.panel(NONE).stroke.color"
+context = { backdrop_blur = true }
 value = "#dcdcdccc"
 source = "measured/macos-rows.md MENUS-1.2, RUNA-1.2: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the rest"
 
@@ -62405,6 +62438,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "menu.panel(NONE).stroke.color"
+context = { backdrop_blur = true }
 value = "#606060c8"
 source = "measured/macos-rows.md MENUS-1.2, RUNA-1.2: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the rest"
 
@@ -62414,6 +62448,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "popover.panel.stroke.top.paint"
+context = { backdrop_blur = true }
 value = "#dcdcdcb0"
 source = "measured/macos-rows.md RUNA-1.11: Reduce Transparency off"
 
@@ -62423,6 +62458,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "popover.panel.stroke.left.paint"
+context = { backdrop_blur = true }
 value = "#dfdfdfaf"
 source = "measured/macos-rows.md RUNA-1.11: Reduce Transparency off"
 
@@ -62432,6 +62468,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "popover.panel.stroke.bottom.paint"
+context = { backdrop_blur = true }
 value = "#dfdfdfaf"
 source = "measured/macos-rows.md RUNA-1.11: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the sides, as the window's with Reduce Transparency on (MAC-59.1, MAC-59.3)"
 
@@ -62441,6 +62478,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "popover.panel.stroke.top.paint"
+context = { backdrop_blur = true }
 value = "#676767b5"
 source = "measured/macos-rows.md RUNA-1.11: Reduce Transparency off"
 
@@ -62450,6 +62488,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "popover.panel.stroke.left.paint"
+context = { backdrop_blur = true }
 value = "#676767b4"
 source = "measured/macos-rows.md RUNA-1.11: Reduce Transparency off"
 
@@ -62459,6 +62498,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "popover.panel.stroke.bottom.paint"
+context = { backdrop_blur = true }
 value = "#676767b4"
 source = "measured/macos-rows.md RUNA-1.11: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the sides, as the window's with Reduce Transparency on (MAC-59.1, MAC-59.3)"
 
@@ -62468,6 +62508,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "dialog.panel.stroke.top.paint"
+context = { backdrop_blur = true }
 value = "#e9e9e9c4"
 source = "measured/macos-rows.md RUNA-1.10: Reduce Transparency off"
 
@@ -62477,6 +62518,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "dialog.panel.stroke.left.paint"
+context = { backdrop_blur = true }
 value = "#e0e0e0af"
 source = "measured/macos-rows.md RUNA-1.10: Reduce Transparency off"
 
@@ -62486,6 +62528,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "dialog.panel.stroke.bottom.paint"
+context = { backdrop_blur = true }
 value = "#e0e0e0af"
 source = "measured/macos-rows.md RUNA-1.10: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the sides, as the window's with Reduce Transparency on (MAC-59.1, MAC-59.3)"
 
@@ -62495,6 +62538,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "dialog.panel.stroke.top.paint"
+context = { backdrop_blur = true }
 value = "#7b7b7bbd"
 source = "measured/macos-rows.md RUNA-1.10: Reduce Transparency off"
 
@@ -62504,6 +62548,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "dialog.panel.stroke.left.paint"
+context = { backdrop_blur = true }
 value = "#676767b5"
 source = "measured/macos-rows.md RUNA-1.10: Reduce Transparency off"
 
@@ -62513,6 +62558,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "dialog.panel.stroke.bottom.paint"
+context = { backdrop_blur = true }
 value = "#676767b5"
 source = "measured/macos-rows.md RUNA-1.10: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the sides, as the window's with Reduce Transparency on (MAC-59.1, MAC-59.3)"
 
@@ -62522,6 +62568,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "menu.panel(NONE).stroke.color"
+context = { backdrop_blur = true }
 value = "#ffffffd7"
 source = "measured/macos-rows.md MENUS-1.2, MAC-58.13: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the rest"
 
@@ -62531,6 +62578,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "menu.panel(NONE).stroke.top.paint"
+context = { backdrop_blur = true }
 value = "#757575cb"
 source = "measured/macos-rows.md MENUS-1.2, MAC-58.13: Reduce Transparency off"
 
@@ -62540,6 +62588,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "menu.panel(NONE).stroke.left.paint"
+context = { backdrop_blur = true }
 value = "#767676c9"
 source = "measured/macos-rows.md MENUS-1.2, MAC-58.13: Reduce Transparency off"
 
@@ -62549,6 +62598,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "menu.panel(NONE).stroke.bottom.paint"
+context = { backdrop_blur = true }
 value = "#767676c9"
 source = "measured/macos-rows.md MENUS-1.2, MAC-58.13: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the sides, as the window's with Reduce Transparency on (MAC-59.1, MAC-59.3)"
 
@@ -62558,6 +62608,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "popover.panel.stroke.color"
+context = { backdrop_blur = true }
 value = "#ffffffd6"
 source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the rest"
 
@@ -62567,6 +62618,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "popover.panel.stroke.color"
+context = { backdrop_blur = true }
 value = "#717171bf"
 source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the rest"
 
@@ -62576,6 +62628,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "dialog.panel.stroke.top.paint"
+context = { backdrop_blur = true }
 value = "#ffffffdd"
 source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off"
 
@@ -62585,6 +62638,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "dialog.panel.stroke.left.paint"
+context = { backdrop_blur = true }
 value = "#fefefede"
 source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off"
 
@@ -62594,6 +62648,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "dialog.panel.stroke.bottom.paint"
+context = { backdrop_blur = true }
 value = "#fefefede"
 source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the sides, as the window's with Reduce Transparency on (MAC-59.1, MAC-59.3)"
 
@@ -62603,6 +62658,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "dialog.panel.stroke.top.paint"
+context = { backdrop_blur = true }
 value = "#717171b6"
 source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off"
 
@@ -62612,6 +62668,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "dialog.panel.stroke.left.paint"
+context = { backdrop_blur = true }
 value = "#707070b9"
 source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off"
 
@@ -62621,6 +62678,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "dialog.panel.stroke.bottom.paint"
+context = { backdrop_blur = true }
 value = "#707070b9"
 source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the sides, as the window's with Reduce Transparency on (MAC-59.1, MAC-59.3)"
 
@@ -62630,6 +62688,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "menu.panel(NONE).stroke.top.paint"
+context = { backdrop_blur = true }
 value = "#ffffffab"
 source = "measured/macos-rows.md MAC-58.13: Reduce Transparency off"
 
@@ -62639,6 +62698,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "menu.panel(NONE).stroke.left.paint"
+context = { backdrop_blur = true }
 value = "#f3f3f395"
 source = "measured/macos-rows.md MAC-58.13: Reduce Transparency off"
 
@@ -62648,6 +62708,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "menu.panel(NONE).stroke.bottom.paint"
+context = { backdrop_blur = true }
 value = "#ffffffab"
 source = "measured/macos-rows.md MAC-58.13: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the top, as with Reduce Transparency on (MAC-59.4)"
 
@@ -62657,6 +62718,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "menu.panel(NONE).stroke.top.paint"
+context = { backdrop_blur = true }
 value = "#a2a2a28f"
 source = "measured/macos-rows.md MAC-58.13: Reduce Transparency off"
 
@@ -62666,6 +62728,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "menu.panel(NONE).stroke.left.paint"
+context = { backdrop_blur = true }
 value = "#67676783"
 source = "measured/macos-rows.md MAC-58.13: Reduce Transparency off"
 
@@ -62675,6 +62738,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "menu.panel(NONE).stroke.bottom.paint"
+context = { backdrop_blur = true }
 value = "#a2a2a28f"
 source = "measured/macos-rows.md MAC-58.13: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the top, as with Reduce Transparency on (MAC-59.4)"
 
@@ -62684,6 +62748,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "popover.panel.stroke.top.paint"
+context = { backdrop_blur = true }
 value = "#ffffffaa"
 source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off"
 
@@ -62693,6 +62758,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "popover.panel.stroke.left.paint"
+context = { backdrop_blur = true }
 value = "#f6f6f695"
 source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off"
 
@@ -62702,6 +62768,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "popover.panel.stroke.bottom.paint"
+context = { backdrop_blur = true }
 value = "#ffffffaa"
 source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the top, as with Reduce Transparency on (MAC-59.4)"
 
@@ -62711,6 +62778,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "popover.panel.stroke.top.paint"
+context = { backdrop_blur = true }
 value = "#7b7b7bb7"
 source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off"
 
@@ -62720,6 +62788,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "popover.panel.stroke.left.paint"
+context = { backdrop_blur = true }
 value = "#4d4d4daf"
 source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off"
 
@@ -62729,6 +62798,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "popover.panel.stroke.bottom.paint"
+context = { backdrop_blur = true }
 value = "#7b7b7bb7"
 source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the top, as with Reduce Transparency on (MAC-59.4)"
 
@@ -62738,6 +62808,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "dialog.panel.stroke.top.paint"
+context = { backdrop_blur = true }
 value = "#ffffffaf"
 source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off"
 
@@ -62747,6 +62818,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "dialog.panel.stroke.left.paint"
+context = { backdrop_blur = true }
 value = "#f2f2f29a"
 source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off"
 
@@ -62756,6 +62828,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "dialog.panel.stroke.bottom.paint"
+context = { backdrop_blur = true }
 value = "#ffffffaf"
 source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the top, as with Reduce Transparency on (MAC-59.4)"
 
@@ -62765,6 +62838,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "dialog.panel.stroke.top.paint"
+context = { backdrop_blur = true }
 value = "#808080b5"
 source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off"
 
@@ -62774,6 +62848,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "dialog.panel.stroke.left.paint"
+context = { backdrop_blur = true }
 value = "#505050aa"
 source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off"
 
@@ -62783,6 +62858,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "dialog.panel.stroke.bottom.paint"
+context = { backdrop_blur = true }
 value = "#808080b5"
 source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the top, as with Reduce Transparency on (MAC-59.4)"
 
@@ -65688,7 +65764,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "menu.panel(NONE).fill"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#f8f8f8f1"
 source = "measured/macos-rows.md RUNA-1.5, MAC-58.15: Increase Contrast on"
 
@@ -65698,7 +65774,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "menu.panel(NONE).fill"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#151515f6"
 source = "measured/macos-rows.md RUNA-1.5, MAC-58.15: Increase Contrast on"
 
@@ -65708,7 +65784,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "menu.panel(NONE).fill"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#ffffffb9"
 source = "measured/macos-rows.md MAC-58.15: Increase Contrast on"
 
@@ -65718,7 +65794,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "menu.panel(NONE).fill"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#1e1e1eec"
 source = "measured/macos-rows.md MAC-58.15: Increase Contrast on"
 
@@ -65728,7 +65804,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "menu.panel(NONE).fill"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#d8d8d8c6"
 source = "measured/macos-rows.md RUNA-1.1: Increase Contrast on"
 
@@ -65738,7 +65814,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "menu.panel(NONE).fill"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#292929ba"
 source = "measured/macos-rows.md RUNA-1.1: Increase Contrast on"
 
@@ -65748,7 +65824,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "popover.panel.fill"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#d7d7d7a7"
 source = "measured/macos-rows.md RUNA-1.11: Increase Contrast on"
 
@@ -65758,7 +65834,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "popover.panel.fill"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#2b2b2ba2"
 source = "measured/macos-rows.md RUNA-1.11: Increase Contrast on"
 
@@ -65768,7 +65844,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "popover.panel.fill"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#f8f8f8ef"
 source = "measured/macos-rows.md RUNA-1.12, MAC-58.6: Increase Contrast on"
 
@@ -65778,7 +65854,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "popover.panel.fill"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#111111db"
 source = "measured/macos-rows.md RUNA-1.12, MAC-58.6: Increase Contrast on"
 
@@ -65788,7 +65864,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "popover.panel.fill"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#ffffffbc"
 source = "measured/macos-rows.md MAC-58.6: Increase Contrast on"
 
@@ -65798,7 +65874,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "popover.panel.fill"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#202020e4"
 source = "measured/macos-rows.md MAC-58.6: Increase Contrast on"
 
@@ -65808,7 +65884,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "dialog.panel.fill"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#d7d7d7a7"
 source = "measured/macos-rows.md RUNA-1.9: Increase Contrast on"
 
@@ -65818,7 +65894,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "dialog.panel.fill"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#2b2b2ba2"
 source = "measured/macos-rows.md RUNA-1.9: Increase Contrast on"
 
@@ -65828,7 +65904,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "dialog.panel.fill"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#f7f7f7ed"
 source = "measured/macos-rows.md MAC-58.6: Increase Contrast on"
 
@@ -65838,7 +65914,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "dialog.panel.fill"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#0b0b0bbd"
 source = "measured/macos-rows.md MAC-58.6: Increase Contrast on"
 
@@ -65848,7 +65924,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "dialog.panel.fill"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#ffffffbf"
 source = "measured/macos-rows.md MAC-58.6: Increase Contrast on"
 
@@ -65858,7 +65934,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "dialog.panel.fill"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#242424d3"
 source = "measured/macos-rows.md MAC-58.6: Increase Contrast on"
 
@@ -65868,7 +65944,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "menu.panel(NONE).stroke.top.paint"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#f4f4f4ee"
 source = "measured/macos-rows.md RUNA-1.2: Increase Contrast on"
 
@@ -65878,7 +65954,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "menu.panel(NONE).stroke.left.paint"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#f6f6f6ed"
 source = "measured/macos-rows.md RUNA-1.2: Increase Contrast on"
 
@@ -65888,7 +65964,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "menu.panel(NONE).stroke.top.paint"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#cbcbcbeb"
 source = "measured/macos-rows.md RUNA-1.2: Increase Contrast on"
 
@@ -65898,7 +65974,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "menu.panel(NONE).stroke.left.paint"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#ccccccea"
 source = "measured/macos-rows.md RUNA-1.2: Increase Contrast on"
 
@@ -65908,7 +65984,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "popover.panel.stroke.top.paint"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#f8f8f8e4"
 source = "measured/macos-rows.md RUNA-1.11: Increase Contrast on"
 
@@ -65918,7 +65994,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "popover.panel.stroke.left.paint"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#f5f5f5e5"
 source = "measured/macos-rows.md RUNA-1.11: Increase Contrast on"
 
@@ -65928,7 +66004,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "popover.panel.stroke.top.paint"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#d2d2d2e2"
 source = "measured/macos-rows.md RUNA-1.11: Increase Contrast on"
 
@@ -65938,7 +66014,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "popover.panel.stroke.left.paint"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#d1d1d1e3"
 source = "measured/macos-rows.md RUNA-1.11: Increase Contrast on"
 
@@ -65948,7 +66024,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "dialog.panel.stroke.top.paint"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#f8f8f8eb"
 source = "measured/macos-rows.md RUNA-1.10: Increase Contrast on"
 
@@ -65958,7 +66034,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "dialog.panel.stroke.left.paint"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#f6f6f6e4"
 source = "measured/macos-rows.md RUNA-1.10: Increase Contrast on"
 
@@ -65968,7 +66044,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "dialog.panel.stroke.top.paint"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#dcdcdceb"
 source = "measured/macos-rows.md RUNA-1.10: Increase Contrast on"
 
@@ -65978,7 +66054,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "dialog.panel.stroke.left.paint"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#d2d2d2e2"
 source = "measured/macos-rows.md RUNA-1.10: Increase Contrast on"
 
@@ -65988,7 +66064,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "menu.panel(NONE).stroke.color"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#b6b6b6"
 source = "measured/macos-rows.md RUNA-1.6: Increase Contrast on"
 
@@ -65998,7 +66074,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "menu.panel(NONE).stroke.color"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#f8f8f8"
 source = "measured/macos-rows.md RUNA-1.6: Increase Contrast on"
 
@@ -66008,7 +66084,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "popover.panel.stroke.color"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#b9b9b9"
 source = "measured/macos-rows.md RUNA-1.13: Increase Contrast on"
 
@@ -66018,7 +66094,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "popover.panel.stroke.color"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#f6f6f6fe"
 source = "measured/macos-rows.md RUNA-1.13: Increase Contrast on"
 
@@ -66028,7 +66104,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "dialog.panel.stroke.color"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#b6b6b6"
 source = "measured/macos-rows.md RUNA-1.13, MAC-58.7: Increase Contrast on"
 
@@ -66038,7 +66114,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "dialog.panel.stroke.color"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#fafafafd"
 source = "measured/macos-rows.md RUNA-1.13, MAC-58.7: Increase Contrast on"
 
@@ -66048,7 +66124,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "menu.panel(NONE).stroke.color"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#fdfdfdeb"
 source = "measured/macos-rows.md MAC-58.15: Increase Contrast on"
 
@@ -66058,7 +66134,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "menu.panel(NONE).stroke.top.paint"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#707070f1"
 source = "measured/macos-rows.md MAC-58.15: Increase Contrast on"
 
@@ -66068,7 +66144,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "menu.panel(NONE).stroke.left.paint"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#4e4e4ef0"
 source = "measured/macos-rows.md MAC-58.15: Increase Contrast on"
 
@@ -66078,7 +66154,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "popover.panel.stroke.top.paint"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#fffffff3"
 source = "measured/macos-rows.md MAC-58.7: Increase Contrast on"
 
@@ -66088,7 +66164,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "popover.panel.stroke.left.paint"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#fdfdfded"
 source = "measured/macos-rows.md MAC-58.7: Increase Contrast on"
 
@@ -66098,7 +66174,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "popover.panel.stroke.top.paint"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#7b7b7bdf"
 source = "measured/macos-rows.md MAC-58.7: Increase Contrast on"
 
@@ -66108,7 +66184,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "popover.panel.stroke.left.paint"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#565656dc"
 source = "measured/macos-rows.md MAC-58.7: Increase Contrast on"
 
@@ -66118,7 +66194,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "dialog.panel.stroke.top.paint"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#fffffff3"
 source = "measured/macos-rows.md MAC-58.7: Increase Contrast on"
 
@@ -66128,7 +66204,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "dialog.panel.stroke.left.paint"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#fdfdfded"
 source = "measured/macos-rows.md MAC-58.7: Increase Contrast on"
 
@@ -66138,7 +66214,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "dialog.panel.stroke.top.paint"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#7b7b7bdf"
 source = "measured/macos-rows.md MAC-58.7: Increase Contrast on"
 
@@ -66148,7 +66224,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "dialog.panel.stroke.left.paint"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#565656dc"
 source = "measured/macos-rows.md MAC-58.7: Increase Contrast on"
 
@@ -66178,7 +66254,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "menu.item(HOVER).fill"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#0b82ffbf"
 source = "measured/macos-rows.md RUNA-1.7: Increase Contrast on"
 
@@ -66188,7 +66264,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "menu.item(HOVER).fill"
-context = { contrast = "increased" }
+context = { contrast = "increased", backdrop_blur = true }
 value = "#1769e6bf"
 source = "measured/macos-rows.md RUNA-1.7: Increase Contrast on"
 
