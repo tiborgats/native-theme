@@ -22,6 +22,13 @@ pub(crate) fn any_open(ctx: &egui::Context) -> bool {
     egui::Popup::is_any_open(ctx) || with(ctx, |open, _| !open.is_empty())
 }
 
+/// Whether a popup is open over what stands in `ui`, which then lies in none itself: this pass's
+/// keys are the popup's.
+pub(crate) fn open_over(ui: &egui::Ui) -> bool {
+    let popup = [Some(egui::UiKind::Popup), Some(egui::UiKind::Menu)];
+    any_open(ui.ctx()) && !ui.stack().iter().any(|stack| popup.contains(&stack.kind()))
+}
+
 /// The popup `id` is `open` after this pass, or closed in it.
 #[cfg(feature = "datepicker")]
 pub(crate) fn set(ctx: &egui::Context, id: egui::Id, is_open: bool) {

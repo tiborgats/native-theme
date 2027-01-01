@@ -591,14 +591,32 @@ egui_extras' own `TableBuilder::striped`.
   and the range where several may be selected, and a row shown in part is shown
   whole after the time the theme states (MAC-48.1). Not measured, and chosen here: both
   pass over a disabled row, stay at the ends, go to the first row from none and
-  leave the view by Tab (F2F-1.1 for AppKit's); AppKit's chooses at the press, as
-  egui does; letters more than 200 ms apart, the one pause measured (F2I-3.3),
-  begin anew. Every other key is egui's own. Columns are not selected under them.
+  leave the view by Tab (F2F-1.1 for AppKit's); letters more than 200 ms apart, the
+  one pause measured (F2I-3.3), begin anew. AppKit's chooses at the press, as macOS
+  15 and 26 do; macOS 27 shows the row chosen after the click (MAC-57.22), which no
+  field says yet. Every other key is egui's own. Columns are not selected under them.
+- A list and a table under WinUI's model (`list.interaction` `win_ui_list_view`,
+  windows.md E35 to E44): the same keys select and Ctrl moves the focus alone, a
+  page ends at the last or the first row wholly shown, and a page on from there;
+  at an end the key goes on. Enter and Space select the focused row, Ctrl+Space and
+  a Ctrl+click turn it over, the click acts at the release, the right button gives
+  its row the focus, and Shift+F10 and the Menu key's release ask for the row's menu
+  (`ListOutput::menu_key_point`). Where several may be selected
+  (`Selection::Rows`, WinUI's Extended): Shift the range from the anchor, the rest
+  kept with Ctrl, and Ctrl+A every row or none. Chosen here: a held Ctrl+Space turns
+  the row over once; Shift where one row is selected at a time does nothing of the
+  list's, no source being read for it. WinUI's Multiple is no mode of `Selection`.
+- While a menu or a list is open over them, a list, a table and a side bar under the
+  models of GTK, AppKit and WinUI take no key (GN-27, GN-84.8).
 - A side bar under them (`sidebar.interaction` `gtk_list_box`, an `AdwSidebar`'s
   keys, GN-83.19, and `ns_outline_view`, F2I-3) is as the list but for these:
   GTK's Space does nothing, and Enter, Return and Ctrl+Space select the item
   with the focus; the press that chooses gives the side bar the focus, where no
-  field states it (not measured), as a list's.
+  field states it (not measured), as a list's. Under WinUI's
+  (`win_ui_navigation_view`, E45 to E49) Up, Down, Home and End move the focus
+  alone and stay at the ends, Enter and Space show the focused item's page, not
+  again while held, and the click acts at its release. Its items are one group
+  without parents, so what WinUI does with a footer and with children has no case.
 - A drop-down under them (`combo_box.interaction`): under `ns_pop_up_button` the
   press opens the list (MENUS-5.1), and Space, Down and Option+Down do on the
   closed one, an editable one's list Down alone (F2I-5); the open list has one

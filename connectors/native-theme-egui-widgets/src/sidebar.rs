@@ -204,12 +204,16 @@ pub struct SidebarResponse {
 ///   `NsOutlineView`, F2I-3) are two more, no preset stating them yet. Under both the side bar
 ///   is one Tab stop and the left button alone chooses, which gives the focus: GTK's at its
 ///   release (GN-29), an item shown in part then shown whole at once (GN-83.22); AppKit's at
-///   its press, where egui chooses (not measured), such an item shown whole after the theme's
+///   its press (MAC-57.22), such an item shown whole after the theme's
 ///   time (MAC-48.1). GTK's: Up, Down, Home, End and the page keys select the item they go to,
 ///   Ctrl moves the focus alone, Enter, Return and Ctrl+Space select the item with the focus,
 ///   Space does nothing. AppKit's: Up and Down select, End shows the last item and leaves the
 ///   selection, typed letters select the first item that begins with them. Not measured: a move
 ///   past an end, which stays here. The rest of this list is KDE's model.
+/// - *WinUI's* (`sidebar.interaction` `WinUiNavigationView`, windows.md E45 to E49) too is one Tab
+///   stop: Up, Down, Home and End move the focus alone and stay at the ends, Enter and Space
+///   answer the item with the focus as chosen, not again while held, and the left button at its
+///   release, which gives the focus.
 /// - *Keys:* the side bar is one Tab stop. Up, Down, Home and End move from the current item and
 ///   answer the item they reach as chosen; Space chooses the current item where it is not shown
 ///   selected and changes nothing where it is; Enter and Return answer the current item as
@@ -348,8 +352,8 @@ impl<'a> Sidebar<'a> {
     fn rows(self, ui: &mut egui::Ui, id: egui::Id) -> (SidebarResponse, Wait, bool, f32) {
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let r = atlas.as_ref().and_then(|a| a.resolved(ui.ctx()));
-        // KDE's page list's model where the theme states it ([`page_view`]), or GTK's or AppKit's
-        // ([`Walk`]); else press-only
+        // KDE's page list's model where the theme states it ([`page_view`]), or GTK's, AppKit's
+        // or WinUI's ([`Walk`]); else press-only
         let qt = r.is_some_and(page_view);
         let model = r.and_then(Walk::of_sidebar);
         let selected: Vec<bool> = self
@@ -369,9 +373,10 @@ impl<'a> Sidebar<'a> {
             .flatten()
             .filter(|_| qt || model.is_some());
         let chosen = selected.iter().position(|s| *s);
-        // under GTK's model Ctrl moves the focus off the selected item, and it stays there while
-        // the side bar has it (GN-83.19)
-        let apart = model == Some(Walk::Gtk) && ui.memory(|m| m.has_focus(id));
+        // under GTK's model Ctrl moves the focus off the selected item (GN-83.19), under WinUI's
+        // every key that moves (E45), and it stays there while the side bar has it
+        let apart =
+            matches!(model, Some(Walk::Gtk | Walk::WinUiPane)) && ui.memory(|m| m.has_focus(id));
         let current = if apart {
             kept.or(chosen)
         } else {

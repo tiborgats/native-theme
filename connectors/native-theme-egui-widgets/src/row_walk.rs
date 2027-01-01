@@ -1,4 +1,4 @@
-//! The keys of a list, a table and a side bar under the models of GTK and AppKit
+//! The keys of a list, a table and a side bar under the models of GTK, AppKit and WinUI
 //! (`list.interaction` and `sidebar.interaction`): one pure step a key, which the views carry out.
 //! Qt's model is the views' own.
 
@@ -6,6 +6,8 @@ use native_theme_egui::egui::{self, Key};
 #[cfg(feature = "tables")]
 use native_theme_egui::native_theme::ListInteraction;
 use native_theme_egui::native_theme::{ResolvedTheme, SidebarInteraction};
+
+mod list_view;
 
 /// The seconds within which a letter joins the ones typed before it: letters 200 ms apart were
 /// one prefix (F2I-3.3). A longer pause was not measured, and begins anew here.
@@ -18,6 +20,14 @@ pub(crate) enum Walk {
     Gtk,
     /// AppKit's `NSTableView` and `NSOutlineView` (F2I-3).
     AppKit,
+    /// WinUI's `ListView` (E35 to E44).
+    #[cfg_attr(
+        not(feature = "tables"),
+        allow(dead_code, reason = "a list is one of the tables")
+    )]
+    WinUi,
+    /// The items of the pane of WinUI's `NavigationView` (E45 to E49).
+    WinUiPane,
 }
 
 /// The rows a key moves among.
@@ -26,6 +36,10 @@ pub(crate) struct Rows<'a> {
     pub(crate) count: usize,
     /// How many rows the view holds whole.
     pub(crate) whole: usize,
+    /// The first and the last row the view shows whole, where they are known.
+    pub(crate) shown: Option<(usize, usize)>,
+    /// Whether several rows may be selected at once.
+    pub(crate) several: bool,
     /// Whether the row of a number is disabled: the keys pass over it.
     pub(crate) dead: &'a dyn Fn(usize) -> bool,
 }
@@ -37,10 +51,22 @@ pub(crate) enum Did {
     Select(usize),
     /// The focus alone goes to the row, the selection as it was.
     Focus(usize),
+    /// The focus goes to the row, whose selection is turned over.
+    Turn(usize),
+    /// The focus goes to the row, and the rows from the anchor to it are selected, the others
+    /// kept where `keep`.
+    Range { to: usize, keep: bool },
+    /// Every row is selected, or none where every one is already.
+    All,
     /// The view scrolls to its end, the focus and the selection as they were.
     ShowEnd,
+    /// No row is left on that side: the view scrolls to its end, to its start where `false`, and
+    /// the key goes on, moving no focus of egui's.
+    AtEnd(bool),
     /// The key is used and changes nothing.
     Nothing,
+    /// The key goes on and moves no focus of egui's.
+    GoesOn,
     /// The key is not the view's and goes on.
     Passes,
     /// Tab leaves the view, backwards where `true`.
@@ -54,6 +80,7 @@ impl Walk {
         match r.list.interaction? {
             ListInteraction::GtkListBox => Some(Self::Gtk),
             ListInteraction::NsTableView => Some(Self::AppKit),
+            ListInteraction::WinUiListView => Some(Self::WinUi),
             _ => None,
         }
     }
@@ -63,6 +90,7 @@ impl Walk {
         match r.sidebar.interaction? {
             SidebarInteraction::GtkListBox => Some(Self::Gtk),
             SidebarInteraction::NsOutlineView => Some(Self::AppKit),
+            SidebarInteraction::WinUiNavigationView => Some(Self::WinUiPane),
             _ => None,
         }
     }
@@ -76,7 +104,8 @@ impl Walk {
     /// and Up select the next and the previous row and End shows the last one, the selection kept
     /// (F2I-3.1, F2I-3.2); the keys not measured go on. In both Tab leaves the view (an
     /// `AdwSidebar`'s, GN-83.19; F2F-1.1), and a move past an end, or from no row, which none of
-    /// the rows measured, stays, or goes to the first row.
+    /// the rows measured, stays, or goes to the first row. WinUI: `list_view`; Tab leaves there
+    /// too (E41, E49).
     pub(crate) fn key(
         self,
         key: Key,
@@ -88,30 +117,22 @@ impl Walk {
         if key == Key::Tab && !ctrl && !held.alt {
             return Did::Leaves(held.shift);
         }
+        match self {
+            Self::WinUi => return list_view::list(key, held, at, rows),
+            Self::WinUiPane => return list_view::pane(key, held, at, rows),
+            Self::Gtk | Self::AppKit => {}
+        }
         if held.alt || held.mac_cmd && self == Self::Gtk {
             return Did::Passes;
         }
-        let live = |row: &usize| !(rows.dead)(*row);
-        let (first, last) = ((0..rows.count).find(live), (0..rows.count).rfind(live));
+        let (first, last) = (rows.first(), rows.last());
         let page = rows.whole.saturating_sub(1).max(1);
-        // the nearest enabled row on that side of the row `by` rows away, else on its other side
         let down = |by: usize| match at {
-            Some(at) => {
-                let to = at.saturating_add(by).min(rows.count.saturating_sub(1));
-                let back = || (at.saturating_add(1)..to).rfind(live);
-                (to..rows.count)
-                    .find(live)
-                    .filter(|row| *row > at)
-                    .or_else(back)
-            }
+            Some(at) => rows.after(at, at.saturating_add(by)),
             None => first,
         };
         let up = |by: usize| match at {
-            Some(at) => {
-                let to = at.saturating_sub(by);
-                let back = || (to.saturating_add(1)..at).find(live);
-                (0..=to).rfind(live).filter(|row| *row < at).or_else(back)
-            }
+            Some(at) => rows.before(at, at.saturating_sub(by)),
             None => first,
         };
         let to = match (self, key) {
@@ -134,9 +155,71 @@ impl Walk {
         }
     }
 
-    /// Whether typed letters select a row (F2I-3.3; not measured on GNOME).
+    /// Whether typed letters select a row (F2I-3.3; not measured on GNOME; no WinUI list reads
+    /// them, E39, E47).
     pub(crate) fn finds(self) -> bool {
         self == Self::AppKit
+    }
+
+    /// Whether the left button chooses at its release (GN-29; E40, E48) and not at its press, as
+    /// AppKit's on macOS 15 and 26 (MAC-57.22).
+    pub(crate) fn at_release(self) -> bool {
+        self != Self::AppKit
+    }
+}
+
+impl Rows<'_> {
+    fn live(self, row: usize) -> bool {
+        !(self.dead)(row)
+    }
+
+    /// The first enabled row.
+    fn first(self) -> Option<usize> {
+        (0..self.count).find(|row| self.live(*row))
+    }
+
+    /// The last enabled row.
+    fn last(self) -> Option<usize> {
+        (0..self.count).rfind(|row| self.live(*row))
+    }
+
+    /// The enabled row after `at` nearest to `to` from there on, else before `to`.
+    fn after(self, at: usize, to: usize) -> Option<usize> {
+        let to = to.min(self.count.saturating_sub(1));
+        (to..self.count)
+            .find(|row| self.live(*row))
+            .filter(|row| *row > at)
+            .or_else(|| (at.saturating_add(1)..to).rfind(|row| self.live(*row)))
+    }
+
+    /// The enabled row before `at` nearest to `to` from there back, else after `to`.
+    fn before(self, at: usize, to: usize) -> Option<usize> {
+        (0..=to)
+            .rfind(|row| self.live(*row))
+            .filter(|row| *row < at)
+            .or_else(|| (to.saturating_add(1)..at).find(|row| self.live(*row)))
+    }
+
+    /// Where a page down from `at` goes: the last row wholly shown, and from there or past it
+    /// the one wholly shown a page further, at least one row on (E37); a page on where none is
+    /// known shown.
+    fn page_down(self, at: usize) -> usize {
+        let page = self.whole.max(1);
+        match self.shown {
+            Some((_, last)) if at < last => last,
+            Some((_, last)) => last.saturating_add(page).max(at.saturating_add(1)),
+            None => at.saturating_add(page),
+        }
+    }
+
+    /// Where a page up from `at` goes, as [`Self::page_down`]'s with the first row wholly shown.
+    fn page_up(self, at: usize) -> usize {
+        let page = self.whole.max(1);
+        match self.shown {
+            Some((first, _)) if at > first => first,
+            Some((first, _)) => first.saturating_sub(page).min(at.saturating_sub(1)),
+            None => at.saturating_sub(page),
+        }
     }
 }
 
@@ -196,6 +279,8 @@ mod tests {
         Rows {
             count: 10,
             whole: 4,
+            shown: None,
+            several: false,
             dead: &dead,
         }
     }
@@ -252,6 +337,8 @@ mod tests {
         let empty = Rows {
             count: 0,
             whole: 0,
+            shown: None,
+            several: false,
             dead: &|_| false,
         };
         let none = Walk::Gtk.key(Key::End, Modifiers::NONE, None, empty);
@@ -266,6 +353,8 @@ mod tests {
         let rows = Rows {
             count: words.len(),
             whole: 4,
+            shown: None,
+            several: false,
             dead: &|_| false,
         };
         let word = |row: usize| words.get(row).map(|word| (*word).to_owned());

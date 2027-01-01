@@ -1,10 +1,10 @@
-//! A side bar's keys and presses under the models of GTK and AppKit ([`Walk`]). Qt's model is the
-//! side bar's own.
+//! A side bar's keys and presses under the models of GTK, AppKit and WinUI ([`Walk`]). Qt's model
+//! is the side bar's own.
 
 use native_theme_egui::egui::{self, Event, Id, Key};
 
 use crate::row_walk::{self, Did, Rows, Typed, Walk};
-use crate::views;
+use crate::{popups, views};
 
 use super::{Laid, Wait};
 
@@ -22,8 +22,10 @@ pub(super) struct Keys {
 /// The keys of this pass in the side bar `id` of the items `texts`, `current` the one the focus
 /// is on and `page` how many a page moves over: each one the model `walk` answers is taken from
 /// egui's input, and egui's move of its focus by an arrow called off; Tab is left to egui, which
-/// leaves the side bar at it. In a side bar under GTK's model Enter and Ctrl+Space select the
-/// item the focus is on and Space alone does nothing (GN-83.19), where a list's Space selects.
+/// leaves the side bar at it, and every key to a menu open over the side bar (GN-27, GN-84.8). In
+/// a side bar under GTK's model Enter and Ctrl+Space select the item the focus is on and Space
+/// alone does nothing (GN-83.19), where a list's Space selects; under WinUI's Enter and Space
+/// select it at the press and not again while held (E46).
 pub(super) fn take(
     ui: &egui::Ui,
     id: Id,
@@ -32,12 +34,14 @@ pub(super) fn take(
     texts: &[String],
 ) -> Keys {
     let mut keys = Keys::default();
-    if !ui.is_enabled() || !ui.memory(|m| m.has_focus(id)) {
+    if !ui.is_enabled() || !ui.memory(|m| m.has_focus(id)) || popups::open_over(ui) {
         return keys;
     }
     let rows = Rows {
         count: texts.len(),
         whole: page.saturating_add(1),
+        shown: None,
+        several: false,
         dead: &|_| false,
     };
     let word = |row: usize| texts.get(row).cloned();
@@ -53,12 +57,14 @@ pub(super) fn take(
                     key,
                     pressed: true,
                     modifiers,
+                    repeat,
                     ..
                 } => match key {
                     Key::Enter if walk == Walk::Gtk && modifiers.is_none() => {
                         at.map_or(Did::Nothing, Did::Select)
                     }
                     Key::Space if walk == Walk::Gtk && modifiers.is_none() => Did::Nothing,
+                    Key::Enter | Key::Space if walk == Walk::WinUiPane && *repeat => Did::Nothing,
                     _ => walk.key(*key, *modifiers, at, rows),
                 },
                 Event::Text(text) if walk.finds() => typing
@@ -82,6 +88,10 @@ pub(super) fn take(
                 }
                 Did::ShowEnd => keys.shown = texts.len().checked_sub(1),
                 Did::Nothing => {}
+                // a side bar has one item selected: no model of one answers these but a list's
+                Did::Turn(_) | Did::Range { .. } | Did::All | Did::AtEnd(_) | Did::GoesOn => {
+                    return true;
+                }
                 Did::Passes => return true,
                 Did::Leaves(_) => {
                     left = true;
@@ -99,18 +109,20 @@ pub(super) fn take(
     keys
 }
 
-/// The item the left button chose in this pass: under GTK's model at its release (GN-29), under
-/// AppKit's at its press, where egui's own choice is (not measured).
+/// The item the left button chose in this pass, at its release or at its press
+/// ([`Walk::at_release`]).
 pub(super) fn chosen(walk: Walk, laid: &Laid) -> Option<usize> {
-    match walk {
-        Walk::Gtk => laid.clicked,
-        Walk::AppKit => laid.primary,
+    if walk.at_release() {
+        laid.clicked
+    } else {
+        laid.primary
     }
 }
 
 /// Starts the wait `wait` where the pass chose an item ([`chosen`]), at whose end an item shown
 /// in part is shown whole: at once under GTK's model (GN-83.22), `reveal` after the press under
-/// AppKit's (MAC-48.1), where the theme states that time.
+/// AppKit's (MAC-48.1), where the theme states that time; none under WinUI's, no source being
+/// read for it.
 pub(super) fn start(
     ui: &egui::Ui,
     wait: &mut Wait,
@@ -122,6 +134,7 @@ pub(super) fn start(
         wait.end = match walk {
             Walk::Gtk => Some(now),
             Walk::AppKit => reveal.map(|wait| views::reveal_at(now, wait)),
+            Walk::WinUi | Walk::WinUiPane => None,
         };
         wait.offset = None;
     }

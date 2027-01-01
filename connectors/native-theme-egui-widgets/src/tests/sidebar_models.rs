@@ -1,5 +1,6 @@
-//! A side bar's keys and presses under GTK's and AppKit's models (`sidebar.interaction`
-//! `GtkListBox`, GN-83.19, and `NsOutlineView`, F2I-3).
+//! A side bar's keys and presses under the models of GTK, AppKit and WinUI (`sidebar.interaction`
+//! `GtkListBox`, GN-83.19, `NsOutlineView`, F2I-3, and `WinUiNavigationView`, windows.md E45 to
+//! E49).
 
 use super::*;
 
@@ -20,6 +21,7 @@ const PAGES: [&str; 8] = [
 
 const GTK: &str = "[widgets.sidebar]\ninteraction = \"gtk_list_box\"\n";
 const APP_KIT: &str = "[widgets.sidebar]\ninteraction = \"ns_outline_view\"\n";
+const WIN_UI: &str = "[widgets.sidebar]\ninteraction = \"win_ui_navigation_view\"\n";
 
 /// A side bar of [`PAGES`] in a view `high`, whose application shows the page it tells chosen,
 /// and a button after it.
@@ -119,14 +121,14 @@ impl Window {
     }
 }
 
-/// Each key from the page 3 with the page it leaves shown (GN-83.19; F2I-3.1, F2I-3.2). Were the
-/// keys not bound, each would leave the page 3; were a side bar's Space a list's, Ctrl+Down and
-/// Space would show the page 4.
+/// Each key from the page 3 with the page it leaves shown (GN-83.19; F2I-3.1, F2I-3.2; E45 to
+/// E47). Were the keys not bound, each would leave the page 3; were GTK's Space a list's,
+/// Ctrl+Down and Space would show the page 4; were WinUI's Down GTK's, it would show the page 4.
 #[test]
 fn each_key_selects_as_its_model_measured() {
     use egui::{Key, Modifiers};
     let (none, ctrl, shift) = (Modifiers::NONE, Modifiers::CTRL, Modifiers::SHIFT);
-    let cases: [(&str, &[(Key, Modifiers)], usize); 12] = [
+    let cases: [(&str, &[(Key, Modifiers)], usize); 22] = [
         (GTK, &[(Key::ArrowDown, none)], 4),
         (GTK, &[(Key::ArrowUp, none)], 2),
         (GTK, &[(Key::ArrowDown, shift)], 4),
@@ -139,6 +141,20 @@ fn each_key_selects_as_its_model_measured() {
         (APP_KIT, &[(Key::ArrowDown, none)], 4),
         (APP_KIT, &[(Key::ArrowUp, none)], 2),
         (APP_KIT, &[(Key::End, none)], 3),
+        (WIN_UI, &[(Key::ArrowDown, none)], 3),
+        (WIN_UI, &[(Key::ArrowUp, none)], 3),
+        (WIN_UI, &[(Key::Home, none)], 3),
+        (WIN_UI, &[(Key::End, none)], 3),
+        (WIN_UI, &[(Key::ArrowDown, none), (Key::Enter, none)], 4),
+        (WIN_UI, &[(Key::ArrowUp, none), (Key::Space, none)], 2),
+        (WIN_UI, &[(Key::Home, none), (Key::Enter, none)], 0),
+        (WIN_UI, &[(Key::End, none), (Key::Enter, none)], 7),
+        (
+            WIN_UI,
+            &[(Key::End, none), (Key::ArrowDown, none), (Key::Enter, none)],
+            7,
+        ),
+        (WIN_UI, &[(Key::PageDown, none), (Key::Enter, none)], 3),
     ];
     for (model, keys, want) in cases {
         let window = Window::new(model, 400.0);
@@ -148,7 +164,7 @@ fn each_key_selects_as_its_model_measured() {
         }
         assert_eq!(window.page.get(), want, "{model}: {keys:?}");
         assert_eq!(window.focused(), window.bar.get(), "{model}: {keys:?}");
-        // one stop (GN-83.19, F2F-1.1)
+        // one stop (GN-83.19, F2F-1.1, E49)
         window.key(Key::Tab, none);
         assert_eq!(window.focused(), window.button.get(), "{model}: Tab");
     }
@@ -183,11 +199,12 @@ fn letters_show_the_page_they_begin() {
     }
 }
 
-/// The left button shows its page at the release under GTK's model (GN-29) and at the press
-/// under AppKit's, and the side bar then has the focus; the right one shows none.
+/// The left button shows its page at the release under GTK's model (GN-29) and WinUI's (E48) and
+/// at the press under AppKit's (MAC-57.22), and the side bar then has the focus; the right one
+/// shows none.
 #[test]
 fn a_press_chooses_when_its_model_does() -> TestResult {
-    for (model, at_press) in [(GTK, 3), (APP_KIT, 1)] {
+    for (model, at_press) in [(GTK, 3), (APP_KIT, 1), (WIN_UI, 3)] {
         let window = Window::new(model, 400.0);
         let at = window.row(1)?.center();
         window.settle(pointer(at, true));
@@ -240,7 +257,7 @@ fn an_item_in_part_is_shown_whole_at_gtks_click() -> TestResult {
 /// A theme that states no model binds no key and gives no focus at a press, as before.
 #[test]
 fn a_silent_theme_binds_no_key() -> TestResult {
-    let window = Window::of(&NtTheme::preset(Preset::Windows11), 400.0);
+    let window = Window::of(&NtTheme::preset(Preset::Ios13), 400.0);
     for key in [egui::Key::ArrowDown, egui::Key::End, egui::Key::Home] {
         window.focus();
         window.key(key, egui::Modifiers::NONE);

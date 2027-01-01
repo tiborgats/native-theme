@@ -320,11 +320,17 @@ impl CheckRow<'_> {
 /// chooses at its release. Under `NsTableView` an `NSTableView`'s (F2I-3): Down and Up select,
 /// End shows the last row and leaves the selection, letters typed 200 ms apart or less select
 /// the first row beginning with them ([`List::row_text`]), and the left button chooses at its
-/// press, where egui does (not measured). Under both the keys pass over a disabled row, stay at
+/// press (MAC-57.22). Under `WinUiListView` a WinUI `ListView`'s (E35 to E44): Down, Up, Home,
+/// End, PageDown and PageUp select the row they go to, with Ctrl they move the focus alone, a
+/// page ending at the last or the first row wholly shown; Enter and Space select the focused
+/// row, Ctrl+Space and a Ctrl+click turn its selection over, told as [`ListOutput::clicked`] with
+/// `true`; the left button chooses at its release, the right one gives its row the focus; Tab
+/// goes to the selected row; Shift+F10 and the Menu key's release ask for the menu
+/// ([`ListOutput::menu_key_point`]). Under the three the keys pass over a disabled row, stay at
 /// the ends and start from the row shown selected, and Tab leaves the list; the keys not
-/// measured are egui's own. Whether a press on a row gives the list the focus is
-/// `list.takes_focus_at_press`'s under every model but Qt's; where the theme states nothing of
-/// it, it does under these two and not under egui's own.
+/// measured are egui's own, and none reaches the list while a menu is open over it. Whether a
+/// press on a row gives the list the focus is `list.takes_focus_at_press`'s under every model but
+/// Qt's; where the theme states nothing of it, it does under these three and not under egui's own.
 ///
 /// With no atlas installed, egui_extras' own table of one column in the calling `Ui`. With the
 /// feature `tables`.

@@ -1,6 +1,8 @@
 //! A list's keys and presses under GTK's and AppKit's models (`list.interaction` `GtkListBox`,
-//! GN-29, and `NsTableView`, F2I-3) and the focus a press on a row takes
+//! GN-29, and `NsTableView`, F2I-3; WinUI's in `win_ui`) and the focus a press on a row takes
 //! (`list.takes_focus_at_press`).
+
+mod win_ui;
 
 use super::*;
 
@@ -32,18 +34,27 @@ struct Window {
     out: RefCell<ListOutput>,
     before: Cell<Option<egui::Id>>,
     after: Cell<Option<egui::Id>>,
+    /// Whether a popup is open over the list.
+    menu: Cell<bool>,
 }
 
 impl Window {
+    /// Under `patch`, a case that states no model over a preset that states none.
     fn new(patch: &str, mode: Option<Selection>, high: f32) -> Self {
+        let preset = if patch.contains("interaction") {
+            Preset::Adwaita
+        } else {
+            Preset::Ios13
+        };
         let window = Self {
-            ctx: installed_still(&patched_theme(Preset::Adwaita, patch)),
+            ctx: installed_still(&patched_theme(preset, patch)),
             mode,
             shown: Cell::new(None),
             high,
             out: RefCell::new(ListOutput::default()),
             before: Cell::new(None),
             after: Cell::new(None),
+            menu: Cell::new(false),
         };
         window.settle(idle());
         window
@@ -51,7 +62,14 @@ impl Window {
 
     fn pass(&self, input: egui::RawInput) {
         let _ = pass(&self.ctx, input, |ui| {
-            self.before.set(Some(ui.button("before").id));
+            let before = ui.button("before");
+            self.before.set(Some(before.id));
+            if self.menu.get() {
+                let open = Some(egui::SetOpenCommand::Bool(true));
+                let _ = egui::Popup::from_response(&before)
+                    .open_memory(open)
+                    .show(|ui| ui.label("menu"));
+            }
             let selected: Vec<usize> = self.shown.get().into_iter().collect();
             let mut list = List::new(ui)
                 .height(self.high)
@@ -249,7 +267,7 @@ fn the_keys_start_from_the_row_the_application_selected() {
 }
 
 /// The left button chooses at its release under GTK's model (GN-29), at the press under
-/// AppKit's, and with Command and Shift where AppKit's list keeps several (F2I-3.4). Were GTK's
+/// AppKit's (MAC-57.22), and with Command and Shift where AppKit's list keeps several (F2I-3.4). Were GTK's
 /// arm AppKit's, its row would be selected with the button down.
 #[test]
 fn a_press_chooses_when_its_model_does() -> TestResult {
@@ -304,6 +322,22 @@ fn a_press_takes_the_focus_as_the_theme_states() -> TestResult {
                 None => assert_eq!(window.focused(), None, "unstated"),
             }
         }
+    }
+    Ok(())
+}
+
+/// GN-27, GN-84.8: a popup open over the list has the keys, and the list behind it none. Were the
+/// list to take them, Down would select the row 5.
+#[test]
+fn an_open_popup_has_the_keys_of_the_list_behind_it() -> TestResult {
+    for model in [GTK, APP_KIT] {
+        let window = Window::new(model, Some(Selection::Row), 480.0);
+        window.click(4, egui::Modifiers::NONE)?;
+        window.menu.set(true);
+        window.settle(idle());
+        assert!(egui::Popup::is_any_open(&window.ctx) && window.in_list());
+        window.settle(pressed(egui::Key::ArrowDown));
+        assert_eq!(window.selected(), [4], "{model}");
     }
     Ok(())
 }
