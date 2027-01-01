@@ -1166,8 +1166,9 @@ pub enum ListInteraction {
     ///   nothing. The list makes no double click: a second click is one more
     ///   click.
     /// * **Tab** (E41): the list is one stop. Tab into it focuses the
-    ///   selected row, and where none is, selects nothing; the next Tab
-    ///   leaves it.
+    ///   selected row; where none is, Tab and Shift+Tab alike the row that
+    ///   had the focus last, else the first that can take it, and select
+    ///   nothing (E107). The next Tab leaves the list.
     /// * **A row shown in part** is scrolled whole at once when the release
     ///   focuses it, and when a key does (E35, E42).
     /// * **Several selected rows** (E43), in the two modes WinUI has for
@@ -1183,10 +1184,11 @@ pub enum ListInteraction {
     ///   the key's press, the Menu key at its release; a touch held for 500
     ///   ms opens it too.
     ///
-    /// Not read: Shift with these keys where one row is selected at a time,
-    /// the row Tab focuses where none is selected, a tree's keys. WinUI has
-    /// no table with columns (E102), so what a table adds to a list is not
-    /// stated.
+    /// Where one row is selected at a time Shift does nothing of its own: a
+    /// key or a click with it is the one without it (E109).
+    ///
+    /// Not read: a tree's keys. WinUI has no table with columns (E102), so
+    /// what a table adds to a list is not stated.
     WinUiListView,
 }
 

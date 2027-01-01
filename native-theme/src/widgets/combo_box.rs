@@ -135,16 +135,29 @@ pub enum ComboBoxInteraction {
     QComboBox,
     /// GTK 4's `GtkDropDown`, as libadwaita 1.10 runs it (gnome-rows.md):
     ///
-    /// * **Closed** (GN-28, GN-83.6): Space, Return and the keypad's Enter
-    ///   open the list; Up, Down, Home, End, Page Down, Alt+Down and F4 do
-    ///   not and change nothing. The pointer opens it at the release, not
-    ///   at the press.
+    /// * **Closed** (GN-28, GN-83.6, GN-86.1): Space, Return and the keypad's
+    ///   Enter open the list; no other key changes anything in it, and each
+    ///   reaches the window. Up and Down move the focus to the widget above
+    ///   and below. The pointer opens it at the release, not at the press.
     /// * **Open** (GN-28): the row under the pointer is hovered, the chosen
     ///   row stays marked; Return chooses the row last under the pointer.
     ///   The chosen row has a check mark and no fill, the focused row, the
     ///   first after the opening, draws nothing more (GN-83.6).
+    /// * **The open list's keys** (GN-86.2) move its mark, and the choice
+    ///   waits for Return, which takes the marked row, not the focused one.
+    ///   An arrow on a focused row without the mark marks it and does not
+    ///   move; on the marked row Up and Down move by one, not past the ends.
+    ///   Home and End go to the first and the last row, Page Down 9 rows on.
+    ///   Space marks the focused row. Tab and Shift+Tab move the focus by
+    ///   one row, round the ends, and never leave the list. A letter does
+    ///   nothing. Escape closes the list and leaves the choice, and the list
+    ///   keeps its mark to the next opening.
+    /// * **The window** sees no key while the list is open (GN-86.4): the
+    ///   first Escape closes the list alone, the next one the dialog.
     ///
-    /// Not measured: the other keys of the open list, typed letters.
+    /// Not measured: Left and Right on the marked row, Page Up below the
+    /// first row. A drop-down with a search field answers otherwise
+    /// (GN-86.3).
     GtkDropDown,
     /// AppKit's `NSPopUpButton`, on macOS 15 and 26 (macos-rows.md
     /// F2I-5.1): Space, Down and Option+Down open the list; a letter on the
@@ -171,12 +184,23 @@ pub enum ComboBoxInteraction {
     ///   that begins so, the added part selected. Enter takes the text,
     ///   Escape brings back the value, Tab takes the text and goes on. Left,
     ///   Right, Home, End and Space are the text's.
-    /// * **Open** (E59): Up, Down, Home, End and the page keys move the
-    ///   focused row, and the choice waits. Enter and Space choose the row
-    ///   and close the list. Escape, F4, Alt+Up and Alt+Down close it;
-    ///   Escape brings back the row chosen at the opening. Tab closes it and
-    ///   goes on. Left and Right are taken and do nothing. Ctrl with Enter
-    ///   or Space on the chosen row clears the choice.
+    /// * **Open and plain** (E59, E103, E105): Up, Down, Home, End and the
+    ///   page keys move the focused row, and the choice waits. Enter and
+    ///   Space choose the row and close the list, and they alone take the
+    ///   focused row: F4 without a modifier, Alt+Up and Alt+Down close it
+    ///   and leave the choice, and so does Tab, which goes on. Escape closes
+    ///   it and brings back the row chosen at the opening. Typed letters
+    ///   choose at once the next row that begins with them, from the chosen
+    ///   row, not the focused one, the word as above; the list stays open
+    ///   and the focus goes to that row, scrolled into view. Left and Right
+    ///   are taken and do nothing. Ctrl with Enter or Space on the chosen
+    ///   row clears the choice.
+    /// * **Open and editable** (E104, E106): Up and Down, with Alt or
+    ///   without, move the focused row and write it into the text. F4, Tab
+    ///   and Enter close the list and take the row moved to or typed; a text
+    ///   that is no row goes to the application. Escape brings back the row
+    ///   and the text of the opening. Letters go into the text, completed as
+    ///   above, the matching row marked and scrolled into view.
     /// * **The pointer** (E60) opens the list at the button's release, over
     ///   the box alone (W-91), an editable box's only from its arrow, which
     ///   closes it too. As it opens the chosen row is focused, the first
@@ -188,9 +212,8 @@ pub enum ComboBoxInteraction {
     ///   next or the previous row; over one without the focus it scrolls
     ///   what is round it. On the open list it scrolls nothing outside.
     ///
-    /// Not read: typed letters on the open list, the page keys in an
-    /// editable box, whether F4, Alt+Up, Alt+Down and Tab choose the focused
-    /// row as they close the list.
+    /// Not read: the page keys in an editable box, Up on a closed box with
+    /// no row chosen, where the caret stands in a text a key wrote.
     WinUiComboBox,
 }
 
