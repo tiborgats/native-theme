@@ -3062,6 +3062,14 @@ fn contrast_line(c: &SchemeColors) -> Option<PartProp> {
         .map(|color| stroke(CONTROL_LINE_WIDTH, color))
 }
 
+/// The clear line of a state in which a control has none though another of its
+/// states does, where the contrast draws one: it keeps the line's room, so
+/// that nothing grows or moves between the two.
+fn clear_line(c: &SchemeColors) -> Option<PartProp> {
+    c.control_line()
+        .map(|_| stroke(CONTROL_LINE_WIDTH, Color::TRANSPARENT))
+}
+
 /// `states` while the contrast draws the line inside a control's edge, none
 /// otherwise: the selectors of a rule for that line alone.
 fn where_lined<S, const N: usize>(c: &SchemeColors, states: [S; N]) -> impl Iterator<Item = S> {
@@ -3235,10 +3243,6 @@ fn button(
     // and uncited solids hovered, pressed and checked.
     let layer = |alpha: f32| fill(c.window_foreground.mul_alpha(alpha));
     let outline = || control_outline(c, roles, BUTTON_BORDER_WIDTH);
-    // Under high contrast a suggested button and a flat one at rest have no line (gnome.md E29;
-    // gnome-rows.md GN-4, measured); the clear one keeps its room, so that each is as large as the
-    // others and a flat one stays so under the pointer.
-    let no_line = || [stroke(CONTROL_LINE_WIDTH, Color::TRANSPARENT)];
     let body = RuleBuilder::with_exclusive(PartStyle::default(), PRESSED_HOVER)
         .base([layer(BUTTON_ALPHA)])
         .base(outline())
@@ -3313,7 +3317,9 @@ fn button(
                 focus_ring(roles, PRIMARY_BUTTON_FOCUS_RING_OFFSET, motion),
             ],
         )
-        .rules(where_lined(c, [primary(WidgetState::NONE)]), no_line())
+        // Under high contrast a suggested button and a flat one at rest have no line (gnome.md E29;
+        // gnome-rows.md GN-4, GN-88.4, measured).
+        .rules(where_lined(c, [primary(WidgetState::NONE)]), clear_line(c))
         // The suggested action hovered and pressed: the accent under white at 10 % and under
         // #00000633, the checked check's layers (gnome.md E2; gnome-rows.md GN-38, measured).
         .rule(
@@ -3361,7 +3367,7 @@ fn button(
             flat(WidgetState::NONE),
             [PartProp::Fill(Paint::None), PartProp::Shadows(None)],
         )
-        .rules(where_lined(c, [flat(WidgetState::NONE)]), no_line())
+        .rules(where_lined(c, [flat(WidgetState::NONE)]), clear_line(c))
         .rules(
             where_lined(
                 c,
@@ -4635,11 +4641,12 @@ fn menu(
         .base([
             corners(MENU_ITEM_CORNER_RADIUS),
             PartProp::MinSize([None, Some(MENU_ROW_HEIGHT)]),
-            PartProp::Padding(physical_edges(
+            PartProp::Padding(c.beside_control_line(physical_edges(
                 Edges::symmetric(MENU_ITEM_PADDING_VERTICAL, MENU_ITEM_PADDING_HORIZONTAL),
                 direction,
-            )),
+            ))),
         ])
+        .base(clear_line(c))
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(layer_of(c.window_foreground, MENU_HOVER_ALPHA))],
@@ -4992,11 +4999,12 @@ fn toolbar(
     // _buttons.scss:250-260).
     let button = RuleBuilder::new(PartStyle::default())
         .base([
-            PartProp::Padding(Edges::all(TOOLBAR_BUTTON_PADDING)),
+            PartProp::Padding(c.beside_control_line(Edges::all(TOOLBAR_BUTTON_PADDING))),
             PartProp::MinSize([Some(TOOLBAR_BUTTON_MIN_SIZE), Some(TOOLBAR_BUTTON_MIN_SIZE)]),
             PartProp::Margin(Edges::ZERO),
             PartProp::Transition(Some(transition(STATE_TRANSITION, motion))),
         ])
+        .base(clear_line(c))
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(layer_of(
@@ -5200,15 +5208,14 @@ fn sidebar(
     let layer = |alpha: f32| fill(layer_of(c.window_foreground, alpha));
     // Pressed: `.navigation-sidebar row.activatable:active`, $active_color of the sidebar's text
     // (_sidebars.scss:126-129 at libadwaita 1.10.0).
+    let sides = c.beside_control_line(Edges::symmetric(0.0, SIDEBAR_ICON_INSET));
     let item = RuleBuilder::new(PartStyle::default())
         .base([
             corners(SIDEBAR_ITEM_CORNER_RADIUS),
             PartProp::MinSize([None, Some(SIDEBAR_ITEM_MIN_HEIGHT)]),
-            PartProp::PaddingSides(
-                Edges::symmetric(0.0, SIDEBAR_ICON_INSET),
-                EdgeFlags::LEFT | EdgeFlags::RIGHT,
-            ),
+            PartProp::PaddingSides(sides, EdgeFlags::LEFT | EdgeFlags::RIGHT),
         ])
+        .base(clear_line(c))
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(c.hover_layer)],
@@ -5276,7 +5283,7 @@ fn sidebar(
         RuleBuilder::new(button_label(typography, c.window_foreground)).build(),
         Some(SIDEBAR_ITEM_GAP),
     );
-    sidebar.icon_inset = Some(SIDEBAR_ICON_INSET);
+    sidebar.icon_inset = Some(sides.left);
     sidebar.icon_text_gap = Some(SIDEBAR_ICON_TEXT_GAP);
     let [least, greatest] = SIDEBAR_WIDTH_LIMITS.map(|limit| limit * text_scale);
     sidebar.width = Some(SidebarWidth::Fraction {
@@ -5676,10 +5683,10 @@ fn segmented_control(
     let segment = RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::MinSize([None, Some(SEGMENT_HEIGHT)]),
-            PartProp::Padding(physical_edges(
+            PartProp::Padding(c.beside_control_line(physical_edges(
                 Edges::symmetric(SEGMENT_PADDING_VERTICAL, SEGMENT_PADDING_HORIZONTAL),
                 direction,
-            )),
+            ))),
             // Every toggle rounds all four corners to the group's radius less its padding,
             // `> toggle { border-radius: calc(#{$button_radius} - var(---group-padding)) }`
             // (_toggle-group.scss:29, :10 at libadwaita 1.10.0), `$button_radius: 9px`
@@ -5687,6 +5694,7 @@ fn segmented_control(
             corners(layout.corner_radius - SEGMENT_GROUP_PADDING),
             focus_ring(roles, SEGMENT_FOCUS_RING_OFFSET, motion),
         ])
+        .base(clear_line(c))
         // Hovered and pressed, no outline: a toggle's :hover, :active and .keyboard-activating
         // set only its background (_toggle-group.scss:65-71 at libadwaita 1.10.0), its inset
         // line is drawn only under prefers-contrast: more (:73-77), the selected one's too.

@@ -132,39 +132,79 @@ fn a_suggested_a_flat_and_a_destructive_button_have_lines_of_their_own() {
     }
 }
 
-/// The line takes no room, as libadwaita's inset shadow takes none: a
-/// control's padding is less by the line's width than at normal contrast,
-/// where it has no line. Without the padding's share each control grows by
-/// 2 px.
+/// The parts with a padding and, in some state at least, the line.
+fn padded_parts(theme: &ResolvedTheme, state: WidgetState) -> [(&'static str, PartStyle); 10] {
+    let button = |query: ButtonQuery| theme.button.body(query.state(state));
+    [
+        ("button", button(ButtonQuery::new(state))),
+        ("suggested button", button(ButtonQuery::primary())),
+        ("flat button", button(ButtonQuery::flat())),
+        ("field", theme.input.field(state)),
+        ("drop-down", theme.combo_box.field(state)),
+        ("toggle group", theme.segmented_control.track(state)),
+        ("toggle", theme.segmented_control.segment(state)),
+        ("menu item", theme.menu.item(state)),
+        ("side bar row", theme.sidebar.item(state)),
+        ("tool bar button", theme.toolbar.button(state)),
+    ]
+}
+
+/// The line takes no room, as libadwaita's inset shadow takes none: in every
+/// state, one in which no line is seen too, each side's line and padding
+/// together are the padding at normal contrast, so that nothing grows or
+/// moves under the pointer. A side with no padding stays at 0, where a least
+/// size holds the part. Without the padding's share each control grows by
+/// 2 px; without the clear line a menu's item does so under the pointer;
+/// without the bound at 0 a field's upper and lower padding is -1.
 #[test]
 fn a_control_keeps_its_size_under_high_contrast() -> Result<(), Box<dyn std::error::Error>> {
-    let parts = |theme: &ResolvedTheme| {
-        let none = WidgetState::NONE;
-        [
-            theme.button.body(ButtonQuery::new(none)),
-            theme.button.body(ButtonQuery::primary()),
-            theme.button.body(ButtonQuery::flat()),
-            theme.input.field(none),
-            theme.combo_box.field(none),
-            theme.segmented_control.track(none),
-        ]
-    };
+    let states = [
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::PRESSED,
+        WidgetState::FOCUSED,
+        WidgetState::SELECTED,
+        WidgetState::CHECKED,
+        WidgetState::SELECTED | WidgetState::HOVER,
+        WidgetState::CHECKED | WidgetState::HOVER,
+        WidgetState::DISABLED,
+    ];
+    let sides = |edges: Edges| [edges.left, edges.right, edges.top, edges.bottom];
     for scheme in SCHEMES {
-        let normal = parts(&preset(scheme, Contrast::Normal));
-        let high = parts(&preset(scheme, Contrast::High));
-        for (index, (normal, high)) in normal.iter().zip(&high).enumerate() {
-            let (width, _) = line(high).ok_or_else(|| format!("part {index} has no line"))?;
-            let Edges {
-                top,
-                right,
-                bottom,
-                left,
-            } = high.padding;
-            let room = Edges::new(top + width, right + width, bottom + width, left + width);
-            assert_eq!(room, normal.padding, "{scheme:?} part {index}");
+        for state in states {
+            let normal = padded_parts(&preset(scheme, Contrast::Normal), state);
+            let high = padded_parts(&preset(scheme, Contrast::High), state);
+            for ((name, normal), (_, high)) in normal.iter().zip(&high) {
+                let (width, _) =
+                    line(high).ok_or_else(|| format!("{name} has no line in {state:?}"))?;
+                let [least_width, least_height] = high.min_size;
+                let least = [least_width, least_width, least_height, least_height];
+                let paddings = sides(high.padding).into_iter().zip(sides(normal.padding));
+                for ((padding, at_normal), least) in paddings.zip(least) {
+                    if at_normal == 0.0 {
+                        assert_eq!(padding, 0.0, "{scheme:?} {name} {state:?}");
+                        assert!(least.is_some(), "{scheme:?} {name} {state:?}");
+                    } else {
+                        assert_eq!(padding + width, at_normal, "{scheme:?} {name} {state:?}");
+                    }
+                }
+            }
         }
     }
     Ok(())
+}
+
+/// A side bar's icon stands where the row's padding ends, its line counted:
+/// where it stands at normal contrast. Without the line's share of the inset
+/// it moves by 1 px.
+#[test]
+fn a_side_bars_icon_stays_in_its_place_under_high_contrast() {
+    for scheme in SCHEMES {
+        let inset = |contrast| preset(scheme, contrast).sidebar.icon_inset;
+        let less_the_line = inset(Contrast::Normal).map(|inset| inset - CONTROL_LINE_WIDTH);
+        assert!(less_the_line.is_some(), "{scheme:?}");
+        assert_eq!(inset(Contrast::High), less_the_line, "{scheme:?}");
+    }
 }
 
 /// The fills, texts and arrows that grow stronger under high contrast, each

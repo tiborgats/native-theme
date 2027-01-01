@@ -152,17 +152,20 @@ impl SchemeColors {
             .map(|alpha| layer_of(self.window_foreground, alpha))
     }
 
-    /// `padding` of a part with a line inside its edge, less the line's
-    /// width, so that the part keeps its size.
+    /// `padding` of a part with a line inside its edge, each side less the
+    /// line's width, so that the part keeps its size. A side with no padding
+    /// has none to give and stays at 0: the two parts' ends are alike, so the
+    /// content stays in the middle, and the least height holds the size.
     pub(super) fn beside_control_line(&self, padding: Edges) -> Edges {
         if self.contrast.control_line.is_none() {
             return padding;
         }
+        let beside = |side: f32| (side - CONTROL_LINE_WIDTH).max(0.0);
         Edges::new(
-            padding.top - CONTROL_LINE_WIDTH,
-            padding.right - CONTROL_LINE_WIDTH,
-            padding.bottom - CONTROL_LINE_WIDTH,
-            padding.left - CONTROL_LINE_WIDTH,
+            beside(padding.top),
+            beside(padding.right),
+            beside(padding.bottom),
+            beside(padding.left),
         )
     }
 }
