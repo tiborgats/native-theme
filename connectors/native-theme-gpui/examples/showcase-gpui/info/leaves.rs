@@ -9,7 +9,7 @@
 //! the `widgets` feature, the default; without it [`shown`] gives
 //! [`NO_WIDGETS`] in place of one that names a theme-drawn control. Upstream
 //! citations are to
-//! gpui-component 1.1.0, gpui-base 1.1.0 and gpui 0.3.0, but where one
+//! gpui-component 1.2.0, gpui-base 1.2.0 and gpui 0.3.0, but where one
 //! names its version.
 
 #[cfg(test)]
@@ -918,7 +918,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["focus_ring.stroke.color"],
-        "gpui: the ring the theme-drawn Checkbox, Radio, Slider and Switch draw over the control, as stated, and the TabBar inside its focused tab (widgets/mod.rs, FocusRing::of, FocusRing::indicator), each in place of a part's own ring where the theme states one, PartStyle.focus of checkbox.indicator, radio.indicator, switch.track, slider.thumb or tab.tab (widgets/mod.rs, part_focus); and ThemeColor ring (colors.rs, ring_colour: opaque where the band is off): a focused Input's edge and ring, which focus_ring_style hands to focus_style (gpui-component/styled.rs:188-193, focus_ring_style; :263-323, focus_style). gpui-component's widgets draw that ring 3px wide with its alpha set to 0.5, whatever the colour's own (gpui-component/styled.rs:14, FOCUS_RING_OPACITY; :263-323, focus_style), and the Tab draws another, 2px inset at the full colour, on keyboard focus only (gpui-component/tab/tab.rs:970, ring; :1002-1011, focus_visible)",
+        "gpui: the ring the theme-drawn Checkbox, Radio, Slider and Switch draw over the control, as stated, and the TabBar inside its focused tab (widgets/mod.rs, FocusRing::of, FocusRing::indicator), each in place of a part's own ring where the theme states one, PartStyle.focus of checkbox.indicator, radio.indicator, switch.track, slider.thumb or tab.tab (widgets/mod.rs, part_focus); and ThemeColor ring (colors.rs, ring_colour: opaque where the band is off): a focused Input's edge and ring, which focus_ring_style hands to focus_style (gpui-component/styled.rs:313-318, focus_ring_style; :395-455, focus_style). gpui-component's widgets draw that ring 3px wide with its alpha set to 0.5, whatever the colour's own (gpui-component/styled.rs:15, FOCUS_RING_OPACITY; :395-455, focus_style), and the Tab draws another, 2px inset at the full colour, on keyboard focus only (gpui-component/tab/tab.rs:987, ring; :1019-1028, focus_visible)",
     ),
     (
         "",
@@ -933,7 +933,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["focus_ring.stroke.width"],
-        "gpui: the theme-drawn Checkbox, Radio, Slider and Switch's ring and the TabBar's band ring, this wide, none where it is not positive (widgets/mod.rs, FocusRing::of, FocusRing::indicator), a part's own ring by its own width (widgets/mod.rs, part_focus); upstream's own widgets' ring is FOCUS_RING_WIDTH, 3px (gpui-component/styled.rs:13, FOCUS_RING_WIDTH), and a width > 0 turns it on where the theme does not say keyboard only (native-theme-gpui/colors.rs, focus_band)",
+        "gpui: the theme-drawn Checkbox, Radio, Slider and Switch's ring and the TabBar's band ring, this wide, none where it is not positive (widgets/mod.rs, FocusRing::of, FocusRing::indicator), a part's own ring by its own width (widgets/mod.rs, part_focus); upstream's own widgets' ring is FOCUS_RING_WIDTH, 3px (gpui-component/styled.rs:14, FOCUS_RING_WIDTH), and a width > 0 turns it on where the theme does not say keyboard only (native-theme-gpui/colors.rs, focus_band)",
     ),
     (
         "basic.typography.body",
@@ -943,7 +943,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["typography.body"],
-        "gpui: the window's font, Theme::font_family and font_size (config.rs; gpui-component/root.rs:990, font_size; :1001, font_family)",
+        "gpui: the window's font, Theme::font_family and font_size (config.rs; gpui-component/root.rs:1057, font_size; :1068, font_family)",
     ),
     (
         "basic.typography",
@@ -963,7 +963,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["typography.body.family"],
-        "gpui: the window's font, Theme::font_family (config.rs), set by gpui-component's WindowState root plugin (gpui-component/root.rs:1001, font_family)",
+        "gpui: the window's font, Theme::font_family (config.rs), set by gpui-component's WindowState root plugin (gpui-component/root.rs:1068, font_family)",
     ),
     (
         "basic.icons.large",
@@ -1692,12 +1692,12 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "basic.table.",
         &["list.header(HOVER).fill"],
-        "gpui: list.header(HOVER).fill where a rule states it, demo::files_table's header cells' .hover(..) bg: gpui-component's own table header has no hover style (gpui-component/table/state.rs:2905-2951, render_th; demo::SectionFills)",
+        "gpui: list.header(HOVER).fill where a rule states it, demo::files_table's header cells' .hover(..) bg: gpui-component's own table header has no hover style (gpui-component/table/state.rs:3512-3633, render_th; demo::SectionFills)",
     ),
     (
         "basic.table.",
         &["list.header(PRESSED).fill"],
-        "gpui: list.header(PRESSED).fill where a rule states it, else the hovered fill, demo::files_table's header cells' .active(..) bg: gpui-component's own table header has no press style (gpui-component/table/state.rs:2905-2951, render_th; demo::SectionFills)",
+        "gpui: list.header(PRESSED).fill where a rule states it, else the hovered fill, demo::files_table's header cells' .active(..) bg: gpui-component's own table header has no press style (gpui-component/table/state.rs:3512-3633, render_th; demo::SectionFills)",
     ),
     (
         "basic.table",
@@ -3099,7 +3099,7 @@ const FLAT_GHOST_PRESSED_FILL: &str = "gpui: the ghost variant's active, ThemeCo
 const FLAT_PRESSED_EDGE_HOMES: &[&str] = &["button.body(PRESSED; variant=Flat).stroke.color"];
 
 /// Why [`FLAT_PRESSED_EDGE_HOMES`] are not drawn.
-const FLAT_ONE_BORDER_COLOUR: &str = "not reachable: a custom variant has one border colour for hover and press, button.body(HOVER; variant=Flat).stroke.color's, native_theme_gpui::variants::ghost_button's colour (gpui-component 1.1.0 button/button.rs:1204, Custom: border_color's arm for a custom variant)";
+const FLAT_ONE_BORDER_COLOUR: &str = "not reachable: a custom variant has one border colour for hover and press, button.body(HOVER; variant=Flat).stroke.color's, native_theme_gpui::variants::ghost_button's colour (gpui-component 1.2.0 button/button.rs:1229, Custom: border_color's arm for a custom variant)";
 
 /// A flat button's focused outline.
 const FLAT_FOCUS_HOMES: &[&str] = &[
