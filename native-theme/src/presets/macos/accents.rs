@@ -1,6 +1,6 @@
 //! What AppKit paints from the accent, as fitted to the eight accents of
 //! System Settings (`docs/todo_v0.8.3_correct-values-facts/fits-accents.md`,
-//! from macos-rows.md MAC-50 and MAC-56): on macOS 26 and 27 mixes and lines, on macOS 12 to 15
+//! from macos-rows.md MAC-50 and MAC-56.2): on macOS 26 and 27 mixes and lines, on macOS 12 to 15
 //! tables, a gradient for most parts. An accent no table holds is painted as
 //! it is.
 

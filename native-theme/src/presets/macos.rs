@@ -842,8 +842,8 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // the push button's (`states = ["disabled"]`, read on the push bezel) holding for it
     button_flat_foreground: Some((srgb8(0x0000_0080), srgb8(0x0000_00d8), None)),
     // `checkbox.unchecked_background`: platform-facts.md (§2.5): ← background_color, the unchecked
-    // box measured white on macOS 14 and 15 (os-probe run 40348854007,
-    // renders/aqua/checkbox-regular-off@2x.png; the radio's the same)
+    // box measured white on macOS 14 and 15, in one colour from its top, the stop 0 (os-probe run
+    // 40348854007, renders/aqua/checkbox-regular-off@2x.png; the radio's the same)
     checkbox_unchecked: &[(0.0, 0xffff_ffff)],
     // `checkbox.indicator(NONE).stroke`, `(PRESSED)`: the box's outer row #d1d1d1, darker at the
     // top (#bcbcbc); pressed #c7c7c7 (top #b3b3b3), one row in each (measured, os-probe run
@@ -1201,6 +1201,7 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     menu_rim: PanelRim::Unread,
     popover_rim: PanelRim::Absent,
     dialog_rim: PanelRim::Absent,
+    // `menu.panel`, `popover.panel`, `tooltip.panel` shadows (fitted, fits.md S12, S13, S14)
     menu_shadow: panel_shadow(0.12, 0.25, 16.0, 4.0),
     popover_shadow: panel_shadow(0.12, 0.25, 16.0, 4.0),
     tooltip_shadow: panel_shadow(0.08, 0.2, 8.0, 2.0),
@@ -1694,6 +1695,7 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     menu_rim: PanelRim::Unread,
     popover_rim: PanelRim::Unread,
     dialog_rim: PanelRim::Unread,
+    // `menu.panel`, `popover.panel`, `tooltip.panel` shadows (fitted, fits.md S12, S13, S14)
     menu_shadow: panel_shadow(0.84, 0.31, 16.0, 4.0),
     popover_shadow: panel_shadow(0.85, 0.3, 16.0, 4.0),
     tooltip_shadow: panel_shadow(0.45, 0.25, 8.0, 2.0),
@@ -1829,9 +1831,9 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
         Some(srgb8(0x0000_0040)),
     )),
     // `checkbox.unchecked_background`: platform-facts.md (§2.5): macOS 26: the unchecked box is one
-    // fill, systemFillColor's value #00000019 (measured, renders/aqua/checkbox-regular-off@2x.png;
-    // probe); the probe's window is never ordered front, so this is the box of a window that is not
-    // key
+    // fill from its top, the stop 0, systemFillColor's value #00000019 (measured,
+    // renders/aqua/checkbox-regular-off@2x.png; probe); the probe's window is never ordered front,
+    // so this is the box of a window that is not key
     checkbox_unchecked: &[(0.0, 0x0000_0019)],
     // `checkbox.unchecked_border_color`: platform-facts.md (§2.5): macOS 26: none (measured), no
     // edge pixel differs from the fill; the same caveat
@@ -2144,6 +2146,7 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     menu_rim: PanelRim::Line(FieldEdge::all(srgb8(0xfcfc_fcff))),
     popover_rim: PanelRim::Line(FieldEdge::all(srgb8(0xfcfc_fcff))),
     dialog_rim: PanelRim::Line(FieldEdge::all(srgb8(0xfcfc_fcff))),
+    // `menu.panel`, `popover.panel`, `tooltip.panel` shadows (fitted, fits.md S18, S19, S20)
     menu_shadow: panel_shadow(0.14, 0.25, 16.0, 4.0),
     popover_shadow: panel_shadow(0.27, 0.25, 16.0, 4.0),
     tooltip_shadow: panel_shadow(0.18, 0.2, 8.0, 2.0),
@@ -2272,7 +2275,7 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
         Some(srgb8(0xffff_ff40)),
     )),
     // `checkbox.unchecked_background`: platform-facts.md (§2.5): macOS 26: the unchecked box is one
-    // fill, systemFillColor's value #ffffff19 (measured,
+    // fill from its top, the stop 0, systemFillColor's value #ffffff19 (measured,
     // renders/darkAqua/checkbox-regular-off@2x.png; probe); the probe's window is never ordered
     // front, so this is the box of a window that is not key
     checkbox_unchecked: &[(0.0, 0xffff_ff19)],
@@ -2601,6 +2604,7 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     menu_rim: PanelRim::Line(FieldEdge::all(srgb8(0x5454_54ff))),
     popover_rim: PanelRim::Line(FieldEdge::all(srgb8(0x5454_54ff))),
     dialog_rim: PanelRim::Line(FieldEdge::all(srgb8(0x5555_55ff))),
+    // `menu.panel`, `popover.panel`, `tooltip.panel` shadows (fitted, fits.md S18, S19, S20)
     menu_shadow: panel_shadow(0.83, 0.31, 16.0, 4.0),
     popover_shadow: panel_shadow(0.85, 0.3, 16.0, 4.0),
     tooltip_shadow: panel_shadow(0.45, 0.25, 8.0, 2.0),
@@ -2653,7 +2657,7 @@ const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
     // label labelColor, which over the body gives the #181818ec read (measured and derived,
     // measured/macos-rows.md MAC-57.9)
     tab_selected_off_accent: Some((srgb8(0xeded_ed90), srgb8(0x0000_00d8))),
-    // `tab.tab(SELECTED).stroke`: the line outside it at the sides alone (measured,
+    // `tab.tab(SELECTED).stroke`: the line outside it at the sides, none above or below (measured,
     // measured/macos-rows.md MAC-57.9)
     tab_selected_edge: Some(FieldEdge {
         top: srgb8(0x0000_0000),
@@ -2749,7 +2753,7 @@ const GOLDEN_GATE_DARK: SchemeColors = SchemeColors {
     // label labelColor, which over the body gives the #f3f3f3eb read (measured and derived,
     // measured/macos-rows.md MAC-57.9)
     tab_selected_off_accent: Some((srgb8(0x6c6c_6c78), srgb8(0xffff_ffd8))),
-    // `tab.tab(SELECTED).stroke`: the line outside it at the sides alone (measured,
+    // `tab.tab(SELECTED).stroke`: the line outside it at the sides, none above or below (measured,
     // measured/macos-rows.md MAC-57.9)
     tab_selected_edge: Some(FieldEdge {
         top: srgb8(0x0000_0000),
@@ -4226,9 +4230,11 @@ const DIALOG_FOOTER_GAP: f32 = 16.0;
 /// The space between an alert's buttons (measured/macos.md R10; F2D-2.4).
 const DIALOG_BUTTON_GAP: f32 = 8.0;
 
-/// An alert's buttons: two side by side, 110 wide each, one or three over the
-/// whole 228, those in a column 6 apart (F2D-2.1, F2D-2.2, F2D-2.4).
+/// The most of an alert's buttons that stand side by side: 2, as two do,
+/// 110 wide each, and one or three are over the whole 228 (F2D-2.1, F2D-2.2).
 const DIALOG_BUTTONS_IN_A_ROW: u32 = 2;
+
+/// The space between an alert's buttons in a column (F2D-2.4).
 const DIALOG_BUTTON_STACK_GAP: f32 = 6.0;
 
 /// The square the pop-up button's double chevron lies in, on macOS 15 the
@@ -4246,10 +4252,15 @@ const EXPANDER_HEADER_HEIGHT: f32 = 24.0;
 const EXPANDER_ARROW_SIZE: f32 = 9.0;
 const EXPANDER_ARROW_GAP: f32 = 6.0;
 
-/// The disclosure triangle, a chevron with round ends, and its stroke, the
-/// same on macOS 15 and 26 (fits.md M11), pointing down in the square its
-/// ink fills, 8.06 of the fit's 13, as [`EXPANDER_ARROW_SIZE`] is its ink's.
+/// The disclosure triangle, a chevron with round ends, the same on macOS 15
+/// and 26 (derived, fits.md M11). The fit points right in a square of 13 and
+/// its ink, the stroke of 1.44 with it, is 13 x (0.741 - 0.232) + 1.44 = 8.06
+/// high. Turned to point down, in the square of 8.06 round its ink, as
+/// [`EXPANDER_ARROW_SIZE`] is its ink's, its ends lie 0.72 / 8.06 = 0.089 and
+/// 0.911 across and at 0.291 and 0.294 down, its point at 0.491 and 0.709.
 const EXPANDER_ARROW_LINE: [[f32; 2]; 3] = [[0.089, 0.291], [0.491, 0.709], [0.911, 0.294]];
+
+/// The stroke of the same chevron (fits.md M11).
 const EXPANDER_ARROW_STROKE: f32 = 1.44;
 
 /// A check mark's stroke (fits.md M9, M12).
@@ -4259,8 +4270,8 @@ const CHECK_MARK_STROKE: f32 = 2.0;
 const TAG_HEIGHT: f32 = 15.0;
 const TAG_RADIUS: f32 = 4.0;
 
-/// The room between two items of a path control: 7, the chevron's 3 and 6
-/// (measured/macos.md A17; MAC-CTL-7.1).
+/// The room between two items of a path control: 7, the chevron's 3 and 6, so
+/// 16 (derived, measured/macos.md A17; MAC-CTL-7.1).
 const BREADCRUMB_ARROW_ROOM: f32 = 16.0;
 
 /// The colour of `rgba`, 8-bit sRGB `0xRRGGBBAA`, each channel over 255 as
@@ -5965,8 +5976,8 @@ fn list(
         Color::TRANSPARENT
     };
     let highlight = RuleBuilder::new(PartStyle::default())
-        // `list.highlight` margin, corners: 10 in from each of the row's sides, rounded (measured,
-        // macos.md 110)
+        // `list.highlight` margin, corners: 10 in from each of the row's sides and none above or
+        // below it, rounded (measured, macos.md 110)
         .base([
             PartProp::Margin(Edges::symmetric(0.0, LIST_HIGHLIGHT_INSET)),
             PartProp::Corners(Corners::uniform(g.list_highlight_radius)),
