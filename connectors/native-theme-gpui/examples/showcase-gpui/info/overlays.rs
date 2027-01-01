@@ -1070,6 +1070,23 @@ pub fn drawn_dialog(
             ),
         )
         .config(
+            "without room for its buttons",
+            match (r.dialog.button_row_stacks, r.dialog.button_row_shares) {
+                (Some(true), _) => "each button in a row of its own: dialog.button_row_stacks",
+                (_, Some(native_theme::DialogButtonShares::EqualUpToNatural)) => {
+                    "one row, each button at most an equal share of it, its label cut: dialog.button_row_shares (kde-more.md K1070)"
+                }
+                _ => "as many rows as they need: the theme states no rule",
+            },
+        )
+        .config(
+            "title gap",
+            match r.dialog.title_close_gap {
+                Some(gap) => format!("{}px before the close button's box: dialog.title_close_gap", px_text(gap)),
+                None => "none: the theme states no dialog.title_close_gap".to_string(),
+            },
+        )
+        .config(
             "area line",
             match look.area_line {
                 Some((_, width)) => format!("{}px under the title's row and above the buttons' while the body scrolls: dialog.area_line", px_text(width)),

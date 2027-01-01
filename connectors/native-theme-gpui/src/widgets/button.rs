@@ -786,6 +786,7 @@ pub struct Button {
     icon_last: bool,
     takes_focus: bool,
     bare: bool,
+    narrows: bool,
     square: Option<Pixels>,
     menu: Option<super::menu::Build>,
     /// Whether it reads its label with mnemonics ([`Button::mnemonics`]).
@@ -823,6 +824,7 @@ impl Button {
             icon_last: false,
             takes_focus: false,
             bare: false,
+            narrows: false,
             square: None,
             menu: None,
             mnemonics: false,
@@ -836,6 +838,15 @@ impl Button {
     /// button.
     pub(super) fn bare(mut self) -> Self {
         self.bare = true;
+        self
+    }
+
+    /// A push button that is as wide as it is in itself where its container
+    /// leaves it that room, and else as narrow as the container makes it, its
+    /// label cut: a dialog's, whose theme states that they share a row
+    /// (kde-more.md K1070, no least width then).
+    pub(super) fn narrows(mut self, narrows: bool) -> Self {
+        self.narrows = narrows;
         self
     }
 
@@ -1363,6 +1374,7 @@ impl Button {
             lettering,
             icon_last,
             square,
+            narrows,
             ..
         } = self;
         let (font, room) = match lettering {
@@ -1615,6 +1627,21 @@ impl Button {
             Some(ring) => ring.draw(frame, window),
             None => frame,
         };
+        let least = rest.min_size[0].filter(|_| labelled || toolbar);
+        let frame = if narrows {
+            div()
+                .flex()
+                .flex_col()
+                .flex_grow(1.)
+                .self_stretch()
+                .min_w_0()
+                .child(frame.min_w_0().overflow_hidden())
+                // The least width, as what it is in itself alone.
+                .children(least.map(|w| div().flex_none().h_0().w(px(w))))
+                .into_any_element()
+        } else {
+            frame.into_any_element()
+        };
         let height_stated = rest.min_size[1].is_some() || top.is_some() || bottom.is_some();
         let opacity = (loading && !disabled).then_some(LOADING_OPACITY);
         Ok(base
@@ -1654,10 +1681,10 @@ impl Button {
             // push button with text only; a toolbar's button takes its stated
             // one with an icon alone too (gnome-black-box.md GN-51: an image
             // button 34 x 34).
-            .when_some(
-                rest.min_size[0].filter(|_| labelled || toolbar),
-                |base, w| base.min_w(px(w + margin_left + margin_right)),
-            )
+            .when_some(least.filter(|_| !narrows), |base, w| {
+                base.min_w(px(w + margin_left + margin_right))
+            })
+            .when(narrows, |base| base.min_w_0())
             // A label measured as Qt measures it gives the whole width, which
             // gpui would otherwise lay as the sum of its parts each put on
             // the device pixels.

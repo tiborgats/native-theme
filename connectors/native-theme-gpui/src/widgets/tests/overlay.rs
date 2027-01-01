@@ -11,6 +11,8 @@ use native_theme::{ResolvedTheme, StatusKind};
 
 use super::*;
 
+mod rows;
+
 /// The page under the overlays: a focusable square that counts its clicks,
 /// in a container that takes the focus from the application alone.
 struct Page {
@@ -1440,13 +1442,16 @@ fn a_long_body_scrolls_under_adwaita(cx: &mut TestAppContext) {
 }
 
 /// Buttons without room beside one another stand in two rows, whole, at the
-/// trailing edge and the theme's gap apart, and each can be pressed; with
-/// room they stand side by side.
+/// trailing edge and the theme's gap apart, and each can be pressed, where
+/// the theme states no rule of its own for them; with room they stand side
+/// by side.
 #[gpui::test]
 fn the_dialogs_buttons_wrap_where_they_have_no_room(cx: &mut TestAppContext) {
     use gpui_base::LayoutDirection;
     let ctx = ThemeContext::light().with_text_scale(2.0);
-    let r = preset_resolved(Preset::KdeBreeze, &ctx);
+    let mut r = preset_resolved(Preset::KdeBreeze, &ctx);
+    r.dialog.button_row_stacks = None;
+    r.dialog.button_row_shares = None;
     let gap = px(r.dialog.button_gap);
     install(cx, &r);
     for direction in [LayoutDirection::Ltr, LayoutDirection::Rtl] {
