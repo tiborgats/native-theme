@@ -1047,7 +1047,6 @@ impl Frames {
         };
         let track = parts(&|s| r.switch.track(s), f32::from(look.track_radius));
         let thumb = parts(&|s| r.switch.thumb(s), f32::from(look.thumb) / 2.);
-        let hovered = look.hover_track.unwrap_or(look.track);
         let frame = |id: &'static str, parts, home, fills, line: Option<Hsla>| {
             let frame = PartFrame::answering(id, parts, home)?
                 .filled(fills)
@@ -1061,7 +1060,13 @@ impl Frames {
             "thumb-frame",
             &thumb,
             "switch.thumb",
-            [look.thumb_color; 3],
+            pointed_fills(
+                |s| r.switch.thumb(s),
+                state,
+                look.thumb_color,
+                None,
+                "switch.thumb",
+            )?,
             look.thumb_border,
         )?;
         let breeze = r.switch.slide_fill == Some(native_theme::SlideFill::BreezeTrack);
@@ -1071,7 +1076,13 @@ impl Frames {
                     "track-frame",
                     &track,
                     "switch.track",
-                    [look.track, hovered, hovered],
+                    pointed_fills(
+                        |s| r.switch.track(s),
+                        state,
+                        look.track,
+                        look.hover_track,
+                        "switch.track",
+                    )?,
                     look.track_border,
                 )?,
                 thumb,
@@ -1080,8 +1091,14 @@ impl Frames {
         };
         let fills = |checked: bool| -> Mapped<[Hsla; 3]> {
             let look = SwitchLook::of(r, checked, disabled)?.faded_over(ground);
-            let hovered = look.hover_track.unwrap_or(look.track);
-            Ok([look.track, hovered, hovered])
+            let state = super::checked_disabled(checked, disabled);
+            pointed_fills(
+                |s| r.switch.track(s),
+                state,
+                look.track,
+                look.hover_track,
+                "switch.track",
+            )
         };
         let clear = gpui::transparent_black();
         let fill = |id, fills| frame(id, &track, "switch.track", fills, None);
@@ -1100,6 +1117,34 @@ impl Frames {
             )),
         })
     }
+}
+
+/// The fills of a switch's part at `state`, under the pointer and pressed
+/// there: `own` at rest, `hovered` under the pointer where the look read one,
+/// else what the part states there, and pressed what it states at HOVER and
+/// PRESSED, as `FrameParts::pointed` reads the rest of the part. A disabled
+/// switch keeps `own`.
+fn pointed_fills(
+    part: impl Fn(native_theme::WidgetState) -> native_theme::PartStyle,
+    state: native_theme::WidgetState,
+    own: Hsla,
+    hovered: Option<Hsla>,
+    home: &'static str,
+) -> Mapped<[Hsla; 3]> {
+    use native_theme::WidgetState;
+    if state.contains(WidgetState::DISABLED) {
+        return Ok([own; 3]);
+    }
+    let over = state | WidgetState::HOVER;
+    let under_pointer = match hovered {
+        Some(hovered) => hovered,
+        None => fill(&part(over), home)?,
+    };
+    Ok([
+        own,
+        under_pointer,
+        fill(&part(over | WidgetState::PRESSED), home)?,
+    ])
 }
 
 impl Switch {

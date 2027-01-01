@@ -448,6 +448,7 @@ impl RenderOnce for Expander {
         let [muted, foreground] =
             [t.muted_foreground, t.foreground].map(|own| dim.own_label(state, own));
         let radius_lg = t.radius_lg;
+        let arrow_colours = arrow_colours(r, &look, state, muted);
         let rtl = LayoutDirection::global(cx).is_rtl();
         // The title row's own focus indicator, for a focus that followed no
         // key and for one that did; none where the theme states none of its
@@ -543,10 +544,9 @@ impl RenderOnce for Expander {
                 };
                 let row_ring = fade.drawn(row_ring, window, cx);
                 let title_box = super::underline::TextBox::default();
-                let colour = match look.arrow_hovered {
-                    Some(hover) if is_hovered => hover,
-                    _ => look.arrow.unwrap_or(muted),
-                };
+                let [closed, opened] = arrow_colours;
+                let [rest, pointed] = if open { opened } else { closed };
+                let colour = if is_hovered { pointed } else { rest };
                 let to = arrow_way(leading, open);
                 let mark = match (&look.mark, look.arrow_size, look.arrow_stroke) {
                     (Some(shape), Some(size), Some(stroke)) => Some(
@@ -917,6 +917,32 @@ fn item_bounds(part: Part, observer: &PartBounds, edges: [Pixels; 4]) -> impl In
     .right(px(-f32::from(right)))
     .bottom(px(-f32::from(bottom)))
     .left(px(-f32::from(left)))
+}
+
+/// The arrow's colours, a closed item's and an open one's, each at rest and
+/// with the pointer on the title row: `look`'s, or `own` where the theme
+/// states none, and open the one the theme states with OPEN
+/// (`expander.arrow(OPEN).color`), where it states one.
+pub(super) fn arrow_colours(
+    r: &native_theme::ResolvedTheme,
+    look: &ExpanderLook,
+    state: WidgetState,
+    own: Hsla,
+) -> [[Hsla; 2]; 2] {
+    let (e, dim) = (&r.expander, Dim::of(r));
+    let open = |state: WidgetState, closed: Hsla| {
+        let open = state | WidgetState::OPEN;
+        let arrow = dim.icon_beside(open, |s| e.arrow(s), |s| e.header_label(s));
+        let colour = arrow
+            .from_state
+            .contains(IconStated::COLOR)
+            .then(|| crate::icon_color(&arrow));
+        stated(colour, "expander.arrow(OPEN).color").unwrap_or(closed)
+    };
+    let rest = look.arrow.unwrap_or(own);
+    let hovered = look.arrow_hovered.unwrap_or(rest);
+    let pointed = under_pointer(state, disabled_answers(r));
+    [[rest, hovered], [open(state, rest), open(pointed, hovered)]]
 }
 
 /// The box that reports `part`'s bounds to `parts`, where one is given.

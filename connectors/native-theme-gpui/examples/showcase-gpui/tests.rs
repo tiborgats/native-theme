@@ -73,6 +73,10 @@ use native_theme::icons::IconSetChoice;
 /// The painted scene, read as the widget tests read it.
 #[path = "../../src/widgets/scene_read.rs"]
 mod scene_read;
+
+mod icon_alpha;
+mod kit_colours;
+
 #[cfg(feature = "gpui-fast")]
 use scene_read::{PaintedGlyphs, scene_glyphs, scene_paths, scene_shadows};
 use scene_read::{scene_quads, scene_underlines};
@@ -34981,7 +34985,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                     line(&r.slider.track(WidgetState::NONE)),
                     (
                         "slider.track(NONE).stroke.color",
-                        "native-theme-gpui/widgets/slider.rs:998",
+                        "native-theme-gpui/widgets/slider.rs:1014",
                     ),
                 ),
                 (
@@ -34989,7 +34993,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                     line(&r.slider.active_track(WidgetState::NONE)),
                     (
                         "slider.active_track(NONE).stroke.color",
-                        "native-theme-gpui/widgets/slider.rs:1005",
+                        "native-theme-gpui/widgets/slider.rs:1022",
                     ),
                 ),
                 (

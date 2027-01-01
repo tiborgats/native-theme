@@ -956,6 +956,12 @@ pub fn native_expander(
             "as at rest: no rule states expander.arrow(HOVER).color",
         ),
     };
+    let info = info.colors(stated_claim(
+        "arrow, open",
+        "expander.arrow(OPEN).color",
+        state_icon_color_of(&r.expander.arrow(WidgetState::OPEN)),
+        "native-theme-gpui/widgets/expander.rs:934",
+    ));
     let info = info
         .config("arrow", match e.arrow_size {
             Some(size) => format!("expander.arrow(NONE).size, {}px", px_text(size)),

@@ -332,6 +332,43 @@ pub(crate) fn pointer_area(pointer: &FramePointer) -> impl IntoElement + use<> {
     .size_full()
 }
 
+/// [`pointer_area`] for each of `pointers`, over the whole of its parent: a
+/// press in it also presses their frames where an element over them keeps the
+/// press to itself, as gpui-base's slider's thumb does its own (gpui-base
+/// `slider.rs`, `SliderThumb`). Each frame ends its press itself.
+pub(crate) fn pressed_area<const N: usize>(
+    pointers: [FramePointer; N],
+) -> impl IntoElement + use<N> {
+    canvas(
+        move |bounds, window, _| {
+            let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
+            for pointer in &pointers {
+                *pointer.hitbox.borrow_mut() = Some(hitbox.clone());
+            }
+            (hitbox, pointers)
+        },
+        |_, (hitbox, pointers), window, _| {
+            window.on_mouse_event(move |event: &MouseDownEvent, phase, window, _| {
+                if phase != DispatchPhase::Capture || event.button != MouseButton::Left {
+                    return;
+                }
+                for pointer in &pointers {
+                    if answers(&hitbox, &pointer.outside, window)
+                        && let Some(pressed) = pointer.pressed.borrow().as_ref()
+                        && !pressed.replace(true)
+                    {
+                        window.refresh();
+                    }
+                }
+            });
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+}
+
 /// The looks a frame picks from.
 enum Looks {
     One(Box<Look>),

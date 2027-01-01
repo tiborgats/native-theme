@@ -141,14 +141,12 @@ use crate::elements;
 use crate::elements::ListedExt as _;
 use crate::info::buttons::GhostChecked;
 use crate::info::{self, InfoExt, InfoRegistry, WidgetInfo, as_rgba, native_info};
-#[cfg(not(feature = "widgets"))]
-use crate::support::drawn_fill;
 use crate::support::{
     CAROUSEL_SLIDES, ChatMessage, ChromeIcon, DIFF_DECORATED_LINE, DIFF_DECORATED_PATH,
     DIFF_SPAN_LINE, DIFF_SPAN_RANGE, GRID_LAYOUT_ITEMS, NativeStyled as _, STEPPER_STEPS,
-    SampleIcon, SampleListDelegate, SampleTableState, contrast_held, drawn_state_fill, geometry,
-    ghost_variant, inactive, metric, refined, requested_preferences, resolved, toolbar_variant,
-    value, with_gap, with_padding,
+    SampleIcon, SampleListDelegate, SampleTableState, contrast_held, drawn_fill, drawn_state_fill,
+    geometry, ghost_variant, inactive, metric, refined, requested_preferences, resolved,
+    toolbar_variant, value, with_gap, with_padding,
 };
 use crate::{
     CHROME_APP_MENU_BAR, CHROME_SIDE_PANEL, CHROME_SIDE_PANEL_CONTENT, CHROME_SIDE_PANEL_SCROLL,
@@ -6733,10 +6731,10 @@ pub(crate) fn input_groups(
             copy_icon.note("the Copy button shows its label alone"),
         );
     // One refinement, recorded once, for both single-line groups; the
-    // textarea group keeps upstream's frame. Without its padding: the frame
-    // is not the Input, which sits inside it and keeps its own padding
-    // (input/group.rs, render_control), so the frame padded as well would
-    // inset the field twice.
+    // textarea group keeps upstream's frame but for its fill. Without its
+    // padding: the frame is not the Input, which sits inside it and keeps
+    // its own padding (input/group.rs, render_control), so the frame padded
+    // as well would inset the field twice.
     let mut frame = native_info(
         StyleRefinement::default(),
         cx,
@@ -6778,6 +6776,13 @@ pub(crate) fn input_groups(
             show_message(Severity::Success, "Copied", value, window, cx);
         }
     });
+    // Upstream fills a group in a dark theme alone, with its border's colour
+    // at 0.3 (input/group.rs, GroupAppearance::new).
+    let textarea_fill =
+        resolved(cx).and_then(|r| drawn_fill(&r.text_area.field(WidgetState::NONE)));
+    if textarea_fill.is_some() {
+        groups_info = groups_info.config("textarea group's fill", "text_area.field(NONE).fill");
+    }
     with_gap(v_flex(), gap)
         .w(width)
         .child(
@@ -6806,7 +6811,8 @@ pub(crate) fn input_groups(
                     InputGroupAddon::new("input-group-textarea-addon")
                         .align(InputGroupAddonAlignment::BlockEnd)
                         .child(InputGroupText::new().child("Markdown supported")),
-                ),
+                )
+                .when_some(textarea_fill, |group, fill| group.bg(fill)),
         )
         .info(ui, id, groups_info)
         .debug_selector(move || id.into())
@@ -12719,7 +12725,10 @@ fn sample_menu(menu: PopupMenu) -> PopupMenu {
 }
 
 /// A Button of the variant `overlay` asks for, refined by `geometry::button`,
-/// reading `label`; a click runs `on_click`, which opens `overlay`.
+/// reading `label`; a click runs `on_click`, which opens `overlay`. The
+/// AlertDialog's is the connector's destructive button, whose fill and label
+/// the theme states: a Danger Button is filled with `ThemeColor`'s one
+/// `button_danger`.
 pub(crate) fn overlay_button(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -12728,6 +12737,23 @@ pub(crate) fn overlay_button(
     overlay: Overlay,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
+    #[cfg(feature = "widgets")]
+    if let (Some(r), Overlay::AlertDialog) = (resolved(cx), overlay) {
+        let variant = native_theme::ButtonVariant::Destructive;
+        let drawn_as = info::buttons::NativeButton {
+            query: native_theme::ButtonQuery::from(variant),
+            toolbar: false,
+            icon: false,
+            loading: false,
+        };
+        let button = widgets::Button::new(id)
+            .label(label)
+            .variant(variant)
+            .on_click(on_click);
+        return theme_drawn_button(ui, r, id, button, drawn_as, |info| {
+            info.instance("opens", info::overlays::ALERT_TRIGGER_OPENS)
+        });
+    }
     let mut button_info = info::overlays::trigger(cx.theme(), overlay, button_theme(cx));
     let kind = overlay.button_kind();
     let button = native_info(

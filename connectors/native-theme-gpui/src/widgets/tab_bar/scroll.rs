@@ -21,6 +21,7 @@ use gpui_base::Placement;
 use native_theme::icons::{IconData, IconRole};
 use native_theme::{IconStated, MarkShape, ResolvedTheme, TabInteraction, TabLayout, WidgetState};
 
+use crate::icons::{themed_role_data, themed_role_data_in};
 use crate::widgets::dim::Dim;
 use crate::widgets::{Mark, ThemeSource};
 
@@ -477,6 +478,17 @@ pub(crate) enum ArrowIcon {
 }
 
 impl ArrowIcon {
+    /// `role`'s icon of `r`'s set at `size`. An SVG is loaded in the text
+    /// colour made opaque, as the mask's tint lays its alpha; an image is
+    /// drawn as it is and keeps the alpha in it.
+    pub(crate) fn load(r: &ResolvedTheme, role: IconRole, size: Option<u32>) -> Option<Self> {
+        let opaque = r.colors.window.foreground.map(|text| text.with_alpha(1.0));
+        match themed_role_data_in(r, role, size, opaque)? {
+            svg @ IconData::Svg(_) => Self::of(svg),
+            _ => Self::of(themed_role_data(r, role, size)?),
+        }
+    }
+
     /// `data` as an arrow draws it; `None` where it is neither an SVG nor
     /// an image gpui takes.
     pub(crate) fn of(data: IconData) -> Option<Self> {
@@ -507,9 +519,8 @@ impl RenderOnce for NavArrow {
         let icon = match held {
             Some(icon) => icon,
             None => {
-                let icon = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| {
-                    ArrowIcon::of(crate::icons::themed_role_data(r, self.role, asked)?)
-                });
+                let icon = ThemeSource::of(cx)
+                    .and_then(|ThemeSource::Next(r)| ArrowIcon::load(r, self.role, asked));
                 let arrows = &mut cx.default_global::<NavArrows>().0;
                 arrows.retain(|held, _| held.0 == key.0);
                 arrows.insert(key, icon.clone());
