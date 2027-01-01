@@ -139,6 +139,13 @@ impl OwnSliders {
             }
         }
         for rail in &rails {
+            // the ring `slider.container` states goes round the whole slider, also from the
+            // handle of a `RangeSlider` that has the focus
+            let lowered = Vec2::new(0.0, rail.down.unwrap_or_default());
+            let slider = rail.widget.rect.translate(lowered);
+            for widget in std::iter::once(&rail.widget).chain(&rail.handles) {
+                crate::register_focus_container(ctx, widget.id, slider, ui.clip_rect());
+            }
             let Some(down) = rail.down else {
                 continue;
             };

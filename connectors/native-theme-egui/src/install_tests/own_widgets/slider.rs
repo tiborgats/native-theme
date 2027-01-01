@@ -5,6 +5,8 @@ use egui::{Id, WidgetRect};
 
 use super::*;
 
+mod whole_ring;
+
 /// The widgets laid so far on `ui`'s layer.
 fn laid(ui: &Ui) -> Vec<WidgetRect> {
     let layer = ui.layer_id();

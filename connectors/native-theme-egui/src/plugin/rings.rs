@@ -21,6 +21,9 @@ pub(super) struct Laid {
     pub(super) reach: Vec2,
     /// Whether it may stand where the widget's parent is shown too.
     pub(super) in_parent: bool,
+    /// Where what it goes round is shown, in place of the widget and its parent: a row, a control
+    /// the widget is a part of.
+    pub(super) shown: Option<Rect>,
     /// How it comes and goes; `None`: at once.
     pub(super) motion: Option<Motion>,
 }
@@ -46,9 +49,10 @@ impl Laid {
         let Some((widget, parent)) = found else {
             return false;
         };
-        let shown = match parent {
-            Some(parent) => widget.interact_rect.union(parent),
-            None => widget.interact_rect,
+        let shown = match (self.shown, parent) {
+            (Some(shown), _) => shown,
+            (None, Some(parent)) => widget.interact_rect.union(parent),
+            (None, None) => widget.interact_rect,
         };
         let by = egui::vec2(widget.rect.min.x - from.x, widget.rect.min.y - from.y);
         let rect = self.rect.translate(by);
