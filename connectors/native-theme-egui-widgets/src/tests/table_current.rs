@@ -10,6 +10,8 @@ use native_theme_egui::native_theme::{ListKind, ListQuery, ListVariant, WidgetSt
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
+mod row_ring;
+
 /// The rows and the cells of a row in K271's `QTableWidget`.
 const ROWS: usize = 5;
 const COLUMNS: usize = 3;

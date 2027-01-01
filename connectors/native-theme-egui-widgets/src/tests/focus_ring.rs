@@ -6,7 +6,9 @@ use super::*;
 
 use crate::check_box::CheckBox;
 use crate::slider::RangeSlider;
-use native_theme_egui::native_theme::{Direction, FocusKind, PartStyle, Stroke, WidgetState as S};
+use native_theme_egui::native_theme::{
+    Direction, FocusKind, PartStated, PartStyle, Stroke, WidgetState as S,
+};
 
 type Add<'a> = Box<dyn FnMut(&mut egui::Ui) -> egui::Response + 'a>;
 
@@ -361,14 +363,19 @@ fn a_slider_s_knob_is_ringed() -> TestResult {
     Ok(())
 }
 
-/// A theme whose `slider.thumb` states no ring of its own has its ring round the whole slider.
+/// A theme whose `slider.thumb` and `slider.container` say nothing of a focus has its ring round
+/// the whole slider.
 #[test]
 fn a_slider_without_a_knobs_ring_is_ringed_whole() -> TestResult {
     let theme = Preset::ALL.iter().map(|&preset| NtTheme::preset(preset));
     let theme = theme
-        .filter(|theme| light(theme).slider.thumb(S::FOCUS_VISIBLE).focus.is_none())
+        .filter(|theme| {
+            let slider = light(theme).slider;
+            let silent = |part: PartStyle| !part.stated.contains(PartStated::FOCUS);
+            silent(slider.thumb(S::FOCUS_VISIBLE)) && silent(slider.container(S::FOCUS_VISIBLE))
+        })
         .find(|theme| light(theme).focus_ring.kind == FocusKind::Ring)
-        .ok_or("every preset states a knob's ring")?;
+        .ok_or("every preset states a slider's ring")?;
     let r = light(&theme);
     let Stroke::Uniform { width, .. } = r.focus_ring.stroke else {
         return Err("the ring is one line".into());

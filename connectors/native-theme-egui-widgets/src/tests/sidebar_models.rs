@@ -7,6 +7,8 @@ use super::*;
 use crate::sidebar::{Sidebar, SidebarItem};
 use std::cell::{Cell, RefCell};
 
+mod item_ring;
+
 /// The items of the side bar.
 const PAGES: [&str; 8] = [
     "General",

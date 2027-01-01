@@ -12,13 +12,13 @@ use native_theme_egui::native_theme::{
 };
 use native_theme_egui::{
     NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas, disabled_text_color,
-    register_focus_shape, stroke_width_of,
+    register_focus_container, register_focus_shape, stroke_width_of,
 };
 
 use crate::fade::OwnParts;
 use crate::indicator::{Outline, line_inset, under_line};
 use crate::parts::Parts;
-use crate::{layers, motion, reads, scope, small_parts, text};
+use crate::{layers, motion, part_rings, reads, scope, small_parts, text};
 
 /// How far, in points, one arrow-key press or AccessKit increment moves the knob: egui's own
 /// slider step (`ui_point_per_step`, `egui/src/widgets/slider.rs:722`).
@@ -1989,7 +1989,8 @@ impl Knob {
 
 /// Paint `knob`: [`Slider`]'s rule, its disc and outline faded as one over the ground where
 /// the slider is; the focus ring goes round it where `slider.thumb` states a ring of its own, else
-/// round the whole slider.
+/// round the whole slider; the one `slider.container` states goes round the whole slider, whatever
+/// the knob's.
 fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
     let (sl, g, fade) = (p.sl, p.g, p.fade);
     let place =
@@ -2030,11 +2031,8 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let resolved = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
     if knob.focused {
-        let ringed = resolved.is_some_and(|r| {
-            [WidgetState::FOCUSED, WidgetState::FOCUS_VISIBLE]
-                .into_iter()
-                .any(|state| r.slider.thumb(state).stated.contains(PartStated::FOCUS))
-        });
+        let ringed =
+            resolved.is_some_and(|r| part_rings::states_focus(|state| r.slider.thumb(state)));
         let (rect, round) = if ringed {
             let round = to_corner_radius(egui::CornerRadius::ZERO, knob.radius);
             (place, round)
@@ -2042,6 +2040,7 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
             (knob.slider, p.ring)
         };
         register_focus_shape(ui.ctx(), knob.id, rect, round);
+        register_focus_container(ui.ctx(), knob.id, knob.slider, ui.clip_rect());
     }
     let part = resolved.map(|r| r.slider.thumb(state));
     let (thumb, mut outline) = match resolved.zip(part.as_ref()) {

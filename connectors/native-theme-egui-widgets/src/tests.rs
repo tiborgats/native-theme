@@ -96,6 +96,7 @@ mod mnemonics;
 mod motion;
 mod number_keys;
 mod part_boxes;
+mod part_rings;
 mod pens;
 mod pixels;
 mod platform_marks;
