@@ -496,6 +496,37 @@ fn the_marks_are_the_fitted_ones() {
     );
 }
 
+/// GNOME's keys and presses are GTK's own widgets' (gnome.md E35), and a dialog and a calendar
+/// state none; with the gaps, the bar's text and the document's blocks (GN-83.2, GN-83.13,
+/// GN-83.16, GN-44). Unstated, a connector kept its own toolkit's.
+#[test]
+fn the_widgets_answer_as_gtk_s() {
+    let theme = light();
+    assert_eq!(theme.list.interaction, Some(ListInteraction::GtkListBox));
+    assert_eq!(
+        theme.sidebar.interaction,
+        Some(SidebarInteraction::GtkListBox)
+    );
+    assert_eq!(
+        theme.menu.interaction,
+        Some(MenuInteraction::GtkPopoverMenu)
+    );
+    assert_eq!(
+        theme.combo_box.interaction,
+        Some(ComboBoxInteraction::GtkDropDown)
+    );
+    assert_eq!(theme.input.interaction, Some(InputInteraction::GtkEntry));
+    assert_eq!(theme.dialog.interaction, None);
+    assert_eq!(theme.calendar.interaction, None);
+    assert_eq!(theme.menu.shortcut_gap, Some(12.0));
+    assert_eq!(theme.dialog.title_close_gap, Some(6.0));
+    assert_eq!(
+        theme.progress_bar.label_layout,
+        Some(ProgressLabelLayout::GtkProgressBar)
+    );
+    assert_eq!(theme.rich_text.block_spacing, Some(0.0));
+}
+
 /// The group box, the message and the badge, which stated nothing: a round 1 px frame with its
 /// title inside at the start; a bar at least 46 high with neither line nor corners, alike for each
 /// kind; the accent, 13 high and fully round, its text 0.6 of the UI font's (gnome.md E67; the
