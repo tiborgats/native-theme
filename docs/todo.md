@@ -3409,13 +3409,6 @@ docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the co
       and with Ctrl, the wheel over it and a press on its groove; the chosen toggle of an `AdwToggleGroup` focused by
       Tab, light and dark (backlog 5784); the line between an entry and its arrow in high contrast. What the run cannot
       give becomes `[unknown]`, with the run named.
-- [ ] [measure 0.8.4] **What KDE still has to answer.** Where a text area's placeholder of two lines stands and what
-      lies between the lines (`text_area.placeholder.{centre_baseline,line_gap}`, open in
-      docs/unstated-properties.toml); what Shift with a press on a header's section selects where a cell is current
-      and no anchor is kept (K1264 measured it from an anchor column, K1266 measured cells); what a click with Shift
-      on a tree's folder does to it. Settled by: a `QPlainTextEdit`, a column-selecting `QTableWidget` and a
-      `QTreeWidget` in the KDE probe. Crate: native-theme, gpui; size S; checked: kde-more.md K1264, K1266; unit:
-      P4; release in the sorting: 0.8.4.
 
 #### What the model cannot say, or a preset does not state
 

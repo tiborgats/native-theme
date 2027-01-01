@@ -16553,3 +16553,17 @@ folder's `prep/next-round-pending.md`, "Older defects moved to 0.8.4", and the l
   *Closed 2027-01-01, built (the core):* `macos-tahoe` and `macos-golden-gate` state the continuous curve on every
       corner fitted as one: push and pop-up button, check box, window, menu, alert and its buttons, popover. Test:
       `the_corners_fitted_as_continuous_are_so_on_26_and_27_alone`.
+
+### Closed items from Faults found while 0.8.4 was built, in no entry until 2027-01-01 (0.8.4): One Mac run, one Windows run, one GNOME and KDE run (0.8.4's close-out, 2027-01-01)
+
+- [x] [measure 0.8.4] **What KDE still has to answer.** Where a text area's placeholder of two lines stands and what
+      lies between the lines (`text_area.placeholder.{centre_baseline,line_gap}`, open in
+      docs/unstated-properties.toml); what Shift with a press on a header's section selects where a cell is current
+      and no anchor is kept (K1264 measured it from an anchor column, K1266 measured cells); what a click with Shift
+      on a tree's folder does to it. Settled by: a `QPlainTextEdit`, a column-selecting `QTableWidget` and a
+      `QTreeWidget` in the KDE probe. Crate: native-theme, gpui; size S; checked: kde-more.md K1264, K1266; unit:
+      P4; release in the sorting: 0.8.4.
+  *Closed 2027-01-01, measured:* a text area's placeholder stands where its text stands, line by line, nothing between the
+      lines (kde-more.md K1302; the preset states neither value yet: the open group of docs/unstated-properties.toml names
+      them); Shift on a header's section with no anchor kept selects nothing (K1303); Shift on a folder's arrow opens or
+      closes it as a plain press does, on its text it changes the selection alone (K1304).

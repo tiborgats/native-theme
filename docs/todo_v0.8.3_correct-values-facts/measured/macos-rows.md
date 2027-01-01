@@ -807,7 +807,7 @@ captures (every hovered and pressed capture of the other targets, the toolbar st
 | MAC-CTL-9 | G19.1, G19.6 | progress bar track, fill, indeterminate | track 6 px (15), 8 px (26) with FM r100, r101's colours; fill #0a82ff / #177be5 (15), #007aff (26); value 0 still draws a cap | track yes; indeterminate period no |
 | MAC-CTL-10 | G20.3, G05.7, G20.5, G20.6, G20.2 | scroll knobs | overlay knob during a scroll 7 px (15) / 6 px (26), faded out 800 to 850 ms after the wheel event; legacy knob 8 px (15), 11 px (26); least knob length 20 on both | yes: **refutes `scrollbar_min_thumb_length` 40** (both) |
 | MAC-CTL-11 | G24.8, G24.10, G24.11 | table header, grid, stripes, sort arrow | header line at the header's last row, separators 16 px tall at column boundaries, grid #00000019 / #ffffff19, ascending arrow up | yes: **refutes D `list_grid` #1a1a1a** |
-| MAC-CTL-12 | G24.15 | outline view parts | group row 28 high, rows 24; chevron 8 px, label 5 px after it; one level indents the label 12 px | partly |
+| MAC-CTL-12 | G24.15 | outline view parts | group row 28 high, rows 24; chevron 8 px, label 5 px after it; one level is 13 (MAC-60.70) | partly |
 | MAC-CTL-13 | G39.1 | titled NSBox | 15: edge #00000013 / #ffffff26, fill #00000008 / #ffffff08, radius about 5, title above; 26: no edge, same fill, radius about 12 to 13 | partly (26 radius not exact) |
 | MAC-CTL-14 | G26.6 | toolbar states sheet | the toml's measures only (rest, on, disabled); the pressed image-only unchecked button not captured | no new value (macOS 34 stays open) |
 
@@ -939,7 +939,7 @@ The table's default grid and stripe settings for a new `NSTableView` stay open (
 
 | # | goal | element | property | measured | not measured | source | verdict | model part |
 |---|---|---|---|---|---|---|---|---|
-| MAC-CTL-12.1 | G24.15 | `NSOutlineView` rows "Group" (group row), "Parent", "Child", "Item" | heights, indents, chevron | group row 28 high, others 24; chevron 8 px wide (x 535..542 group, 548..555 Parent), the label 5 px after it (547, 561); the child's label at 573 (one level indents the label 12 px); the Parent row's chevron and the group label darkest #808080 (L), #989898 (D) | the drop target, the expanded chevron's rotation states | run 51618929382, jobs `macos-{15,26} controls`, `controls_more/normal-layer.png`, `views.outline.rows_from_top_left_xywh`; `outline controls` | new, partly | `list` outline parts |
+| MAC-CTL-12.1 | G24.15 | `NSOutlineView` rows "Group" (group row), "Parent", "Child", "Item" | heights, indents, chevron | group row 28 high, others 24; chevron 8 px wide (x 535..542 group, 548..555 Parent), the label 5 px after it (547, 561); the child's label at 573 (one level is 13, MAC-60.70: the letters' own room makes it look like 12); the Parent row's chevron and the group label darkest #808080 (L), #989898 (D) | the drop target, the expanded chevron's rotation states | run 51618929382, jobs `macos-{15,26} controls`, `controls_more/normal-layer.png`, `views.outline.rows_from_top_left_xywh`; `outline controls` | new, partly | `list` outline parts |
 
 ### MAC-CTL-13: the titled box (goal G39.1; b829, exceptions 106)
 
@@ -2458,3 +2458,15 @@ is 255), L aqua and D darkAqua, scale 1. 27 is in none of these runs; its rows a
 
 One level apart between two runs, and left as they are: MAC-CTC-2.4 gives the selected tab of 15 in D #ffffff4a, run
 45252258079 and with it the preset #ffffff49.
+
+### A tree's look in the kept captures (MAC-60.70 to MAC-60.72; read 2027-01-01, no new run)
+
+What they hold is one `NSOutlineView` of the default style at rest, every folder open, left to right, and its keys. They hold no
+`NSOutlineView` as a source list and none with a selected, hovered or disabled row, a closed folder, an icon, a press on an arrow,
+right to left, or a folder while it opens: asked of run F, item M-12.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-60.70 | G24.15 | `NSOutlineView` with its default style, 15, 26 and 27 alike (rows Group, Parent, Child, Item, all open) | indentation, where the text begins, lines | **13 for each level**: the arrows of Group and Parent are the same picture 13 apart, and a new outline's `indentationPerLevel` reads 13 on all three. Rows 24, the group row 28. **From the arrow's ink to the label's 5** (ink from the view's left: Parent's arrow 27 to 35, its P from 41). **A leaf begins where a folder of its depth does** (Item's I from 41). No branch lines. Under the group row's label a line across the view, 17 below the row's top, #e6e6e6 / #333333 | a source list; the arrow's box; why label and arrow stand some 4 below the row's middle in this capture (ink rows 11 to 21 of 24) | runs 51618929382 (15, 26) and 53051111562 (27), controls, `controls_more/normal.png`, `views.outline`; probe, `NSOutlineView` `indentationPerLevel`; `reports/kde-tree/mac_outline.py` | corrects MAC-CTL-12.1's 12; the rest new | none: the model has no tree |
+| MAC-60.71 | G24.15 | the same, its open arrow | shape, size, line, colour | **Two lines with round ends, no fill: 6.7 wide and 3.5 high from end to end, 1.45 thick** (fitted in light, rms 0.009 of full ink; in dark 1.36, rms 0.012), the ink 9 x 6 pixels at 1x, rows 15 to 20 where the label's letters have 11 to 21. **The colour is `secondaryLabelColor`**: the strongest pixel #808080 on #ffffff and #989898 on #1b1b1b, black at 0.50 and white at 0.55; the label beside it #272727 / #dcdcdc. With the red accent the same (27). Under Increase Contrast the strongest pixel #6c6c6c / #8b8b8b on all three | the closed arrow in a tree; hovered, pressed, on a selected row, disabled; whether it turns in steps | runs 51618929382 (15, 26) and 53051111562 (27), controls, `controls_more/normal.png`; 51667813609 and 53051111562 controls-contrast, 53051111562 controls-accent; `reports/kde-tree/mac_arrow.py` | new; the stroke as the disclosure triangle's 1.44 (fits.md M11) | none: the model has no tree |
+| MAC-60.72 | G24.15 | `NSOutlineView`, 27 | keys | Right opens, Down enters the child, Left goes to the parent, Left again closes: 27 as 15 and 26 (F2I-4.1) | ⌥Right | run 53051111562, interaction, `[macos.button_pass.interaction.outline.steps]` | confirms F2I-4.1 on 27 | none: the model has no tree |

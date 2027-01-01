@@ -1609,7 +1609,7 @@ reason = "a text of one line: nothing lies between two lines of it"
 [[open]]
 presets = ["kde-breeze"]
 properties = ["text_area.placeholder.{centre_baseline,line_gap}"]
-question = "where does the placeholder of a text area stand, and what lies between two lines of it? To measure: a QPlainTextEdit with a placeholder of two lines"
+question = "measured (kde-more.md K1302), not stated yet: centre_baseline 5.046875 and line_gap 0 at the default font, by the rule text_area.text has them from"
 
 [[open]]
 presets = ["windows-11"]
