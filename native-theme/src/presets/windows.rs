@@ -233,11 +233,13 @@ use crate::geometry::{
 };
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{
-    ArrowSide, DialogButtonOrder, DialogButtonShares, DialogPlacement, DialogTextAlign, LabelSide,
-    LayoutMetrics, MenuCheckStyle, TitleAlign,
+    ArrowSide, DialogAreaLinePlacement, DialogButtonOrder, DialogButtonShares, DialogPlacement,
+    DialogTextAlign, LabelSide, LayoutMetrics, MenuCheckStyle, TitleAlign,
 };
 use crate::marks::{MarkShape, Marks};
-use crate::motion::{CaretShape, CaretSpec, DragRule, MotionTokens, Timing, Transition, UiTimings};
+use crate::motion::{
+    CaretShape, CaretSpec, DragRule, MotionTokens, Timing, TooltipReshowFrom, Transition, UiTimings,
+};
 use crate::paint::Paint;
 use crate::palette::Palette;
 use crate::platform::winui_text_scale::winui_font_px;
@@ -2304,6 +2306,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             tooltip_hide_ms: None,
             tooltip_hide_per_char: None,
             tooltip_reshow_ms: Some(TOOLTIP_RESHOW_MS),
+            // `s_lastToolTipOpenedTime`, set as a tooltip closes (windows.md W-17)
+            tooltip_reshow_from: Some(TooltipReshowFrom::Closed),
             tooltip_reshow_delay_ms: system
                 .and_then(|s| s.tooltip_reshow_delay_ms)
                 .or(Some(TOOLTIP_RESHOW_DELAY_MS)),
@@ -5064,13 +5068,15 @@ fn input(
         .base([TextProp::Color(
             hc.window_text.unwrap_or(c.window_foreground_muted),
         )])
-        // It is drawn in the box's own font, so on the text's baseline (windows-rows.md W-122).
+        // It is drawn in the box's own font, so on the text's baseline and with nothing between two
+        // lines (windows-rows.md W-122).
         .base(
             typography
                 .body
                 .centre_baseline
                 .map(TextProp::CentreBaseline),
         )
+        .base(typography.body.line_gap.map(TextProp::LineGap))
         .build();
     let mut input = InputWidget::new(
         WidgetOrigin::Native,
@@ -6601,7 +6607,8 @@ fn dialog(
         stroke(popup_border_width(hc, layout), c.surface_stroke),
         // `dialog.border.corner_radius`: platform-facts.md (§2.22, §2.1.6)
         corners(layout.corner_radius_lg),
-        // The title's padding holds the room above the content.
+        // The title's padding holds the room above the content; below it ContentDialogPadding's 24
+        // stand over the line (windows-rows.md W-16, W-39).
         PartProp::Padding(Edges::new(
             0.0,
             DIALOG_PADDING,
@@ -6641,6 +6648,10 @@ fn dialog(
         DIALOG_AREA_LINE_WIDTH,
         hc.window_text.unwrap_or(c.window_border),
     ));
+    // `dialog.area_line_placement`: windows-rows.md W-16, W-39 (measured in a dialog that does not
+    // scroll): the line is the bottom edge of the content's area (`ContentDialogSeparatorThickness`
+    // 0,0,0,1, ContentDialog_themeresources.xaml at microsoft-ui-xaml 2.7.2), so it stands always
+    dialog.area_line_placement = Some(DialogAreaLinePlacement::FooterAlways);
     // ContentDialog's CommandSpace in ContentDialogBackground, the window's background
     // (ContentDialog_themeresources.xaml at microsoft-ui-xaml 2.7.2; windows.md X2).
     dialog.button_row.apply(&fill(
