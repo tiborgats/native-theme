@@ -175,6 +175,7 @@ STACKS: dict[str, tuple[str, ...]] = {
     "menu_bar.item_label": ("menu_bar.bar", "menu_bar.item"),
     "list.item_label": ("list.container", "list.row", "list.highlight"),
     "list.header_label": ("list.container", "list.header"),
+    "tree.item_label": ("list.container", "list.row", "tree.row", "list.highlight"),
     "sidebar.item_label": ("sidebar.container", "sidebar.item"),
     "sidebar.section_header": ("sidebar.container",),
     "toolbar.button_label": ("toolbar.bar", "toolbar.button"),
@@ -224,6 +225,7 @@ NO_TEXT = {
     "menu.{separator,scroller}",
     "input.{step_button,step_buttons}",
     "list.{header_separator,header_rest,item_focus,item_check,selection_indicator}",
+    "tree.arrow_button",
     "sidebar.{item_focus,selection_indicator}",
     "toolbar.{separator,extension_button}",
     "combo_box.{arrow_button,edit_arrow_button,selection_indicator}",
@@ -1183,8 +1185,8 @@ def self_test() -> int:
     check("no colour stated, no pair below", below(bare), [])
     check("as a finding says", unstated(bare, [facts.Finding("tooltip.text.color", "", "one", None)]), [])
     check("a finding of a state", len(unstated(bare, [facts.Finding("tooltip.text.color", "HOVER", "one", None)])), 1)
-    refused("a text no stack names", lambda: Theme("one", "light", snapshot(tree={"label": {"weight": 400}})).read())
-    refused("a fill no stack names", lambda: Theme("one", "light", snapshot(tree={"row": {"fill": "#ffffff"}})).read())
+    refused("a text no stack names", lambda: Theme("one", "light", snapshot(unknown={"label": {"weight": 400}})).read())
+    refused("a fill no stack names", lambda: Theme("one", "light", snapshot(unknown={"row": {"fill": "#ffffff"}})).read())
     refused("a window that is not opaque", lambda: Theme("one", "light", {"colors": {"window": {"background": "#ffffff80"}}}))
 
     low = below(theme)

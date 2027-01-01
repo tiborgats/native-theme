@@ -7046,6 +7046,8 @@ fn derivations_on_breeze_s_own_settings() {
         ("combo_arrow_disabled", |c| c.combo_arrow_disabled),
         ("spin_arrow", |c| c.spin_arrow),
         ("spin_arrow_disabled", |c| c.spin_arrow_disabled),
+        ("tree_line", |c| c.tree_line),
+        ("tree_line_disabled", |c| c.tree_line_disabled),
         ("list_alternate_row_disabled", |c| {
             c.list_alternate_row_disabled
         }),
@@ -11668,6 +11670,8 @@ fn a_scheme_unlike_breeze_moves_every_derived_colour() {
         ("combo_arrow_disabled", |c| c.combo_arrow_disabled),
         ("spin_arrow", |c| c.spin_arrow),
         ("spin_arrow_disabled", |c| c.spin_arrow_disabled),
+        ("tree_line", |c| c.tree_line),
+        ("tree_line_disabled", |c| c.tree_line_disabled),
         ("list_alternate_row_disabled", |c| {
             c.list_alternate_row_disabled
         }),

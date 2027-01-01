@@ -118,6 +118,7 @@ fn resolved_theme_serializes() -> TestResult {
         "menu",
         "menu_bar",
         "list",
+        "tree",
         "sidebar",
         "toolbar",
         "status_bar",

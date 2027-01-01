@@ -281,9 +281,9 @@ use crate::widgets::{
     ProgressBarWidget, RadioWidget, ResolvedTheme, ScrollbarWidget, SegmentedControlWidget,
     SeparatorWidget, SidebarWidget, SidebarWidth, SliderWidget, SpinnerWidget, SplitterWidget,
     StatusBarWidget, SwitchWidget, TabWidget, ToolbarButtonFocus, ToolbarWidget, TooltipWidget,
-    WidgetOrigin,
+    TreeWidget, WidgetOrigin,
 };
-use crate::window::WindowChrome;
+use crate::window::{EdgeFlags, WindowChrome};
 
 // ---------------------------------------------------------------------------
 // The constants
@@ -1536,6 +1536,20 @@ const LIST_ROW_PADDING_RIGHT: f32 = 12.0;
 const LIST_ROW_PADDING_LEFT: f32 = 16.0;
 // the highlight in its row: 4 in at the sides, 2 above and below (windows.md E13, W-65)
 const LIST_HIGHLIGHT_MARGIN: Edges = Edges::symmetric(2.0, 4.0);
+// a tree's row, TreeViewItemMinHeight 28 in a margin of 2 above and below, its content padded 3
+// above and 5 below in them (windows.md E150)
+const TREE_ROW_HEIGHT: f32 = 32.0;
+const TREE_ROW_PADDING: Edges = Edges::new(5.0, 0.0, 7.0, 0.0);
+// how much further in each level of a tree stands, and the arrow's box, 4 from the row's edge with
+// the text right after it, which takes the press in the height of the row's content (windows.md
+// E150, E153)
+const TREE_INDENT: f32 = 16.0;
+const TREE_ARROW_BUTTON_SIZE: [Option<f32>; 2] = [Some(40.0), Some(20.0)];
+const TREE_ARROW_BUTTON_INSET: f32 = 4.0;
+const TREE_ARROW_GAP: f32 = 0.0;
+// the glyph E70D at 8 (windows.md E151), the combo box's at 12 with its stroke of 1: 8 / 12
+const TREE_ARROW_SIZE: f32 = 8.0;
+const TREE_ARROW_STROKE_WIDTH: f32 = ARROW_MARK_STROKE_WIDTH * TREE_ARROW_SIZE / 12.0;
 // the bar at a selected item's start: a list row's, a sidebar item's
 // (NavigationViewSelectionIndicatorWidth, …Height) and a combo box row's (ComboBoxItemPillWidth,
 // …Height; pressed at ComboBoxItemPillMinScale 0.625, 16 x 0.625 = 10) (windows.md E13 to E15,
@@ -2457,6 +2471,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             direction,
         ),
         list: list(c, &hc, &colors, &typography, &layout, direction),
+        tree: tree(c, &hc, direction),
         tab: tab(c, &hc, &colors, &typography, units, direction),
         menu: menu(c, &hc, &typography, units, &layout, motion, fonts.menu),
         menu_bar: menu_bar(c, &hc, &colors, &typography, &layout),
@@ -4785,6 +4800,77 @@ fn list(
     // windows.md E35 to E44
     list.interaction = Some(ListInteraction::WinUiListView);
     list
+}
+
+/// The tree view: `TreeViewItem`'s rows, lower than a list's, its text in the
+/// window's secondary text pressed and the disabled text disabled (windows.md
+/// E150, E151); the arrow in the row's text's colour in every state, in its
+/// box, which takes the press of any button and lies inside the row's
+/// highlight; no branch lines, and everything at once (E152 to E154).
+///
+/// Under high contrast the row's fills are the list's, the highlight
+/// ([`item_fills`]), and so the arrow is lettered as the list's text on them
+/// is: E152 does not say what fills a tree's row there, and E151's arrow in
+/// the highlight's own colour would not show on the highlight.
+fn tree(c: &SchemeColors, hc: &HighContrast, direction: Direction) -> TreeWidget {
+    let on = |states: WidgetState| RuleSelector::on(states).except(WidgetState::DISABLED);
+    let marked = IconProp::Color(hc.highlight_text.unwrap_or(c.window_foreground));
+    let arrow = RuleBuilder::new(IconStyle::default())
+        .base([
+            IconProp::Size(TREE_ARROW_SIZE),
+            IconProp::StrokeWidth(Some(TREE_ARROW_STROKE_WIDTH)),
+            IconProp::Color(hc.button_text.unwrap_or(c.window_foreground)),
+        ])
+        .rule(on(WidgetState::HOVER), [marked.clone()])
+        .rule(RuleSelector::on(WidgetState::SELECTED), [marked])
+        .rule(
+            on(WidgetState::PRESSED),
+            [IconProp::Color(
+                hc.highlight_text.unwrap_or(c.window_foreground_muted),
+            )],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [IconProp::Color(c.disabled_text)],
+        )
+        .build();
+    let arrow_button = RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::MinSize(TREE_ARROW_BUTTON_SIZE),
+            PartProp::Margin(physical_edges(
+                Edges::new(0.0, 0.0, 0.0, TREE_ARROW_BUTTON_INSET),
+                direction,
+            )),
+        ])
+        .build();
+    let mut tree = TreeWidget::new(WidgetOrigin::Native, arrow, arrow_button);
+    tree.row = RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::MinSize([None, Some(TREE_ROW_HEIGHT)]),
+            PartProp::PaddingSides(TREE_ROW_PADDING, EdgeFlags::TOP | EdgeFlags::BOTTOM),
+        ])
+        .build();
+    let own_text = hc.highlight_text.is_none();
+    tree.item_label = RuleBuilder::new(TextStyle::default())
+        .base(own_text.then_some(TextProp::Color(c.window_foreground)))
+        .rules(
+            own_text.then(|| on(WidgetState::PRESSED)),
+            [TextProp::Color(c.window_foreground_muted)],
+        )
+        .rules(
+            own_text.then(|| RuleSelector::on(WidgetState::DISABLED)),
+            [TextProp::Color(c.disabled_text)],
+        )
+        .build();
+    tree.indent = Some(TREE_INDENT);
+    tree.arrow_gap = Some(TREE_ARROW_GAP);
+    // `tree.toggles_at_press`: windows.md E153
+    tree.toggles_at_press = Some(true);
+    // `tree.highlight_after_arrow`: windows.md E150 to E152
+    tree.highlight_after_arrow = Some(false);
+    // `tree.rows_transition`: windows.md E154
+    tree.rows_transition = Some(AT_ONCE);
+    tree
 }
 
 /// The parts `builder` sizes across their orientation: `thickness` wide on a

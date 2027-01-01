@@ -305,7 +305,7 @@ use crate::widgets::{
     ProgressBarWidget, RadioWidget, ResolvedTheme, RowCheckPlacement, ScrollbarReveal,
     ScrollbarWidget, SegmentedControlWidget, SeparatorWidget, SidebarWidget, SliderWidget,
     SpinnerWidget, SplitterWidget, StatusBarWidget, SwitchWidget, TabWidget, ToolbarWidget,
-    TooltipWidget, WidgetOrigin,
+    TooltipWidget, TreeWidget, WidgetOrigin,
 };
 use crate::window::{CaptionButtonKind, CaptionLayout, EdgeFlags, WindowChrome};
 
@@ -638,6 +638,9 @@ struct SchemeColors {
     contrast_outer_lines: Option<[f32; 3]>,
     /// The line between two groups of a menu; `None` where it is the border.
     menu_separator: Option<Color>,
+    /// The arrow of an outline view under Increase Contrast; `None` where it
+    /// is the muted text.
+    tree_arrow: Option<Color>,
     contrast_edges: ContrastEdges,
     /// The panels and the title bar over a blur of what lies behind them,
     /// with Reduce Transparency off; the fields above hold their opaque look.
@@ -1332,6 +1335,7 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     contrast_outer_lines: None,
     menu_separator: None,
     contrast_edges: ContrastEdges::NONE,
+    tree_arrow: None,
     translucent: translucent::MONTEREY_LIGHT,
 };
 
@@ -1855,6 +1859,7 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     contrast_outer_lines: None,
     menu_separator: None,
     contrast_edges: ContrastEdges::NONE,
+    tree_arrow: None,
     translucent: translucent::MONTEREY_DARK,
 };
 
@@ -2316,6 +2321,7 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     contrast_outer_lines: None,
     menu_separator: None,
     contrast_edges: ContrastEdges::NONE,
+    tree_arrow: None,
     translucent: translucent::TAHOE_LIGHT,
 };
 
@@ -2795,6 +2801,7 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     contrast_outer_lines: None,
     menu_separator: None,
     contrast_edges: ContrastEdges::NONE,
+    tree_arrow: None,
     translucent: translucent::TAHOE_DARK,
 };
 
@@ -4836,6 +4843,26 @@ const EXPANDER_ARROW_LINE: [[f32; 2]; 3] = [[0.089, 0.291], [0.491, 0.709], [0.9
 /// The stroke of the same chevron (fits.md M11).
 const EXPANDER_ARROW_STROKE: f32 = 1.44;
 
+/// How much further in each level of an outline view stands
+/// (measured/macos-rows.md MAC-60.70, macOS 15, 26 and 27).
+const TREE_INDENT: f32 = 13.0;
+
+/// From an outline row's side to the ink of a first level's arrow, and from
+/// an arrow's ink to the label's: an arrow of the second level begins 27 from
+/// the view's side, and its label's ink 5 after its end
+/// (measured/macos-rows.md MAC-60.70).
+const TREE_ARROW_INSET: f32 = 14.0;
+const TREE_ARROW_GAP: f32 = 5.0;
+
+/// An outline view's open arrow, a chevron with round ends: 6.7 x 3.5 from
+/// end to end and 1.45 thick (fitted, measured/macos-rows.md MAC-60.71), so
+/// 6.7 + 1.45 = 8.15 wide with its ink. In the square of that size, its
+/// middle in the square's, its ends lie 0.725 / 8.15 = 0.089 and 0.911
+/// across, and 0.5 -+ 1.75 / 8.15 = 0.285 and 0.715 down.
+const TREE_ARROW_SIZE: f32 = 8.15;
+const TREE_ARROW_STROKE: f32 = 1.45;
+const TREE_ARROW_LINE: [[f32; 2]; 3] = [[0.089, 0.285], [0.5, 0.715], [0.911, 0.285]];
+
 /// A check mark's stroke (fits.md M9, M12).
 const CHECK_MARK_STROKE: f32 = 2.0;
 
@@ -5097,6 +5124,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
             ctx.direction,
         ),
         list: list(c, g, &colors, &typography, units),
+        tree: tree(c, ctx.direction),
         tooltip: tooltip(c, g, &typography, fonts.tooltip, units),
         window: window(
             c,
@@ -5589,6 +5617,7 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, ctx: &ThemeContext, expli
     c.sidebar_foreground = p.foreground;
     c.tooltip_foreground = Some(p.foreground);
     c.muted = p.foreground_muted;
+    c.tree_arrow = None;
     c.border = p.border;
     c.link = p.link;
     c.caret = p.caret;
@@ -6950,6 +6979,37 @@ fn list(
     list.takes_focus_at_press = Some(true);
     list.selects_at_press = Some(g.row_selected_at_press);
     list
+}
+
+/// The tree, `NSOutlineView` with its default style, alike on macOS 15, 26
+/// and 27 (measured, measured/macos-rows.md MAC-60.70, MAC-60.71): the
+/// indentation, the arrow's place, its shape open and its colour at rest, and
+/// no branch lines. Its closed shape is taken as the same one turned; the box
+/// that takes its press, whether that acts at the press, its look hovered,
+/// pressed, selected and disabled, and how the rows come and go were not
+/// read.
+fn tree(c: &SchemeColors, direction: Direction) -> TreeWidget {
+    let arrow = RuleBuilder::new(IconStyle::default())
+        .base([
+            IconProp::Size(TREE_ARROW_SIZE),
+            IconProp::StrokeWidth(Some(TREE_ARROW_STROKE)),
+            IconProp::Color(c.tree_arrow.unwrap_or(c.muted)),
+        ])
+        .build();
+    let arrow_button = RuleBuilder::new(PartStyle::default())
+        .base([PartProp::Margin(physical_edges(
+            Edges::new(0.0, 0.0, 0.0, TREE_ARROW_INSET),
+            direction,
+        ))])
+        .build();
+    let mut tree = TreeWidget::new(WidgetOrigin::Native, arrow, arrow_button);
+    tree.indent = Some(TREE_INDENT);
+    tree.arrow_gap = Some(TREE_ARROW_GAP);
+    tree.arrow_shape = Some(MarkShape::Lines {
+        lines: Arc::from([Arc::from(TREE_ARROW_LINE)]),
+        round: true,
+    });
+    tree
 }
 
 /// The scroll bar: a groove of an exact thickness in the track's colour of

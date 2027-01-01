@@ -30,7 +30,7 @@ use super::widgets::{
 };
 use super::widgets::{
     ButtonWidget, CheckboxWidget, ListWidget, RadioWidget, ResolvedTheme, ScrollbarWidget,
-    TooltipWidget, WidgetOrigin,
+    TooltipWidget, TreeWidget, WidgetOrigin,
 };
 use super::widgets::{
     CardWidget, ComboBoxWidget, DialogWidget, ExpanderWidget, PopoverWidget,
@@ -1236,6 +1236,7 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
             part(),
             Color::default(),
         ),
+        tree: TreeWidget::unstated(native),
         tab: TabWidget::unstated(native),
         menu: MenuWidget::unstated(native),
         menu_bar: MenuBarWidget::unstated(native),

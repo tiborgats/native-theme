@@ -218,6 +218,40 @@ fn expander_getters_evaluate_their_rule_sets() {
     }
 }
 
+/// Each getter and each part of `parts` is its own rule set's; what the
+/// arrow's two sets alone make states nothing else.
+#[test]
+fn tree_getters_evaluate_their_rule_sets() {
+    let arrow = icon_rules(RED, GREEN);
+    let arrow_button = part_rules(RED, GREEN, BLUE, ());
+    let mut tree = TreeWidget::new(WidgetOrigin::Native, arrow.clone(), arrow_button.clone());
+    assert!(tree.is_native());
+    assert_eq!((tree.indent, tree.arrow_gap), (None, None));
+    assert_eq!(tree.row(WidgetState::NONE), PartStyle::default());
+    assert_eq!(tree.item_label(WidgetState::NONE), TextStyle::default());
+    let row = part_rules(GREEN, BLUE, RED, ());
+    let item_label = text_rules(BLUE, RED);
+    tree.row = row.clone();
+    tree.item_label = item_label.clone();
+    for state in states() {
+        let query = StyleQuery::new(state);
+        let parts = tree.parts(query);
+        assert_eq!(tree.row(query), row.eval(&query));
+        assert_eq!(tree.item_label(query), item_label.eval(&query));
+        assert_eq!(tree.arrow(query), arrow.eval(&query));
+        assert_eq!(tree.arrow_button(query), arrow_button.eval(&query));
+        assert_eq!(
+            parts,
+            TreeParts {
+                row: tree.row(query),
+                item_label: tree.item_label(query),
+                arrow: tree.arrow(query),
+                arrow_button: tree.arrow_button(query),
+            }
+        );
+    }
+}
+
 #[test]
 fn popover_holds_its_parts() {
     let panel = PartStyle {
@@ -433,6 +467,9 @@ fn the_unstated_controls_and_panels_state_nothing() {
         assert!(expander.container.stated.is_empty() && expander.header.stated.is_empty());
         assert!(expander.header_label.stated.is_empty() && expander.arrow.stated.is_empty());
         assert!(expander.content.stated.is_empty());
+        let tree = theme.tree.parts(q);
+        assert!(tree.row.stated.is_empty() && tree.item_label.stated.is_empty());
+        assert!(tree.arrow.stated.is_empty() && tree.arrow_button.stated.is_empty());
     }
     let popover = &theme.popover;
     assert!(popover.panel.stated.is_empty() && popover.arrow.stated.is_empty());
@@ -1014,4 +1051,5 @@ fn controls_and_panels_are_clone_debug_eq_send_sync() {
     assert_send_sync_clone_debug_eq::<SegmentedControlWidget>();
     assert_send_sync_clone_debug_eq::<CardWidget>();
     assert_send_sync_clone_debug_eq::<ExpanderWidget>();
+    assert_send_sync_clone_debug_eq::<TreeWidget>();
 }

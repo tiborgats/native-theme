@@ -51,6 +51,9 @@ const fn light(normal: SchemeColors) -> SchemeColors {
         // `menu.separator.fill`: black at 0.65, which over the three menus gives the #404040eb,
         // #545454fa and #484848e7 read (measured, measured/macos-rows.md RUNA-1.3, RUNA-1.7)
         menu_separator: Some(srgb8(0x0000_00a6)),
+        // `tree.arrow`: its strongest pixel, on all three (measured, measured/macos-rows.md
+        // MAC-60.71)
+        tree_arrow: Some(srgb8(0x6c6c_6cff)),
         ..normal
     }
 }
@@ -66,6 +69,9 @@ const fn dark(normal: SchemeColors) -> SchemeColors {
         list_grid: srgb8(0xffff_ff4c),
         // the border, over macOS 15's menu #797979cf (measured, measured/macos-rows.md RUNA-1.3)
         menu_separator: Some(srgb8(0xffff_ff4c)),
+        // `tree.arrow`: its strongest pixel, on all three (measured, measured/macos-rows.md
+        // MAC-60.71)
+        tree_arrow: Some(srgb8(0x8b8b_8bff)),
         // `controlBackgroundColor`, `textBackgroundColor` (probe-ic, `darkAqua`;
         // measured/macos-rows.md TEXTC-1.2)
         surface: srgb8(0x2020_20ff),

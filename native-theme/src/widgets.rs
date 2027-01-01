@@ -78,6 +78,7 @@ mod switch;
 mod tab;
 mod tag;
 mod toolbar;
+mod tree;
 
 pub use badge::{BadgeParts, BadgeWidget};
 pub use breadcrumb::{BreadcrumbParts, BreadcrumbWidget};
@@ -113,6 +114,7 @@ pub use switch::{SlideFill, SwitchParts, SwitchWidget};
 pub use tab::{TabInteraction, TabLayout, TabParts, TabWidget};
 pub use tag::{TagParts, TagWidget};
 pub use toolbar::{ToolbarButtonFocus, ToolbarLayout, ToolbarParts, ToolbarWidget};
+pub use tree::{TreeParts, TreeWidget};
 
 /// A part rule set that states nothing: an empty base style, no rule.
 fn unstated_part<M>() -> PartRules<M> {
@@ -1376,8 +1378,15 @@ pub enum ListInteraction {
     ///   the key's press, the Menu key at its release; a touch held for 500
     ///   ms opens it too.
     ///
-    /// Not read: a tree's keys. WinUI has no table with columns (E102), so
-    /// what a table adds to a list is not stated.
+    /// * **A tree** (E153): Right opens a closed folder and goes from an open
+    ///   one to its first child, Left closes an open folder and goes from any
+    ///   other row to its folder, both turned round where the text runs right
+    ///   to left. A press of any button on the arrow opens or closes the
+    ///   folder and leaves the selection as it is
+    ///   ([`TreeWidget::toggles_at_press`]).
+    ///
+    /// WinUI has no table with columns (E102), so what a table adds to a list
+    /// is not stated.
     WinUiListView,
 }
 
@@ -1430,7 +1439,7 @@ pub struct ListWidget {
     /// How a table's column header aligns its title in its section, between
     /// the header's side paddings and, in a sorted column, before the sort
     /// arrow's room; `None` where no source states it (the toolkit's own).
-    /// The model has no tree: a tree's header is not stated by this field.
+    /// A tree's header is not stated by this field.
     pub header_align: Option<TitleAlign>,
     /// The colour of the grid lines of a disabled view; `None` where no
     /// source states it ([`grid_color`](Self::grid_color)).
@@ -2091,6 +2100,8 @@ pub struct ResolvedTheme {
     pub menu_bar: MenuBarWidget,
     /// The list or table view.
     pub list: ListWidget,
+    /// The tree view: what it adds to the list.
+    pub tree: TreeWidget,
     /// The sidebar.
     pub sidebar: SidebarWidget,
     /// The toolbar.
@@ -2236,6 +2247,7 @@ impl ResolvedTheme {
         all.extend(self.tab.dead_rules());
         all.extend(self.menu.dead_rules());
         all.extend(self.menu_bar.dead_rules());
+        all.extend(self.tree.dead_rules());
         all.extend(self.sidebar.dead_rules());
         all.extend(self.toolbar.dead_rules());
         all.extend(self.switch.dead_rules());

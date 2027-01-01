@@ -234,9 +234,9 @@ use crate::widgets::{
     ProgressBarWidget, RadioWidget, ResolvedTheme, ScrollbarWidget, SegmentedControlWidget,
     SeparatorWidget, SidebarWidget, SliderInteraction, SliderWidget, SpinnerWidget, SplitterWidget,
     StatusBarWidget, SwitchWidget, TabInteraction, TabLayout, TabWidget, ToolbarWidget,
-    TooltipWidget, WidgetOrigin,
+    TooltipWidget, TreeWidget, WidgetOrigin,
 };
-use crate::window::{CaptionButtonKind, CaptionLayout, EdgeFlags, TiledFrame, WindowChrome};
+use crate::window::{CaptionButtonKind, CaptionLayout, TiledFrame, WindowChrome};
 
 mod contrast;
 
@@ -1472,6 +1472,10 @@ const LIST_ROW_PADDING_VERTICAL: f32 = 2.0;
 // round an 18 px line
 const TABLE_ROW_PADDING_VERTICAL: f32 = 8.0;
 
+/// A table cell's padding at its sides, its title's too.
+// `list.row` `variant=Table` padding: gnome-rows.md GN-95.1, GN-91.3 (measured)
+const TABLE_ROW_PADDING_HORIZONTAL: f32 = 6.0;
+
 /// A list row's icon's size, the same at every text scale.
 // `list.icon_size`, `list.item_icon`: gnome.md E21; gnome-rows.md GN-83.11 (measured)
 const LIST_ICON_SIZE: f32 = 16.0;
@@ -2443,6 +2447,21 @@ const EXPANDER_CONTENT_INDENT: f32 = 0.0;
 // `expander.frame_enabled`: gnome.md 2.55
 const EXPANDER_FRAME_ENABLED: bool = true;
 
+/// How much further in each level of a tree stands, the width of the arrow's
+/// box and the gap after it, the same at every text scale.
+// `tree.indent`, `tree.arrow_button` width, `tree.arrow_gap`: gnome-rows.md GN-95.1 (measured)
+const TREE_INDENT: f32 = 20.0;
+const TREE_ARROW_WIDTH: f32 = 16.0;
+const TREE_ARROW_GAP: f32 = 4.0;
+
+/// A tree's arrow in its square of 16, pointing down: the drop-down's line
+/// ([`BUTTON_ARROW_MARK_LINE`]), 1 lower.
+// `tree.arrow`, `tree.arrow_shape`: gnome-rows.md GN-95.3 (measured): open 10.2 x 6.2, 2.9 from
+// the left of the box of 16 x 18 and 6.9 from its top, closed 6.2 x 10.1 at 5.9 and 3.9, each 1
+// off the square's middle to where it points; 0.4385 = 0.376 + 1 / 16, 0.6875 = 0.625 + 1 / 16
+const TREE_ARROW_SIZE: f32 = 16.0;
+const TREE_ARROW_MARK_LINE: [[f32; 2]; 3] = [[0.251, 0.4385], [0.5, 0.6875], [0.749, 0.4385]];
+
 /// The expander's corner radius.
 // `expander.border.corner_radius`: platform-facts.md §2.27 border.corner_radius: $card_radius 12 at
 // the boxed list's outer corners, 0 between rows (_lists.scss:533-553, _common.scss:9); one radius
@@ -2854,6 +2873,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             inputs.palette.is_none() || inputs.accent.is_some(),
             motion,
         ),
+        tree: tree(c, &colors, &typography),
         tab: tab(c, &colors, &typography, ctx.contrast, motion),
         menu: menu(c, &colors, &typography, &layout, ctx.direction),
         menu_bar: menu_bar(c, &colors, &typography),
@@ -4179,10 +4199,10 @@ fn list(
         .rule(alternate, [PartProp::Fill(Paint::None)])
         .rule(
             table,
-            [PartProp::PaddingSides(
-                Edges::symmetric(TABLE_ROW_PADDING_VERTICAL, LIST_ROW_PADDING_HORIZONTAL),
-                EdgeFlags::TOP | EdgeFlags::BOTTOM,
-            )],
+            [PartProp::Padding(Edges::symmetric(
+                TABLE_ROW_PADDING_VERTICAL,
+                TABLE_ROW_PADDING_HORIZONTAL,
+            ))],
         )
         .build();
     let highlight = RuleBuilder::new(PartStyle::default())
@@ -6873,6 +6893,53 @@ fn expander(
         Some(EXPANDER_CONTENT_INDENT),
         Some(EXPANDER_FRAME_ENABLED),
     )
+}
+
+/// The tree, `GtkTreeExpander` in a list's or a table's rows (GN-95.1 to
+/// GN-95.7): the arrow in the row's text's colour in every state, in a box of
+/// the text's height, at the row's own padding; no look of its own under the
+/// pointer, no lines and no motion.
+fn tree(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TreeWidget {
+    let arrow = RuleBuilder::new(IconStyle::default())
+        .base([
+            IconProp::Size(TREE_ARROW_SIZE),
+            IconProp::StrokeWidth(Some(ARROW_STROKE_WIDTH)),
+            IconProp::Color(c.window_foreground),
+        ])
+        .rule(
+            RuleSelector::on(WidgetState::SELECTED),
+            // `list.selection_text_color`: platform-facts.md (§2.15), gnome.md 1.6
+            [IconProp::Color(roles.selection.foreground)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            // gnome-rows.md GN-95.3 (measured): insensitive the arrow at 0.5, under high contrast
+            // at 0.4
+            [IconProp::Color(layer_of(
+                c.window_foreground,
+                roles.disabled_opacity,
+            ))],
+        )
+        .build();
+    let arrow_button = RuleBuilder::new(PartStyle::default())
+        // `tree.arrow_button` height: gnome-rows.md GN-95.1, GN-95.5 (measured): the text's, 18,
+        // and 27 at the text scale 1.5
+        .base([PartProp::MinSize([
+            Some(TREE_ARROW_WIDTH),
+            Some(typography.body.line_height),
+        ])])
+        .build();
+    let mut tree = TreeWidget::new(WidgetOrigin::Native, arrow, arrow_button);
+    tree.indent = Some(TREE_INDENT);
+    tree.arrow_gap = Some(TREE_ARROW_GAP);
+    tree.arrow_shape = Some(arrow_mark(&TREE_ARROW_MARK_LINE));
+    // `tree.toggles_at_press`: gnome-rows.md GN-89.12, GN-95.6 (measured)
+    tree.toggles_at_press = Some(false);
+    // `tree.highlight_after_arrow`: gnome-rows.md GN-95.4 (measured)
+    tree.highlight_after_arrow = Some(false);
+    // `tree.rows_transition`: gnome-rows.md GN-95.7 (measured)
+    tree.rows_transition = Some(NO_TRANSITION);
+    tree
 }
 
 /// The group box, `GtkFrame`: a round frame with no fill, its title in the
