@@ -4171,9 +4171,10 @@ mod tests {
     /// `Size::XSmall`, 4 across and 0 down, as `geometry::text_area` did
     /// before it took `Size::Medium`'s again: material-3's 15 on each side
     /// pads the root by 15 down and 11 across, windows-11's 5, 6, 6 and 10 by
-    /// 5, 2, 6 and 6, macos-tahoe's 5 at the sides and none above and below
-    /// by 1 at the sides. ios-13 states none, so the root makes the
-    /// editor's up to `Size::Medium`'s 10 and 8, as `geometry::text_area`
+    /// 5, 2, 6 and 6, macos-tahoe's and macos-golden-gate's 5 at the sides
+    /// and none above and below by 1 at the sides. ios-13 states none, so the
+    /// root makes the editor's up to `Size::Medium`'s 10 and 8, as
+    /// `geometry::text_area`
     /// leaves it. Beside the padding it is `geometry::text_area`.
     #[test]
     fn the_xsmall_text_area_counts_from_the_xsmall_editor_padding() -> Mapped<()> {
@@ -4181,6 +4182,7 @@ mod tests {
             (Preset::Material3, [15.0, 11.0, 15.0, 11.0]),
             (Preset::Windows11, [5.0, 2.0, 6.0, 6.0]),
             (Preset::MacosTahoe, [0.0, 1.0, 0.0, 1.0]),
+            (Preset::MacosGoldenGate, [0.0, 1.0, 0.0, 1.0]),
             (Preset::Ios13, [8.0, 6.0, 8.0, 6.0]),
         ] {
             let r = NtTheme::preset(preset).resolve(&ThemeContext::light());

@@ -641,8 +641,8 @@ pub(crate) fn refined<W: Styled>(widget: W, style: Option<&StyleRefinement>) -> 
 /// wherever the platform specifies nothing (platform-facts §2.20). Where it
 /// is `None` no gap is set, so none is drawn: nothing native is known to
 /// set, and the showcase invents none. Every bundled preset states
-/// `widget_gap` and `window_margin`; macos-tahoe states no `section_gap` (nor
-/// `container_margin`), so its pages' sections touch.
+/// `widget_gap` and `window_margin`; macos-tahoe and macos-golden-gate state no
+/// `section_gap` (nor `container_margin`), so their pages' sections touch.
 pub(crate) fn with_gap<W: Styled>(widget: W, gap: Option<Pixels>) -> W {
     match gap {
         Some(g) => widget.gap(g),

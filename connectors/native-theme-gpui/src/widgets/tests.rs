@@ -3928,9 +3928,8 @@ fn a_checkbox_toggles_on_click_and_space(cx: &mut TestAppContext) {
     let at = centre(bounds(cx, "native-checkbox-indicator"));
     cx.simulate_click(at, Modifiers::default());
     assert_eq!((value.get(), calls.get()), (true, 1));
-    cx.update(|window, cx| assert!(window.focused(cx).is_none(), "a press moves no focus"));
+    cx.update(|window, cx| assert!(window.focused(cx).is_some(), "a press focuses it (K205)"));
     redraw(cx);
-    focus_next(cx);
     activate_key(cx, "enter");
     assert_eq!((value.get(), calls.get()), (true, 1), "Enter goes on");
     redraw(cx);
@@ -5967,6 +5966,8 @@ fn a_focused_tabs_ring_is_painted_over_its_fill(cx: &mut TestAppContext) {
             cx.simulate_keystrokes(key);
             redraw(cx);
         }
+        // The ring comes over 200 ms (gnome.md E28).
+        overlay::later(cx, 250);
         let scale = cx.update(|window, _| window.scale_factor());
         let tab = bounds(cx, name).scale(scale);
         // The draw order: by the quads' `order`, as `scene_quads` is not in
@@ -6959,7 +6960,7 @@ fn click_on(cx: &mut VisualTestContext, selector: &'static str) {
 /// and Shift+Tab (gpui-base 0.10.0 `src/root.rs:44-45`). The plugin still
 /// decides for the text field, which gpui-component bands on any focus; since
 /// 0.13.0 its button and switch show their band only while the last input was
-/// the keyboard, so a pointer move takes it off them, not off the field. Under adwaita,
+/// the keyboard, so a pointer move takes it off them, not off the field. Under macos-tahoe,
 /// which leaves the field unset, the plugin writes nothing: the band stays
 /// as `apply` set it, or as the application wrote it after.
 #[gpui::test]
@@ -7022,7 +7023,7 @@ fn upstreams_band_shows_after_a_key_only_where_the_theme_says_so(cx: &mut TestAp
         "a mouse move with the field focused",
     );
 
-    apply_light(cx, Preset::Adwaita);
+    apply_light(cx, Preset::MacosTahoe);
     let opened = band_window(cx);
     assert!(opened.is_some(), "the field has a focus handle");
     let Some(w) = opened else {
@@ -7030,18 +7031,18 @@ fn upstreams_band_shows_after_a_key_only_where_the_theme_says_so(cx: &mut TestAp
     };
     let cx = &mut VisualTestContext::from_window(w.window, cx);
     activate(cx);
-    assert_band(cx, true, None, "adwaita: start");
+    assert_band(cx, true, None, "macos-tahoe: start");
     click_on(cx, "band-field");
     assert_band(
         cx,
         true,
         Some("band-field"),
-        "adwaita: a click into the field",
+        "macos-tahoe: a click into the field",
     );
     cx.simulate_keystrokes("tab");
-    assert_band(cx, true, Some("band-button"), "adwaita: Tab");
+    assert_band(cx, true, Some("band-button"), "macos-tahoe: Tab");
 
-    apply_light(cx, Preset::Adwaita);
+    apply_light(cx, Preset::MacosTahoe);
     cx.update(|_, cx| gpui_component::Theme::global_mut(cx).focus_ring = false);
     let opened = band_window(cx);
     assert!(opened.is_some(), "the field has a focus handle");
@@ -7055,7 +7056,7 @@ fn upstreams_band_shows_after_a_key_only_where_the_theme_says_so(cx: &mut TestAp
         cx,
         false,
         None,
-        "adwaita, the band written off after apply: Tab",
+        "macos-tahoe, the band written off after apply: Tab",
     );
 }
 
@@ -7063,7 +7064,7 @@ fn upstreams_band_shows_after_a_key_only_where_the_theme_says_so(cx: &mut TestAp
 /// window made inactive keeps the band a Tab put round the button; made
 /// active again, it gives the focus back as no key's, so the plugin turns
 /// gpui-component's band off while the button keeps the focus, until a key
-/// moves the focus. Under adwaita, which states no trigger, the plugin writes
+/// moves the focus. Under macos-tahoe, which states no trigger, the plugin writes
 /// nothing and the band stays as `apply` set it.
 #[gpui::test]
 fn a_window_made_active_again_takes_upstreams_band_off(cx: &mut TestAppContext) {
@@ -7090,7 +7091,7 @@ fn a_window_made_active_again_takes_upstreams_band_off(cx: &mut TestAppContext) 
     assert!(focused_is(cx, &w.field), "Shift+Tab focused the field");
     assert_band(cx, true, Some("band-field"), "Shift+Tab after it");
 
-    apply_light(cx, Preset::Adwaita);
+    apply_light(cx, Preset::MacosTahoe);
     let opened = band_window(cx);
     assert!(opened.is_some(), "the field has a focus handle");
     let Some(w) = opened else {
@@ -7099,11 +7100,11 @@ fn a_window_made_active_again_takes_upstreams_band_off(cx: &mut TestAppContext) 
     let cx = &mut VisualTestContext::from_window(w.window, cx);
     activate(cx);
     cx.simulate_keystrokes("tab");
-    assert!(band_flag(cx), "adwaita: Tab");
+    assert!(band_flag(cx), "macos-tahoe: Tab");
     cx.deactivate_window();
     activate(cx);
     redraw(cx);
-    assert!(band_flag(cx), "adwaita: the window made active again");
+    assert!(band_flag(cx), "macos-tahoe: the window made active again");
 }
 
 /// Decision 18: each window's `Root` sets `Theme::focus_ring` for its own
@@ -8594,7 +8595,7 @@ fn a_part_that_states_its_own_ring_draws_it(cx: &mut TestAppContext) {
 
 /// A mixed check box reads its indicator's focus ring at `INDETERMINATE` where
 /// a rule for `INDETERMINATE` states one: material-3, which states no part's
-/// ring (adwaita rings the row, gnome-rows.md GN-32), patched to state the
+/// ring (adwaita rings the row, gnome-rows.md GN-15), patched to state the
 /// indicator's own ring for `INDETERMINATE` alone, the focused mixed box draws
 /// it round the indicator, and a focused checked box keeps the global ring
 /// round its row.
@@ -8911,11 +8912,11 @@ fn a_tab_ring_is_drawn_in_its_stated_corners(cx: &mut TestAppContext) {
 
 /// A disabled checked box's mark is read at its own home where a rule states
 /// it for `DISABLED` (material-3: surface, `_md-comp-checkbox.scss:50`;
-/// kde-breeze: the Disabled View text; macos-tahoe: the measured mark), not in
-/// the label's disabled colour, and a radio button's dot likewise; a theme
-/// that states none (macos-monterey dark, patched) gets gpui-component's own
-/// disabled mark, the checked mark at half its opacity (0.8.0 spec §10, rule
-/// 0).
+/// kde-breeze: the Disabled View text; macos-tahoe and macos-golden-gate: the
+/// measured mark), not in the label's disabled colour, and a radio button's
+/// dot likewise; a theme that states none (macos-monterey dark, patched) gets
+/// gpui-component's own disabled mark, the checked mark at half its opacity
+/// (0.8.0 spec §10, rule 0).
 #[test]
 fn a_disabled_mark_is_read_at_its_own_home() -> crate::Mapped<()> {
     use native_theme::{
@@ -8924,7 +8925,12 @@ fn a_disabled_mark_is_read_at_its_own_home() -> crate::Mapped<()> {
     };
     let disabled = WidgetState::DISABLED | WidgetState::CHECKED;
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
-        for preset in [Preset::Material3, Preset::KdeBreeze, Preset::MacosTahoe] {
+        for preset in [
+            Preset::Material3,
+            Preset::KdeBreeze,
+            Preset::MacosTahoe,
+            Preset::MacosGoldenGate,
+        ] {
             let r = NtTheme::preset(preset).resolve(&ctx);
             let stated = crate::hsla(r.checkbox.checkmark(disabled).color);
             let look = CheckboxLook::of(&r, true, true)?;

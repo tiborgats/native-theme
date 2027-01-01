@@ -599,6 +599,9 @@ impl RenderOnce for SegmentedControl {
                         )
                 });
             let on_change = on_change.clone();
+            if qt && (!disabled || handle.is_focused(window)) {
+                row.stop(&handle, !disabled);
+            }
             let toggle = super::checkbox::space_only(Toggle::new(("native-segment", ix)), qt);
             let toggle = match holds.get(ix) {
                 Some((hold, _)) if !disabled && qt => {
@@ -607,10 +610,7 @@ impl RenderOnce for SegmentedControl {
                 _ => toggle,
             }
             .track_focus(&handle)
-            .map(|toggle| match isize::try_from(ix) {
-                Ok(order) => toggle.tab_index(order),
-                Err(_) => toggle,
-            })
+            .tab_stop(!qt)
             .pressed(ix == self.selected)
             .disabled(disabled)
             .accessibility_label(segment.label)
@@ -662,15 +662,11 @@ impl RenderOnce for SegmentedControl {
             .bottom(outside)
             .left(outside);
         let padding = [track_top, track_right, track_bottom, track_left].map(px);
-        // A `ToggleGroup` is one Tab stop and takes the arrow keys; a
-        // `Toggle` outside of one keeps a stop of its own. Those stand in a
-        // tab group, as their Tab order is their index order, not the order
-        // the row paints them in; the one stop needs none, and would come in
-        // it after every stop of the page round the control (gpui
-        // `tab_stop.rs`, `TabStopNode`).
+        // A `ToggleGroup` is one Tab stop and takes the arrow keys; under
+        // Qt's buttons each segment has a stop of its own
+        // ([`SegmentRow::stop`]).
         if qt {
             let group = div()
-                .tab_group()
                 .id(self.id)
                 .role(Role::Toolbar)
                 .aria_orientation(Orientation::Horizontal);
@@ -729,6 +725,8 @@ const SEGMENT_RING: RingHomes = RingHomes {
 struct SegmentRow {
     rtl: bool,
     items: Vec<(AnyElement, Option<FramePointer>, RowLayer)>,
+    /// The segments' Tab stops, in index order ([`SegmentRow::stop`]).
+    stops: Vec<AnyElement>,
 }
 
 /// What an item of a [`SegmentRow`] is painted with, the lowest first.
@@ -748,7 +746,21 @@ impl SegmentRow {
         Self {
             rtl,
             items: Vec::new(),
+            stops: Vec::new(),
         }
+    }
+
+    /// The Tab stop of the next segment, which has `handle`, one that Tab
+    /// stops at where `reached`. gpui orders the stops of one tab index as
+    /// they are painted, which the row does by layer, and puts those of a tab
+    /// group or of a higher index after every other one of the page
+    /// (`tab_stop.rs`, `TabStopNode`). So each segment's stop is a box of no
+    /// size, painted in index order after all segments: of two places that
+    /// have one handle the last painted is the handle's.
+    fn stop(&mut self, handle: &gpui::FocusHandle, reached: bool) {
+        let handle = handle.clone().tab_index(0).tab_stop(reached);
+        let stop = div().absolute().size_0().track_focus(&handle);
+        self.stops.push(stop.into_any_element());
     }
 
     /// `element`, a segment where `pointer` is its frame's slot, painted
@@ -781,7 +793,9 @@ impl Element for SegmentRow {
         let children: Vec<LayoutId> = self
             .items
             .iter_mut()
-            .map(|(element, ..)| element.request_layout(window, cx))
+            .map(|(element, ..)| element)
+            .chain(&mut self.stops)
+            .map(|element| element.request_layout(window, cx))
             .collect();
         let mut style = Style {
             display: gpui::Display::Flex,
@@ -806,6 +820,11 @@ impl Element for SegmentRow {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
+        // First, so that the keys of a handle go to its segment, the last
+        // element laid out with it.
+        for stop in &mut self.stops {
+            stop.prepaint(window, cx);
+        }
         for (element, ..) in &mut self.items {
             element.prepaint(window, cx);
         }
@@ -837,6 +856,9 @@ impl Element for SegmentRow {
                     element.paint(window, cx);
                 }
             }
+        }
+        for stop in &mut self.stops {
+            stop.paint(window, cx);
         }
     }
 }

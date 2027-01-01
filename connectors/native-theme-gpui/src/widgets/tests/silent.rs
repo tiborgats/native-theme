@@ -31,6 +31,7 @@ const OTHERS: &[Preset] = &[
     Preset::Adwaita,
     Preset::MacosMonterey,
     Preset::MacosTahoe,
+    Preset::MacosGoldenGate,
     Preset::Windows11,
     Preset::Material3,
     Preset::Ios13,
@@ -147,6 +148,7 @@ const SILENT: &[(&str, &str, &[Preset], &str)] = &[
             Preset::Adwaita,
             Preset::MacosMonterey,
             Preset::MacosTahoe,
+            Preset::MacosGoldenGate,
             Preset::Windows11,
             Preset::Ios13,
         ],
@@ -178,6 +180,7 @@ const SILENT: &[(&str, &str, &[Preset], &str)] = &[
             Preset::Adwaita,
             Preset::MacosMonterey,
             Preset::MacosTahoe,
+            Preset::MacosGoldenGate,
             Preset::Windows11,
             Preset::Ios13,
         ],
@@ -191,6 +194,7 @@ const SILENT: &[(&str, &str, &[Preset], &str)] = &[
             Preset::Adwaita,
             Preset::MacosMonterey,
             Preset::MacosTahoe,
+            Preset::MacosGoldenGate,
             Preset::Material3,
             Preset::Ios13,
         ],
@@ -231,7 +235,7 @@ const SILENT: &[(&str, &str, &[Preset], &str)] = &[
     (
         "menu.item",
         "height",
-        &[Preset::MacosTahoe, Preset::Ios13],
+        &[Preset::MacosTahoe, Preset::MacosGoldenGate, Preset::Ios13],
         "1.625 rem, gpui-component's row",
     ),
     (
@@ -255,7 +259,11 @@ const SILENT: &[(&str, &str, &[Preset], &str)] = &[
     (
         "scrollbar.thumb, at rest",
         "fill",
-        &[Preset::MacosMonterey, Preset::MacosTahoe],
+        &[
+            Preset::MacosMonterey,
+            Preset::MacosTahoe,
+            Preset::MacosGoldenGate,
+        ],
         "gpui-component's scrollbar_thumb",
     ),
     (
@@ -756,6 +764,7 @@ mod shadows {
                 Preset::Adwaita,
                 Preset::MacosMonterey,
                 Preset::MacosTahoe,
+                Preset::MacosGoldenGate,
                 Preset::Windows11,
                 Preset::Ios13,
             ],
@@ -786,6 +795,7 @@ mod shadows {
                 Preset::Adwaita,
                 Preset::MacosMonterey,
                 Preset::MacosTahoe,
+                Preset::MacosGoldenGate,
                 Preset::Material3,
                 Preset::Ios13,
             ],
@@ -988,6 +998,8 @@ const VARIANTS: [(ButtonVariant, Tokens); 3] = [
 const LINELESS: &[&str] = &[
     "Adwaita Dark",
     "Adwaita Light",
+    "MacosGoldenGate Dark",
+    "MacosGoldenGate Light",
     "MacosTahoe Dark",
     "MacosTahoe Light",
     "Material3 Dark",
@@ -1842,7 +1854,12 @@ fn a_menus_separator_is_as_thick_as_any(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_menu_without_a_stated_padding_has_components(cx: &mut TestAppContext) {
     let mut faults = Vec::new();
-    for (name, _, theme) in themes(&[Preset::MacosMonterey, Preset::MacosTahoe, Preset::Ios13]) {
+    for (name, _, theme) in themes(&[
+        Preset::MacosMonterey,
+        Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
+        Preset::Ios13,
+    ]) {
         let mut cx = menu(cx, &theme);
         let room = cx.update(|window, _| f32::from(window.rem_size()) * 0.25);
         let row = cx.debug_bounds("native-menu-row-0-0");

@@ -7630,11 +7630,12 @@ fn the_side_panel_toggle_hides_and_shows_it(cx: &mut TestAppContext) {
 /// The presets the Sidebar samples' icons are checked under, each with the
 /// palette Select's row laid over it: every native preset with its own
 /// colours, and material-3 under a bundled palette.
-const SIDEBAR_ICON_PRESETS: [(&str, &str); 7] = [
+const SIDEBAR_ICON_PRESETS: [(&str, &str); 8] = [
     ("kde-breeze", crate::support::NO_PALETTE),
     ("adwaita", crate::support::NO_PALETTE),
     ("macos-monterey", crate::support::NO_PALETTE),
     ("macos-tahoe", crate::support::NO_PALETTE),
+    ("macos-golden-gate", crate::support::NO_PALETTE),
     ("ios-13", crate::support::NO_PALETTE),
     ("windows-11", crate::support::NO_PALETTE),
     ("material-3", "nord"),
@@ -25439,7 +25440,7 @@ fn a_focused_number_field_keeps_its_edge_under_macos(cx: &mut TestAppContext) {
     use native_theme::WidgetState;
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     cx.update(|_window, cx| cx.set_reduce_motion(true));
-    for preset in ["macos-monterey", "macos-tahoe"] {
+    for preset in ["macos-monterey", "macos-tahoe", "macos-golden-gate"] {
         use_light_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Basic);
         let r = theme(&mut cx, &showcase);
@@ -27595,6 +27596,8 @@ fn the_selection_pair_swaps_only_where_the_inactive_fill_differs() {
         [
             "kde-breeze Dark",
             "kde-breeze Light",
+            "macos-golden-gate Dark",
+            "macos-golden-gate Light",
             "macos-monterey Dark",
             "macos-monterey Light",
             "macos-tahoe Dark",
@@ -32519,7 +32522,11 @@ fn the_open_theme_menus_rows_have_the_presets_height(cx: &mut TestAppContext) {
 #[test]
 fn the_thumb_at_rest_names_upstreams_own_where_unstated() {
     use native_theme::{Preset, Theme as NtTheme, ThemeContext, WidgetState};
-    for preset in [Preset::MacosMonterey, Preset::MacosTahoe] {
+    for preset in [
+        Preset::MacosMonterey,
+        Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
+    ] {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let r = NtTheme::preset(preset).resolve(&ctx);
             for state in [WidgetState::NONE, WidgetState::UNFOCUSED_VIEW] {
@@ -33213,6 +33220,7 @@ fn a_toggle_buttons_info_claims_the_checked_look(cx: &mut TestAppContext) {
         "kde-breeze",
         "macos-monterey",
         "macos-tahoe",
+        "macos-golden-gate",
         "windows-11",
         "material-3",
         "ios-13",

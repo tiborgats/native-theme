@@ -92,7 +92,11 @@ fn a_row_keeps_gpui_components_padding_above_and_below(cx: &mut TestAppContext) 
 /// `Select` ends its own: 10 from the line's inner edge.
 #[gpui::test]
 fn a_drop_downs_arrow_keeps_gpui_components_trailing_padding(cx: &mut TestAppContext) {
-    for preset in [Preset::MacosTahoe, Preset::MacosMonterey] {
+    for preset in [
+        Preset::MacosTahoe,
+        Preset::MacosMonterey,
+        Preset::MacosGoldenGate,
+    ] {
         let r = preset_resolved(preset, &ThemeContext::light());
         let part = r.combo_box.field(WidgetState::NONE);
         let [top, right, bottom, left] = crate::padding_of(&part);
@@ -201,7 +205,12 @@ fn a_drop_downs_list_keeps_gpui_components_padding(cx: &mut TestAppContext) {
 
 /// The presets that state no padding of a toolbar's button nor of a menu
 /// bar's title.
-const SILENT: &[Preset] = &[Preset::MacosMonterey, Preset::MacosTahoe, Preset::Material3];
+const SILENT: &[Preset] = &[
+    Preset::MacosMonterey,
+    Preset::MacosTahoe,
+    Preset::MacosGoldenGate,
+    Preset::Material3,
+];
 
 /// The themes of `presets` in both schemes.
 fn themes(presets: &[Preset]) -> impl Iterator<Item = (String, ResolvedTheme)> {

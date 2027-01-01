@@ -110,8 +110,8 @@ fn stated(text: &native_theme::TextStyle, home: &str) -> Hsla {
 /// The placeholder in `input.placeholder`, the text in `input.text`, the
 /// selected text in `colors.text_selection.foreground`, a disabled field's
 /// text in `input.text(DISABLED)` at its stated alpha, light and dark, under
-/// kde-breeze, windows-11 and macos-tahoe. The placeholder is read on two
-/// frames: the `canvas` before the field sets the editor's style on every
+/// kde-breeze, windows-11, macos-tahoe and macos-golden-gate. The placeholder
+/// is read on two frames: the `canvas` before the field sets the editor's style on every
 /// frame, after component's `Input::render` and before the text is shaped
 /// (*Open* 11).
 #[cfg(feature = "gpui-fast")]
@@ -123,7 +123,12 @@ fn field_glyphs_take_the_themes_colours(base: &mut TestAppContext) {
         std::sync::Arc::new(PaintedGlyphs),
     );
     let cx = &mut app;
-    for preset in [Preset::KdeBreeze, Preset::Windows11, Preset::MacosTahoe] {
+    for preset in [
+        Preset::KdeBreeze,
+        Preset::Windows11,
+        Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
+    ] {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let r = preset_resolved(preset, &ctx);
             let what = format!("{preset:?} {:?}", ctx.scheme);
@@ -234,7 +239,12 @@ fn a_password_all_selected_takes_the_selected_colour(base: &mut TestAppContext) 
 #[gpui::test]
 fn the_field_ring_after_a_click_and_a_key(cx: &mut TestAppContext) {
     use native_theme::FocusTrigger;
-    for preset in [Preset::KdeBreeze, Preset::MacosTahoe, Preset::Windows11] {
+    for preset in [
+        Preset::KdeBreeze,
+        Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
+        Preset::Windows11,
+    ] {
         let r = preset_resolved(preset, &ThemeContext::light());
         let focused = r.input.field(WidgetState::FOCUS_VISIBLE);
         let ring = part_focus(&r, &focused, RingHomes::INPUT).and_then(|(f, homes)| {
@@ -2103,7 +2113,9 @@ fn a_text_fields_keys_are_its_toolkits(base: &mut TestAppContext) {
         (None, "home", 0),
         (None, "end", TEXT.len()),
     ] {
-        let mut base = base.clone();
+        // `gpui_component::init` binds its keys again at each window, in one
+        // application over those the connector takes out once.
+        let mut base = base.new_app();
         let held: Rc<RefCell<Option<Entity<InputState>>>> = Rc::default();
         let kept = held.clone();
         let cx = window_with_resolved(
