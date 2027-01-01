@@ -428,6 +428,7 @@ pub(crate) fn flat(ui: &mut egui::Ui) -> Vec<native_theme_egui::Note> {
 /// `from_state` bit set), one stroke of one colour; none where its width is not positive;
 /// `None` where no rule states one, or in a form egui cannot draw (`native_theme_egui::stroke_width_of`,
 /// `native_theme_egui::state_stroke_color_of`).
+#[cfg(test)]
 pub(crate) fn state_pen(part: &native_theme::PartStyle) -> Option<egui::Stroke> {
     if !part.from_state.contains(native_theme::PartStated::STROKE) {
         return None;
@@ -2160,10 +2161,10 @@ type DrawnPart = (
 /// which the widgets crate's button draws (`native_theme_egui_widgets::button::Button`), a
 /// toolbar button's at rest ([`toolbar_button`]), the side-panel toggle's checked one
 /// (`chrome::toggle_checked`), the Basic
-/// list's and the table's frames (`list_frame`), their rows and
-/// highlights in each state the page draws them in (`RowLook::of`: the window focused or not,
-/// selected or not, and the list's hovered or not; the table's rows are never hovered), the
-/// Basic list's current item (`pages::basic::list_row`, hovered or not), and the
+/// list's and the table's frames, their rows and
+/// highlights in each state the page shows them in (the widgets crate's `table::Rows::row`: the
+/// window focused or not, selected or not, and the list's hovered or not; the table's rows are
+/// never hovered), the Basic list's current item (hovered or not), and the
 /// table's header, its hovered and pressed sections (`header_section_fill`) and its line;
 /// a disabled tab bar's ([`lay_disabled_tabs`]) and a disabled list's; and a notebook row's
 /// scroll buttons' in each state ([`notebook_button`]).
@@ -2534,6 +2535,37 @@ pub(crate) fn tool_least_size<'a>(
             button.min_size(egui::vec2(width.unwrap_or(own.x), height.unwrap_or(own.y)))
         }
     }
+}
+
+/// The height a tool button of `rect`, its frame, takes in its bar's row: the frame and the
+/// margin above and below it, in the whole points the widgets crate lays it in
+/// (`native_theme_egui_widgets::button::in_tool_margin`): `toolbar.button(NONE).margin` of the
+/// installed 0.8.0 theme `r`, or `button.body(NONE).margin` for one drawn as a push button
+/// (`pushed`, [`text_tool_pushed`]), none on a side the theme states none on.
+pub(crate) fn tool_box_height(
+    rect: egui::Rect,
+    r: Option<&native_theme::ResolvedTheme>,
+    pushed: bool,
+) -> f32 {
+    use native_theme::{PartStated, WidgetState as S};
+    let margin = r.map(|r| {
+        let part = if pushed {
+            r.button.body(S::NONE)
+        } else {
+            r.toolbar.button(S::NONE)
+        };
+        let side = |bit, v: f32| part.stated.contains(bit).then_some(v.max(0.0));
+        let sides = [
+            side(PartStated::MARGIN_TOP, part.margin.top),
+            None,
+            side(PartStated::MARGIN_BOTTOM, part.margin.bottom),
+            None,
+        ];
+        native_theme_egui::convert::to_margin(egui::Margin::ZERO, sides)
+            .sum()
+            .y
+    });
+    rect.height() + margin.unwrap_or_default()
 }
 
 /// `image`, a tool button's icon fitted in `size` square ([`role_image`]), in that square: the
@@ -3119,6 +3151,39 @@ fn tab_fades(
         r.tab.tab(S::NONE).stated_fades().unwrap_or_default(),
         state,
     ))
+}
+
+/// The chosen tab's outline under the pointer and pressed in the visuals of `ui`, its tab scope:
+/// what the theme states for `tab.tab` at `SELECTED` with that state, the line it has at rest
+/// where that is the same one; the scope's own where the theme states none for `SELECTED`. The
+/// scope's hovered and pressed outline is `tab.tab(HOVER)`'s and `(PRESSED)`'s, an unselected
+/// tab's, which kde-breeze and windows-11 state as none while the chosen tab keeps its own.
+fn lay_selected_lines(ui: &mut egui::Ui) {
+    use native_theme::WidgetState as S;
+    let rest = ui.visuals().widgets.inactive.bg_stroke;
+    let lines = value(ui, |r| {
+        let at_rest = r.tab.tab(S::SELECTED);
+        let stated = at_rest.stated.contains(native_theme::PartStated::STROKE);
+        stated.then(|| {
+            [S::HOVER, S::HOVER | S::PRESSED].map(|state| {
+                let tab = r.tab.tab(S::SELECTED | state);
+                if tab.stroke == at_rest.stroke {
+                    Some(rest)
+                } else {
+                    // a tab open to its page has one line on its other three sides
+                    let [top, ..] = native_theme_egui::edge_strokes_of(&tab);
+                    top
+                }
+            })
+        })
+    })
+    .flatten();
+    let Some([hovered, pressed]) = lines else {
+        return;
+    };
+    let w = &mut ui.visuals_mut().widgets;
+    w.hovered.bg_stroke = hovered.unwrap_or(w.hovered.bg_stroke);
+    w.active.bg_stroke = pressed.unwrap_or(w.active.bg_stroke);
 }
 
 /// The tabs of a disabled bar in the visuals of `ui`, its tab scope: the fills, the labels'
@@ -4401,9 +4466,13 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                                 .ctx()
                                 .read_response(ui.next_auto_id())
                                 .is_some_and(|last| last.contains_pointer());
-                        let rest = over.then(|| ui.visuals().clone());
+                        let lined = selected && !off;
+                        let rest = (over || lined).then(|| ui.visuals().clone());
                         if over {
                             lay_disabled_tabs(ui, native_theme::WidgetState::HOVER);
+                        }
+                        if lined {
+                            lay_selected_lines(ui);
                         }
                         // the label on Qt's baseline row (kde-more.md K259)
                         let r = tab.add(reg, ui, bar.tab_kind, |ui| {

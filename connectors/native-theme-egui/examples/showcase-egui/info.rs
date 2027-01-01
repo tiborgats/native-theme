@@ -702,12 +702,9 @@ fn how_line_with(
     line
 }
 
-/// The route of `layout.border_width` on a list row or frame: the hovered row's outline takes
-/// its width from the highlight, per call in `pages::basic::RowLook::of`.
-const HOVERED_ROW_EDGE: &str = "egui: per call, not this: the hovered row's outline is \
-     list.highlight(HOVER).stroke, its width included (pages::basic::RowLook::of)";
-/// The route of `layout.border_width` on a table row or frame: the hovered row's outline takes
-/// its width from the highlight, per call in the widget crate's table.
+/// The route of `layout.border_width` on a list's or a table's row or frame: the hovered row's
+/// outline takes its width from the highlight, per call in the widget crate's table, which its
+/// list is one of.
 const TABLE_ROW_EDGE: &str = "egui: per call, not this: the hovered row's outline is \
      list.highlight(HOVER).stroke, its width included (native-theme-egui-widgets \
      table::Rows::row)";
@@ -721,13 +718,13 @@ const TABLE_ROW_HEIGHT: &str = "egui: per call, the row's height where \
 /// The route of a list row's top and bottom padding.
 const ROW_PADDING_HEIGHT: &str = "egui: per call, the row's height, above and below its line \
      box, where list.row(NONE).min_size[1] is unstated or the text scale is above 1 \
-     (pages::basic::row_metrics)";
+     (native-theme-egui-widgets table::Look::row_height)";
 /// The route of a list row's left padding.
-const LIST_ROW_INSET: &str =
-    "egui: per call, how far in the row's text begins (pages::basic::row_metrics)";
+const LIST_ROW_INSET: &str = "egui: per call, how far in the row's text begins \
+     (native-theme-egui-widgets list::List)";
 /// The route of a list row's right padding.
-const LIST_ROW_NO_RIGHT: &str =
-    "not drawn: a list row's text is not cut short at its right (pages::basic::list_row)";
+const LIST_ROW_RIGHT: &str = "egui: per call, how far from the row's right edge the room of its \
+     text ends (native-theme-egui-widgets list::List)";
 /// The route of a row's top and bottom padding on the table's header: the row's padding is the
 /// cell margin, which the header takes where it states no side of its own.
 const TABLE_HEADER_HEIGHT: &str = "egui: per call, the header's height where \
@@ -744,20 +741,20 @@ const TABLE_TITLE_LINE: &str = "egui: per call, the line between two titles, \
      list.header_separator(NONE).min_size[0] wide, from the header's top to the line under it \
      (native-theme-egui-widgets table::Look::title)";
 
-/// The route of a selected list row's `colors.selection.unfocused_background`, per call in
-/// `pages::basic::RowLook::of`.
+/// The route of a selected list row's `colors.selection.unfocused_background`, per call in the
+/// widget crate's `table::Rows::row`, which its list's rows are.
 const SELECTED_ROW_UNFOCUSED_FILL: &str = "egui: per call, the selected row's highlight while \
      the list or its window is not focused, where the theme states no list.interaction while \
      another widget has the focus or the window is not active, list.highlight's query with \
-     UNFOCUSED_VIEW where a rule states it for that state (pages::basic::RowLook::of, \
-     demo::rows_focused)";
+     UNFOCUSED_VIEW where a rule states it for that state (native-theme-egui-widgets \
+     table::Rows::row)";
 /// The route of a selected list row's `colors.selection.unfocused_foreground`, as
 /// [`SELECTED_ROW_UNFOCUSED_FILL`].
 const SELECTED_ROW_UNFOCUSED_TEXT: &str = "egui: per call, the selected row's text colour while \
      the list or its window is not focused, where the theme states no list.interaction while \
      another widget has the focus or the window is not active, list.item_label's query with \
-     UNFOCUSED_VIEW where a rule states it for that state (pages::basic::RowLook::of, \
-     demo::rows_focused)";
+     UNFOCUSED_VIEW where a rule states it for that state (native-theme-egui-widgets \
+     table::Look::body)";
 /// The route of a selected table row's `colors.selection.unfocused_background`: the table is
 /// focused while a widget inside it has the focus in an active window, and where the theme states
 /// no `list.interaction` while none outside it has it (`table::Table::focused`).
@@ -910,11 +907,12 @@ pub(crate) const MENU_ICON_LABEL: &str = "not drawn: the caret loads in the flat
      colour of the button's state where stated (chrome::toggle_icon_colour), else in the text \
      colour of the Ui it is laid out in, visuals.text_color(), never in the flat button's label \
      (demo::role_image; chrome::page_tabs)";
-/// The route of the side-panel toggle's label colours on its icon, which loads in an icon
-/// colour or the bar's text, not in the toggle's label.
-pub(crate) const TOGGLE_ICON_LABEL: &str = "not drawn: the toggle's icon loads in the flat button's icon \
-     colour of the toggle's state where stated (chrome::toggle_icon_colour), else in the status \
-     bar's text, never in the toggle's label (chrome::status_bar)";
+/// The route of the side-panel toggle's label colours on its icon, which loads in the toggle's
+/// label where the theme states no icon colour.
+pub(crate) const TOGGLE_ICON_LABEL: &str = "egui: per call, the colour the toggle's icon loads in \
+     where the theme states no button.icon colour for the toggle's state: the closed toggle's \
+     label's, or the open one's where a rule states it for CHECKED, else egui's own selected \
+     button's (chrome::toggle_icon_colour, chrome::toggle_label_colour)";
 
 /// The route of Widget Info's Copy box's corners, which `info::widget_tab` takes from the push
 /// button.
@@ -1517,8 +1515,8 @@ pub(crate) const TOGGLE_ICON_PRESSED: &str = "egui: per call, the colour the tog
 /// The route of the closed toggle's icon colour.
 pub(crate) const TOGGLE_ICON_REST: &str = "egui: per call, the colour the toggle's icon loads in \
      while the side panel is closed, where stated, a colour stated at rest holding under the \
-     pointer and pressed, as egui changes an image in no state; else the colour it loads in \
-     (chrome::toggle_icon_colour)";
+     pointer and pressed, as egui changes an image in no state; else the toggle's label's \
+     (chrome::toggle_icon_colour, chrome::toggle_label_colour)";
 /// The route of the closed toggle's icon colour under the pointer.
 pub(crate) const TOGGLE_ICON_CLOSED_HOVER: &str = "egui: per call, the colour the toggle's icon \
      loads in under the pointer while the side panel is closed, in the state of its previous \
@@ -1533,19 +1531,16 @@ pub(crate) const TOGGLE_ICON_OPEN: &str = "egui: per call, the colour the toggle
      while the side panel is open, where stated, a colour stated at rest holding there too; \
      in the state of the toggle's previous response, under the pointer \
      button.icon(HOVER|CHECKED; variant=Flat).color and pressed \
-     button.icon(PRESSED|CHECKED; variant=Flat).color, where stated; else the colour it \
-     loads in \
-     (chrome::toggle_icon_colour)";
+     button.icon(PRESSED|CHECKED; variant=Flat).color, where stated; else the toggle's label's \
+     (chrome::toggle_icon_colour, chrome::toggle_label_colour)";
 
 /// The homes a page applies per call where `mapping.toml`'s row names a style field the
-/// connector writes, or none, by element id (a prefix, for the rows) and home: the List's frame,
-/// which `pages::basic::list_frame` paints, the List's rows whose fills
-/// `pages::basic::inner_corners` rounds where they meet the frame, the List rows' padding, which
-/// `pages::basic::row_metrics` takes, the selected List row's unfocused look and a hovered List
-/// row's outline, which `pages::basic::RowLook::of` takes; the table's frame, its corners and the
-/// corners of the fills that meet it, its rows' and header's heights, its titles' sides and the
+/// connector writes, or none, by element id (a prefix, for the rows) and home: the List's and the
+/// table's frames, their corners and the corners of the fills that meet them, the List rows'
+/// padding, the table's rows' and header's heights, its titles' sides and the
 /// line between two titles, a hovered row's outline, the selected row's unfocused look and where
-/// its rows and its grid end, which the widget crate's `table::Table` takes (the cell margin, the
+/// the table's rows and its grid end, which the widget crate's `table::Table` takes, its
+/// `list::List` being one (the table's cell margin, the
 /// header's fill and the grid's lines are the list scope's table style, which egui_extras reads);
 /// the menu bar's fill, which `chrome::menu_panel` paints, the edit switch's and the
 /// side-panel toggle's icon colours, which their icons load in, the Pages menu button's hovered
@@ -1650,12 +1645,12 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
     (
         "basic.list.frame",
         "list.container(NONE).corners",
-        "egui: per call, the frame's corner radius (pages::basic::list_frame)",
+        TABLE_FRAME_CORNERS,
     ),
     (
         "basic.list.frame",
         "list.container(NONE).stroke.width",
-        "egui: per call, the frame's line width (pages::basic::list_frame)",
+        TABLE_FRAME_LINE,
     ),
     (
         "basic.table.frame",
@@ -1690,14 +1685,12 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
     (
         "basic.list.row_",
         "list.container(NONE).corners",
-        "egui: per call, a fill's corners where it meets the frame at the frame's inner \
-         radius, this less list.container(NONE).stroke.width (pages::basic::inner_corners)",
+        TABLE_FILL_CORNERS,
     ),
     (
         "basic.list.row_",
         "list.container(NONE).stroke.width",
-        "egui: per call, taken off the frame's radius for a fill's corners where it meets the \
-         frame (pages::basic::inner_corners)",
+        TABLE_FILL_LINE,
     ),
     (
         "basic.table.row_",
@@ -1719,8 +1712,8 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
         "colors.selection.unfocused_foreground",
         SELECTED_ROW_UNFOCUSED_TEXT,
     ),
-    ("basic.list.row_", "layout.border_width", HOVERED_ROW_EDGE),
-    ("basic.list.frame", "layout.border_width", HOVERED_ROW_EDGE),
+    ("basic.list.row_", "layout.border_width", TABLE_ROW_EDGE),
+    ("basic.list.frame", "layout.border_width", TABLE_ROW_EDGE),
     (
         "basic.list.frame",
         "list.row(NONE).padding.top",
@@ -1739,7 +1732,7 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
     (
         "basic.list.frame",
         "list.row(NONE).padding.right",
-        LIST_ROW_NO_RIGHT,
+        LIST_ROW_RIGHT,
     ),
     (
         "basic.list.row_",
@@ -1759,7 +1752,7 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
     (
         "basic.list.row_",
         "list.row(NONE).padding.right",
-        LIST_ROW_NO_RIGHT,
+        LIST_ROW_RIGHT,
     ),
     (
         "basic.table.frame",
@@ -1939,7 +1932,8 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
         "button.label(PRESSED).color",
         FLAT_PUSH_LABEL,
     ),
-    // The flat buttons' icons, which load in no colour of the flat button's label.
+    // The flat buttons' icons: the caret loads in no colour of the flat button's label, the
+    // toggle's in it where the theme states none for the icon.
     (
         "chrome.page_tabs.menu.icon",
         "button.label(NONE; variant=Flat).color",
@@ -2835,12 +2829,16 @@ pub(crate) fn widget_tab(
         egui::Sense::hover(),
     );
     title_row.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &view.title));
+    // A title wider than the room before Copy is clipped at its end, as the lines below it are.
+    let title_room = (row.width() - copy_size.x - widget_gap).max(0.0);
     let title_rect = egui::Rect::from_min_size(
         egui::pos2(row.left(), row.center().y - 0.5 * text.line),
-        egui::vec2(title.size().x, text.line),
+        egui::vec2(title.size().x.min(title_room), text.line),
     );
     let title_shown = painted(ui, title_rect, &title);
-    ui.painter().galley(title_rect.min, title, text.colour);
+    ui.painter()
+        .with_clip_rect(title_rect.intersect(ui.clip_rect()))
+        .galley(title_rect.min, title, text.colour);
     reg.place(ui, "chrome.info.title", title_shown);
     let copy_rect = egui::Rect::from_min_size(
         egui::pos2(

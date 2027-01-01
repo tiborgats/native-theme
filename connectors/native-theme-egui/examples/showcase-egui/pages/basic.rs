@@ -12,7 +12,7 @@ use egui::widget_style::{ButtonStyle, CheckboxStyle, StyleArgs, TextEditStyle, W
 use native_theme::WidgetState as NtState;
 use native_theme::icons::IconRole;
 use native_theme::icons::IconSet;
-use native_theme::{ListInteraction, ListKind, ListQuery, ListVariant, PartStated, ResolvedTheme};
+use native_theme::{ListKind, ListQuery, ListVariant, PartStated, ResolvedTheme};
 use native_theme_egui::convert::{to_corner_radius, to_margin};
 use native_theme_egui::{NativeThemeUiExt as _, Role, RoleVariant, Surface, TextRole};
 use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind, in_tool_margin};
@@ -20,6 +20,7 @@ use native_theme_egui_widgets::check_box::CheckBox;
 use native_theme_egui_widgets::combo_box::{self, ComboBox};
 use native_theme_egui_widgets::expander::Expander;
 use native_theme_egui_widgets::links;
+use native_theme_egui_widgets::list::List;
 use native_theme_egui_widgets::parts::Parts;
 use native_theme_egui_widgets::progress_bar::ProgressBar;
 use native_theme_egui_widgets::radio_button::RadioButton;
@@ -28,8 +29,8 @@ use native_theme_egui_widgets::slider::Slider;
 use native_theme_egui_widgets::spin_box::SpinBox;
 use native_theme_egui_widgets::spinner::Spinner;
 use native_theme_egui_widgets::switch::Switch;
-use native_theme_egui_widgets::table::Table;
 use native_theme_egui_widgets::table::egui_extras::Column;
+use native_theme_egui_widgets::table::{Selection, Table};
 
 use super::{
     DemoState, Field, Framed, button_min_size, caption, field_frame, input_min_size,
@@ -2008,947 +2009,106 @@ pub(crate) fn list_frame(
     (frame, (radius - frame.stroke.width).max(own))
 }
 
-/// `inner`, the radius of [`list_frame`]'s inside, on the corners `[nw, ne, sw, se]` marks,
-/// square on the others: a fill where a row meets the frame keeps inside the frame's arcs.
-pub(crate) fn inner_corners(inner: f32, [nw, ne, sw, se]: [bool; 4]) -> egui::CornerRadius {
-    let radius = to_corner_radius(egui::CornerRadius::ZERO, inner);
-    let at = |rounded: bool, r: u8| if rounded { r } else { 0 };
-    egui::CornerRadius {
-        nw: at(nw, radius.nw),
-        ne: at(ne, radius.ne),
-        sw: at(sw, radius.sw),
-        se: at(se, radius.se),
-    }
-}
-
-/// A list row's height, its text's inset and its line box, of the installed 0.8.0 theme `r`, of
-/// a list of `variant`: the stated height, `list.row(NONE).min_size[1]`, grown above a text
-/// scale of 1 to hold the row's line, its padding and `rule`, the width of a line drawn inside
-/// it (`demo::grown`, as gpui's list rows grow); else as tall as its content, the platform's
-/// "sizes to content" (docs/platform-facts.md §2.15): one line box of `font`, the font as drawn,
-/// in `list.item_label(NONE)`, `demo::line_box`, and the row's padding above and below it, its
-/// text the row's left padding in. A side the theme leaves unstated is `own`'s, what egui gives
-/// a selectable row there, the scope's `button_padding` (`egui/src/widgets/button.rs:333-337`).
-/// `own` is the top, right, bottom and left side. Without an installed 0.8.0 theme, egui's own
-/// line, the font's row height, padded by `own`.
-pub(crate) fn row_metrics(
-    ui: &egui::Ui,
-    r: Option<&ResolvedTheme>,
-    variant: ListVariant,
-    font: &egui::FontId,
-    [own_top, _, own_bottom, own_left]: [f32; 4],
-    rule: f32,
-) -> (f32, f32, f32) {
-    let (height, inset, line) = match r {
-        None => {
-            let line = ui.ctx().fonts_mut(|f| f.row_height(font));
-            (line + own_top + own_bottom, own_left, line)
-        }
-        Some(r) => {
-            let l = &r.list;
-            let q = list_query(variant, NtState::NONE);
-            let part = l.row(q);
-            let label = l.item_label(q);
-            let stated = part.min_size[1];
-            let [top, _, bottom, left] = native_theme_egui::padding_of(&part);
-            let padding_y = top.unwrap_or(own_top) + bottom.unwrap_or(own_bottom);
-            let line = demo::line_box(r, &label, font.size);
-            let height = match stated {
-                Some(h) => {
-                    let at_size = demo::line_box(r, &label, label.size_px);
-                    demo::grown(r, h, at_size, padding_y, rule)
-                }
-                None => line + padding_y,
-            };
-            (height, left.unwrap_or(own_left), line)
-        }
-    };
-    // On egui's layout grid (`emath::GUI_ROUNDING`), as `allocate_exact_size` lays each row out,
-    // so `n` rows are `n` row heights tall.
-    (egui::emath::GuiRounding::round_ui(height), inset, line)
-}
-
-/// egui's own selectable row in `ui`, the list's scope, as `Button::selectable` draws one: the
-/// widget visuals of the row's interaction, `response`'s (`Widgets::style`; a painted row
-/// without one, the table's, at rest), with `selection.bg_fill` and `selection.stroke` while
-/// `selected` (egui-0.37.0 `src/style.rs`, `Style::interact_selectable`, as
-/// `src/theme/default_style.rs` lays them on a selected button); its frame, the fill and
-/// stroke, hidden at rest while not selected (`Button::frame_when_inactive(selected)`,
-/// `src/widgets/button.rs`). Its fill, stroke (none where egui paints nothing of it) and text
-/// colour.
-fn own_row(
-    ui: &egui::Ui,
-    selected: bool,
-    response: Option<&egui::Response>,
-) -> (Option<egui::Color32>, egui::Stroke, egui::Color32) {
-    let visuals = &ui.style().visuals;
-    let widgets = &visuals.widgets;
-    let at = response.map_or(&widgets.inactive, |response| widgets.style(response));
-    let mut v = *at;
-    if selected {
-        v.weak_bg_fill = visuals.selection.bg_fill;
-        v.fg_stroke = visuals.selection.stroke;
-    }
-    if !selected && std::ptr::eq(at, &widgets.inactive) {
-        (None, egui::Stroke::NONE, v.text_color())
-    } else {
-        // a line egui paints nothing of (no width, or transparent) is no line
-        let line = if v.bg_stroke.width > 0.0 && v.bg_stroke.color.a() > 0 {
-            v.bg_stroke
-        } else {
-            egui::Stroke::NONE
-        };
-        (Some(v.weak_bg_fill), line, v.text_color())
-    }
-}
-
-/// One property of a row in a state: `stated`, what a rule states for the state, where one
-/// does; else egui's own row's value in the state (`own.1`) where it differs from egui's own
-/// row at rest (`own.0`), and `rest`, the row's value at rest, where egui makes no change
-/// (0.8.0 spec §10, rule 0).
-fn in_state<T: PartialEq>(stated: Option<T>, rest: T, own: (T, T)) -> T {
-    match stated {
-        Some(value) => value,
-        None if own.1 == own.0 => rest,
-        None => own.1,
-    }
-}
-
-/// What a list or table row draws, of the installed 0.8.0 theme: the row's own fill under its
-/// highlight, `list.row(<state>).fill` where the theme states it (`None` for none, egui's own
-/// selectable row filling nothing under its frame); its highlight's fill (`None` for none) and
-/// stroke, its text colour, the highlight's margin, top, right, bottom and left, each where
-/// stated, and its corners' radius where stated; and the properties egui's own selectable row
-/// gives it, for its Widget Info.
-pub(crate) struct RowLook {
-    pub(crate) row: Option<egui::Color32>,
-    pub(crate) fill: Option<egui::Color32>,
-    pub(crate) stroke: egui::Stroke,
-    pub(crate) text: egui::Color32,
-    pub(crate) margin: [Option<f32>; 4],
-    pub(crate) corners: Option<f32>,
-    pub(crate) own: Vec<&'static str>,
-    /// The flags the row's highlight is asked with.
-    pub(crate) state: NtState,
-}
-
-/// What a row's *Not themeable* line names, where egui's own row gives it a property.
-pub(crate) const OWN_ROW: &str = "highlight where unstated";
-
-impl RowLook {
-    /// The look of a row of a list of `variant` in `ui`, its `Role::List` scope, of the
-    /// installed 0.8.0 theme `r` (0.8.0 spec §5, the list's `row` and `highlight`): in every state
-    /// the row's fill `list.row(<state>).fill` where the theme states it, under the highlight; not
-    /// selected and not under
-    /// the pointer, no highlight, its text `list.item_label(<view>).color`, else egui's own;
-    /// selected or under the pointer, `list.highlight(<state>)`'s fill and stroke and
-    /// `list.item_label(<state>).color` where a rule states them for the state (0.8.0 spec §2,
-    /// `from_state`; the state `SELECTED` while `selected`, `HOVER` too while `response` is
-    /// hovered, a disabled one under the pointer where the theme states `list.interaction`
-    /// `QtItemView` alone, `UNFOCUSED_VIEW` too while the window is not active, egui's
-    /// `InputState::focused`, as every view of an inactive window lacks the keyboard focus, and
-    /// on every row while the list lacks it, `focused` false, a selected one and a hovered one,
-    /// as the table's (D38, kde-more.md K310),
-    /// `DISABLED` too in a disabled `ui`),
-    /// each one left unstated egui's own selectable row's ([`own_row`]) where egui changes it
-    /// from its row at rest, else the row's at rest ([`in_state`]); the margin and corners of
-    /// the highlight in that state. Without an installed 0.8.0 theme, egui's own row.
-    pub(crate) fn of(
-        ui: &egui::Ui,
-        r: Option<&ResolvedTheme>,
-        variant: ListVariant,
-        (selected, focused): (bool, bool),
-        response: Option<&egui::Response>,
-    ) -> Self {
-        let rest = own_row(ui, false, None);
-        let own = own_row(ui, selected, response);
-        let Some(r) = r else {
-            return Self {
-                row: None,
-                fill: own.0,
-                stroke: own.1,
-                text: own.2,
-                margin: [None; 4],
-                corners: None,
-                own: vec!["fill", "stroke", "text colour"],
-                state: NtState::NONE,
-            };
-        };
-        let l = &r.list;
-        let view = if ui.ctx().input(|input| input.focused) {
-            NtState::NONE
-        } else {
-            NtState::UNFOCUSED_VIEW
-        };
-        let view = view.union(view_state(ui));
-        // a list without the focus draws its rows from the Inactive group, a hovered one too
-        // (kde-more.md K310)
-        let view = if focused {
-            view
-        } else {
-            view.union(NtState::UNFOCUSED_VIEW)
-        };
-        let label = native_theme_egui::text_color_of(&l.item_label(list_query(variant, view)));
-        // a disabled row lights up in Qt's item view, the one measured (kde-more.md K275 (1));
-        // elsewhere not, as egui hovers no disabled widget
-        let lights = l.interaction == Some(ListInteraction::QtItemView);
-        let hovered = response.is_some_and(|response| {
-            response.hovered() || lights && !response.enabled() && response.contains_pointer()
-        });
-        let mut state = view;
-        if selected {
-            state = state.union(NtState::SELECTED);
-        }
-        if hovered {
-            state = state.union(NtState::HOVER);
-        }
-        let q = list_query(variant, state);
-        let row = demo::drawn_fill(&l.row(q));
-        let part = l.highlight(q);
-        let margin = {
-            let side = |bit: PartStated, v: f32| part.stated.contains(bit).then_some(v);
-            let m = &part.margin;
-            [
-                side(PartStated::MARGIN_TOP, m.top),
-                side(PartStated::MARGIN_RIGHT, m.right),
-                side(PartStated::MARGIN_BOTTOM, m.bottom),
-                side(PartStated::MARGIN_LEFT, m.left),
-            ]
-        };
-        let corners = native_theme_egui::radius_of(&part);
-        if !selected && !hovered {
-            return Self {
-                row,
-                fill: None,
-                stroke: egui::Stroke::NONE,
-                text: label.unwrap_or(rest.2),
-                margin,
-                corners,
-                own: if label.is_some() {
-                    Vec::new()
-                } else {
-                    vec!["text colour"]
-                },
-                state,
-            };
-        }
-        let fill = demo::drawn_state_fill(&part);
-        let stroke = demo::state_pen(&part);
-        let text = native_theme_egui::state_text_color_of(&l.item_label(q));
-        let mut taken = Vec::new();
-        for (name, unstated, changed) in [
-            ("fill", fill.is_none(), rest.0 != own.0),
-            ("stroke", stroke.is_none(), rest.1 != own.1),
-            ("text colour", text.is_none(), rest.2 != own.2),
-        ] {
-            if unstated && changed {
-                taken.push(name);
-            }
-        }
-        Self {
-            row,
-            fill: in_state(fill.map(Some), None, (rest.0, own.0)),
-            stroke: in_state(stroke, egui::Stroke::NONE, (rest.1, own.1)),
-            text: in_state(text, label.unwrap_or(rest.2), (rest.2, own.2)),
-            margin,
-            corners,
-            own: taken,
-            state,
-        }
-    }
-
-    /// `row`, a row's rectangle, inset by the highlight's margin on each side the theme
-    /// states it, as wide and as tall as `row` on a side it leaves unstated, as egui's own
-    /// selectable row fills its whole rectangle; no less than empty.
-    pub(crate) fn highlight_box(&self, row: egui::Rect) -> egui::Rect {
-        let [top, right, bottom, left] = self.margin;
-        let mut inset = row;
-        if let Some(top) = top {
-            inset.min.y += top;
-        }
-        if let Some(right) = right {
-            inset.max.x -= right;
-        }
-        if let Some(bottom) = bottom {
-            inset.max.y -= bottom;
-        }
-        if let Some(left) = left {
-            inset.min.x += left;
-        }
-        inset.max = inset.max.max(inset.min);
-        inset
-    }
-
-    /// The *Not themeable* line naming what egui's own row gives this one; `None` where the
-    /// theme states all of it.
-    fn own_note(&self) -> Option<String> {
-        (!self.own.is_empty()).then(|| {
-            format!(
-                "{}: egui's own selectable row's, Style::interact_selectable \
-                 (egui-0.37.0 src/style.rs), where egui changes it from the row at rest",
-                self.own.join(", ")
-            )
-        })
-    }
-}
-
-/// The list: `LIST_ROWS` selectable rows in a `ScrollArea` `LIST_VISIBLE` rows tall, framed by
-/// `list_frame`, in one `Role::List` scope (its selection colours and item font), of the
-/// installed 0.8.0 theme. egui has no list widget, and the leaves egui never reads from the
-/// style are per call (connector spec §5.4, T18(a)): each row is painted here, `row_metrics`
-/// tall and inset, in its `RowLook` (0.8.0 spec §5, the list's `row` and `highlight`: the row's
-/// fill where stated, then its highlight inset by its margin), a property the theme leaves unstated
-/// egui's own selectable
-/// row's, which the row's Widget Info names. Where the theme states `list.interaction`
-/// `QtItemView` (kde-breeze), it runs Qt's item view: its current item (kde-more.md K271) is
-/// kept whatever the selection: a press on a row makes it current, the list taking the focus
-/// otherwise with none current makes the first row current, and the keys move it
-/// ([`list_keys`]), choosing the row they move to. Where it states none, the list is
-/// press-only, as egui-widgets' table: a left press on a row chooses it, no key acts on the
-/// rows, a press gives no focus, no press starts a wait and none pairs with another, and each
-/// row is one stop of egui's Tab.
+/// The list: `LIST_ROWS` rows, `LIST_VISIBLE` of them in view, `BASIC_WIDE` across, in the widget
+/// crate's `list::List`, as the theme states a plain list (`ListVariant::Plain`): its frame, its
+/// rows' height, padding, highlight and text, its scroll bar, its disabled row
+/// ([`LIST_DISABLED`]) and, where the theme states `list.interaction` `QtItemView` (kde-breeze),
+/// its current item, its keys and the selection it keeps, one row at a time. The row
+/// `DemoState::basic_list` holds is told the list where it is not the one the list kept in the
+/// pass before, and read back; where the list keeps no selection, the row a left press goes down
+/// on is the one selected, or one clicked with no press (an assistive technology's click). The list takes a height in points, so its rows' is read from the first one laid, as
+/// the last pass laid it, and a pass it changed in is laid again.
 fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
     let r = atlas.shown(ui.ctx());
-    let qt = r.is_some_and(|r| r.list.interaction == Some(ListInteraction::QtItemView));
-    let own_disabled_label = r.is_some_and(|r| {
-        let label = |state| r.list.item_label(list_query(ListVariant::Plain, state));
-        let own = native_theme_egui::text_color_of(&label(NtState::DISABLED));
-        own.is_some() && own != native_theme_egui::text_color_of(&label(NtState::NONE))
-    });
-    let mut rows_drawn: Vec<egui::Response> = Vec::new();
-    let mut second_clicked = false;
-    let mut labels_drawn: Vec<egui::Rect> = Vec::new();
-    let mut dead_row = None;
-    let mut bar = None;
-    // the keys act on the current item while a row holds the focus (kde-more.md K271), the row
-    // a key chose selected and given egui's focus, egui's own move of the focus by an arrow
-    // called off
-    // any key the list receives while a row holds the focus, one that changes nothing too, but
-    // the Tab or Shift+Tab that takes the focus out of it (Ctrl+Tab, which egui moves no focus
-    // for, ends it, as K363 measured), ends the wait a press started, with no scroll at its end
-    // (kde-more.md K362, K363), Escape too; egui tells a modifier as the set held changing,
-    // so one that goes down is a set holding one the last did not, and a release, a modifier let
-    // go while another stays held too, ends nothing (K444: a key's release ends no wait)
-    let modifiers_id = egui::Id::unique("basic/list/modifiers");
-    let before = ui.data(|d| d.get_temp::<egui::Modifiers>(modifiers_id));
-    let now = ui.input(|i| i.modifiers);
-    ui.data_mut(|d| d.insert_temp(modifiers_id, now));
-    let mut held = before.unwrap_or_default();
-    let key_down = qt
-        && state.basic_list_focused
-        && ui.input(|i| {
-            i.events.iter().any(|event| match event {
-                egui::Event::Key {
-                    key,
-                    pressed,
-                    modifiers,
-                    ..
-                } => {
-                    let out = *key == egui::Key::Tab
-                        && (modifiers.is_none() || *modifiers == egui::Modifiers::SHIFT);
-                    *pressed && !out
-                }
-                egui::Event::ModifiersChanged(now) => {
-                    let added = !held.contains(*now);
-                    held = *now;
-                    added
-                }
-                _ => false,
-            })
-        });
-    let keyed = if qt && state.basic_list_focused {
-        let page = state.basic_list_page;
-        list_keys(ui, &mut state.basic_list_current, page, LIST_DISABLED)
-    } else {
-        None
-    };
-    if let Some((row, toggled)) = keyed {
-        let deselected = toggled && state.basic_list == Some(row);
-        state.basic_list = (!deselected).then_some(row);
-    }
-    let chosen = keyed.map(|(row, _)| row);
-    // the row a key chose in an earlier pass of this frame (K569, below)
-    let frame = ui.ctx().cumulative_frame_nr();
-    let keyed_id = egui::Id::unique("basic/list/keyed");
-    if let Some(row) = chosen {
-        ui.data_mut(|d| d.insert_temp(keyed_id, (row, frame)));
-    }
-    let asked = ui
-        .data(|d| d.get_temp::<(usize, u64)>(keyed_id))
-        .filter(|&(_, at)| at == frame && chosen.is_none())
-        .map(|(row, _)| row);
-    // the list is one stop of the Tab key, as KDE's (review S, question (b)): a Tab or a
-    // Shift+Tab from a row goes on from the list's last enabled row or its first, as the last
-    // pass laid them, past the other rows, each of which egui counts as a stop
-    let stops_id = egui::Id::unique("basic/list/stops");
-    if qt && state.basic_list_focused {
-        let tab = ui.input(|i| {
-            i.events.iter().find_map(|event| match event {
-                egui::Event::Key {
-                    key: egui::Key::Tab,
-                    pressed: true,
-                    modifiers,
-                    ..
-                } if modifiers.is_none() => Some(false),
-                egui::Event::Key {
-                    key: egui::Key::Tab,
-                    pressed: true,
-                    modifiers,
-                    ..
-                } if *modifiers == egui::Modifiers::SHIFT => Some(true),
-                _ => None,
-            })
-        });
-        let stops = ui.data(|d| d.get_temp::<(egui::Id, egui::Id)>(stops_id));
-        if let (Some(back), Some((first, last))) = (tab, stops) {
-            let (edge, way) = if back {
-                (first, egui::FocusDirection::Previous)
-            } else {
-                (last, egui::FocusDirection::Next)
-            };
-            ui.memory_mut(|m| {
-                m.request_focus(edge);
-                m.move_focus(way);
-            });
-        }
-    }
-    // a press on a row scrolls nothing; the double-click interval and 100 ms after it
-    // (`timings.row_reveal_wait_ms()`, counted from the press, each press on a row starting it
-    // anew; K503) the list scrolls the least that shows the row current then whole, as KDE's
-    // views do (kde-more.md K303, K348); none where the theme states no interval
-    let seconds = |ms: u32| std::time::Duration::from_millis(ms.into()).as_secs_f64();
-    let timings = r.map(|r| r.timings).unwrap_or_default();
-    let reveal = timings.row_reveal_wait_ms().map(seconds).filter(|_| qt);
-    let (now, went_down, press_time) = ui.input(|i| {
-        let pointer = &i.pointer;
-        (
-            i.time,
-            pointer.any_pressed(),
-            pointer.press_start_time().unwrap_or(i.time),
-        )
-    });
-    // every press of the pass paired with the one before by the theme's double-click interval
-    // and distance (egui's own rule where it states them not: its delay, and its click distance
-    // as a straight line), as the table's
-    // (`views::Presses`)
-    if qt {
-        state.basic_list_presses.take(ui.ctx(), &timings);
-    }
-    // so does a scroll of the list that moves it (K362, K363: a wheel, the scroll bar's
-    // handle dragged or its groove pressed, the application's scroll; not a press on the
-    // handle that moves nothing), below; the focus leaving the list does not
-    if key_down {
-        state.basic_list_wait = None;
-    }
-    let waited = state.basic_list_wait.is_some_and(|end| now >= end);
-    if waited {
-        state.basic_list_wait = None;
-    }
-    let running = state.basic_list_wait.is_some();
-    let wait_before = state.basic_list_wait;
-    let window = ui.input(|i| i.focused);
-    let ctrl = qt && ui.input(|i| i.modifiers.ctrl);
+    let mut rows: Vec<(usize, egui::Rect)> = Vec::new();
+    let mut labels: Vec<(usize, egui::Rect)> = Vec::new();
+    let mut scroll = egui::style::ScrollStyle::default();
     let frame_response = demo::scoped_container(
         reg,
         ui,
         Role::List,
         RoleVariant::Normal,
         "List",
-        |ui, rows, reg| {
-            let font = egui::TextStyle::Body.resolve(ui.style());
-            let padding = ui.spacing().button_padding;
-            let (row_height, inset, line) = row_metrics(
-                ui,
-                r,
-                ListVariant::Plain,
-                &font,
-                [padding.y, padding.x, padding.y, padding.x],
-                0.0,
-            );
-            let (frame, line_radius) = list_frame(r, ListVariant::Plain, view_state(ui));
-            // the rows inside the frame's padding too, rounded by the radius less it, as
-            // `table::Table` rounds its corners
-            let padded = frame.inner_margin;
-            let inner_radius = (line_radius - f32::from(padded.top.max(padded.left))).max(0.0);
-            let inner = (BASIC_WIDE - frame.total_margin().sum().x).max(0.0);
-            let visible = row_height * LIST_VISIBLE as f32;
-            frame
-                .show(ui, |ui| {
-                    ui.set_width(inner);
-                    demo::no_unstated_edge_fade(ui, r);
-                    let room = ui.max_rect();
-                    // The frame's inside: the scroll area fills it, `visible` tall.
-                    let edges = egui::Rect::from_min_size(room.min, egui::vec2(inner, visible));
-                    // The bar is painted over the frame and not clipped to its arcs, so its track
-                    // stops where its outer side meets them: the groove's, out to the frame's
-                    // line, where it has a fill, else the handle's; epaint clamps the frame's
-                    // radius to half its sides.
-                    let arc = inner_radius.min(0.5 * edges.width().min(edges.height()));
-                    let clear = r
-                        .and_then(|r| demo::drawn_fill(&vertical_track(r, view_state(ui))))
-                        .is_some_and(|fill| fill == egui::Color32::TRANSPARENT);
-                    let scroll = ui.spacing().scroll;
-                    let off = if clear || scroll.floating {
-                        scroll.bar_outer_margin
+        |ui, list, reg| {
+            ui.set_max_width(BASIC_WIDE);
+            scroll = ui.spacing().scroll;
+            let kept_id = egui::Id::unique("basic/list/kept");
+            let height_id = egui::Id::unique("basic/list/height");
+            let (kept, height) = ui.data(|d| {
+                (
+                    d.get_temp::<Option<usize>>(kept_id),
+                    d.get_temp::<f32>(height_id),
+                )
+            });
+            let font = egui::FontSelection::Default.resolve(ui.style());
+            let line = r.map(|r| {
+                let label = r
+                    .list
+                    .item_label(list_query(ListVariant::Plain, NtState::NONE));
+                demo::line_box(r, &label, font.size)
+            });
+            let chosen = state.basic_list;
+            // the list's body a scroll area nested in the page's (`demo::nested_scroll_in`)
+            let show = |ui: &mut egui::Ui| {
+                ui.scope(|ui| {
+                    let mut shown = List::new(ui)
+                        .id_salt("basic/list")
+                        .selection(Selection::Row)
+                        .selected(chosen.as_slice())
+                        .disabled(&[LIST_DISABLED]);
+                    if let Some(height) = height {
+                        shown = shown.height(height);
+                    }
+                    if kept != Some(chosen) {
+                        shown = shown.select(chosen.as_slice());
+                    }
+                    let out = shown.show(LIST_ROWS, |ui, row| {
+                        let text = egui::RichText::new(format!("Item {}", row.saturating_add(1)))
+                            .line_height(line);
+                        let label = list.add(reg, ui, "list item", |ui| {
+                            ui.add(egui::Label::new(text).selectable(false))
+                        });
+                        labels.push((row, label.rect));
+                    });
+                    for (row, response) in &out.rows {
+                        list.record(reg, response, "List row");
+                        rows.push((*row, response.rect));
+                    }
+                    if out.keeps_selection {
+                        state.basic_list = out.selected.first().copied();
+                        ui.data_mut(|d| d.insert_temp(kept_id, state.basic_list));
                     } else {
-                        0.0
-                    };
-                    let end = arc_inset(arc, off);
-                    let track =
-                        egui::Rect::from_x_y_ranges(edges.x_range(), edges.y_range().shrink(end));
-                    // nested in the page's, which a row scrolled to brings the list into view of;
-                    // the list has the focus where one of its rows has it
-                    let area = demo::nested_scroll(ui, |ui| {
-                        let area = egui::ScrollArea::vertical()
-                            .id_salt("basic/list")
-                            .auto_shrink([false, false])
-                            .min_scrolled_height(visible)
-                            .max_height(visible)
-                            .scroll_bar_rect(track);
-                        ui.native_scroll(area, state.basic_list_focused, |ui| {
-                            ui.spacing_mut().item_spacing.y = 0.0;
-                            for i in 0..LIST_ROWS {
-                                let text = format!("Item {}", i.saturating_add(1));
-                                // a disabled row is drawn in the `DISABLED` look, never selected
-                                // (kde-more.md K275 (1))
-                                let dead = i == LIST_DISABLED;
-                                let selected = state.basic_list == Some(i) && !dead;
-                                let focused = state.basic_list_focused;
-                                let lit = demo::rows_focused(ui, focused);
-                                // ringed while the list holds the focus in an active window
-                                let current =
-                                    qt && focused && window && state.basic_list_current == Some(i);
-                                let mut note = None;
-                                let row = rows.add(reg, ui, "List row", |ui| {
-                                    // the disabled row dimmed once: by its label's own disabled
-                                    // colour, else, where that is the resting one (adwaita), by
-                                    // egui's fade of a disabled `Ui`, `colors.disabled_opacity`
-                                    // (platform-facts.md §2.1.6)
-                                    let fade = ui.visuals().disabled_alpha;
-                                    if own_disabled_label {
-                                        ui.visuals_mut().disabled_alpha = 1.0;
-                                    }
-                                    let shown = ui.add_enabled_ui(!dead, |ui| {
-                                        ui.visuals_mut().disabled_alpha = fade;
-                                        list_row(
-                                            ui,
-                                            r,
-                                            (edges, inner_radius),
-                                            &text,
-                                            (selected, lit, current),
-                                            (row_height, inset, line),
-                                            &font,
-                                        )
-                                    });
-                                    ui.visuals_mut().disabled_alpha = fade;
-                                    let (row, label, own) = shown.inner;
-                                    labels_drawn.push(label);
-                                    note = own;
-                                    row
-                                });
-                                if dead {
-                                    dead_row = Some(row.rect);
-                                }
-                                if let Some(note) = note {
-                                    reg.note_last(OWN_ROW, &note);
-                                }
-                                // a press on a row gives the list the focus, as the table's does,
-                                // and makes it current; a right or a middle one as a left one
-                                // (kde-more.md K293: a right press in a list; K300: both in a
-                                // table; K564: the list's middle press); a Ctrl+right or
-                                // a Ctrl+middle click on the selected row deselects it as a
-                                // Ctrl+click (not measured)
-                                let clicked = row.clicked()
-                                    || qt && (row.secondary_clicked() || row.middle_clicked());
-                                // press-only: a left press chooses the row, the others nothing
-                                // (egui-widgets' `table::Look::chosen_by_press`)
-                                let left = ui.input(|i| {
-                                    i.pointer.button_pressed(egui::PointerButton::Primary)
-                                });
-                                if !qt
-                                    && went_down
-                                    && left
-                                    && (row.is_pointer_button_down_on() || clicked)
-                                {
-                                    state.basic_list = Some(i);
-                                    state.basic_list_current = Some(i);
-                                }
-                                // a press and its release in one pass (a tap, a slow frame)
-                                // leave no button held on the row, egui telling a click of it
-                                if qt && (row.is_pointer_button_down_on() || (went_down && clicked))
-                                {
-                                    // a double click's second press: of the same button on
-                                    // the same row, less than the interval after the first
-                                    // and within the distance of it on each axis (K500, K502,
-                                    // K505, K541, K542; K549 to K553)
-                                    if went_down {
-                                        state.basic_list_presses.on(i);
-                                        let button = state.basic_list_presses.double_on(i);
-                                        let left = button == Some(egui::PointerButton::Primary);
-                                        state.basic_list_second = button.is_some();
-                                        // the wait ends interval + 100 ms after the press
-                                        // (K503); a left double click's second press ends it
-                                        // with no scroll (K465, K501), a right or a middle
-                                        // one's leaves the first's running (K552)
-                                        if button.is_none() || left {
-                                            state.basic_list_wait = reveal
-                                                .filter(|_| !left)
-                                                .map(|wait| press_time + wait);
-                                        }
-                                    }
-                                    // the second press, of any button, leaves the current row
-                                    // where it is, where a key moved it since the first too
-                                    // (K504; probe Q13)
-                                    if !state.basic_list_second {
-                                        state.basic_list_current = Some(i);
-                                    }
-                                }
-                                if waited && state.basic_list_current == Some(i) {
-                                    show_whole(ui, row.rect, ui.style().scroll_animation);
-                                }
-                                // asked only where the row has it not: egui's `request_focus`
-                                // puts back the default event filter, which would drop the one
-                                // that keeps the focus at Escape (K381)
-                                // the pointer's press and click of a double click's second
-                                // leave the focus on the current row
-                                let by_pointer = row.clicked_by(egui::PointerButton::Primary)
-                                    || row.secondary_clicked()
-                                    || row.middle_clicked();
-                                let pressed = row.is_pointer_button_down_on();
-                                let second =
-                                    qt && state.basic_list_second && (pressed || by_pointer);
-                                if qt && (pressed || clicked) && !row.has_focus() && !second {
-                                    row.request_focus();
-                                }
-                                second_clicked |= second && by_pointer;
-                                // a key's choice is given the focus and brought into view in the
-                                // key's own frame, as KDE's view paints it in the first frame
-                                // after the key (kde-more.md K569): scrolled at once, and the
-                                // pass laid again while it lays the row out of view, the area
-                                // taking the scroll after it lays its rows (egui 0.38.0
-                                // `src/containers/scroll_area.rs`, `ScrollArea::begin`)
-                                let mut unmade =
-                                    asked == Some(i) && whole_delta(ui, row.rect).is_some();
-                                if chosen == Some(i) && !row.has_focus() {
-                                    row.request_focus();
-                                    let at_once = egui::style::ScrollAnimation::none();
-                                    unmade |= show_whole(ui, row.rect, at_once);
-                                }
-                                if unmade {
-                                    ui.ctx()
-                                        .request_discard("the Basic list's key scrolls to a row");
-                                }
-                                // a click chooses the row; a Ctrl+click on the selected row
-                                // takes the selection away, the row kept current, as a
-                                // `QListWidget`'s (kde-more.md K271); a double click's second
-                                // of any button changes nothing more, a Ctrl double click
-                                // deselecting once (K447; probe Q13), the second press timed as
-                                // above
-                                if qt && clicked && !second && chosen != Some(i) {
-                                    state.basic_list = if ctrl && state.basic_list == Some(i) {
-                                        None
-                                    } else {
-                                        Some(i)
-                                    };
-                                }
-                                rows_drawn.push(row);
-                            }
-                        })
-                    });
-                    // egui takes the focus from the current row at the click of a double
-                    // click's second press on another (`SurrenderFocusOn::Clicks`), where KDE's
-                    // view keeps it and the current item (K560)
-                    if second_clicked
-                        && let Some(row) = state.basic_list_current.and_then(|i| rows_drawn.get(i))
-                        && !row.has_focus()
-                    {
-                        row.request_focus();
-                    }
-                    // a press on the bar or on the disabled row gives the list the focus and
-                    // leaves the current item and the selection as they were (kde-more.md K273
-                    // (2), K274 (6), K276 (3), (4)): the focus on its row that has it, else the
-                    // selected one, else the current one, else the first that is not disabled
-                    let held = rows_drawn.iter().find(|row| row.has_focus());
-                    let at_rest = state.basic_list.or(state.basic_list_current);
-                    let at_rest = at_rest
-                        .and_then(|i| rows_drawn.get(i))
-                        .filter(|r| r.enabled());
-                    let first = || rows_drawn.iter().find(|row| row.enabled());
-                    let any_pressed = ui.input(|i| i.pointer.any_pressed());
-                    if let Some(row) = held.or(at_rest).or_else(first).filter(|_| qt) {
-                        native_theme_egui::scroll_bar_focuses_view(ui, area.id, row.id);
-                        let dead_pressed = any_pressed
-                            && dead_row.is_some_and(|dead| {
-                                ui.rect_contains_pointer(dead.intersect(area.inner_rect))
-                            });
-                        let key = area.id.with("disabled row");
-                        native_theme_egui::press_focuses_view(ui, key, row.id, dead_pressed);
-                    }
-                    let held = rows_drawn.iter().find(|row| row.has_focus());
-                    let focused = held.is_some() && window;
-                    let mut enabled = rows_drawn.iter().filter(|row| row.enabled());
-                    if let (Some(first), Some(last)) = (enabled.next(), enabled.next_back()) {
-                        let stops = (first.id, last.id);
-                        ui.data_mut(|d| d.insert_temp(stops_id, stops));
-                    }
-                    // Escape leaves the list the focus, the current item and the selection, as
-                    // KDE's list in a window (K381), where egui would take the focus away; the
-                    // key is not consumed, so a dialog around the list would close (K445)
-                    if let Some(row) = held.filter(|_| qt) {
-                        let escape = egui::EventFilter {
-                            escape: true,
-                            ..Default::default()
-                        };
-                        ui.memory_mut(|m| m.set_focus_lock_filter(row.id, escape));
-                    }
-                    // the list taking the focus otherwise than by a press (a Tab or Shift+Tab
-                    // into it, the window activated) with no current item makes the first row
-                    // that is not disabled current, unselected (kde-more.md K271, K275 (2)); a
-                    // press, which gives the focus in the pass after it, leaves the current item
-                    // to the row pressed, and none where it was elsewhere; a key's focus goes on
-                    // to the current row, where the keys act (kde-more.md K271)
-                    let pressed = any_pressed && ui.rect_contains_pointer(edges);
-                    let pressed_before = std::mem::replace(&mut state.basic_list_pressed, pressed);
-                    if qt && focused && !state.basic_list_focused && !pressed && !pressed_before {
-                        let first = (0..LIST_ROWS).find(|&row| row != LIST_DISABLED);
-                        if state.basic_list_current.is_none() {
-                            state.basic_list_current = first;
+                        let clicked = out.clicked.map(|(row, _)| row);
+                        if let Some(row) = out.chosen_by_press.or(clicked) {
+                            state.basic_list = Some(row);
                         }
-                        let by_key = held
-                            .is_some_and(|row| native_theme_egui::focus_by_key(ui.ctx(), row.id));
-                        if by_key
-                            && let Some(row) =
-                                state.basic_list_current.and_then(|i| rows_drawn.get(i))
-                            && row.enabled()
-                            && !row.has_focus()
-                        {
-                            row.request_focus();
-                            row.scroll_to_me(None);
+                        ui.data_mut(|d| d.remove_temp::<Option<usize>>(kept_id));
+                    }
+                    if let Some((_, first)) = rows.first() {
+                        let want = first.height() * LIST_VISIBLE as f32;
+                        // egui lays each row's edges out on its grid
+                        let grid = egui::emath::GUI_ROUNDING * LIST_VISIBLE as f32;
+                        if height.is_none_or(|height| (height - want).abs() > grid) {
+                            ui.data_mut(|d| d.insert_temp(height_id, want));
+                            ui.ctx().request_discard("the Basic list's rows' height");
                         }
                     }
-                    if std::mem::replace(&mut state.basic_list_focused, focused) != focused {
-                        ui.ctx().request_repaint();
-                    }
-                    // one page: the rows the view's height holds whole less one (kde-more.md
-                    // K275 (3)), from a view scrolled part of a row too (K472: 5 of 6.5, as
-                    // at a whole-row scroll), a row's stride its height and the gap under it;
-                    // with one row, the rows drawn
-                    let whole = match (rows_drawn.first(), rows_drawn.get(1)) {
-                        (Some(a), Some(b)) if b.rect.top() > a.rect.top() => {
-                            let stride = b.rect.top() - a.rect.top();
-                            let gap = stride - a.rect.height();
-                            let height = area.inner_rect.height() + gap + laid_off(ui);
-                            (height / stride).floor() as usize
-                        }
-                        _ => rows_drawn.len(),
-                    };
-                    state.basic_list_page = whole.saturating_sub(1);
-                    // a move a pixel can show: egui works a pressed handle's offset out again
-                    // from the pointer, which seldom keeps its last bits where nothing moves
-                    // (egui-0.38.0 `src/containers/scroll_area.rs`, `Prepared::end`); moves
-                    // under that a pass add up from the place the last one it showed left, or
-                    // from the press
-                    let offset = area.state.clamped_offset().y;
-                    let before = state.basic_list_offset.replace(offset);
-                    let from = state.basic_list_moved_from.or(before);
-                    let pixel = 0.5 / ui.pixels_per_point();
-                    let moved = from.is_some_and(|from| (from - offset).abs() >= pixel);
-                    // not a scroll still moving at the press, egui's smoothing of a wheel's
-                    // notch or an animated scroll, until the list stands still or the user
-                    // scrolls it again (review S, question (a))
-                    let started =
-                        state.basic_list_wait.is_some() && state.basic_list_wait != wait_before;
-                    let (user, smoothing) = ui.input(|i| {
-                        let wheel = i
-                            .events
-                            .iter()
-                            .any(|event| matches!(event, egui::Event::MouseWheel { .. }));
-                        let dragged = i.pointer.any_down() && i.pointer.delta() != egui::Vec2::ZERO;
-                        (
-                            wheel || dragged || i.pointer.any_pressed(),
-                            i.is_scrolling(),
-                        )
-                    });
-                    state.basic_list_coasting =
-                        (moved || smoothing) && (started || state.basic_list_coasting && !user);
-                    if running && moved && !started && !state.basic_list_coasting {
-                        state.basic_list_wait = None;
-                    }
-                    if moved || started || from.is_none() {
-                        state.basic_list_moved_from = Some(offset);
-                    }
-                    bar = scroll_bar(ui, r, &area, room, track.y_range());
                 })
-                .response
+            };
+            demo::nested_scroll_in(ui, show, |inner| inner.response.rect).response
         },
     );
-    if let Some(end) = state.basic_list_wait {
-        ui.ctx()
-            .request_repaint_after_secs((end - now).max(0.0) as f32);
-    }
-    if let Some((groove, thumb)) = bar {
+    if let Some((groove, thumb)) = scroll_bar(ui, r, &scroll, frame_response.rect, &rows) {
         reg.place(ui, "basic.list.scrollbar", groove);
         reg.place(ui, "basic.list.scrollbar.thumb", thumb);
     }
     reg.tag("basic.list.frame", &frame_response);
-    for (i, (row, label)) in rows_drawn
-        .iter()
-        .zip(&labels_drawn)
-        .take(LIST_VISIBLE)
-        .enumerate()
-    {
-        let id = format!("basic.list.row_{}", i.saturating_add(1));
-        reg.place(ui, &id, row.rect);
-        reg.place(ui, &format!("{id}.text"), *label);
-    }
-}
-
-/// Scrolls the scroll area whose content `ui` is the least that shows `rect` whole, its edge at
-/// the view's, as KDE's view stands (kde-more.md K298), and nothing where it is whole in view; a
-/// row taller than the view with its top at the view's top, from above and from below (K540):
-/// `Response::scroll_to_me` would keep the area's own `item_spacing` between them
-/// (`egui-0.38.0/src/containers/scroll_area.rs`, `Prepared::end`), the scroll bar role's, which
-/// the rows' own spacing does not change. By `animation`; whether it scrolled.
-fn show_whole(ui: &egui::Ui, rect: egui::Rect, animation: egui::style::ScrollAnimation) -> bool {
-    let Some(delta) = whole_delta(ui, rect) else {
-        return false;
-    };
-    let down = egui::Vec2 {
-        y: delta,
-        ..egui::Vec2::ZERO
-    };
-    ui.scroll_with_delta_animation(down, animation);
-    true
-}
-
-/// The scroll down that shows `rect` whole in the view of `ui` as [`show_whole`] makes it; none
-/// where it is shown so.
-fn whole_delta(ui: &egui::Ui, rect: egui::Rect) -> Option<f32> {
-    let view = ui.clip_rect();
-    let half = 0.5 / ui.pixels_per_point();
-    if rect.height() > view.height() {
-        ((rect.top() - view.top()).abs() >= half).then(|| view.top() - rect.top())
-    } else if rect.top() < view.top() && rect.bottom() < view.bottom() {
-        Some(view.top() - rect.top())
-    } else if rect.bottom() > view.bottom() && rect.top() > view.top() {
-        Some(view.bottom() - rect.bottom())
-    } else {
-        None
-    }
-}
-
-/// The nearest row to `target` that is not the disabled row `dead`, from `target` back toward
-/// `from`, `from` left out; none where there is none.
-fn short_of(target: usize, from: usize, dead: usize) -> Option<usize> {
-    let enabled = |row: &usize| *row != dead;
-    if target > from {
-        (from.saturating_add(1)..=target).rev().find(enabled)
-    } else {
-        (target..from).find(enabled)
-    }
-}
-
-/// The keys of a list on its current item `current` (kde-more.md K271, a `QListWidget`'s), each
-/// taken from egui's input so no row acts on it too, an arrow's move of egui's focus called
-/// off: Down and Up to the next row below and above that is not disabled (kde-more.md K274 (6),
-/// K275 (2)); PageDown and PageUp `page` rows further, the rows wholly in view less one (K275
-/// (3)), Home and End to the first and the last row, each where that row is disabled to the
-/// nearest one short of it that is not (KDE's list does nothing there, a defect not copied: the
-/// connector README's Limits); Space keeps it, on a disabled row choosing nothing (K275 (5)),
-/// each choosing the row it leaves current; with Ctrl each key reaches the row it reaches
-/// without and turns that row's selection over, as a row-selecting table does (the design
-/// ruling's T6): Ctrl+Space on the current row (kde-more.md K273 (4)), Ctrl+Down and Ctrl+Up
-/// onto another row, which they select (K277), and Ctrl with PageDown, PageUp, Home or End onto
-/// another row, as without Ctrl (K290); at an edge a key changes nothing, and
-/// Left and Right with a current item change nothing, egui's focus staying (kde-more.md K282). With
-/// no current item every moving key makes the first row that is not disabled current and chooses
-/// it (K277), Left and Right too, with Ctrl (K293) and without, and Ctrl+PageUp and Ctrl+PageDown
-/// as the plain ones (kde-more.md K349: the second row where the first is disabled), and Space
-/// and Ctrl+Space do nothing. The keys act in the order they were pressed; one with Alt or the
-/// Mac's Command held is left to the application; Shift is ignored, a key with it acting as the
-/// key alone (K282). `dead` is the
-/// list's disabled row ([`LIST_DISABLED`]). The row the last key chose, and whether Ctrl was held
-/// for it.
-pub(crate) fn list_keys(
-    ui: &egui::Ui,
-    current: &mut Option<usize>,
-    page: usize,
-    dead: usize,
-) -> Option<(usize, bool)> {
-    use egui::Key;
-    let last = LIST_ROWS.saturating_sub(1);
-    // Left and Right make the first row current where none is, and do nothing where one is,
-    // egui's move of the focus to the widget beside the list called off (kde-more.md K282)
-    let taken = |key: Key, modifiers: egui::Modifiers| {
-        let moving = matches!(
-            key,
-            Key::ArrowDown
-                | Key::ArrowUp
-                | Key::PageDown
-                | Key::PageUp
-                | Key::Home
-                | Key::End
-                | Key::ArrowLeft
-                | Key::ArrowRight
-        );
-        let free = !modifiers.alt && !modifiers.mac_cmd;
-        free && (key == Key::Space || moving)
-    };
-    let keys = ui.input_mut(|i| {
-        let mut keys = Vec::new();
-        i.events.retain(|event| match event {
-            egui::Event::Key {
-                key,
-                pressed: true,
-                modifiers,
-                ..
-            } if taken(*key, *modifiers) => {
-                keys.push((*key, modifiers.ctrl));
-                false
-            }
-            _ => true,
-        });
-        keys
-    });
-    let moving = keys.iter().any(|&(key, _)| key != Key::Space);
-    if moving && !ui.input(|i| i.key_pressed(Key::Tab)) {
-        ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
-    }
-    let mut chosen = None;
-    let enabled = |row: &usize| *row != dead;
-    let page = page.max(1);
-    for (key, ctrl) in keys {
-        let to = match (*current, key) {
-            (None, Key::Space) => None,
-            (None, _) => (0..=last).find(enabled),
-            (Some(row), Key::ArrowDown) => (row.saturating_add(1)..=last).find(enabled),
-            (Some(row), Key::ArrowUp) => (0..row).rev().find(enabled),
-            (Some(row), Key::PageDown) => short_of(row.saturating_add(page).min(last), row, dead),
-            (Some(row), Key::PageUp) => short_of(row.saturating_sub(page), row, dead),
-            (Some(row), Key::Home) => short_of(0, row, dead),
-            (Some(row), Key::End) => short_of(last, row, dead),
-            (Some(row), _) => Some(row).filter(enabled),
-        };
-        let Some(to) = to else {
-            continue;
-        };
-        if key == Key::Space || Some(to) != *current {
-            *current = Some(to);
-            chosen = Some((to, ctrl));
+    for (places, suffix) in [(rows, ""), (labels, ".text")] {
+        for (row, rect) in places.into_iter().filter(|(row, _)| *row < LIST_VISIBLE) {
+            let id = format!("basic.list.row_{}{suffix}", row.saturating_add(1));
+            reg.place(ui, &id, rect);
         }
     }
-    chosen
-}
-
-/// How far in from an edge of a rounded rectangle's inside, of radius `inner`, a square end lying
-/// `off` in from the adjacent edge meets the corner's arc: none where it lies past the arc.
-fn arc_inset(inner: f32, off: f32) -> f32 {
-    let off = off.max(0.0);
-    if off >= inner {
-        return 0.0;
-    }
-    let along = (off * (2.0 * inner - off)).max(0.0).sqrt();
-    (inner - along).max(0.0)
 }
 
 /// `scrollbar.track` of a vertical bar in `state`.
@@ -2958,30 +2118,37 @@ fn vertical_track(r: &ResolvedTheme, state: NtState) -> native_theme::PartStyle 
         .track(native_theme::StyleQuery::new(state).orientation(vertical))
 }
 
-/// Where a vertical `ScrollArea` of `ui` whose output is `area`, laid out in `room`, its bar on
-/// `track` (`ScrollArea::scroll_bar_rect`), painted its solid bar at rest (egui-0.38.0
-/// `src/containers/scroll_area.rs`, `Prepared::end`, `calculate_handle_rect`): the groove from
-/// the content's right edge to `room`'s, as tall as the track, and the thumb across the groove
-/// less the bar's inner and outer margins, as long as the view's share of the content, measured
-/// on the track, and at least `handle_min_length`, at the track's top while nothing is scrolled.
-/// `native_scroll` moves the thumb across to the middle of what the line of the theme `r`'s track
-/// leaves of the groove, on whole physical pixels. `None` for a floating bar, which is not shown at rest.
+/// Where the list whose frame is `frame`, its rows `rows` laid in view (each its number and its
+/// rectangle), paints its solid bar, `style`'s, at rest (egui-0.38.0
+/// `src/containers/scroll_area.rs`, `Prepared::end`, `calculate_handle_rect`): the groove at the
+/// right of the frame's inside ([`list_frame`]), as tall as it, and the thumb across the groove
+/// less the bar's inner and outer margins, as long as the view's share of the rows, measured on
+/// the groove, and at least `handle_min_length`, at the groove's top while nothing is scrolled.
+/// The crate's list moves the thumb across to the middle of what the line of the theme `r`'s
+/// track leaves of the groove, on whole physical pixels. `None` for a floating bar, which is not
+/// shown at rest, and with no row laid.
 fn scroll_bar(
     ui: &egui::Ui,
     r: Option<&ResolvedTheme>,
-    area: &egui::scroll_area::ScrollAreaOutput<()>,
-    room: egui::Rect,
-    track: egui::Rangef,
+    style: &egui::style::ScrollStyle,
+    frame: egui::Rect,
+    rows: &[(usize, egui::Rect)],
 ) -> Option<(egui::Rect, egui::Rect)> {
-    let style = &ui.spacing().scroll;
     if style.floating {
         return None;
     }
-    let view = area.inner_rect;
-    let groove = egui::Rect::from_x_y_ranges(view.right()..=room.right(), track);
-    let cross = (view.right() + style.bar_inner_margin)..=(room.right() - style.bar_outer_margin);
-    let content = area.content_size.y;
-    let offset = area.state.clamped_offset().y;
+    let (first, top) = rows.first()?;
+    let (last, bottom) = rows.last()?;
+    let (edges, _) = list_frame(r, ListVariant::Plain, view_state(ui));
+    let view = frame - edges.total_margin();
+    let left = view.right() - style.allocated_width();
+    let groove = view.with_min_x(left);
+    let track = groove.y_range();
+    let cross = (left + style.bar_inner_margin)..=(view.right() - style.bar_outer_margin);
+    let laid = last.saturating_sub(*first).saturating_add(1) as f32;
+    let row = (bottom.bottom() - top.top()) / laid;
+    let content = row * LIST_ROWS as f32;
+    let offset = view.top() + row * *first as f32 - top.top();
     let from_content = |at: f32| egui::remap_clamp(at, 0.0..=content, track.min..=track.max);
     let length =
         (from_content(offset + view.height()) - from_content(offset)).max(style.handle_min_length);
@@ -3000,204 +2167,6 @@ fn scroll_bar(
     thumb.max.x += left.midpoint(-right);
     let thumb = egui::emath::GuiRounding::round_to_pixels(thumb, ui.pixels_per_point());
     Some((groove, thumb))
-}
-
-/// How far an edge the list's scroll area lays may stand from where it is meant to: the area lays
-/// the rows out on whole pixels and then on egui's layout grid
-/// (`egui/src/containers/scroll_area.rs:797-803`; `emath/src/gui_rounding.rs:58-70`), which moves
-/// each edge by at most half a pixel and half a grid step from the frame's inside: half a point
-/// under a 0.5 pt line at one pixel per point. A row is far taller, and a solid bar's groove far
-/// wider, than that.
-fn laid_off(ui: &egui::Ui) -> f32 {
-    0.5 / ui.pixels_per_point() + 0.5 * egui::emath::GUI_ROUNDING
-}
-
-/// What the list's view, `ui`'s clip, shows of `b`, a box across a row, rounded by `inner`, the
-/// frame's inner radius, at each corner where it meets a corner of `edges`, the frame's inside,
-/// square elsewhere; `None` where the view shows none of it.
-fn in_view(
-    ui: &egui::Ui,
-    b: egui::Rect,
-    (edges, inner): (egui::Rect, f32),
-) -> Option<(egui::Rect, egui::CornerRadius)> {
-    let view = ui.clip_rect();
-    let shown = egui::Rect::from_x_y_ranges(
-        b.x_range(),
-        b.top().max(view.top())..=b.bottom().min(view.bottom()),
-    );
-    if !shown.is_positive() {
-        return None;
-    }
-    let off = laid_off(ui);
-    let meets = |a: f32, b: f32| (a - b).abs() <= off;
-    let top = meets(shown.top(), edges.top());
-    let bottom = meets(shown.bottom(), edges.bottom());
-    let left = meets(shown.left(), edges.left());
-    let right = meets(shown.right(), edges.right());
-    let corners = inner_corners(
-        inner,
-        [top && left, top && right, bottom && left, bottom && right],
-    );
-    Some((shown, corners))
-}
-
-/// One list row across the list, `height` tall, its text `inset` in, one `line` tall and
-/// centred vertically, in its [`RowLook`]: first the row's own fill where the theme states one,
-/// across the row as the view shows it ([`in_view`]); then its highlight, the row inset by the
-/// highlight's margin ([`RowLook::highlight_box`]); where the highlight's corners are stated,
-/// the whole box is filled and outlined, rounded by them, and the scroll area's clip, the view,
-/// cuts it, as Breeze clips a row to the view; elsewhere what the view shows of the box is
-/// ([`in_view`]); over it, where the row is the current item of the list holding the focus in
-/// an active window (`current`), `list.item_focus` asked with the highlight's flags and
-/// `FOCUSED`, `FOCUS_VISIBLE` too where a key gave the focus ([`paint_item_focus`]; kde-more.md
-/// K267: under kde-breeze dark a 1 px #23262a line on an unselected row alone), round the row
-/// less the part's margin: no row of the list carries a leading icon, so the box is the whole
-/// row. `focused`: whether the rows are a focused list's ([`demo::rows_focused`]). Its
-/// response, its text's rectangle, and its *Not themeable* line where egui's own row gives it a
-/// property.
-fn list_row(
-    ui: &mut egui::Ui,
-    r: Option<&ResolvedTheme>,
-    (edges, inner): (egui::Rect, f32),
-    text: &str,
-    (selected, focused, current): (bool, bool, bool),
-    (height, inset, line): (f32, f32, f32),
-    font: &egui::FontId,
-) -> (egui::Response, egui::Rect, Option<String>) {
-    let size = egui::vec2(ui.available_width(), height);
-    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));
-    let look = RowLook::of(
-        ui,
-        r,
-        ListVariant::Plain,
-        (selected, focused),
-        Some(&response),
-    );
-    // The row first, square across its whole rectangle as Breeze paints it, then its highlight.
-    if let Some(fill) = look.row
-        && let Some((shown, corners)) = in_view(ui, rect, (edges, inner))
-    {
-        ui.painter().rect_filled(shown, corners, fill);
-    }
-    let lit = look.highlight_box(rect);
-    let drawn = look.fill.is_some() || look.stroke.width > 0.0;
-    if drawn && let Some(radius) = look.corners {
-        let corners = to_corner_radius(egui::CornerRadius::ZERO, radius);
-        if let Some(fill) = look.fill {
-            ui.painter().rect_filled(lit, corners, fill);
-        }
-        if look.stroke.width > 0.0 {
-            ui.painter()
-                .rect_stroke(lit, corners, look.stroke, egui::StrokeKind::Inside);
-        }
-    } else if drawn && let Some((shown, corners)) = in_view(ui, lit, (edges, inner)) {
-        if let Some(fill) = look.fill {
-            ui.painter().rect_filled(shown, corners, fill);
-        }
-        // The row's outline on the fill's shape, inside it, as Breeze's line is
-        // (`egui-0.37.0/src/painter.rs:406-414`, `epaint-0.37.0/src/stroke.rs:102-111`), clipped
-        // to the view as the fill is: a row partly scrolled out draws no line along the view's
-        // edge. The line is on the fill's shape, its arcs on the fill's; on a side the view cuts
-        // the clip stops one line width short of the fill, so the line along that edge is not
-        // drawn.
-        let stroke = look.stroke;
-        if stroke.width > 0.0 {
-            let short = |cut: bool| if cut { stroke.width } else { 0.0 };
-            let clip = egui::Rect::from_x_y_ranges(
-                shown.x_range(),
-                shown.top() + short(lit.top() < shown.top())
-                    ..=shown.bottom() - short(lit.bottom() > shown.bottom()),
-            );
-            ui.painter().with_clip_rect(clip).rect_stroke(
-                shown,
-                corners,
-                stroke,
-                egui::StrokeKind::Inside,
-            );
-        }
-    }
-    // The current item of the focused list over the highlight, whatever gave the focus, with
-    // `FOCUS_VISIBLE` where a key gave it (kde-more.md K267).
-    if let Some(r) = r
-        && current
-    {
-        let held = ui.memory(egui::Memory::focused);
-        let mut flags = NtState::FOCUSED;
-        if held.is_some_and(|held| native_theme_egui::focus_by_key(ui.ctx(), held)) {
-            flags = flags.union(NtState::FOCUS_VISIBLE);
-        }
-        let part = r
-            .list
-            .item_focus(list_query(ListVariant::Plain, look.state.union(flags)));
-        paint_item_focus(ui, &part, rect);
-    }
-    let label = paint_cell_text(ui, text, font, look.text, (rect, inset, line), None);
-    (response, label, look.own_note())
-}
-
-/// `list.item_focus`'s fill and line, `part` asked for the current item, in the row `row` less
-/// its margin on each side the theme states it, rounded by its corners; nothing where it states
-/// neither.
-fn paint_item_focus(ui: &egui::Ui, part: &native_theme::PartStyle, row: egui::Rect) {
-    let fill = demo::drawn_fill(part);
-    let pen = demo::stated_pen(part).filter(|pen| pen.width > 0.0);
-    if fill.is_none() && pen.is_none() {
-        return;
-    }
-    let side = |bit: PartStated, v: f32| part.stated.contains(bit).then_some(v);
-    let m = &part.margin;
-    let mut ring = row;
-    if let Some(top) = side(PartStated::MARGIN_TOP, m.top) {
-        ring.min.y += top;
-    }
-    if let Some(right) = side(PartStated::MARGIN_RIGHT, m.right) {
-        ring.max.x -= right;
-    }
-    if let Some(bottom) = side(PartStated::MARGIN_BOTTOM, m.bottom) {
-        ring.max.y -= bottom;
-    }
-    if let Some(left) = side(PartStated::MARGIN_LEFT, m.left) {
-        ring.min.x += left;
-    }
-    ring.max = ring.max.max(ring.min);
-    let corners = native_theme_egui::radius_of(part).map_or(egui::CornerRadius::ZERO, |radius| {
-        to_corner_radius(egui::CornerRadius::ZERO, radius)
-    });
-    if let Some(fill) = fill {
-        ui.painter().rect_filled(ring, corners, fill);
-    }
-    if let Some(pen) = pen {
-        ui.painter()
-            .rect_stroke(ring, corners, pen, egui::StrokeKind::Inside);
-    }
-}
-
-/// `text` painted in `font` and `colour`, one `line` tall, `inset` in from `rect`'s left and
-/// centred on its height; where `room` is given, a text wider than it cut short with egui's
-/// ellipsis, as egui lays a label under `TextWrapMode::Truncate` (egui-0.37.0
-/// `src/widget_text.rs`, `WidgetText::into_galley`; epaint-0.37.0
-/// `src/text/text_layout_types.rs`, `TextWrapping::truncate_at_width`); its rectangle.
-fn paint_cell_text(
-    ui: &egui::Ui,
-    text: &str,
-    font: &egui::FontId,
-    colour: egui::Color32,
-    (rect, inset, line): (egui::Rect, f32, f32),
-    room: Option<f32>,
-) -> egui::Rect {
-    let mut job = egui::text::LayoutJob::simple_singleline(text.to_string(), font.clone(), colour);
-    if let Some(section) = job.sections.first_mut() {
-        section.format.line_height = Some(line);
-    }
-    if let Some(room) = room {
-        job.wrap = egui::text::TextWrapping::truncate_at_width(room.max(0.0));
-    }
-    let galley = ui.fonts_mut(|f| f.layout_job(job));
-    let at = egui::pos2(rect.left() + inset, rect.center().y - 0.5 * line);
-    let cell = egui::Rect::from_min_size(at, egui::vec2(galley.size().x, line));
-    ui.painter().galley(at, galley, colour);
-    cell
 }
 
 /// The table: a header and two rows, the second selected, `BASIC_WIDE` across, the two columns

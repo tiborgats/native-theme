@@ -194,7 +194,8 @@ pub(crate) struct PaletteState {
     pub query: String,
     /// The highlighted row, counted across the groups among the rows the query keeps: the
     /// first when the palette opens and whenever the query changes, as gpui-component's
-    /// `Command` (gpui-component 0.9.1 `src/command/state.rs:441-450`).
+    /// `Command` (gpui-component 0.9.1 `src/command/state.rs:441-450`); then the one the keys or
+    /// the moving pointer came to last.
     pub selected: usize,
 }
 
@@ -600,10 +601,10 @@ pub(crate) fn toggle_checked(r: Option<&native_theme::ResolvedTheme>) -> ToggleO
 /// text stroke, egui-0.37.0 `src/theme/default_style.rs`) and draws the image alike in every
 /// state (`Button::image_tint_follows_text_color` is off by default, `src/widgets/button.rs`),
 /// so the plain query's answer holds wherever it is stated, a colour stated at rest holding in
-/// every state no rule states one for (0.8.0 spec §10, rule 0). `None` where it states none, and
-/// the icon keeps the colour it loads in, never the label's. The Pages menu's caret, a flat
+/// every state no rule states one for (0.8.0 spec §10, rule 0). `None` where it states none: the
+/// toggle's icon then takes the label's ([`toggle_label_colour`]). The Pages menu's caret, a flat
 /// button's icon that is never checked, takes it closed, in the state of the menu button's previous
-/// response ([`page_tabs`]).
+/// response ([`page_tabs`]), and where it is `None` the text colour it loads in.
 pub(crate) fn toggle_icon_colour(
     r: Option<&native_theme::ResolvedTheme>,
     open: bool,
@@ -627,6 +628,69 @@ pub(crate) fn toggle_icon_colour(
     icon.stated
         .contains(IconStated::COLOR)
         .then(|| demo::icon_colour(&icon))
+}
+
+/// The colour the side-panel toggle, `open` or not, letters a label in, in the state
+/// `(hovered, pressed)` of its previous response, as the widgets crate's flat button does
+/// (`native_theme_egui_widgets::button::Button`): while on, the colour a rule of the installed
+/// 0.8.0 theme states for `CHECKED` in that state or at rest, else egui's selected button's, on
+/// whose fill the toggle then stands (material-3 states no checked flat button); while off,
+/// `button.label(<state>; variant=Flat).color`, else the scope's own for the state. The toggle's
+/// icon takes it where the theme states no icon colour ([`toggle_icon_colour`]), as the gpui and
+/// iced showcases' toggles draw theirs.
+pub(crate) fn toggle_label_colour(
+    ui: &egui::Ui,
+    open: bool,
+    (hovered, pressed): (bool, bool),
+) -> egui::Color32 {
+    use native_theme::ButtonQuery;
+    use native_theme_egui::{state_text_color_of, text_color_of};
+    let variant = if open {
+        RoleVariant::Selected
+    } else {
+        RoleVariant::Normal
+    };
+    let mut style = (**ui.style()).clone();
+    if let Some(modifier) = native_theme_egui::role_modifier(ui, Role::Button, variant) {
+        modifier.apply(&mut style);
+    }
+    let mut visuals = style.visuals;
+    let scheme = ui.ctx().theme();
+    let state = if pressed {
+        WidgetState::HOVER | WidgetState::PRESSED
+    } else if hovered {
+        WidgetState::HOVER
+    } else {
+        WidgetState::NONE
+    };
+    let stated = demo::value(ui, |r| {
+        let _ = native_theme_egui::flat_button(r, scheme, &mut visuals);
+        let label = |state, asked| {
+            let query = ButtonQuery::flat().with_state(state);
+            r.button.label(query.asking(asked))
+        };
+        if open {
+            let on = WidgetState::CHECKED;
+            let rest = state_text_color_of(&label(on, on));
+            let own = label(on | state, on);
+            let ruled = rest.is_some() || state_text_color_of(&own).is_some();
+            text_color_of(&own).filter(|_| ruled).or(rest)
+        } else if state == WidgetState::NONE {
+            text_color_of(&label(state, state))
+        } else {
+            None
+        }
+    })
+    .flatten();
+    stated.unwrap_or(if open {
+        visuals.selection.stroke.color
+    } else if pressed {
+        visuals.widgets.active.text_color()
+    } else if hovered {
+        visuals.widgets.hovered.text_color()
+    } else {
+        visuals.widgets.inactive.text_color()
+    })
 }
 
 /// The notes naming the checked colours and outline `r` states for the side-panel toggle while
@@ -753,11 +817,14 @@ const DRAWN_BY_WIDGET: &str = "native-theme-egui-widgets button::Button";
 
 /// A Ghost button, as the gpui showcase's toolbar and status-bar buttons are (parity rule R4),
 /// for a `Ui` made Ghost with `demo::ghost`: unframed at rest (`frame_when_inactive(false)`) and
-/// filled on hover. Its icon where the set has one, else its tooltip's text as its label, as
-/// gpui's (`showcase-gpui/demo.rs:1367-1370`).
-fn ghost_button(image: Option<egui::Image<'static>>, label: &'static str) -> egui::Button<'static> {
+/// filled on hover. Its icon in its square (`demo::in_icon_square`) where the set has one, else
+/// its tooltip's text as its label, as gpui's (`showcase-gpui/demo.rs`).
+fn ghost_button(
+    image: Option<(egui::Image<'static>, f32)>,
+    label: &'static str,
+) -> egui::Button<'static> {
     match image {
-        Some(image) => egui::Button::image(image),
+        Some((image, size)) => egui::Button::new(demo::in_icon_square(image, size)),
         None => egui::Button::new(label),
     }
     .frame_when_inactive(false)
@@ -812,7 +879,16 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, shrink: f32) {
     let gap_unstated = toolbar_gap_unstated(ui);
     let toolbar_row = |ui: &mut egui::Ui, bar: demo::Applied, registry: &mut Registry| {
         fit_row(ui, shrink);
-        ui.horizontal(|ui| {
+        // egui centres each widget in the row as high as it is when the widget is laid, so a
+        // label before a taller icon button would stand above its middle: the row starts at the
+        // tallest button's height of the last pass
+        let tallest_key = egui::Id::unique(("chrome state", "chrome.toolbar tallest"));
+        let kept = ui.ctx().data(|d| d.get_temp::<f32>(tallest_key));
+        let bar_height = ui.spacing().interact_size.y;
+        let laid = bar_height.max(kept.unwrap_or_default());
+        ui.spacing_mut().interact_size.y = laid;
+        let mut tallest = 0.0_f32;
+        let row = ui.horizontal(|ui| {
             // `TOOLBAR_GAP` where the theme states neither gap, at the chrome's toolbar alone:
             // the Basic page's icon row keeps the scope's own, as gpui's has no constant.
             if gap_unstated {
@@ -865,8 +941,9 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, shrink: f32) {
                             bar.add(registry, ui, kind, |ui| {
                                 // framed at rest where the theme fills it at rest, at least the
                                 // tool button's least size where stated
-                                let button = demo::tool_least_size(ghost_button(image, label), r)
-                                    .frame_when_inactive(filled);
+                                let button = ghost_button(image.zip(icon_size), label);
+                                let button =
+                                    demo::tool_least_size(button, r).frame_when_inactive(filled);
                                 let r = ui.add(button);
                                 r.widget_info(|| {
                                     egui::WidgetInfo::labeled(egui::Role::Button, true, label)
@@ -878,6 +955,7 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, shrink: f32) {
                     })
                 };
                 demo::remember_state(ui, key, was, &response);
+                tallest = tallest.max(demo::tool_box_height(response.rect, r, pushed));
                 if pushed {
                     registry.pushed_tool_last(RoleVariant::Normal);
                 } else {
@@ -904,8 +982,15 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, shrink: f32) {
                 x: ui.available_width(),
                 ..egui::Vec2::ZERO
             });
-        })
-        .response
+        });
+        if kept != Some(tallest) {
+            ui.ctx().data_mut(|d| d.insert_temp(tallest_key, tallest));
+        }
+        if bar_height.max(tallest) != laid {
+            ui.ctx()
+                .request_discard("the toolbar's buttons are centred in the tallest one's row");
+        }
+        row.response
     };
     let row = demo::scoped_container(
         registry,
@@ -1031,25 +1116,23 @@ pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
             // The toggle's icon, where the theme states its size and the set has it; without
             // one the toggle is its label, whose button egui sizes itself. It loads in the
             // colour the theme states for it ([`toggle_icon_colour`]) in the state of the
-            // toggle's previous response, else in the bar's text.
+            // toggle's previous response, else in the one it letters a label in there
+            // ([`toggle_label_colour`]).
             let toggle_key = egui::Id::unique(("chrome state", "chrome.status_bar.toggle"));
             let was = demo::previous_state(ui, toggle_key);
-            let shown = ui.visuals().override_text_color;
-            if let Some(colour) =
-                toggle_icon_colour(app.atlas.shown(ui.ctx()), app.side_panel_visible, was)
-            {
-                ui.visuals_mut().override_text_color = Some(colour);
-            }
-            let image = icon_size.and_then(|size| {
-                chrome_button_image(
-                    &mut app.icon_cache,
-                    ui,
-                    ChromeButtonIcon::Named(demo::ChromeIcon::PanelLeft),
-                    &chosen,
-                    size,
-                )
+            let colour = toggle_icon_colour(app.atlas.shown(ui.ctx()), app.side_panel_visible, was)
+                .unwrap_or_else(|| toggle_label_colour(ui, app.side_panel_visible, was));
+            let image = demo::loaded_in(ui, Some(colour), |ui| {
+                icon_size.and_then(|size| {
+                    chrome_button_image(
+                        &mut app.icon_cache,
+                        ui,
+                        ChromeButtonIcon::Named(demo::ChromeIcon::PanelLeft),
+                        &chosen,
+                        size,
+                    )
+                })
             });
-            ui.visuals_mut().override_text_color = shown;
             let line = ui.text_style_height(&egui::TextStyle::Body);
             let toggle = icon_size
                 .filter(|_| image.is_some())
@@ -1080,8 +1163,8 @@ pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
                     RoleVariant::Normal,
                     kind,
                     |ui| {
-                        let atoms = match image {
-                            Some(image) => image.into_atoms(),
+                        let atoms = match image.zip(icon_size) {
+                            Some((image, size)) => demo::in_icon_square(image, size).into_atoms(),
                             None => label.into_atoms(),
                         };
                         let r = ui.add(
@@ -1891,8 +1974,8 @@ pub(crate) fn page_tabs(app: &mut App, ui: &mut egui::Ui) {
                     })
                 });
                 let drawn = caret.is_some().then_some(caret_size).flatten();
-                let button = match caret {
-                    Some(image) => egui::Button::image(image),
+                let button = match caret.zip(caret_size) {
+                    Some((image, size)) => egui::Button::new(demo::in_icon_square(image, size)),
                     None => egui::Button::new("Pages"),
                 }
                 .frame_when_inactive(false);
@@ -2171,9 +2254,13 @@ fn theme_error_banner(app: &mut App, ui: &mut egui::Ui, error: String) {
             ui.horizontal(|ui| {
                 let icon = size.and_then(|size| {
                     demo::role_image(ui, IconRole::DialogError, set, icon_theme.as_deref(), size)
+                        .map(|icon| (icon, size))
                 });
-                if let Some(icon) = icon {
-                    demo::base(reg, ui, "Image · theme error", |ui| ui.add(icon));
+                if let Some((icon, size)) = icon {
+                    // in its own shape in the middle of its square, as `message`'s
+                    demo::base(reg, ui, "Image · theme error", |ui| {
+                        ui.add_sized(egui::Vec2::splat(size), icon)
+                    });
                 }
                 demo::base(reg, ui, "theme error text", |ui| {
                     ui.colored_label(ui.visuals().error_fg_color, error)
@@ -2264,6 +2351,25 @@ fn palette_groups(app: &App, ctx: &egui::Context) -> [(&'static str, Vec<Palette
     ]
 }
 
+/// A row of the command palette, `label` on the selection where it is the `highlighted` one. A
+/// row under a pointer at rest that the keys have left is drawn as any other, without egui's
+/// hover fill and line, so one row looks marked, as in gpui's `Command`, whose rows have no
+/// hovered look (gpui-component 1.2.0 `src/command/state.rs`).
+fn palette_row(ui: &mut egui::Ui, highlighted: bool, label: &str) -> egui::Response {
+    let kept = ui.visuals().widgets.hovered;
+    if !highlighted {
+        let text = ui.visuals().widgets.inactive.fg_stroke;
+        let hovered = &mut ui.visuals_mut().widgets.hovered;
+        hovered.weak_bg_fill = egui::Color32::TRANSPARENT;
+        // the line's width stays, which the frame takes out of its margin
+        hovered.bg_stroke.color = egui::Color32::TRANSPARENT;
+        hovered.fg_stroke = text;
+    }
+    let response = ui.selectable_label(highlighted, label);
+    ui.visuals_mut().widgets.hovered = kept;
+    response
+}
+
 /// The command palette (§10.4), as the gpui showcase's (`showcase-gpui/demo.rs:2741-2778`): the
 /// widgets crate's `Dialog`, called every pass, closed too, so that it leaves as the theme says,
 /// its body in `Role::Dialog`, titled "Command Palette", a focused field, then rows in
@@ -2274,7 +2380,8 @@ fn palette_groups(app: &App, ctx: &egui::Context) -> [(&'static str, Vec<Palette
 /// keeps its own keys. They are matched as egui matches `Modifiers::NONE`, logically, extra
 /// Shift and Alt ignored (`egui/src/input_state/mod.rs:682-691`), so Shift+Up and Shift+Down move
 /// the highlight too, and select no text in the field, and Shift+Enter runs the highlighted row,
-/// where gpui-component binds the bare keys.
+/// where gpui-component binds the bare keys. A pointer that moves over a row moves the highlight
+/// to it too.
 pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
     let open = app.palette.is_some();
     if let Some(palette) = &app.palette {
@@ -2282,15 +2389,6 @@ pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
     }
     // while it leaves it shows what it showed last
     let palette = app.palette_shown.clone().unwrap_or_default();
-    // A hovered row's outline, the pen a rule states for `list.highlight(HOVER)`
-    // (`demo::state_pen`).
-    let hover_pen = demo::value(ui, |r| {
-        demo::state_pen(
-            &r.list
-                .highlight(native_theme::ListQuery::new(WidgetState::HOVER)),
-        )
-    })
-    .flatten();
     let groups = app
         .palette_shown
         .is_some()
@@ -2298,6 +2396,8 @@ pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
     let mut query = palette.query.clone();
     let mut selected = palette.selected;
     let query_id = egui::Id::unique("command-palette").with("query");
+    // where the pointer was in the palette's last pass
+    let pointer_id = query_id.with("pointer");
     let mut chosen: Option<Action> = None;
     let mut chosen_theme: Option<ThemeChoice> = None;
     let closed = std::cell::Cell::new(false);
@@ -2425,6 +2525,18 @@ pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
                         // The highlighted row is scrolled into view wherever it moved, as gpui's
                         // `pending_scroll` is set by `select_by` and `reset_selection`.
                         let reveal = query_changed || down > 0 || up > 0;
+                        // The row the pointer moved to in this pass takes the highlight, without
+                        // scrolling, as gpui's `Command` selects a hovered row (gpui-component
+                        // 1.2.0 `src/command/state.rs`, `select`). A pointer at rest leaves it to
+                        // the keys, and where the palette opens under one, at the first row.
+                        let pointer = ui.input(|i| i.pointer.latest_pos());
+                        let before = ui.data_mut(|d| {
+                            let before = d.get_temp::<Option<egui::Pos2>>(pointer_id);
+                            d.insert_temp(pointer_id, pointer);
+                            before
+                        });
+                        let moved = open && before.is_some_and(|before| before != pointer);
+                        let mut pointed = None;
                         let mut index = 0usize;
                         demo::scoped_container(
                             registry,
@@ -2449,31 +2561,17 @@ pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
                                                     )
                                                 });
                                                 for (label, _, pick) in rows {
-                                                    let highlighted = index == selected;
+                                                    let row_index = index;
+                                                    let highlighted = row_index == selected;
                                                     index = index.saturating_add(1);
                                                     let r = row.add(
                                                         registry,
                                                         ui,
                                                         "palette row",
-                                                        |ui| {
-                                                            ui.selectable_label(highlighted, &label)
-                                                        },
+                                                        |ui| palette_row(ui, highlighted, &label),
                                                     );
-                                                    // A hovered row the highlight does not
-                                                    // mark: outlined on the frame egui fills it
-                                                    // in, inside it, where the theme states the
-                                                    // line (egui-0.37.0
-                                                    // `src/theme/default_style.rs:62-72`).
-                                                    if let Some(pen) = hover_pen
-                                                        .filter(|_| r.hovered() && !highlighted)
-                                                    {
-                                                        let v = ui.visuals().widgets.hovered;
-                                                        ui.painter().rect_stroke(
-                                                            r.rect.expand(v.expansion),
-                                                            v.corner_radius,
-                                                            pen,
-                                                            egui::StrokeKind::Inside,
-                                                        );
+                                                    if moved && !reveal && r.hovered() {
+                                                        pointed = Some(row_index);
                                                     }
                                                     if highlighted && reveal {
                                                         r.scroll_to_me(None);
@@ -2497,6 +2595,10 @@ pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
                                 .inner
                             },
                         );
+                        if let Some(row) = pointed.filter(|row| *row != selected) {
+                            selected = row;
+                            ui.ctx().request_repaint();
+                        }
                     },
                     |_| {},
                 )?;
@@ -2507,7 +2609,10 @@ pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
         if shown.is_none() {
             app.palette_shown = None;
         }
-        ui.data_mut(|d| d.remove::<bool>(query_id.with("given")));
+        ui.data_mut(|d| {
+            d.remove::<bool>(query_id.with("given"));
+            d.remove::<Option<egui::Pos2>>(pointer_id);
+        });
         return;
     }
     let state = PaletteState { query, selected };

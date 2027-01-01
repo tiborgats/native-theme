@@ -174,6 +174,11 @@ fn fruit(ui: &mut egui::Ui, choice: &mut usize) {
   an application puts in a dialog (its message too), a link, the cells it fills
   in a table (see
   [`native-theme-egui` Limits](../native-theme-egui/README.md#limits)).
+- **A view's edges:** a table, a list, a dialog's body, a side bar, a
+  drop-down's list and a menu taller than the window fade what goes on past
+  their edge only where the theme states `layout.scroll_edge_fade`; egui's own
+  `ScrollArea` fades it unless the theme states it does not. A drop-down given
+  a `popup_style` keeps that style's.
 - **Switch label typography:** the label is lettered at `switch.label(NONE)`'s
   size in the family the atlas draws that text style in
   (`ThemeAtlas::font_family`): its own face where it states another family,
@@ -496,11 +501,12 @@ documentation (`Table::selection`) states each rule.
 titles, every part asked as a plain list's, not a table's (kde-breeze: rows of
 24, no grid, an inset rounded highlight; K472, K75, K308), what a row holds
 centred across it, and answered as a `QListWidget` answers it, with the same
-selection modes (rows, one or several, or nothing). Tab and Shift+Tab pass the focus on, as a
-`QListWidget` takes no Tab; Home, End, PageDown and PageUp go to the first row,
-the last and a page away, nothing where that row is disabled (K271, K275,
-K277); the Menu key asks for the menu at the current row's centre (K300,
-K1218).
+selection modes (rows, one or several, or nothing). Tab and Shift+Tab pass the
+focus on, as a `QListWidget` takes no Tab, and Ctrl+Tab and Ctrl+Shift+Tab do
+nothing (K293); Home, End, PageDown and PageUp go to the first row, the last
+and a page away (the rows in view less one), nothing where that row is disabled
+(K271, K275, K277); the Menu key asks for the menu at the current row's centre
+(K300, K1218).
 
 In a disabled `Ui` every part is asked with `DISABLED`, the grid's lines drawn
 in `list.grid_color_disabled`; a title no rule for `DISABLED` colours and no

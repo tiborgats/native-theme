@@ -301,10 +301,13 @@ impl CheckRow<'_> {
 /// and its keys are the table's ([`Look`](crate::table::Look),
 /// [`Rows::row`](crate::table::Rows::row)) but for a list's
 /// own (kde-more.md K271, K275, K277): Tab and Shift+Tab pass the focus on, as a
-/// `QListWidget` takes no Tab; Home and End go to the first and the last row, PageDown and
-/// PageUp a page down and up, each doing nothing where that row is disabled, from a disabled
-/// current row too. The Menu key asks for the menu at the current row's centre
-/// ([`ListOutput::menu_key_point`]; K300, K1219), as the table's.
+/// `QListWidget` takes no Tab, and Ctrl+Tab and Ctrl+Shift+Tab do nothing (K293), but that they
+/// end the wait a press starts, as any key (K363; a list of no rows passes them on as Tab, not
+/// measured); Home and End go to the first and the last row, PageDown and
+/// PageUp a page down and up, the rows the view holds whole less one (K275 (3), K472), each
+/// doing nothing where that row is disabled, from a disabled current row too. The Menu key asks
+/// for the menu at the current row's centre ([`ListOutput::menu_key_point`]; K300, K1219), as
+/// the table's.
 ///
 /// With [`List::selection`] the list keeps its selection itself, as the table does
 /// ([`Table::selection`](crate::table::Table::selection) states each key's and press's rule,
@@ -312,7 +315,7 @@ impl CheckRow<'_> {
 /// [`Selection::Rows`](crate::table::Selection::Rows) several, `Selection::Nothing` none; a
 /// column-selecting mode selects rows, as its row mode. Without it, or without the theme's item
 /// view, the rows [`List::selected`] gives are drawn selected and the application selects at
-/// a row's click ([`ListOutput::clicked`]).
+/// a row's click ([`ListOutput::clicked`]) or at its press ([`ListOutput::chosen_by_press`]).
 ///
 /// With no atlas installed, egui_extras' own table of one column in the calling `Ui`. With the
 /// feature `tables`.
@@ -353,6 +356,11 @@ pub struct ListOutput {
     /// press not), and whether Ctrl was held for it: where the list keeps no selection, the
     /// application selects it.
     pub clicked: Option<(usize, bool)>,
+    /// The row a press of this pass chose
+    /// ([`Look::chosen_by_press`](crate::table::Look::chosen_by_press)), for an application that
+    /// selects at the press, before the row's click: where the theme states no item view, the
+    /// row a left press went down on. `None` without an atlas.
+    pub chosen_by_press: Option<usize>,
     /// The rows selected where the list keeps its selection ([`List::selection`]), in order;
     /// else the rows [`List::selected`] gave.
     pub selected: Vec<usize>,
@@ -542,6 +550,7 @@ impl<'a> List<'a> {
                     out.rows.push((index, response));
                 });
             });
+            out.chosen_by_press = look.chosen_by_press();
             out.keeps_selection = look.keeps_selection();
             out.selected = if out.keeps_selection {
                 look.selected_rows()

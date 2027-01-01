@@ -3712,9 +3712,9 @@ mod tests {
         }
     }
 
-    /// The table's cell margin under every bundled preset, kde-breeze among them, whose padding
-    /// rows T10 leaves out (`not_on`): egui's own with each side the table's row states laid
-    /// over it, rounded as `to_margin` rounds.
+    /// The table's cell margin under every bundled preset, kde-breeze among them, which states a
+    /// padding of the table's rows apart from the plain list's: egui's own with each side the
+    /// table's row states laid over it, rounded as `to_margin` rounds.
     #[test]
     fn the_list_cells_table_margin_is_the_table_rows_padding() {
         let mut stated = 0usize;
@@ -3742,7 +3742,7 @@ mod tests {
             if preset == Preset::KdeBreeze {
                 assert!(
                     [top, right, bottom, left].iter().all(Option::is_some),
-                    "{at}: the preset T10 leaves out states every side"
+                    "{at}: the table's row states every side"
                 );
                 stated += 1;
             }

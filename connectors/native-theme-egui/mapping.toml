@@ -2222,13 +2222,13 @@ leaf    = "button.border.color"
 verdict = "direct"
 sinks   = [
   { path = "visuals.widgets.inactive.bg_stroke.color" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", when = "no rule states the stroke for HOVER: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (T2: macos-tahoe)" },
-  { path = "visuals.widgets.active.bg_stroke.color", when = "no rule states the stroke for PRESSED: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (T2: macos-tahoe)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", when = "no rule states the stroke for HOVER: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (as under macos-tahoe)" },
+  { path = "visuals.widgets.active.bg_stroke.color", when = "no rule states the stroke for PRESSED: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (as under macos-tahoe)" },
   { path = "visuals.widgets.open.bg_stroke.color" },
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "button" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "button" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "button", when = "no rule states the stroke for HOVER: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (T2: macos-tahoe)" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "button", when = "no rule states the stroke for PRESSED: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (T2: macos-tahoe)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "button", when = "no rule states the stroke for HOVER: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (as under macos-tahoe)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "button", when = "no rule states the stroke for PRESSED: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (as under macos-tahoe)" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "button" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "button", variant = "disabled", when = "button.body(DISABLED).fill is stated and the outline is translucent and lies inside: drawn over the disabled fill (style::variants::outline_over); else the resting outline stays" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "scrollbar" },
@@ -2477,10 +2477,36 @@ sinks   = [
   { path = "visuals.widgets.open.fg_stroke.color", scope = "checkbox" },
 ]
 
+["checkbox.checkmark(CHECKED).stroke_width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2 has one width of the mark, checkbox.check_mark_stroke_width; the checked box's mark where a rule states a width for CHECKED (mapping::build::checkmark_widths, style::variants::mark_widths)"
+probe   = 3.0
+sinks   = [
+  { path = "visuals.widgets.noninteractive.fg_stroke.width", scope = "checkbox", variant = "selected", when = "a rule states the width for CHECKED; else the unchecked box's width stays" },
+  { path = "visuals.widgets.inactive.fg_stroke.width", scope = "checkbox", variant = "selected", when = "a rule states the width for CHECKED; else the unchecked box's width stays" },
+  { path = "visuals.widgets.open.fg_stroke.width", scope = "checkbox", variant = "selected", when = "a rule states the width for CHECKED; else the unchecked box's width stays" },
+]
+
 ["checkbox.checkmark(HOVER).color"]
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for HOVER, the hovered box's check mark (mapping::build::cell_source, CheckboxCell::mark; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.hovered.fg_stroke.color", scope = "checkbox" }]
+
+["checkbox.checkmark(HOVER).stroke_width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the hovered box's mark where a rule states a width for HOVER (mapping::build::state_mark_width, style::variants::mark_widths); with none, egui's own (0.8.0 spec §10, rule 0)"
+probe   = 3.0
+sinks   = [
+  { path = "visuals.widgets.hovered.fg_stroke.width", scope = "checkbox", when = "a rule states the width for HOVER; else egui's own (0.8.0 spec §10, rule 0)" },
+]
+
+["checkbox.checkmark(HOVER|CHECKED).stroke_width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the checked box's hovered mark (mapping::build::checkmark_widths, style::variants::mark_widths)"
+probe   = 3.0
+sinks   = [
+  { path = "visuals.widgets.hovered.fg_stroke.width", scope = "checkbox", variant = "selected", when = "a rule states the width for HOVER, alone or with CHECKED (the two queries, mapping::build::checkmark_widths): the HOVER|CHECKED query's; else egui's own (0.8.0 spec §10, rule 0)" },
+]
 
 ["checkbox.checkmark(NONE).stroke_width"]
 leaf    = "checkbox.check_mark_stroke_width"
@@ -2495,6 +2521,22 @@ sinks   = [
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed box's check mark (mapping::build::cell_source, CheckboxCell::mark; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "checkbox" }]
+
+["checkbox.checkmark(PRESSED).stroke_width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the pressed box's mark where a rule states a width for PRESSED (mapping::build::state_mark_width, style::variants::mark_widths); with none, egui's own (0.8.0 spec §10, rule 0)"
+probe   = 3.0
+sinks   = [
+  { path = "visuals.widgets.active.fg_stroke.width", scope = "checkbox", when = "a rule states the width for PRESSED; else egui's own (0.8.0 spec §10, rule 0)" },
+]
+
+["checkbox.checkmark(PRESSED|CHECKED).stroke_width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the checked box's pressed mark (mapping::build::checkmark_widths, style::variants::mark_widths)"
+probe   = 3.0
+sinks   = [
+  { path = "visuals.widgets.active.fg_stroke.width", scope = "checkbox", variant = "selected", when = "a rule states the width for PRESSED, alone or with CHECKED (the two queries, mapping::build::checkmark_widths): the PRESSED|CHECKED query's; else egui's own (0.8.0 spec §10, rule 0)" },
+]
 
 ["checkbox.container(NONE).min_size[1]"]
 verdict = "scoped"
@@ -2541,8 +2583,8 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "checkbox", variant = "selected" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "selected" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", variant = "selected", when = "no rule states the stroke for HOVER, alone or with CHECKED (the two queries, mapping::build::marked_box): egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (T2: adwaita, ios-13)" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", variant = "selected", when = "no rule states the stroke for PRESSED, alone or with CHECKED (the two queries, mapping::build::marked_box): egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (T2: adwaita, ios-13)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", variant = "selected", when = "no rule states the stroke for HOVER, alone or with CHECKED (the two queries, mapping::build::marked_box): egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (as under adwaita, ios-13)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", variant = "selected", when = "no rule states the stroke for PRESSED, alone or with CHECKED (the two queries, mapping::build::marked_box): egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (as under adwaita, ios-13)" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "checkbox", variant = "selected" },
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "checkbox", when = "no rule states the stroke for CHECKED: the checked box's outline is then the resting one, checkbox.indicator(NONE).stroke.color, which the unchecked box draws" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", when = "no rule states the stroke for CHECKED: the checked box's outline is then the resting one, checkbox.indicator(NONE).stroke.color, which the unchecked box draws" },
@@ -2722,7 +2764,7 @@ sinks   = [
 ["checkbox.indicator(NONE).corners"]
 leaf    = "checkbox.border.corner_radius"
 verdict = "scoped"
-note    = "egui-limited above round(0.3 × spacing.icon_width): egui draws the box's corners at most that (egui-0.37.0/src/theme/default_style.rs:194-197), so the ten community presets draw 5 where they state 8, ios-13 7 for 10, macos-monterey 4 for 5 and macos-tahoe 5 for 6; adwaita's 6, kde-breeze's, windows-11's and material-3's are within the cap"
+note    = "egui-limited above round(0.3 × spacing.icon_width): egui draws the box's corners at most that (egui-0.37.0/src/theme/default_style.rs:194-197), so ios-13 draws 7 for 10, macos-monterey 4 for 5 and macos-tahoe 5 for 6; adwaita's 6, kde-breeze's, windows-11's and material-3's are within the cap"
 sinks   = [
   { path = "visuals.widgets.noninteractive.corner_radius", scope = "checkbox" },
   { path = "visuals.widgets.inactive.corner_radius", scope = "checkbox" },
@@ -2928,15 +2970,33 @@ verdict   = "scoped"
 tested_by = "T18(a)"
 note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the mixed box's dash at rest, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.inactive.fg_stroke.color (mapping::build::mixed_box, style::variants::mixed_cell), where a rule states it for INDETERMINATE; no atlas cell holds it (mapping::tests' mixed_over_normal cases)"
 
+["checkbox.checkmark(INDETERMINATE).stroke_width"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the width of the mixed box's dash at rest, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.inactive.fg_stroke.width (mapping::build::checkmark_widths, style::variants::mixed_cell), where a rule states it for INDETERMINATE; no atlas cell holds it (mapping::tests::a_marks_stated_width_is_read_per_state)"
+probe     = 3.0
+
 ["checkbox.checkmark(HOVER|INDETERMINATE).color"]
 verdict   = "scoped"
 tested_by = "T18(a)"
 note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the hovered mixed box's dash, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.hovered.fg_stroke.color (mapping::build::mixed_box, style::variants::mixed_cell), where a rule states it for HOVER, alone or with INDETERMINATE (the two queries, stated_for): the HOVER|INDETERMINATE query's; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests' mixed_over_normal cases)"
 
+["checkbox.checkmark(HOVER|INDETERMINATE).stroke_width"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the width of the hovered mixed box's dash, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.hovered.fg_stroke.width (mapping::build::checkmark_widths, style::variants::mixed_cell), where a rule states it for HOVER, alone or with INDETERMINATE (the two queries): the HOVER|INDETERMINATE query's; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests::a_marks_stated_width_is_read_per_state)"
+probe     = 3.0
+
 ["checkbox.checkmark(PRESSED|INDETERMINATE).color"]
 verdict   = "scoped"
 tested_by = "T18(a)"
 note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the active mixed box's dash, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.active.fg_stroke.color (mapping::build::mixed_box, style::variants::mixed_cell), where a rule states it for PRESSED, alone or with INDETERMINATE (the two queries, stated_for): the PRESSED|INDETERMINATE query's; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests' mixed_over_normal cases)"
+
+["checkbox.checkmark(PRESSED|INDETERMINATE).stroke_width"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the width of the pressed mixed box's dash, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.active.fg_stroke.width (mapping::build::checkmark_widths, style::variants::mixed_cell), where a rule states it for PRESSED, alone or with INDETERMINATE (the two queries): the PRESSED|INDETERMINATE query's; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests::a_marks_stated_width_is_read_per_state)"
+probe     = 3.0
 
 ["link.container(HOVER).fill"]
 leaf    = "link.hover_background"
@@ -3103,8 +3163,8 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "radio", variant = "selected" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "radio", variant = "selected" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "radio", variant = "selected", when = "no rule states the stroke for HOVER, alone or with CHECKED (the two queries, mapping::build::marked_box): egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (T2: adwaita, ios-13)" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "radio", variant = "selected", when = "no rule states the stroke for PRESSED, alone or with CHECKED (the two queries, mapping::build::marked_box): egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (T2: adwaita, ios-13)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "radio", variant = "selected", when = "no rule states the stroke for HOVER, alone or with CHECKED (the two queries, mapping::build::marked_box): egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (as under adwaita, ios-13)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "radio", variant = "selected", when = "no rule states the stroke for PRESSED, alone or with CHECKED (the two queries, mapping::build::marked_box): egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (as under adwaita, ios-13)" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "radio", variant = "selected" },
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "radio", when = "no rule states the stroke for CHECKED: the checked circle's outline is then the resting one, radio.indicator(NONE).stroke.color, which the unchecked circle draws" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "radio", when = "no rule states the stroke for CHECKED: the checked circle's outline is then the resting one, radio.indicator(NONE).stroke.color, which the unchecked circle draws" },
@@ -4221,8 +4281,8 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "combo_box" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "combo_box" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "combo_box", when = "no rule states the stroke for HOVER: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (T2: macos-tahoe)" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "combo_box", when = "no rule states the stroke for PRESSED: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (T2: macos-tahoe)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "combo_box", when = "no rule states the stroke for HOVER: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (as under macos-tahoe)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "combo_box", when = "no rule states the stroke for PRESSED: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (as under macos-tahoe)" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "combo_box", when = "no rule states the stroke for OPEN; else combo_box.field(OPEN).stroke.color (style::roles::combo_box)" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "combo_box", variant = "disabled", when = "combo_box.field(DISABLED).fill is stated and the outline is translucent and lies inside: drawn over the disabled fill (style::variants::outline_over); else the resting outline stays" },
 ]
@@ -4982,97 +5042,97 @@ upstream = "native-theme-egui-widgets: combo_box::row; egui draws an image as op
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; the corners of its line and fill (kde-more.md K267)"
 sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
+upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell and a list's current row; egui has no current item apart from its focus"
 
 ["list.item_focus(FOCUSED).fill"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; the fill round the current item of a view holding the focus, over the row's highlight, in the item's box less the part's margin, unstated none (kde-more.md K267)"
 sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
+upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell and a list's current row; egui has no current item apart from its focus"
 
 ["list.item_focus(FOCUSED).margin.bottom"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; how far inside the item's box its line and fill lie, unstated none (kde-more.md K267)"
 sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
+upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell and a list's current row; egui has no current item apart from its focus"
 
 ["list.item_focus(FOCUSED).margin.left"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; how far inside the item's box its line and fill lie, unstated none (kde-more.md K267)"
 sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
+upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell and a list's current row; egui has no current item apart from its focus"
 
 ["list.item_focus(FOCUSED).margin.right"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; how far inside the item's box its line and fill lie, unstated none (kde-more.md K267)"
 sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
+upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell and a list's current row; egui has no current item apart from its focus"
 
 ["list.item_focus(FOCUSED).margin.top"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; how far inside the item's box its line and fill lie, unstated none (kde-more.md K267)"
 sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
+upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell and a list's current row; egui has no current item apart from its focus"
 
 ["list.item_focus(FOCUSED).stroke.color"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; the line, and the fill, round the current item of a view holding the focus, over the row's highlight, in the item's box less the part's margin (kde-more.md K267, K271)"
 sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
+upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell and a list's current row; egui has no current item apart from its focus"
 
 ["list.item_focus(FOCUSED).stroke.width"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; the line round the current item of a view holding the focus (kde-more.md K267)"
 sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
+upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell and a list's current row; egui has no current item apart from its focus"
 
 ["list.item_focus(FOCUSED|DISABLED).corners"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; the corners of its line and fill, a disabled current item's, of a view holding the focus (kde-more.md K275 (1), (5))"
 sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
+upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell and a list's current row; egui has no current item apart from its focus"
 
 ["list.item_focus(FOCUSED|DISABLED).fill"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; its fill, a disabled current item's, of a view holding the focus (kde-more.md K275 (1), (5))"
 sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
+upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell and a list's current row; egui has no current item apart from its focus"
 
 ["list.item_focus(FOCUSED|DISABLED).margin.bottom"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; how far inside the item's box its line and fill lie, a disabled current item's, of a view holding the focus (kde-more.md K275 (1), (5))"
 sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
+upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell and a list's current row; egui has no current item apart from its focus"
 
 ["list.item_focus(FOCUSED|DISABLED).margin.left"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; how far inside the item's box its line and fill lie, a disabled current item's, of a view holding the focus (kde-more.md K275 (1), (5))"
 sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
+upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell and a list's current row; egui has no current item apart from its focus"
 
 ["list.item_focus(FOCUSED|DISABLED).margin.right"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; how far inside the item's box its line and fill lie, a disabled current item's, of a view holding the focus (kde-more.md K275 (1), (5))"
 sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
+upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell and a list's current row; egui has no current item apart from its focus"
 
 ["list.item_focus(FOCUSED|DISABLED).margin.top"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; how far inside the item's box its line and fill lie, a disabled current item's, of a view holding the focus (kde-more.md K275 (1), (5))"
 sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
+upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell and a list's current row; egui has no current item apart from its focus"
 
 ["list.item_focus(FOCUSED|DISABLED).stroke.color"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; its line, a disabled current item's, of a view holding the focus (kde-more.md K275 (1), (5))"
 sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
+upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell and a list's current row; egui has no current item apart from its focus"
 
 ["list.item_focus(FOCUSED|DISABLED).stroke.width"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; its line's width, a disabled current item's, of a view holding the focus (kde-more.md K275 (1), (5))"
 sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
+upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell and a list's current row; egui has no current item apart from its focus"
 
 ["list.item_label(DISABLED).color"]
 leaf    = "list.disabled_text_color"
@@ -5135,8 +5195,8 @@ sinks   = [
 
 ["list.row(NONE).padding.bottom"]
 leaf    = "list.border.padding.bottom"
-not_on  = ["kde-breeze"]
 verdict = "scoped"
+note    = "a table's cells take the padding of the table's own rows, `list.row(NONE; variant=Table)`, which a theme may state apart from the plain list's, as kde-breeze does"
 sinks   = [
   { path = "visuals.table.cell_margin.bottom", scope = "list" },
   { path = "spacing.button_padding.y", scope = "combo_box.list", when = "combo_box.row_padding is unstated (mapping::build::combo_box_list), by the pair rule" },
@@ -5146,8 +5206,8 @@ sinks   = [
 
 ["list.row(NONE).padding.left"]
 leaf    = "list.border.padding.left"
-not_on  = ["kde-breeze"]
 verdict = "scoped"
+note    = "a table's cells take the padding of the table's own rows, `list.row(NONE; variant=Table)`, which a theme may state apart from the plain list's, as kde-breeze does"
 sinks   = [
   { path = "visuals.table.cell_margin.left", scope = "list" },
   { path = "spacing.button_padding.x", scope = "combo_box.list", when = "combo_box.row_padding is unstated (mapping::build::combo_box_list), by the pair rule" },
@@ -5155,8 +5215,8 @@ sinks   = [
 
 ["list.row(NONE).padding.right"]
 leaf    = "list.border.padding.right"
-not_on  = ["kde-breeze"]
 verdict = "scoped"
+note    = "a table's cells take the padding of the table's own rows, `list.row(NONE; variant=Table)`, which a theme may state apart from the plain list's, as kde-breeze does"
 sinks   = [
   { path = "visuals.table.cell_margin.right", scope = "list" },
   { path = "spacing.button_padding.x", scope = "combo_box.list", when = "combo_box.row_padding is unstated (mapping::build::combo_box_list), by the pair rule" },
@@ -5164,8 +5224,8 @@ sinks   = [
 
 ["list.row(NONE).padding.top"]
 leaf    = "list.border.padding.top"
-not_on  = ["kde-breeze"]
 verdict = "scoped"
+note    = "a table's cells take the padding of the table's own rows, `list.row(NONE; variant=Table)`, which a theme may state apart from the plain list's, as kde-breeze does"
 sinks   = [
   { path = "visuals.table.cell_margin.top", scope = "list" },
   { path = "spacing.button_padding.y", scope = "combo_box.list", when = "combo_box.row_padding is unstated (mapping::build::combo_box_list), by the pair rule" },
@@ -7284,11 +7344,11 @@ sinks   = [
 "spacing.scroll.active_handle_opacity"       = "as spacing.scroll.dormant_handle_opacity"
 "spacing.scroll.interact_handle_opacity"     = "as spacing.scroll.dormant_handle_opacity"
 "visuals.selection.stroke.width"   = "no native source; egui's 1.0 (§6.2)"
-"text_styles[Body].family"      = "always FontFamily::Proportional: the family reaches egui as bytes, never as a name (§8.1; T6(d))"
+"text_styles[Body].family"      = "always FontFamily::Proportional: the family reaches egui as bytes, never as a name (§8.1)"
 "text_styles[Small].family"     = "as text_styles[Body].family"
 "text_styles[Button].family"    = "as text_styles[Body].family"
 "text_styles[Heading].family"   = "as text_styles[Body].family"
-"text_styles[Monospace].family" = "always FontFamily::Monospace (§8.1; T6(d))"
+"text_styles[Monospace].family" = "always FontFamily::Monospace (§8.1)"
 "scroll_animation.points_per_second" = "the accessibility preference, not a theme leaf (§4.3)"
 "scroll_animation.duration.min"     = "as scroll_animation.points_per_second"
 "scroll_animation.duration.max"     = "as scroll_animation.points_per_second"

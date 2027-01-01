@@ -162,6 +162,7 @@ impl ComboBox {
             }
             let modifier = self.popup_style.or_else(|| {
                 native_theme_egui::role_modifier(ui, list_role(r), RoleVariant::Normal)
+                    .map(|list| scope::with_stated_edge_fade(ui.ctx(), list))
             });
             let list_style = modifier.as_ref().map(|modifier| {
                 let mut style = (*ctx.global_style()).clone();

@@ -2750,6 +2750,13 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 None => None,
             }
         }
+        // ---- the table's cells (`style::roles::list`): the padding of a table's own row, which a
+        // theme may state apart from the plain list's ----
+        (Some("list"), _, None, p) if p.starts_with("visuals.table.cell_margin.") => {
+            let side = p.rsplit('.').next().unwrap_or("");
+            number_at(c, &format!("list.row(NONE; variant=Table).padding.{side}"))?
+                .map(|v| Val::F32(f32::from(convert::i8_from_f32_saturating(v))))
+        }
         // ---- E7: the table's grid and stripes (`style::roles::list`): shown, the row lines are
         // the column lines; hidden, neither is drawn; unstated, as inherited ----
         (Some("list"), _, None, "visuals.table.striped") => r.list.alternate_rows.map(Val::Bool),

@@ -475,6 +475,40 @@ fn pressed(key: egui::Key) -> egui::RawInput {
     }
 }
 
+/// adwaita, which states no `layout.scroll_edge_fade`, patched with `patch`: as it is, and with
+/// the fade stated, each with whether a view of this crate fades the edge its content goes on
+/// past.
+fn edge_fades(patch: &str) -> [(&'static str, NtTheme, bool); 3] {
+    let stated = |fade: bool| {
+        let patch = format!("{patch}\n[layout]\nscroll_edge_fade = {fade}\n");
+        patched_theme(Preset::Adwaita, &patch)
+    };
+    [
+        ("unstated", patched_theme(Preset::Adwaita, patch), false),
+        ("stated true", stated(true), true),
+        ("stated false", stated(false), false),
+    ]
+}
+
+/// The edges `out` fades a view's content at, as egui's `ScrollArea` draws it: a rectangle egui's
+/// fade size high, from a colour into none (`egui::Shape::gradient_rect`).
+fn faded_edges(out: &egui::FullOutput) -> Vec<egui::Rect> {
+    let size = egui::style::ScrollFadeStyle::default().size;
+    let none = egui::Color32::TRANSPARENT;
+    flat(&out.shapes)
+        .into_iter()
+        .filter_map(|shape| match shape {
+            egui::Shape::Mesh(mesh) => {
+                let clear = mesh.vertices.iter().filter(|v| v.color == none).count();
+                let bounds = mesh.calc_bounds();
+                (mesh.vertices.len() == 4 && clear == 2 && (bounds.height() - size).abs() < 0.01)
+                    .then_some(bounds)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 fn rects(out: &egui::FullOutput) -> Vec<egui::epaint::RectShape> {
     flat(&out.shapes)
         .into_iter()
