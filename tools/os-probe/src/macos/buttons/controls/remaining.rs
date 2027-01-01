@@ -319,7 +319,7 @@ pub(in crate::macos::buttons) fn disabled_table(pass: &Pass<'_>) -> Table {
         &mut t,
         "method",
         out::text(format!(
-            "a titled window ({} x {} pt content from {}) of controls and, beside each, the same one disabled (setEnabled: NO), regular, over the button pass's backdrop box: in rows from the top a segmented control (the first segment selected), a disabled pop-up button; a combo box, a search field; text fields (\"{FIELD_TEXT}\"; field_empty_disabled holds no text and the placeholder \"{FIELD_TEXT}\") and a stepper; lower, in views_from_top_left_xywh, a scrollable NSTextView (text_view) and one neither editable nor selectable (text_view_disabled: an NSTextView has no enabled state), and two legacy scrollers scrolled to the middle (scroller, scroller_disabled, whose vertical NSScroller is setEnabled: NO after every layout); per appearance the controls sheet's states normal and highlighted over every backdrop; scrollers: isEnabled read back and the knob's rect; scrollers_after: isEnabled once the last capture is done, an error where it changed; text: every view under each text view with its text's colour. The disabled list stands in the cmd-click case, whose table is there anyway. An NSProgressIndicator and an NSTabView have no enabled state",
+            "a titled window ({} x {} pt content from {}) of controls and, beside each, the same one disabled (setEnabled: NO), regular, over the button pass's backdrop box: in rows from the top a segmented control (the first segment selected), a disabled pop-up button; a combo box, a search field; text fields (\"{FIELD_TEXT}\"; field_empty_disabled holds no text and the placeholder \"{FIELD_TEXT}\") and a stepper; a switch off and one on; lower, in views_from_top_left_xywh, a scrollable NSTextView (text_view) and one neither editable nor selectable (text_view_disabled: an NSTextView has no enabled state), and two legacy scrollers scrolled to the middle (scroller, scroller_disabled, whose vertical NSScroller is setEnabled: NO after every layout); per appearance the controls sheet's states normal and highlighted over every backdrop; scrollers: isEnabled read back and the knob's rect; scrollers_after: isEnabled once the last capture is done, an error where it changed; text: every view under each text view with its text's colour. The disabled list stands in the cmd-click case, whose table is there anyway. An NSProgressIndicator and an NSTabView have no enabled state",
             DISABLED_CONTENT.width,
             DISABLED_CONTENT.height,
             point_text(CONTROLS_ORIGIN),
@@ -494,6 +494,29 @@ fn build_disabled(pass: &Pass<'_>) -> Result<DisabledParts, String> {
         control.setDoubleValue(5.0);
         control.setEnabled(enabled);
         s.add(name, setup, &control, None, regular, (x, 2.0), None);
+    }
+    for (name, setup, on, enabled, x) in [
+        ("switch_off", "NSSwitch, off", false, true, c0),
+        (
+            "switch_off_disabled",
+            "NSSwitch, off, disabled",
+            false,
+            false,
+            c1,
+        ),
+        ("switch_on", "NSSwitch, on", true, true, c2),
+        (
+            "switch_on_disabled",
+            "NSSwitch, on, disabled",
+            true,
+            false,
+            c3,
+        ),
+    ] {
+        let control = NSSwitch::new(mtm);
+        control.setState(state_value(on));
+        control.setEnabled(enabled);
+        s.add(name, setup, &control, None, regular, (x, 3.0), None);
     }
 
     for (name, x, enabled) in [
