@@ -382,7 +382,8 @@ reaches is then shown a frame later where the passes run out.
   them with the public readers: a part's `fill_of`, `stroke_color_of`,
   `stroke_width_of`, `radius_of` and `padding_of`, a text style's
   `text_color_of`. The showcase's error banner is such a `message`, its icon
-  the role `IconRole::for_message` gives its status kind.
+  the role `IconRole::for_message` gives its status kind, and on it the picture
+  `icons::message_symbol_name` names where the icon set has one.
 - **`Mapped<T>` & `Note`** — a value the theme may leave unstated, or state in
   a form egui cannot take, is returned as `Mapped<T>`: `Ok(value)`, or
   `Err(Unmapped)` naming its theme path (`Unmapped::home`). Unstated
