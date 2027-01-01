@@ -66,13 +66,15 @@ impl Blink {
     }
 
     /// How long until the caret hides or shows whole, and whether it is in
-    /// its shown time; `None` where it does not blink.
+    /// its shown time; `None` where it does not blink, or in a cycle longer
+    /// than `u64` nanoseconds count, 584 years.
     fn phase(&self, since: Duration) -> Option<(Duration, bool)> {
         if self.off.is_zero() {
             return None;
         }
         let cycle = self.on + self.off;
-        let at = Duration::from_nanos_u128(since.as_nanos() % cycle.as_nanos());
+        let at = since.as_nanos() % cycle.as_nanos();
+        let at = Duration::from_nanos(u64::try_from(at).ok()?);
         Some(if at < self.on {
             (self.on - at, true)
         } else {
