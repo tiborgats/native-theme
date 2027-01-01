@@ -123,12 +123,15 @@ impl OwnSliders {
             let Some(down) = rail.down else {
                 continue;
             };
-            // the focus ring goes round the slider where it is drawn. The pointer finds the handle
-            // there by egui's `interact_radius`: a second `Ui::interact` of the slider, after the
-            // number's, would take the keyboard focus back from the number
-            let lowered = rail.widget.rect.translate(Vec2::new(0.0, down));
+            // the focus ring goes round each part where it is drawn, a `RangeSlider`'s round the
+            // handle that has the focus. The pointer finds the handle there by egui's
+            // `interact_radius`: a second `Ui::interact` of the slider, after the number's, would
+            // take the keyboard focus back from the number
             let corners = base.visuals.widgets.active.corner_radius;
-            crate::register_focus_shape(ctx, rail.widget.id, lowered, corners);
+            for widget in std::iter::once(&rail.widget).chain(&rail.handles) {
+                let lowered = widget.rect.translate(Vec2::new(0.0, down));
+                crate::register_focus_shape(ctx, widget.id, lowered, corners);
+            }
         }
     }
 }

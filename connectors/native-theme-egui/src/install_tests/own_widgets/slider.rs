@@ -177,6 +177,75 @@ fn a_slider_in_the_applications_own_style_is_moved_whole() -> TestResult {
     Ok(())
 }
 
+/// The focus ring of a `RangeSlider` goes round the handle that has the focus, where the handle is
+/// drawn. Were the slider's own place alone told lower, the ring would stand where egui laid the
+/// handle, some points above it.
+#[test]
+fn a_range_sliders_ring_is_round_the_handle_it_draws() -> TestResult {
+    let mut stage = Stage::of(&Theme::preset(Preset::Material3))?;
+    let (mut low, mut high) = (20.0_f64, 60.0_f64);
+    let mut show = |ui: &mut Ui| {
+        ui.native_scope(Role::Slider, RoleVariant::Normal, |ui| {
+            ui.add(egui::RangeSlider::new(&mut low, &mut high, 0.0..=100.0));
+            laid(ui)
+        })
+        .inner
+    };
+    let (widgets, _) = stage.rest(&mut show);
+    let rail = rail(&widgets).ok_or("no slider laid")?;
+    let tab = || {
+        vec![super::super::key_event(
+            egui::Key::Tab,
+            egui::Modifiers::NONE,
+        )]
+    };
+    // past the first number
+    stage.pass(tab(), &mut show);
+    for handle in ["low", "high"] {
+        let (_, shapes) = stage.pass(tab(), &mut show);
+        let focused = stage.ctx.memory(|m| m.focused());
+        assert_eq!(focused, Some(rail.id.with(handle)));
+        let rings: Vec<Rect> = shapes
+            .flat()
+            .into_iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Rect(rect)
+                    if rect.stroke_kind == egui::StrokeKind::Outside
+                        && rect.stroke.width > 0.0
+                        && rect.fill == Color32::TRANSPARENT =>
+                {
+                    Some(rect.rect)
+                }
+                _ => None,
+            })
+            .collect();
+        let [ring] = rings.as_slice() else {
+            return Err(format!("{handle}: one ring wanted, {rings:?}").into());
+        };
+        let knobs: Vec<Pos2> = shapes
+            .flat()
+            .into_iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Circle(circle) => Some(circle.center),
+                _ => None,
+            })
+            .collect();
+        let knob = if handle == "low" {
+            knobs.first()
+        } else {
+            knobs.last()
+        };
+        let knob = knob.ok_or("no handle painted")?;
+        assert!(
+            knob.y - rail.rect.center().y > 1.0,
+            "or the test proves nothing: {knobs:?}"
+        );
+        let off = ring.center() - *knob;
+        assert!(off.abs().max_elem() < 0.5, "{handle}: {off:?} off");
+    }
+    Ok(())
+}
+
 /// A slider scrolled out of its `ScrollArea`'s view is out of the pointer's reach: a press on the
 /// button that stands where it would be leaves its value. Were the slider registered a second
 /// time in its scope, outside the area's clip, the press would set it.
