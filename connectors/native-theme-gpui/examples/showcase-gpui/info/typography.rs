@@ -358,13 +358,13 @@ fn kbd_look(info: WidgetInfo, t: &Theme) -> WidgetInfo {
         "bg",
         "muted",
         t.muted,
-        "gpui-component/kbd.rs:246",
+        "gpui-component/kbd.rs:266",
     ))
     .color(claim(
         "text",
         "muted_foreground",
         t.muted_foreground,
-        "gpui-component/kbd.rs:245",
+        "gpui-component/kbd.rs:265",
     ))
     .config(
         "border-radius",
@@ -391,45 +391,45 @@ pub fn editor(t: &Theme) -> WidgetInfo {
             "edge",
             "input",
             t.input,
-            "gpui-component/input/input.rs:962",
+            "gpui-component/input/input.rs:876",
         ))
         // Painted at a literal 85% of the style block's border, and the
         // guide of the block holding the cursor at a literal 60% of its
-        // muted_foreground (gpui-base/input/base/element.rs:5244-5251).
+        // muted_foreground (gpui-base/input/base/element.rs:5532-5539).
         .color(claim(
             "indent guides, border at 85%",
             "border",
             t.border.opacity(0.85),
-            "gpui-base/input/base/element.rs:5247",
+            "gpui-base/input/base/element.rs:5535",
         ))
         .color(claim(
             "active indent guide, muted_foreground at 60%",
             "muted_foreground",
             t.muted_foreground.opacity(0.6),
-            "gpui-base/input/base/element.rs:5250",
+            "gpui-base/input/base/element.rs:5538",
         ))
         .not_themeable("indent guides", "paths the editor paints at each indent level of an indented line, the guide of the block holding the cursor apart from the rest, in the style block's border and muted_foreground, which the connector fills (gpui-base/input/base/element.rs, paint; gpui-component/input/input.rs, set_editor_style)")
         // Unhighlighted text is painted in the colour the element inherits
         // (gpui-base/input/base/element.rs, prepaint), not the style block's
         // foreground: the foreground Input sets on its root before
-        // refine_style (gpui-component/input/input.rs:969).
+        // refine_style (gpui-component/input/input.rs:991).
         .color(claim(
             "unhighlighted text",
             "foreground",
             t.foreground,
-            "gpui-component/input/input.rs:969",
+            "gpui-component/input/input.rs:991",
         ))
         .color(claim(
             "caret",
             "caret",
             t.caret,
-            "gpui-component/input/input.rs:712",
+            "gpui-component/input/input.rs:717",
         ))
         .color(claim(
             "selection",
             "selection",
             t.selection,
-            "gpui-component/input/input.rs:711",
+            "gpui-component/input/input.rs:716",
         ))
         // An Input holds a GutterStyle, the default one unless
         // Editor::gutter_style gives another
@@ -454,11 +454,11 @@ pub fn editor(t: &Theme) -> WidgetInfo {
             "inlay hint",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-base/input/base/element.rs:3530-3534",
+            "gpui-base/input/base/element.rs:3853-3856",
         ))
-        // The root's fill (input/input.rs:859-861, Theme::editor_background)
+        // The root's fill (input/input.rs:864-865, Theme::editor_background)
         // and the gutter's, painted over the text that scrolls under it
-        // (gpui-base/input/base/element.rs:5380-5382, the root's fill where
+        // (gpui-base/input/base/element.rs:5673-5675, the root's fill where
         // it is unset): the connector's highlight theme gives the root the
         // platform's field fill, and the gutter, where that fill is
         // translucent, the fill over the window (native-theme-gpui config.rs,
@@ -470,7 +470,7 @@ pub fn editor(t: &Theme) -> WidgetInfo {
                 .style
                 .editor_background
                 .unwrap_or_else(|| t.input_background()),
-            "gpui-component/input/input.rs:861",
+            "gpui-component/input/input.rs:865",
         ))
         .color(claim(
             "gutter",
@@ -480,7 +480,7 @@ pub fn editor(t: &Theme) -> WidgetInfo {
                 .editor_gutter_background
                 .or(t.highlight_theme.style.editor_background)
                 .unwrap_or_else(|| t.input_background()),
-            "gpui-component/input/input.rs:722",
+            "gpui-component/input/input.rs:727",
         ))
         .config(
             "mono font",
@@ -493,8 +493,8 @@ pub fn editor(t: &Theme) -> WidgetInfo {
         .not_themeable("current line", "#171717 in dark and #F5F5F5 in light, whatever the platform: the connector keeps upstream's default highlight themes but for the editor's fill and its gutter's, and the model states no current-line colour (native-theme-gpui config.rs, highlight_style_of)")
         .not_themeable("syntax colors", "highlight_theme: default_light / default_dark per color mode; the grammar comes from the tree-sitter-rust dev feature")
         .not_themeable("style block", "the editor takes one InputEditorStyle built in a single place (gpui-component/input/input.rs, set_editor_style), with the selection, the caret, the border that paints the indent guides and the placeholder's muted_foreground; the edge is the bordered Input's own input token (input/editor.rs, Editor::render). The line numbers are not the block's: an Input holds a GutterStyle, the default one unless Editor::gutter_style gives another (gpui-component/input/gutter_style.rs, GutterStyle), which Input::render_editor installs as the editor's line-number renderer (gpui-component/input/input.rs, render_editor) and which shapes the current line's number in foreground and the others in muted_foreground, so the block's foreground reaches no line number")
-        .not_themeable("text colour", "Input's own: unhighlighted text takes the colour it inherits (gpui-base/input/base/element.rs, prepaint), the foreground Input sets on its root before the caller's style (gpui-component/input/input.rs:969, text_color), not the style block's. A syntax-highlighted run takes its colour from highlight_theme instead")
-        .not_themeable("inlay hint", "at half opacity in a disabled editor, a literal; in the editor's own font, with no fill, edge or radius (gpui-base/input/base/element.rs, inlay_color)")
+        .not_themeable("text colour", "Input's own: unhighlighted text takes the colour it inherits (gpui-base/input/base/element.rs, prepaint), the foreground Input sets on its root before the caller's style (gpui-component/input/input.rs:991, text_color), not the style block's. A syntax-highlighted run takes its colour from highlight_theme instead")
+        .not_themeable("inlay hint", "at half opacity in a disabled editor, a literal; in the editor's own font, with no fill, edge or radius; in the colour its InlayHintProvider names for it, where it names one, which the showcase's does not (gpui-base/input/base/element.rs, inlay_hint_color)")
         .instance("inlay hints", "the showcase's fixed list of two, : Theme after let theme and r: before &resolved (demo::SampleInlayHints)")
         .not_themeable("line numbers / search", "on by default (gpui-base/input/base/state.rs, EditorMode)")
         .not_themeable("own icons", super::own_icons("ChevronDown and ChevronRight on the fold buttons in its gutter (input/input.rs, fold_icon_renderer)"))
@@ -518,25 +518,25 @@ pub fn own_search(info: WidgetInfo, t: &Theme) -> WidgetInfo {
             "whole-word toggle's icon at rest, foreground at 90%",
             "foreground",
             t.foreground.opacity(0.9),
-            "gpui-component/button/button.rs:1165",
+            "gpui-component/button/button.rs:1190",
         ))
         .color(claim(
             "whole-word toggle's icon hovered",
             "foreground",
             t.foreground,
-            "gpui-component/button/button.rs:1311",
+            "gpui-component/button/button.rs:1336",
         ))
         .color(claim(
             "whole-word toggle's icon pressed, foreground at 70%",
             "foreground",
             t.foreground.opacity(0.7),
-            "gpui-component/button/button.rs:1388",
+            "gpui-component/button/button.rs:1413",
         ))
         .color(claim(
             "whole-word toggle's icon while on, foreground at 70%",
             "foreground",
             t.foreground.opacity(0.7),
-            "gpui-component/button/button.rs:1430",
+            "gpui-component/button/button.rs:1455",
         ))
         .not_themeable("whole-word toggle", "in the search panel, a text-variant Button, extra small and compact, named Whole Word by its tooltip, showing WholeWord from the installed icon set, with no fill in any state: the text variant's fill is transparent at rest, hovered, pressed and while on (gpui-component/input/search.rs, SearchPanel; button/button.rs, ButtonVariant::bg_color, hovered, active and selected)")
         .not_themeable("search panel's icons", super::own_icons("the icons of the search panel it opens (input/search.rs, SearchPanel)"))
@@ -694,15 +694,15 @@ fn markdown_upstream(t: &Theme, code: Option<&native_theme::ResolvedTheme>) -> W
         } else {
             "accent again -- the menu highlight, shared with menu rows, Toggle and a hovered ghost button; under a 0.8.0 theme the connector refines it through TextView::inline_code_style (text/compat.rs)"
         })
-        .not_themeable("heading sizes", "1.8, 4/3, 17/15, 1, 14/15 and 13/15 times the font size the view inherits, which follows the platform's: gpui-base scales a heading from literals (gpui-base/text/node.rs, heading_metrics, lines 3690-3699; body_font_size), and base_text_view_style installs no heading refinement over them (text/mod.rs, base_text_view_style; gpui-base/text/style.rs, with_heading). Every level is semibold, a literal too, and the sixth takes muted_foreground (gpui-base/text/node.rs, BlockNode::Heading, lines 4824-4827)")
-        .not_themeable("link underline", "always drawn, a 1px hairline in the link colour at 0.4 alpha (gpui-base/text/node.rs, link_underline, lines 3664-3670), so a link.label(NONE).decoration of no line cannot be honoured")
-        .not_themeable("selection text", "the glyphs' own colour: the selection, in the selection token, paints under the glyphs (gpui-base/text/inline.rs, selection_paint, lines 1524 and 1544), so the selection's text colour cannot be honoured")
-        .not_themeable("task check mark", "white in a light theme and black in a dark one, an SVG gpui-base embeds and draws as an image, so neither a theme colour nor an icon set or resolver reaches it (gpui-base/text/node.rs:41-42, CHECK_SVG_LIGHT and CHECK_SVG_DARK; :4158-4162)")
-        .not_themeable("task box", "a 0.9375 rem square, rounded 4px, with a 1.5px edge and a 0.75 rem mark (gpui-base/text/node.rs:4090-4094, :4108): literals; the edge is the list's text colour where a list style sets one, and gpui-component's sets none (gpui-base/text/node.rs:3891-3897; gpui-component/text/mod.rs, base_text_view_style)")
+        .not_themeable("heading sizes", "1.8, 4/3, 17/15, 1, 14/15 and 13/15 times the font size the view inherits, which follows the platform's: gpui-base scales a heading from literals (gpui-base/text/node.rs, heading_metrics, lines 3725-3734; body_font_size), and base_text_view_style installs no heading refinement over them (text/mod.rs, base_text_view_style; gpui-base/text/style.rs, with_heading). Every level is semibold, a literal too, and the sixth takes muted_foreground (gpui-base/text/node.rs, BlockNode::Heading, lines 4845-4848)")
+        .not_themeable("link underline", "always drawn, a 1px hairline in the link colour at 0.4 alpha (gpui-base/text/node.rs, link_underline, lines 3699-3705), so a link.label(NONE).decoration of no line cannot be honoured")
+        .not_themeable("selection text", "the glyphs' own colour: the selection, in the selection token, paints under the glyphs (gpui-base/text/inline.rs, selection_paint, lines 1739 and 1759), so the selection's text colour cannot be honoured")
+        .not_themeable("task check mark", "white in a light theme and black in a dark one, an SVG gpui-base embeds and draws as an image, so neither a theme colour nor an icon set or resolver reaches it (gpui-base/text/node.rs:41-42, CHECK_SVG_LIGHT and CHECK_SVG_DARK; :4151-4155)")
+        .not_themeable("task box", "a 0.9375 rem square, rounded 4px, with a 1.5px edge and a 0.75 rem mark (gpui-base/text/node.rs:4167-4171, :4185): literals; the edge is the list's text colour where a list style sets one, and gpui-component's sets none (gpui-base/text/node.rs:4172-4178; gpui-component/text/mod.rs, base_text_view_style)")
         .not_themeable("sub- and superscript", "0.75 of the text's size, raised 0.5 em or lowered 0.25 em: literals (gpui-base/text/node.rs, mark_highlight)")
         .instance("footnote", "the reference is its footnote's number, raised as a superscript and lettered in the link's colours; the notes are listed at the end of the text, each with a ↩ back to its reference (gpui-base/text/format/markdown.rs, footnote_list)")
         .instance("task boxes", "not clickable: the showcase sets no on_task_toggle, so they are drawn as upstream draws them by default (gpui-component/text/compat.rs, TextView::on_task_toggle)")
-        .instance("table hover", "a body row under the pointer is filled table_hover; the header keeps table_head (gpui-base/text/node.rs:4639-4643)")
+        .instance("table hover", "a body row under the pointer is filled table_hover; the header keeps table_head (gpui-base/text/node.rs:4740-4744)")
 }
 
 /// The `Diff` over the showcase's one-file patch, its hovered line and line
@@ -725,7 +725,7 @@ pub fn diff(t: &Theme, sized: bool) -> WidgetInfo {
             "bg",
             "background",
             t.background,
-            "gpui-component/diff/mod.rs:990",
+            "gpui-component/diff/mod.rs:1011",
         ))
         // The file name, the hunk's code where no syntax colour lands, and
         // the header's text inherit the frame's colour.
@@ -733,101 +733,101 @@ pub fn diff(t: &Theme, sized: bool) -> WidgetInfo {
             "text",
             "foreground",
             t.foreground,
-            "gpui-component/diff/mod.rs:991",
+            "gpui-component/diff/mod.rs:1012",
         ))
         .color(claim(
             "edge",
             "border",
             t.border,
-            "gpui-component/diff/mod.rs:994",
+            "gpui-component/diff/mod.rs:1015",
         ))
         .color(claim(
             "file header rule",
             "border",
             t.border,
-            "gpui-component/diff/mod.rs:1526",
+            "gpui-component/diff/mod.rs:1573",
         ))
         .color(claim(
             "file header counts",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/diff/mod.rs:1525",
+            "gpui-component/diff/mod.rs:1572",
         ))
         .colors(ghost_colours(t, GhostContent::Icon))
         .color(claim(
             "hunk separator, at 35%",
             "muted",
             t.muted.opacity(0.35),
-            "gpui-component/diff/mod.rs:1236",
+            "gpui-component/diff/mod.rs:1274",
         ))
         .color(claim(
             "hunk separator text",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/diff/mod.rs:1238",
+            "gpui-component/diff/mod.rs:1276",
         ))
         .color(claim(
             "line numbers",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/diff/mod.rs:1739",
+            "gpui-component/diff/mod.rs:1789",
         ))
         .color(claim(
             "hovered line number",
             "foreground",
             t.foreground,
-            "gpui-component/diff/mod.rs:1740",
+            "gpui-component/diff/mod.rs:1790",
         ))
         // A changed line's colour is read once, as `status`, and then
-        // painted as its sign, its fill at 12% (diff/mod.rs:2262) and its
-        // changed words at 30% (:1911).
+        // painted as its sign, its fill at 12% (diff/mod.rs:2313) and its
+        // changed words at 30% (:1976).
         .color(claim(
             "removed sign",
             "danger",
             t.danger,
-            "gpui-component/diff/mod.rs:2054",
+            "gpui-component/diff/mod.rs:2105",
         ))
         .color(claim(
             "removed line, at 12%",
             "danger",
             t.danger.opacity(0.12),
-            "gpui-component/diff/mod.rs:2054",
+            "gpui-component/diff/mod.rs:2105",
         ))
         .color(claim(
             "removed words, at 30%",
             "danger",
             t.danger.opacity(0.3),
-            "gpui-component/diff/mod.rs:2054",
+            "gpui-component/diff/mod.rs:2105",
         ))
         .color(claim(
             "added sign",
             "success",
             t.success,
-            "gpui-component/diff/mod.rs:2056",
+            "gpui-component/diff/mod.rs:2107",
         ))
         .color(claim(
             "added line, at 12%",
             "success",
             t.success.opacity(0.12),
-            "gpui-component/diff/mod.rs:2056",
+            "gpui-component/diff/mod.rs:2107",
         ))
         .color(claim(
             "added words, at 30%",
             "success",
             t.success.opacity(0.3),
-            "gpui-component/diff/mod.rs:2056",
+            "gpui-component/diff/mod.rs:2107",
         ))
         .color(claim(
             "hovered line and line number",
             "list_hover",
             t.list_hover,
-            "gpui-component/diff/mod.rs:2270",
+            "gpui-component/diff/mod.rs:2321",
         ))
         .color(claim(
             "selected lines",
             "selection",
             t.selection,
-            "gpui-component/diff/mod.rs:2268",
+            "gpui-component/diff/mod.rs:2319",
         ))
         .color(claim(
             "selected text",
@@ -839,13 +839,13 @@ pub fn diff(t: &Theme, sized: bool) -> WidgetInfo {
             "decorated line, warning at 20%",
             "warning",
             t.warning.opacity(0.2),
-            "gpui-component/diff/mod.rs:2163",
+            "gpui-component/diff/mod.rs:2214",
         ))
         .color(claim(
             "span highlight, warning at 50%",
             "warning",
             t.warning.opacity(0.5),
-            "gpui-component/diff/mod.rs:1954",
+            "gpui-component/diff/mod.rs:2005",
         ))
         // The pinned copy of the file header is filled with the Diff's own
         // background where the caller set one, and this one sets none.
@@ -853,7 +853,7 @@ pub fn diff(t: &Theme, sized: bool) -> WidgetInfo {
             "pinned header",
             "background",
             t.background,
-            "gpui-component/diff/mod.rs:755",
+            "gpui-component/diff/mod.rs:776",
         ))
         .config(
             "mono font",
@@ -868,7 +868,7 @@ pub fn diff(t: &Theme, sized: bool) -> WidgetInfo {
                 px_text(rem)
             ),
         )
-        .not_themeable("alphas", "the 12% of a changed line's fill, in code_line (gpui-component 1.1.0 diff/mod.rs:2262, status), the 30% of its changed words, in line_highlights (gpui-component 1.1.0 diff/mod.rs:1925, status), the 35% of the hunk separator, in render_hunk_separator (gpui-component 1.1.0 diff/mod.rs:1236, muted), the 20% of a decorated line's default background, in code_line (gpui-component 1.1.0 diff/mod.rs:2163, warning), and the 50% of a highlighted span's default fill, in line_highlights (gpui-component 1.1.0 diff/mod.rs:1954, warning), are upstream literals over the theme's colours")
+        .not_themeable("alphas", "the 12% of a changed line's fill, in code_line (gpui-component 1.2.0 diff/mod.rs:2313, status), the 30% of its changed words, in line_highlights (gpui-component 1.2.0 diff/mod.rs:1976, status), the 35% of the hunk separator, in render_hunk_separator (gpui-component 1.2.0 diff/mod.rs:1274, muted), the 20% of a decorated line's default background, in code_line (gpui-component 1.2.0 diff/mod.rs:2214, warning), and the 50% of a highlighted span's default fill, in line_highlights (gpui-component 1.2.0 diff/mod.rs:2005, warning), are upstream literals over the theme's colours")
         .not_themeable("syntax colors", "highlight_theme: default_light / default_dark per color mode (diff/mod.rs, line_highlights)")
         .not_themeable("collapse button", "the icon, hover and pressed swatches are the file header's ghost collapse Button, which the widget builds, in the list and on the pinned copy alike, and no refinement reaches (gpui-component/diff/mod.rs, file_header_bar)")
         .not_themeable("own icons", super::own_icons("ChevronDown and ChevronRight on the file header's collapse button (gpui-component/diff/mod.rs, file_header_bar)"))
@@ -876,8 +876,8 @@ pub fn diff(t: &Theme, sized: bool) -> WidgetInfo {
         .instance("decoration", format!("the showcase decorates the modified side's line {DIFF_DECORATED_LINE}, a line both sides keep, with a DiffDecoration of upstream's default background; it is painted under the text, over a changed line's 12% fill where a line has one, which this unchanged line has not, and a selected line shows the selection instead (gpui-component/diff/decoration.rs, DiffDecoration; gpui-component/diff/mod.rs, code_line)"))
         .instance("span highlight", format!("the showcase highlights bytes {}..{} of the modified side's line {DIFF_SPAN_LINE}, the function's name, install, with a DiffSpanHighlight of upstream's default fill; it is painted above the syntax colours, the changed words' emphasis and a DiffDecoration, and below a text selection (gpui-component/diff/decoration.rs, DiffSpanHighlight)", DIFF_SPAN_RANGE.start, DIFF_SPAN_RANGE.end))
         .instance("pinned header", "as soon as a file's header row is scrolled at all, a copy of its header bar, with the header's rule, counts and collapse button, is pinned at the top of the list, filled with the Diff's background, until the next file's header pushes it out (gpui-component/diff/mod.rs, pinned_file); Diff::sticky_header(false) turns it off (gpui-component/diff/mod.rs, render_pinned_header)")
-        .instance("add-annotation button", "none: add_annotation_button shows it only when on_add_annotation is set (gpui-component 1.1.0 diff/mod.rs:1979, on_add_annotation), and this one is not. It would paint primary, primary_foreground and radius (gpui-component 1.1.0 diff/mod.rs:2009-2011, primary_foreground)")
-        .instance("conflict sides", "none: only a file read by DiffFile::parse_conflicts is conflicted (gpui-component 0.12.0 diff/conflict.rs:294, Conflicted), and this patch is read by DiffFile::parse. Its current side would be tinted success and its incoming side info, by conflict_tint (gpui-component 1.1.0 diff/mod.rs:1401-1402, ConflictPart)");
+        .instance("add-annotation button", "none: add_annotation_button shows it only when on_add_annotation is set (gpui-component 1.2.0 diff/mod.rs:2030, on_add_annotation), and this one is not. It would paint primary, primary_foreground and radius (gpui-component 1.2.0 diff/mod.rs:2060-2062, primary_foreground)")
+        .instance("conflict sides", "none: only a file read by DiffFile::parse_conflicts is conflicted (gpui-component 0.12.0 diff/conflict.rs:294, Conflicted), and this patch is read by DiffFile::parse. Its current side would be tinted success and its incoming side info, by conflict_tint (gpui-component 1.2.0 diff/mod.rs:1440-1441, ConflictPart)");
     if sized {
         info
     } else {
