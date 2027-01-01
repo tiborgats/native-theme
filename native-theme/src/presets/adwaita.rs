@@ -165,18 +165,18 @@ use crate::geometry::{Corners, Edges, ShadowLayer, Stroke};
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{ArrowSide, DialogButtonOrder, LabelSide, LayoutMetrics, TabIndicatorSide};
 use crate::marks::Marks;
-use crate::motion::{CaretSpec, DialogEntranceStyle, MotionTokens, UiTimings};
+use crate::motion::{CaretSpec, DialogEntranceStyle, MotionTokens, Timing, Transition, UiTimings};
 use crate::paint::Paint;
 use crate::palette::Palette;
 use crate::platform::adw_standalone::adw_standalone;
 use crate::preset::{Preset, ResolveInputs};
 use crate::presets::helpers::{
     Motion, bottom_line, dialog_entrance, linear_font_px, motion, motion_tokens, physical_edges,
-    rest_color_rules,
+    rest_color_rules, transition,
 };
 use crate::query::{
-    ButtonVariant, Contrast, Direction, InputVariant, Orientation, Scheme, ThemeContext,
-    WidgetState,
+    ButtonShape, ButtonVariant, Contrast, Direction, InputVariant, Orientation, Scheme,
+    ThemeContext, WidgetState,
 };
 use crate::reader::{OsFont, SystemOverrides};
 use crate::required::{RequiredValue, Unstated};
@@ -1083,9 +1083,11 @@ const CARET_BLINK_TIMEOUT_MS: u32 = 10_000;
 // (measured): a drop-down's label Bold 11
 const BUTTON_LABEL_WEIGHT: u16 = 700;
 
-/// The push button's least width.
-// `button.min_width`: 0.7.2 adwaita.toml (uncited)
-const BUTTON_MIN_WIDTH: f32 = 64.0;
+/// The push button's least width, a label-only button's.
+// `button.min_width`: gnome.md 1.14: min-width 16 plus the label-only button's padding, 17 + 17
+// (_buttons.scss:21, :72-75 at libadwaita 1.10.0; gtksizerequest.c:297-298 at GTK 4.24.1);
+// gnome-rows.md GN-38 (measured): an "OK" button is 56 wide
+const BUTTON_MIN_WIDTH: f32 = 50.0;
 
 /// The push button's least height.
 // `button.min_height`: min-height 24px (libadwaita 1.10.0 _buttons.scss:20) plus the padding
@@ -1110,8 +1112,37 @@ const BUTTON_PADDING_VERTICAL: f32 = 5.0;
 const BUTTON_BORDER_WIDTH: f32 = 0.0;
 
 /// The gap between a button's icon and its text.
-// `button.icon_text_gap`: 0.7.2 adwaita.toml (uncited)
-const BUTTON_ICON_TEXT_GAP: f32 = 8.0;
+// `button.icon_text_gap`: gnome.md 1.15: buttoncontent > box { border-spacing: 6px }
+// (_buttons.scss:626-628 at libadwaita 1.10.0); gnome-rows.md GN-38 (measured): 6
+const BUTTON_ICON_TEXT_GAP: f32 = 6.0;
+
+/// The pill button's height, its corners' radius half of it.
+// `button.body` `shape=Pill`: gnome.md E73: `.pill` 44 high, corners 22
+const PILL_BUTTON_HEIGHT: f32 = 44.0;
+
+/// The pill button's padding left and right.
+// gnome.md E73: 32 of room at each side
+const PILL_BUTTON_PADDING_HORIZONTAL: f32 = 32.0;
+
+/// An icon button's side, square or round.
+// `button.body` `shape=Square`, `shape=Circle`: gnome-rows.md GN-38 (measured): an image button 34
+// x 34 with a 16 px icon; gnome.md E73: `.circular` 34 x 34, round
+const ICON_BUTTON_SIZE: f32 = 34.0;
+
+/// The room round an icon button's icon box, on every side.
+// gnome-rows.md GN-13, GN-76 (measured): a 34 x 34 image button's content is 24 x 24, so 5
+const ICON_BUTTON_PADDING: f32 = 5.0;
+
+/// How a button's, a check's, a switch's track's and a toolbar button's
+/// colours go from one state's to the next; a row, an expander's arrow and a
+/// switch's thumb change at once.
+// measured/gnome.md R2; gnome-rows.md GN-73 (measured): 200 ms, the progress of an ease-out
+// quadratic, `1 - (1 - t)²`, which is this Bézier curve exactly
+const STATE_TRANSITION: Transition = Transition {
+    duration_ms: 200,
+    delay_ms: 0,
+    timing: Timing::CubicBezier(1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0, 1.0),
+};
 
 /// The size of a check box's box and of a radio button's circle.
 // `checkbox.indicator_width`: platform-facts.md (§2.5): min-width 14 plus padding 3 on each side
@@ -1146,8 +1177,26 @@ const RADIO_DOT_SIZE: f32 = 8.0;
 const CHECK_MARK_STROKE_WIDTH: f32 = 2.0;
 
 /// The gap between the indicator and its label.
-// `checkbox.label_gap`: 0.7.2 adwaita.toml (uncited)
-const CHECKBOX_LABEL_GAP: f32 = 8.0;
+// `checkbox.label_gap`: gnome.md 1.28: border-spacing 4px (_checks.scss:4 at libadwaita 1.10.0);
+// gnome-rows.md GN-41 (measured): the box 20 at 4, the label at 28
+const CHECKBOX_LABEL_GAP: f32 = 4.0;
+
+/// The room round the indicator and the label, on every side.
+// `checkbox.container`, `radio.container` padding: gnome-rows.md GN-41 (measured): checkbutton 4
+const CHECK_CONTAINER_PADDING: f32 = 4.0;
+
+/// The least height of a check box's or a radio button's row.
+// `checkbox.container`, `radio.container` least size: gnome-rows.md GN-13, GN-41 (measured): 28
+const CHECK_CONTAINER_MIN_HEIGHT: f32 = 28.0;
+
+/// The corners of the whole check box, which its ring follows.
+// `checkbox.container` corners: gnome-rows.md GN-15 (measured): the ring round the box and its
+// label, radius 9
+const CHECKBOX_CONTAINER_RADIUS: f32 = 9.0;
+
+/// The corners of the whole radio button, which its ring follows.
+// `radio.container` corners: gnome-rows.md GN-15 (measured): radius 14
+const RADIO_CONTAINER_RADIUS: f32 = 14.0;
 
 /// A list row's padding left and right (spec §5, `L4`: GNOME's list padding
 /// cell is the row's own padding, "plain list=2 (`padding: 2px`)":
@@ -1983,8 +2032,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         elevations: Arc::from([]),
         marks: Marks::default(),
         unstated,
-        button: button(c, &colors, &typography, &layout),
-        checkbox: checkbox(c, &colors, &typography),
+        button: button(c, &colors, &typography, &layout, motion),
+        checkbox: checkbox(c, &colors, &typography, motion),
         radio: radio(c, &colors, &typography),
         scrollbar: scrollbar(
             c,
@@ -2456,13 +2505,28 @@ fn strongly_disabled(text: Color) -> Color {
 /// accent's text and the destructive one's its own in every state, the
 /// disabled one too: GNOME's disabled widget keeps its colours, at the
 /// disabled opacity. A flat button that is disabled and not checked is
-/// fainter, its label and icon [`strongly_disabled`].
+/// fainter, its label and icon [`strongly_disabled`]. Of every variant, the
+/// pill is higher and wider, the square and the circle an icon's.
 fn button(
     c: &SchemeColors,
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
+    motion: Motion,
 ) -> ButtonWidget {
+    let shape = |shape: ButtonShape| {
+        RuleSelector::on(WidgetState::NONE).matcher(ButtonMatcher {
+            variant: None,
+            shape: Some(shape),
+        })
+    };
+    let icon_button = |corners: Corners| {
+        [
+            PartProp::Corners(corners),
+            PartProp::Padding(Edges::all(ICON_BUTTON_PADDING)),
+            PartProp::MinSize([Some(ICON_BUTTON_SIZE); 2]),
+        ]
+    };
     let primary = |state: WidgetState| {
         RuleSelector::on(state).matcher(ButtonMatcher {
             variant: Some(ButtonVariant::Primary),
@@ -2498,7 +2562,26 @@ fn button(
                 BUTTON_PADDING_HORIZONTAL,
             )),
             PartProp::MinSize([Some(BUTTON_MIN_WIDTH), Some(BUTTON_MIN_HEIGHT)]),
+            PartProp::Transition(Some(transition(STATE_TRANSITION, motion))),
         ])
+        // `.pill`, `.circular` and an image button (gnome.md E73; gnome-rows.md GN-38): the pill
+        // keeps a button's padding above and below, its least height the rest.
+        .rule(
+            shape(ButtonShape::Pill),
+            [
+                corners(PILL_BUTTON_HEIGHT / 2.0),
+                PartProp::Padding(Edges::symmetric(
+                    BUTTON_PADDING_VERTICAL,
+                    PILL_BUTTON_PADDING_HORIZONTAL,
+                )),
+                PartProp::MinSize([None, Some(PILL_BUTTON_HEIGHT)]),
+            ],
+        )
+        .rule(
+            shape(ButtonShape::Square),
+            icon_button(Corners::uniform(layout.corner_radius)),
+        )
+        .rule(shape(ButtonShape::Circle), icon_button(Corners::pill()))
         .rule(
             RuleSelector::on(WidgetState::CHECKED),
             [layer(BUTTON_CHECKED_ALPHA)],
@@ -2788,10 +2871,30 @@ fn check_label(roles: &ColorRoles, typography: &Typography) -> RuleSet<TextStyle
         .build()
 }
 
+/// The box of a whole check box or radio button, its indicator and its label
+/// together: no fill, corners of `radius`, padded, of a least height, the
+/// focus ring inside its edge.
+fn check_container(roles: &ColorRoles, radius: f32) -> RuleSet<PartStyle, PartProp> {
+    RuleBuilder::new(PartStyle::default())
+        .base([
+            corners(radius),
+            PartProp::Padding(Edges::all(CHECK_CONTAINER_PADDING)),
+            PartProp::MinSize([None, Some(CHECK_CONTAINER_MIN_HEIGHT)]),
+            focus_ring(roles, FOCUS_RING_OFFSET),
+        ])
+        .build()
+}
+
 /// The check box: [`indicator`] with its corners, a check mark in the
 /// accent's text colour (0.7.2: `checkbox.indicator_color` is
-/// `defaults.accent_text_color` where unstated), [`check_label`].
-fn checkbox(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> CheckboxWidget {
+/// `defaults.accent_text_color` where unstated), [`check_label`], both in
+/// [`check_container`].
+fn checkbox(
+    c: &SchemeColors,
+    roles: &ColorRoles,
+    typography: &Typography,
+    motion: Motion,
+) -> CheckboxWidget {
     // Hovered, pressed and disabled, the mark as at rest: a checked or mixed check's `color:
     // var(--accent-fg-color)` holds in every state, :hover and :active lay a layer over the box,
     // not the mark, and :disabled changes no colour, only the control's opacity
@@ -2814,7 +2917,11 @@ fn checkbox(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Ch
     // the checked one's layers, in every state (`&:checked, &:indeterminate`, _checks.scss:52-59).
     let [checked_hover, checked_pressed] = checked_layers(roles);
     let indicator = indicator(c, roles)
-        .base([corners(CHECKBOX_CORNER_RADIUS)])
+        .base([
+            corners(CHECKBOX_CORNER_RADIUS),
+            // Read on a check box (GN-73), on no radio button.
+            PartProp::Transition(Some(transition(STATE_TRANSITION, motion))),
+        ])
         .rule(
             RuleSelector::on(WidgetState::INDETERMINATE),
             [fill(roles.accent.fill), PartProp::Stroke(Stroke::None)],
@@ -2835,7 +2942,7 @@ fn checkbox(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Ch
         indicator,
         checkmark,
         check_label(roles, typography),
-        RuleBuilder::new(PartStyle::default()).build(),
+        check_container(roles, CHECKBOX_CONTAINER_RADIUS),
         CHECKBOX_LABEL_GAP,
         // 0.7.2: `checkbox.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),
@@ -2843,7 +2950,8 @@ fn checkbox(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Ch
 }
 
 /// The radio button: [`indicator`] (0.7.2 states no corners for it), a dot
-/// in the accent's text colour (`checkbox.indicator_color`), [`check_label`].
+/// in the accent's text colour (`checkbox.indicator_color`), [`check_label`],
+/// both in [`check_container`].
 fn radio(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> RadioWidget {
     // Hovered, pressed and disabled, the dot as at rest, as the check box's mark: a checked
     // radio's `color: var(--accent-fg-color)` holds in every state, :hover and :active lay a layer
@@ -2869,7 +2977,7 @@ fn radio(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Radio
         indicator(c, roles).build(),
         dot,
         check_label(roles, typography),
-        RuleBuilder::new(PartStyle::default()).build(),
+        check_container(roles, RADIO_CONTAINER_RADIUS),
         CHECKBOX_LABEL_GAP,
         // 0.7.2: `checkbox.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),
@@ -4479,6 +4587,8 @@ fn expander(
     )
 }
 
+#[cfg(test)]
+mod size_tests;
 #[cfg(all(test, feature = "serde"))]
 mod snapshots;
 #[cfg(test)]
