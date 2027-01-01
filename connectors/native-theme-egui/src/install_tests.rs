@@ -3799,8 +3799,11 @@ mod t18_accessors {
         let id = egui::Id::unique("t18h-equal");
         let with_frame = egui::Context::default();
         let with_margin = egui::Context::default();
-        atlas.install(&with_frame);
-        atlas.install(&with_margin);
+        for ctx in [&with_frame, &with_margin] {
+            atlas.install(ctx);
+            // the scheme `t` and the selection's colour are of
+            ctx.set_theme(egui::Theme::Light);
+        }
         let mut a = String::new();
         let mut b = String::new();
         let shapes_of = |ctx: &egui::Context, custom: bool, text: &mut String| {
