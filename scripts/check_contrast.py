@@ -92,6 +92,7 @@ import argparse
 import fnmatch
 import itertools
 import json
+import math
 import re
 import sys
 import tempfile
@@ -107,7 +108,10 @@ from fact_rows import SCHEMES, SNAPSHOTS, InputError, alternatives, read  # noqa
 RECORD = Path("docs/contrast.toml")
 FINDINGS = Path("docs/value-findings.toml")
 DOCS = Path("docs")
+DEFINITIONS = Path("native-theme/src/palette/bundled.rs")
 LEAST = 4.5
+# Below this WCAG passes no text of any size (SC 1.4.3).
+LEAST_LARGE = 3.0
 UNSTATED = "unstated"
 
 SURFACES = ("window", "view", "header", "sidebar", "card", "dialog", "popover", "tooltip", "osd")
@@ -212,7 +216,35 @@ ALWAYS_VARIANT = {"badge"}
 # The colours a field of the calendar lays its holiday on.
 HOLIDAY_ON = ("calendar.refused_day_fill", "calendar.refused_day_hover_fill", "colors.selection.background")
 
+# The slots of a palette that are grounds; those that are texts on them, each
+# with the role that holds it in a theme; and the texts of the two fills that
+# have one, each with its fill's slot and its role.
+GROUND_SLOTS = ("window_bg", "view_bg", "surface_bg", "header_bg", "sidebar_bg", "tooltip_bg")
+TEXT_SLOTS = {
+    "foreground": "colors.window.foreground",
+    "foreground_muted": "colors.window.foreground_muted",
+    "link": "colors.link",
+    "error": "colors.error.fill",
+    "warning": "colors.warning.fill",
+    "success": "colors.success.fill",
+    "info": "colors.info.fill",
+}
+ON_FILLS = {
+    "accent_fg": ("accent", "colors.accent.foreground"),
+    "selection_fg": ("selection_bg", "colors.selection.foreground"),
+}
+ROLES = {**TEXT_SLOTS, **{text: role for text, (_, role) in ON_FILLS.items()}}
+# The slot a text is worked out from where its colour is no slot's.
+DERIVED = {"link.label": "link", "button.label": "error"}
+# How a text under a palette is right without a word in the record.
+WAYS = {
+    "pair": "the palette's own pair",
+    "layer": "the platform's layer in the palette's colours",
+    "share": "no greater share than without the palette",
+}
+
 Colour = tuple[float, float, float, float]
+Palette = dict[str, str]
 
 
 def colour(value: str) -> Colour:
@@ -279,6 +311,9 @@ class Row:
     ratio: float
     disabled: bool
     states: frozenset[str] = frozenset()
+    # Of a widget's text: the variant, position and so on, and the fills below.
+    axes: tuple[tuple[str, object], ...] = ()
+    below: tuple[str, ...] | None = None
 
     @property
     def colours(self) -> str:
@@ -386,15 +421,21 @@ class Theme:
             below = [over(stop, ground) for ground in below for stop in stops]
         return below
 
-    def add(self, pair: str, at: str, text, fills: list, states: frozenset[str] = frozenset()) -> None:
+    def worst(self, text: Colour, fills: list) -> Colour:
+        """Of the grounds these fills give, the one `text` has the least
+        contrast on."""
+        return min(self.grounds(fills), key=lambda ground: contrast(over(text, ground), ground))
+
+    def add(self, pair: str, at: str, text, fills: list, states: frozenset[str] = frozenset(), axes=(), below=None) -> None:
         disabled = "disabled" in states
         if not isinstance(text, str):
-            self.rows.append(Row(self.name, self.scheme, pair, at, UNSTATED, "", 0.0, disabled, states))
+            self.rows.append(Row(self.name, self.scheme, pair, at, UNSTATED, "", 0.0, disabled, states, axes, below))
             return
         stated = colour(text)
-        worst = min(self.grounds(fills), key=lambda ground: contrast(over(stated, ground), ground))
+        worst = self.worst(stated, fills)
         ratio = contrast(over(stated, worst), worst)
-        self.rows.append(Row(self.name, self.scheme, pair, at, shown(stated), shown(worst), ratio, disabled, states))
+        row = Row(self.name, self.scheme, pair, at, shown(stated), shown(worst), ratio, disabled, states, axes, below)
+        self.rows.append(row)
 
     def roles(self) -> None:
         colors = self.snapshot["colors"]
@@ -443,13 +484,18 @@ class Theme:
         for states, axes in queries(parts):
             if widget in ALWAYS_VARIANT and "variant" not in axes:
                 continue
-            fills = [
-                evaluated(body, path.split(".")[1], "fill", states, axes) if isinstance(body, dict) else body
-                for path, body in stack
-            ]
             asked = [f"{value if axis == 'variant' else f'{axis}={value}'}" for axis, value in axes.items()]
             at = " ".join([*([place] if place else []), *asked, *sorted(states)])
-            self.add(pair, at, evaluated(part, name, "color", states, axes), fills, states)
+            self.add(pair, at, *self.place(pair, below, states, axes), states, tuple(axes.items()), below)
+
+    def place(self, pair: str, below: tuple[str, ...], states: frozenset[str], axes: dict[str, object]) -> tuple[object, list]:
+        """A text's colour and the fills below it for a query."""
+
+        def asked(path: str, key: str):
+            part = field(self.snapshot, path)
+            return evaluated(part, path.split(".")[1], key, states, axes) if isinstance(part, dict) else part
+
+        return asked(pair, "color"), [asked(path, "fill") for path in below]
 
     def holiday(self) -> None:
         holiday = field(self.snapshot, "calendar.holiday")
@@ -492,6 +538,116 @@ def parts_with(keys: set[str], snapshot: dict) -> list[str]:
             if any(isinstance(body, dict) and set(body) & keys for body in bodies):
                 out.append(f"{widget}.{name}")
     return out
+
+
+def read_definitions(text: str) -> dict[str, Palette]:
+    """The bundled palettes by name: each slot's colour in hexadecimal."""
+    out: dict[str, Palette] = {}
+    heads = list(re.finditer(r'name: Arc::from\("([^"]+)"\)', text))
+    for head, end in itertools.zip_longest(heads, (head.start() for head in heads[1:])):
+        slots = re.findall(r"(\w+): srgb8\(0x([0-9a-f]{4})_([0-9a-f]{4})\)", text[head.end() : end])
+        out[head.group(1)] = {slot: shown(colour(f"#{high}{low}")) for slot, high, low in slots}
+    wanted = {*GROUND_SLOTS, *ROLES, *(fill for fill, _ in ON_FILLS.values())}
+    for name, slots in out.items():
+        if wanted - set(slots):
+            raise InputError(f"{DEFINITIONS}: {name} has no colour for {', '.join(sorted(wanted - set(slots)))}")
+    return out
+
+
+class Judge:
+    """What is right under a palette by its definition and by the preset
+    without it (the module's head, "Under a palette")."""
+
+    def __init__(self, plain: Theme, palette: Palette):
+        self.plain, self.palette = plain, palette
+        grounds = {palette[slot] for slot in GROUND_SLOTS}
+        self.own = {(slot, ground) for slot in TEXT_SLOTS for ground in grounds}
+        for text, (fill, _) in ON_FILLS.items():
+            self.own |= {(text, shown(over(colour(palette[fill]), colour(ground)))) for ground in grounds}
+
+    def way(self, theme: Theme, row: Row) -> str | None:
+        """One of `WAYS`, None where the row is right by none."""
+        if any(row.text == self.palette[slot] and row.ground == ground for slot, ground in self.own):
+            return "pair"
+        if row.below is None:
+            return None
+        starts = list(self.starts(theme, row))
+        if any(self.is_layer(theme, row, *start) for start in starts):
+            return "layer"
+        if row.ratio >= LEAST_LARGE and any(self.keeps_share(theme, row, *start) for start in starts):
+            return "share"
+        return None
+
+    def starts(self, theme: Theme, row: Row):
+        """The palette's own pairs this text and its stack are made from: a
+        slot, the states it is shown in, all or some of the row's, and how
+        many of the fills make its ground."""
+        slots = [slot for slot in ROLES if self.palette[slot][:7] == row.text[:7]]
+        slots = slots or [DERIVED.get(row.pair, "foreground")]
+        for count in range(len(row.states), -1, -1):
+            for states in map(frozenset, itertools.combinations(sorted(row.states), count)):
+                _, fills = theme.place(row.pair, row.below or (), states, dict(row.axes))
+                for level in range(len(fills), -1, -1):
+                    grounds = {shown(ground) for ground in theme.grounds(fills[:level])}
+                    for slot in slots:
+                        if any((slot, ground) in self.own for ground in grounds):
+                            yield slot, states, level
+
+    def is_layer(self, theme: Theme, row: Row, slot: str, states: frozenset[str], level: int) -> bool:
+        """The text is the slot's at no less than the alpha the preset's has
+        there, and each fill that is not one of the own pair's ground is a
+        colour of the palette at the alpha of the preset's fill there."""
+        text, fills = theme.place(row.pair, row.below or (), row.states, dict(row.axes))
+        plain_text, plain_fills = self.plain.place(row.pair, row.below or (), row.states, dict(row.axes))
+        if not isinstance(text, str) or not isinstance(plain_text, str):
+            return False
+        if shown(colour(text))[:7] != self.palette[slot][:7] or alpha(text) < alpha(plain_text):
+            return False
+        mine = {value[:7] for value in self.palette.values()}
+        _, ground = theme.place(row.pair, row.below or (), states, dict(row.axes))
+        for at, (fill, plain) in enumerate(zip(fills, plain_fills)):
+            if not paint(fill) or at < level and fill == ground[at]:
+                continue
+            if not isinstance(fill, str) or not isinstance(plain, str) or plain == "none" or fill == plain:
+                return False
+            if shown(colour(fill))[:7] not in mine or alpha(fill) == 255 or alpha(fill) != alpha(plain):
+                return False
+        return True
+
+    def keeps_share(self, theme: Theme, row: Row, slot: str, states: frozenset[str], level: int) -> bool:
+        """The text keeps as great a part of the own pair's contrast, or of the
+        distance of its two colours, as the preset's keeps of the preset's."""
+        mine = self.palette[slot]
+        start, _ = theme.place(row.pair, row.below or (), states, dict(row.axes))
+        there, _ = self.plain.place(row.pair, row.below or (), states, dict(row.axes))
+        plain = field(self.plain.snapshot, ROLES[slot])
+        if isinstance(start, str) and isinstance(there, str) and shown(colour(start))[:7] == mine[:7]:
+            plain = there
+        kept = []
+        for one, own in ((theme, mine), (self.plain, plain)):
+            _, grounds = one.place(row.pair, row.below or (), states, dict(row.axes))
+            text, fills = one.place(row.pair, row.below or (), row.states, dict(row.axes))
+            if not isinstance(own, str) or not isinstance(text, str):
+                return False
+            now, was = measured(one, colour(text), fills), measured(one, colour(own), grounds[:level])
+            if 0.0 in was:
+                return False
+            kept.append([part / whole for part, whole in zip(now, was)])
+        # What a darker layer takes from a dark text it gives to a light one: without the palette
+        # a change counts in either direction.
+        return any(round(now, 2) >= round(min(was, 1 / was) if was else 0.0, 2) for now, was in zip(*kept))
+
+
+def measured(theme: Theme, text: Colour, fills: list) -> tuple[float, float]:
+    """The contrast of a text on its fills and the distance of the two
+    colours."""
+    ground = theme.worst(text, fills)
+    seen = over(text, ground)
+    return contrast(seen, ground), math.dist(seen[:3], ground[:3])
+
+
+def alpha(value: str) -> int:
+    return round(colour(value)[3] * 255)
 
 
 class Group(facts.Group):
@@ -617,6 +773,33 @@ def read_palettes(root: Path, presets: list[str]) -> list[Theme]:
     return themes
 
 
+def right_by_rule(themes: list[Theme], low: list[Row]) -> list[Row]:
+    """Prints how many of the palettes' pairs each of `WAYS` passes and the
+    lowest of them, and returns the others."""
+    definitions = read_definitions(read(DEFINITIONS))
+    plain: dict[tuple[str, str], Theme] = {}
+    judges: dict[str, tuple[Theme, Judge]] = {}
+    for theme in themes:
+        preset, palette = theme.name.split("+", 1)
+        if palette not in definitions:
+            raise InputError(f"{DEFINITIONS}: no palette {palette}")
+        key = (preset, theme.scheme)
+        if key not in plain:
+            plain[key] = read_theme(SNAPSHOTS / f"{preset}.{theme.scheme}.json", preset, theme.scheme)
+        judges[theme.name] = (theme, Judge(plain[key], definitions[palette]))
+    passed: dict[str, list[Row]] = {way: [] for way in WAYS}
+    left = []
+    for row in low:
+        theme, judge_of = judges[row.theme]
+        passed.get(judge_of.way(theme, row) or "", left).append(row)
+    for way, rows in passed.items():
+        texts = {(row.theme, row.pair, row.colours) for row in rows}
+        lowest = min(rows, key=lambda row: row.ratio, default=None)
+        least = f", the lowest {lowest.ratio:.2f}: {lowest.theme} {lowest.pair} ({lowest.at or 'at rest'}), {lowest.colours}" if lowest else ""
+        print(f"right as {WAYS[way]}: {len(texts)}{least}")
+    return left
+
+
 def run(form_only: bool, palettes: Path | None, version: str | None = None, lists=(facts.CORRECTED, facts.LATER)) -> int:
     corrected, later = lists
     presets = list(corrected)
@@ -638,6 +821,8 @@ def run(form_only: bool, palettes: Path | None, version: str | None = None, list
             f"{len([row for row in bare if (row.theme, row.scheme) == (theme.name, theme.scheme)])} without a stated colour"
         )
     low = [row for theme in themes for row in below(theme)] + bare
+    if palettes is not None:
+        low = right_by_rule(themes, low)
     everything, errors = read_record(read(RECORD))
     errors += facts.missing_rows(everything, DOCS)
     release = None if form_only else version or facts.workspace_version()
