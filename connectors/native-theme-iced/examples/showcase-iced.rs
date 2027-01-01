@@ -11284,6 +11284,12 @@ fn pushed_tool_route(state: &State, id: &str, home: &str) -> Option<String> {
     button_home_route(state, id, home)
 }
 
+/// The route of a side padding of a tool button that shows its icon alone
+/// where the theme states `toolbar.image_button_width`.
+const NONE_BESIDE_ICON: &str = "not drawn: a tool button showing its icon alone is \
+     toolbar.image_button_width wide, the icon in its middle, no padding beside it \
+     (widgets::Button::icon_only, widgets::tool_button_icon_box)";
+
 /// The route of the home `home` of a [`button_element`] of the list's id
 /// `id` as `state` draws it: a flat button's colours ([`ghost_route`], the
 /// Copy button's [`copy_route`]), a flat or tool button's corners, outline
@@ -11359,24 +11365,80 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
         return Some(ghost_route(r, home, selected, icon.is_some(), os_icon));
     }
     let rest_tool = r.toolbar.button(WidgetState::NONE);
-    if let Some(side) = home.strip_prefix("button.body(NONE).padding.") {
-        let own = [
+    // Whether the theme states the tool button's own padding on a side, and
+    // whether that side is beside an icon alone that no padding stands
+    // beside.
+    let own_side = |side: &str| {
+        [
             ("top", PartStated::PADDING_TOP),
             ("right", PartStated::PADDING_RIGHT),
             ("bottom", PartStated::PADDING_BOTTOM),
             ("left", PartStated::PADDING_LEFT),
         ]
         .into_iter()
-        .any(|(name, stated)| name == side && rest_tool.stated.contains(stated));
-        let beside_icon = own_icon.is_some()
+        .any(|(name, stated)| name == side && rest_tool.stated.contains(stated))
+    };
+    let beside_icon = |side: &str| {
+        own_icon.is_some()
             && r.toolbar.image_button_width.is_some()
-            && matches!(side, "right" | "left");
+            && matches!(side, "right" | "left")
+    };
+    if let Some(side) = home.strip_prefix("toolbar.button(NONE).padding.") {
         return tool.then(|| {
-            if beside_icon {
-                "not drawn: a tool button showing its icon alone is toolbar.image_button_width \
-                 wide, the icon in its middle, no padding beside it (widgets::Button::icon_only, \
-                 widgets::tool_button_icon_box)"
+            if beside_icon(side) {
+                NONE_BESIDE_ICON.to_owned()
+            } else if own_side(side) {
+                format!(
+                    "widgets::tool_button_padding: Button::padding, {home} plus the tool button's \
+                     line width"
+                )
+            } else {
+                format!(
+                    "not drawn: {home} is unstated; widgets::tool_button_padding pads a tool \
+                     button by button.body(NONE).padding.{side}"
+                )
+            }
+        });
+    }
+    let least = match home {
+        "toolbar.button(NONE).min_size[0]" => Some(rest_tool.min_size[0]),
+        "toolbar.button(NONE).min_size[1]" => Some(rest_tool.min_size[1]),
+        _ => None,
+    };
+    if let Some(least) = least {
+        return tool.then(|| match least {
+            Some(_) => format!(
+                "widgets::button_kind_content_min_size: a tool button at least {home}, its \
+                 padding included (widgets::Button, widgets::tool_button_icon_box, at_least_axes)"
+            ),
+            None => format!(
+                "not drawn: {home} is unstated; a tool button is its content and padding there"
+            ),
+        });
+    }
+    if home == "toolbar.image_button_width" {
+        return tool.then(|| {
+            if own_icon.is_none() {
+                "not drawn: the button shows its label, the icon set having no icon for it"
                     .to_owned()
+            } else if r.toolbar.image_button_width.is_none() {
+                format!(
+                    "not drawn: {home} is unstated; a tool button showing its icon alone keeps \
+                     its padding beside it"
+                )
+            } else {
+                format!(
+                    "widgets::tool_button_icon_box: a tool button showing its icon alone is \
+                     {home} wide, the icon in its middle (widgets::Button::icon_only)"
+                )
+            }
+        });
+    }
+    if let Some(side) = home.strip_prefix("button.body(NONE).padding.") {
+        let own = own_side(side);
+        return tool.then(|| {
+            if beside_icon(side) {
+                NONE_BESIDE_ICON.to_owned()
             } else if own {
                 format!(
                     "not drawn: widgets::tool_button_padding pads a tool button by \
@@ -18008,8 +18070,9 @@ fn basic_table(state: &State) -> Element<'_, Message> {
     } else {
         table.on_deselect(Message::BasicTableDeselected)
     };
-    // The table's nodes are its header sections, then the scroll area of
-    // its cells, the rows' view in it and the rows' column in that.
+    // The table's nodes are its header sections, each its title's, which
+    // holds the title's line, then the scroll area of its cells, the rows'
+    // view in it and the rows' column in that.
     let mut table = tagged("basic.table.frame", table)
         .part("basic.table.header", |l| {
             let first = node_at(l, &[0])?.bounds();
@@ -18017,7 +18080,9 @@ fn basic_table(state: &State) -> Element<'_, Message> {
             Some(first.union(&last))
         })
         .node("basic.table.header.name", &[0])
-        .node("basic.table.header.size", &[1]);
+        .node("basic.table.header.name.text", &[0, 0, 0])
+        .node("basic.table.header.size", &[1])
+        .node("basic.table.header.size.text", &[1, 0, 0]);
     for (i, (id, ..)) in BASIC_TABLE_ROWS.into_iter().enumerate() {
         table = table.part(id, move |l| {
             node_at(l, &[2, 0, 0, at(i)]).map(|row| row.bounds())
@@ -46766,6 +46831,98 @@ mod tests {
         let r = state.shown();
         let padding = aw_tab_padding(r);
         aw_tab_height(r, padding)
+    }
+
+    /// The layout dump records the text box of each title of the Basic
+    /// table's header where iced draws it, inside its section
+    /// (docs/showcase-elements.toml, "Table header title"): under the
+    /// presets of the parity run, among them kde-breeze, whose titles are
+    /// centred in theirs. Without the record neither id is drawn.
+    #[test]
+    fn the_basic_table_titles_are_recorded_where_they_are_drawn() {
+        let mut faults = Vec::new();
+        for preset in ["kde-breeze", "adwaita", "material-3"] {
+            let (rects, found) = drawn_frame(&loaded(preset, false));
+            for (id, dumped, title) in [
+                (
+                    "basic.table.header.name",
+                    "basic.table.header.name.text",
+                    "Name",
+                ),
+                (
+                    "basic.table.header.size",
+                    "basic.table.header.size.text",
+                    "Size",
+                ),
+            ] {
+                let (Some(section), Some(record)) = (rects.get(id), rects.get(dumped)) else {
+                    faults.push(format!("{preset}: {id} or its title is not recorded"));
+                    continue;
+                };
+                let drawn = found.iter().find(|(content, bounds)| {
+                    *content == title && section.contains(bounds.center())
+                });
+                match drawn {
+                    Some((_, text)) if near(record.y, text.y) && near(record.x, text.x) => {}
+                    found => faults.push(format!(
+                        "{preset}: {dumped} is recorded at {record:?}, the title drawn at {found:?}"
+                    )),
+                }
+                if record.width > section.width || record.height > section.height {
+                    faults.push(format!("{preset}: {dumped} {record:?} in {section:?}"));
+                }
+            }
+        }
+        assert!(faults.is_empty(), "{faults:#?}");
+    }
+
+    /// Widget Info's lines of a tool button's own padding, least size and
+    /// image width say what the theme states: each is drawn where it is
+    /// stated and "not drawn" where it is not, the two side paddings not
+    /// drawn either beside an icon alone that `toolbar.image_button_width`
+    /// centres; on every preset, on Copy, an SVG standing in for the set's
+    /// icon. The presets hold both answers of each.
+    #[test]
+    fn a_tool_buttons_own_sizes_are_routed_as_the_theme_states_them() {
+        let mut faults = Vec::new();
+        let mut seen = BTreeSet::new();
+        for key in Preset::ALL.iter().map(|preset| preset.as_str()) {
+            let mut state = loaded(key, false);
+            state.chrome_icons.copy = Some(IconData::Svg(Cow::Borrowed(
+                b"<svg><path fill=\"currentColor\"/></svg>",
+            )));
+            let r = state.shown();
+            let rest = r.toolbar.button(WidgetState::NONE);
+            let image = r.toolbar.image_button_width.is_some();
+            let padded = |side| rest.stated.contains(side);
+            for (home, drawn) in [
+                (
+                    "toolbar.button(NONE).padding.top",
+                    padded(PartStated::PADDING_TOP),
+                ),
+                (
+                    "toolbar.button(NONE).padding.left",
+                    padded(PartStated::PADDING_LEFT) && !image,
+                ),
+                (
+                    "toolbar.button(NONE).min_size[0]",
+                    rest.min_size[0].is_some(),
+                ),
+                (
+                    "toolbar.button(NONE).min_size[1]",
+                    rest.min_size[1].is_some(),
+                ),
+                ("toolbar.image_button_width", image),
+            ] {
+                seen.insert((home, drawn));
+                let route = button_home_route(&state, "basic.icons.copy", home).unwrap_or_default();
+                if route.is_empty() || route.starts_with("not drawn") == drawn {
+                    faults.push(format!("{key}: {home}, drawn {drawn}: {route:?}"));
+                }
+            }
+        }
+        assert!(faults.is_empty(), "{faults:#?}");
+        assert_eq!(seen.len(), 10, "both answers of each home: {seen:?}");
     }
 
     /// M9x CI item I2 (M9-170): the Basic list's labels are centred down
