@@ -16567,3 +16567,30 @@ folder's `prep/next-round-pending.md`, "Older defects moved to 0.8.4", and the l
       lines (kde-more.md K1302; the preset states neither value yet: the open group of docs/unstated-properties.toml names
       them); Shift on a header's section with no anchor kept selects nothing (K1303); Shift on a folder's arrow opens or
       closes it as a plain press does, on its text it changes the selection alone (K1304).
+
+- [x] [measure 0.8.4] **What GNOME still has to answer.** Left in a submenu of a submenu under GNOME's own window
+      manager; an editable drop-down under GNOME's own compositor, its arrow in high contrast and right to left, and
+      another button pressed beside its open list; where the groove of an overlay scroll bar ends; whether Space
+      opens a date button's calendar. The weight of the text in a tool button with an icon and a text; what a press,
+      a key and the wheel do to a tooltip that still waits (GN-92.19 to GN-92.21); whether the portal reports a
+      change of the mouse's double-click time (gnome.md E25); the keys in menus and open lists the iced README's
+      *Limits* lists. Settled by: one run of the GNOME probe and its rows. Crate: native-theme, the three
+      connectors; size S; checked: the GNOME units' lists; no row found; unit: G2, N6; release in the sorting:
+      0.8.4.
+      *2027-01-01:* three values of adwaita stand in libadwaita's style sheet alone, and no run has drawn them: how
+      far inside an expander's header the keyboard's ring lies (the preset's offset -1), the fill of a side bar's row
+      that is held and not chosen (16 % of the text), and that of a push button that is on and held (40 %). To confirm
+      in the same run: an `AdwExpanderRow`'s header focused by the keyboard, an unselected side bar row held, a toggle
+      button that is on held.
+      *2027-01-01, asked besides:* a `GtkScale` with the focus under the arrows, Page Up, Page Down, Home and End, alone
+      and with Ctrl, the wheel over it and a press on its groove; the chosen toggle of an `AdwToggleGroup` focused by
+      Tab, light and dark (backlog 5784); the line between an entry and its arrow in high contrast. What the run cannot
+      give becomes `[unknown]`, with the run named.
+  *Closed 2027-01-01, measured* (gnome-rows.md): the drop-down's arrow in high contrast GN-93.6, from right to left GN-95.8;
+      a press beside its open list GN-92.24; the groove's ends GN-92.30; Space opens a date button's calendar GN-95.11; the
+      tool button's text is bold in every state GN-86.9, GN-95.13; a press, a key and the wheel end a tooltip's wait
+      GN-95.12; the GTK portal reports the double-click time GN-95.14; the keys in menus GN-89.15 to GN-89.24 and GN-95.10,
+      in open lists GN-86.1 to GN-86.4, GN-92.22 to GN-92.29 and GN-95.9; the three values of libadwaita's style sheet are
+      as the preset has them, GN-95.15 to GN-95.17; the slider GN-93.1 to GN-93.3, the toggle group's ring GN-93.4 and
+      GN-93.5. What needs GNOME's own window manager, compositor or portal backend is the entry "What only GNOME's own
+      window manager, compositor and portal backend can show" of docs/todo.md.

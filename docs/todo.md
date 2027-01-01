@@ -3391,24 +3391,13 @@ docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the co
       in its pictures.
       *2027-01-01, asked besides:* "1,234", "1,5" and "1 234" typed in a `NumberBox` under a regional format with a
       decimal point and one with a decimal comma, and the value read after Enter (windows.md E148).
-- [ ] [measure 0.8.4] **What GNOME still has to answer.** Left in a submenu of a submenu under GNOME's own window
-      manager; an editable drop-down under GNOME's own compositor, its arrow in high contrast and right to left, and
-      another button pressed beside its open list; where the groove of an overlay scroll bar ends; whether Space
-      opens a date button's calendar. The weight of the text in a tool button with an icon and a text; what a press,
-      a key and the wheel do to a tooltip that still waits (GN-92.19 to GN-92.21); whether the portal reports a
-      change of the mouse's double-click time (gnome.md E25); the keys in menus and open lists the iced README's
-      *Limits* lists. Settled by: one run of the GNOME probe and its rows. Crate: native-theme, the three
-      connectors; size S; checked: the GNOME units' lists; no row found; unit: G2, N6; release in the sorting:
-      0.8.4.
-      *2027-01-01:* three values of adwaita stand in libadwaita's style sheet alone, and no run has drawn them: how
-      far inside an expander's header the keyboard's ring lies (the preset's offset -1), the fill of a side bar's row
-      that is held and not chosen (16 % of the text), and that of a push button that is on and held (40 %). To confirm
-      in the same run: an `AdwExpanderRow`'s header focused by the keyboard, an unselected side bar row held, a toggle
-      button that is on held.
-      *2027-01-01, asked besides:* a `GtkScale` with the focus under the arrows, Page Up, Page Down, Home and End, alone
-      and with Ctrl, the wheel over it and a press on its groove; the chosen toggle of an `AdwToggleGroup` focused by
-      Tab, light and dark (backlog 5784); the line between an entry and its arrow in high contrast. What the run cannot
-      give becomes `[unknown]`, with the run named.
+- [ ] [unknown] What only GNOME's own window manager, compositor and portal backend can show: whether Left in a submenu
+      of a submenu goes back one menu or closes them all, as it does without a window manager (GN-95.10); whether an
+      editable drop-down's list takes the press beside it under GNOME's compositor as it does without one (GN-92.24);
+      whether xdg-desktop-portal-gnome reports a change of the mouse's double-click time, as the GTK backend does
+      (GN-95.14). The run that failed: GN-95, 2027-01-01, on a machine without mutter, gnome-shell and
+      xdg-desktop-portal-gnome, where nothing is installed for a probe. Crate: native-theme, the three connectors; size
+      S; checked: gnome-rows.md GN-92.24, GN-95.10, GN-95.14; unit: none; release in the sorting: -.
 
 #### What the model cannot say, or a preset does not state
 
