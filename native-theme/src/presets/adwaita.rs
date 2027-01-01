@@ -218,7 +218,7 @@ use crate::widgets::{
     SeparatorWidget, SidebarWidget, SliderWidget, SpinnerWidget, SplitterWidget, StatusBarWidget,
     SwitchWidget, TabInteraction, TabLayout, TabWidget, ToolbarWidget, TooltipWidget, WidgetOrigin,
 };
-use crate::window::{EdgeFlags, TiledFrame, WindowChrome};
+use crate::window::{CaptionButtonKind, EdgeFlags, TiledFrame, WindowChrome};
 
 // ---------------------------------------------------------------------------
 // The constants
@@ -3922,31 +3922,47 @@ fn window(
     title.color = header_text(1.0);
     title.stated |= TextStated::COLOR;
     // `window.caption_button`, `window.caption_icon`: gnome.md E15; gnome-rows.md GN-19, GN-65,
-    // GN-84.9 (measured): every button alike, the circle 24 in its 34 x 34 box
+    // GN-84.9 (measured): every button alike, the circle 24 in its 34 x 34 box; the window's icon,
+    // which a header bar has none of, states nothing
+    let buttons = |state: WidgetState| {
+        [
+            CaptionButtonKind::Minimize,
+            CaptionButtonKind::Maximize,
+            CaptionButtonKind::Restore,
+            CaptionButtonKind::Close,
+        ]
+        .map(|kind| RuleSelector::on(state).matcher(Some(kind)))
+    };
     let caption_button = RuleBuilder::with_exclusive(PartStyle::default(), PRESSED_HOVER)
-        .base([
-            fill(header_text(BUTTON_ALPHA)),
-            PartProp::Stroke(Stroke::None),
-            PartProp::Corners(Corners::pill()),
-            PartProp::MinSize([Some(CAPTION_BUTTON_SIZE); 2]),
-            PartProp::MaxSize([Some(CAPTION_BUTTON_SIZE); 2]),
-            PartProp::Margin(Edges::all(CAPTION_BUTTON_MARGIN)),
-            PartProp::Transition(Some(transition(STATE_TRANSITION, motion))),
-        ])
-        .rule(
-            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+        .rules(
+            buttons(WidgetState::NONE),
+            [
+                fill(header_text(BUTTON_ALPHA)),
+                PartProp::Stroke(Stroke::None),
+                PartProp::Corners(Corners::pill()),
+                PartProp::MinSize([Some(CAPTION_BUTTON_SIZE); 2]),
+                PartProp::MaxSize([Some(CAPTION_BUTTON_SIZE); 2]),
+                PartProp::Margin(Edges::all(CAPTION_BUTTON_MARGIN)),
+                PartProp::Transition(Some(transition(STATE_TRANSITION, motion))),
+            ],
+        )
+        .rules(
+            buttons(WidgetState::HOVER).map(|button| button.except(WidgetState::DISABLED)),
             [fill(header_text(BUTTON_HOVER_ALPHA))],
         )
-        .rule(
-            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+        .rules(
+            buttons(WidgetState::PRESSED).map(|button| button.except(WidgetState::DISABLED)),
             [fill(header_text(BUTTON_PRESSED_ALPHA))],
         )
         .build();
     let caption_icon = RuleBuilder::new(IconStyle::default())
-        .base([
-            IconProp::Size(CAPTION_ICON_SIZE),
-            IconProp::Color(header_text(1.0)),
-        ])
+        .rules(
+            buttons(WidgetState::NONE),
+            [
+                IconProp::Size(CAPTION_ICON_SIZE),
+                IconProp::Color(header_text(1.0)),
+            ],
+        )
         .build();
     let mut window = WindowChrome::new(
         WidgetOrigin::Native,
