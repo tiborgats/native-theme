@@ -1242,10 +1242,11 @@ fn an_inactive_window_s_title_is_at_half_opacity() {
     }
 }
 
-/// From right to left only the side bar's line changes: it stays on the edge to the content, the
-/// left one there (gnome.md 3.22); stated for the right edge alone it would lie on the window's.
+/// From right to left two things change: the side bar's line, which stays on the edge to the
+/// content, the left one there (gnome.md 3.22), and would lie on the window's were it stated for
+/// the right edge alone, and the corners of an editable combo box's arrow, round at its end.
 #[test]
-fn right_to_left_moves_the_side_bar_s_line_alone() {
+fn right_to_left_moves_the_side_bar_s_line_and_an_arrow_s_corners_alone() {
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
         let theme = Theme::preset(Preset::Adwaita);
         let ltr = theme.resolve(&ctx);
@@ -1263,8 +1264,18 @@ fn right_to_left_moves_the_side_bar_s_line_alone() {
             rtl.sidebar.container(WidgetState::NONE).stroke,
             Stroke::sides(none(), none(), none(), line(), StrokeAlign::Inside)
         );
+        let arrow = |theme: &ResolvedTheme| theme.combo_box.edit_arrow_area(WidgetState::NONE);
+        let round = |left: f32, right: f32| CornerRadius::PerCorner {
+            top_left: left,
+            top_right: right,
+            bottom_right: right,
+            bottom_left: left,
+        };
+        assert_eq!(arrow(&ltr).corners.radius, round(0.0, 9.0));
+        assert_eq!(arrow(&rtl).corners.radius, round(9.0, 0.0));
         rtl.context = ctx.clone();
         rtl.sidebar.container = ltr.sidebar.container.clone();
+        rtl.combo_box.edit_arrow_area = ltr.combo_box.edit_arrow_area.clone();
         assert_eq!(rtl, ltr);
     }
 }
