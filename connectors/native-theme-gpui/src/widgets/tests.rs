@@ -43,6 +43,7 @@ mod line_height;
 mod link;
 mod lists;
 mod lists_select;
+mod marks;
 mod mask_pixels;
 mod menu;
 mod menu_layers;
