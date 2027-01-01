@@ -891,10 +891,6 @@ fn tree_window(
     tree_window_with(cx, Rc::default(), false)
 }
 
-/// How far a tree's cell starts past its row's leading edge for each level,
-/// as the test lays it.
-const INDENT: f32 = 20.;
-
 /// [`tree_window`], each Menu key told in `menus`, the box inside a
 /// [`NativeContextMenu`] of one row where `round`.
 fn tree_window_with(
@@ -936,13 +932,10 @@ fn tree_window_with(
                 )
             });
             let menus = menus.clone();
-            let tree = tree.menu_key(
-                |entry| px(INDENT * entry.depth() as f32),
-                move |menu, _, _| {
-                    menus.borrow_mut().push(menu);
-                    true
-                },
-            );
+            let tree = tree.menu_key(move |menu, _, _| {
+                menus.borrow_mut().push(menu);
+                true
+            });
             let view = div()
                 .debug_selector(|| VIEW.into())
                 .w(px(300.))
@@ -1025,20 +1018,24 @@ fn entries(cx: &mut VisualTestContext, state: &Entity<TreeState>) -> usize {
     cx.update(|_, cx| (0..).map_while(|ix| state.read(cx).entry(ix)).count())
 }
 
-/// A click with Shift or Control on a folder selects and leaves it as it
-/// is, a plain one closes it. Without the row's own click gpui-base's tree,
-/// left at one selected entry, would close the folder at each of them.
+/// K1304: a click on a folder's text, with a key held or none, selects and
+/// leaves it as it is. Without the row's own click gpui-base's tree would
+/// close the folder at each of them.
 #[gpui::test]
-fn a_modified_click_keeps_a_folder_open(base: &mut TestAppContext) {
+fn a_click_on_its_text_keeps_a_folder_open(base: &mut TestAppContext) {
     let (cx, state, selection) = tree_window(base);
     click_entry(cx, 2, Modifiers::none());
     click_entry(cx, 0, Modifiers::control());
     assert_eq!(tree_ids(cx, &selection), ["a", "a2"], "Ctrl+click");
     assert_eq!(entries(cx, &state), 6, "Ctrl+click");
+    // No click makes a double click with the one before.
+    wait_ms(cx, 10_000);
     click_entry(cx, 0, Modifiers::shift());
     assert_eq!(entries(cx, &state), 6, "Shift+click");
+    wait_ms(cx, 10_000);
     click_entry(cx, 0, Modifiers::none());
-    assert_eq!(entries(cx, &state), 3, "a plain click closes it");
+    assert_eq!(entries(cx, &state), 6, "a plain click");
+    assert_eq!(tree_ids(cx, &selection), ["a"], "a plain click");
 }
 
 /// K446, K554 in a `Tree`: as
@@ -1399,9 +1396,10 @@ fn a_right_press_on_a_trees_row_opens_the_menu_round_it(base: &mut TestAppContex
 }
 
 /// K1218 and K1220 in a `Tree`: the Menu key opens at the centre of the
-/// current entry's cell, which starts after its indentation, the tree
-/// shorter than its view; with no current entry at the view's middle.
-/// Without the code no menu is told.
+/// current entry's cell, which starts after its arrow's column, 20 for each
+/// level (K1305), the tree shorter than its view; with no current entry at
+/// the view's middle. Without the code no menu is told, and with the theme's
+/// columns left out it would open 10 and 20 before.
 #[gpui::test]
 fn the_menu_key_opens_at_a_trees_current_cell(base: &mut TestAppContext) {
     let menus: Rc<RefCell<Vec<KeyMenuPlace>>> = Rc::default();
@@ -1414,13 +1412,14 @@ fn the_menu_key_opens_at_a_trees_current_cell(base: &mut TestAppContext) {
     press(cx, "menu");
     let top_level = last();
     assert_eq!(top_level.item, Some((5, 0)));
-    assert_eq!(top_level.at.x, view.left() + px(149.), "no indentation");
+    // From 20 to 299: (20 + 299) / 2, truncated.
+    assert_eq!(top_level.at.x, view.left() + px(159.), "past one column");
     click_entry(cx, 1, Modifiers::none());
     press(cx, "menu");
     let child = last();
     assert_eq!(child.item, Some((1, 0)));
-    // From 20 to 299: (20 + 299) / 2, truncated.
-    assert_eq!(child.at.x, view.left() + px(159.), "past the indentation");
+    // From 40 to 299: (40 + 299) / 2, truncated.
+    assert_eq!(child.at.x, view.left() + px(169.), "past two");
     let down = f32::from(top_level.at.y - child.at.y);
     assert!((down - 4. * pitch).abs() <= 1., "four rows apart: {down}");
     let shift = f32::from(child.at.y - centre(second).y).abs();

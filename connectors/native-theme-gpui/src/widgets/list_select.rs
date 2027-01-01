@@ -27,15 +27,20 @@ use gpui_component::tree::{Tree, TreeEntry, TreeState};
 use gpui_component::{IndexPath, Selectable, WindowExt as _};
 
 mod gtk;
+mod tree_slide;
 
 pub(super) use gtk::{losses, watched};
+use tree_slide::{SlideFrame, TreeSlide};
 
+use super::frame::Motion;
 use super::interaction::Toolkit;
 use super::item_selection::RowPick;
 use super::list_keys::{GoHow, RowAsk, TypedLetters, hear_keys, letter_in, letter_of, tab_in};
+use super::list_row::tree_cell_start;
 use super::menu::PassedPress;
 use super::part_rings::{RowFocus, regained};
 use super::reveal_wait::{RevealWait, ended_by_keys, reveal_wait};
+use super::tree_place::{TreeLook, TreePlace};
 use super::{
     CurrentAct, CurrentItem, CurrentKey, CurrentView, ItemSelection, KeyMenuPlace, ListRow,
     PressSeen, SelectMove, SelectPress, SelectionMode, SelectionUnit, ThemeSource,
@@ -890,6 +895,19 @@ pub(super) fn press_focuses(cx: &App) -> bool {
 /// (`list.selects_at_press`).
 pub(super) fn selects_at_press(cx: &App) -> Option<bool> {
     ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| r.list.selects_at_press)
+}
+
+/// Whether a folder's arrow turns it at the press
+/// (`tree.toggles_at_press`); `None` where the theme states nothing of it.
+fn turns_at_press(cx: &App) -> Option<bool> {
+    ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| r.tree.toggles_at_press)
+}
+
+/// Whether a click turns a folder on its arrow alone, in a tree whose rows
+/// draw one: under GNOME's item views (gnome-rows.md GN-89.12), and where
+/// the theme states when the arrow does.
+fn arrow_alone(toolkit: Toolkit, cx: &App) -> bool {
+    toolkit == Toolkit::Gtk || turns_at_press(cx).is_some()
 }
 
 /// The theme's timings, none stated where no theme is set.
@@ -2352,11 +2370,16 @@ pub struct TreeSelection {
     rows: RowSelection,
     /// The tree's entries' ids, in their order, when it was last drawn.
     ids: Vec<SharedString>,
+    /// The tree these are of, once it was drawn.
+    tree: Option<WeakEntity<TreeState>>,
     /// Whether a row has drawn its [`TreeArrow`].
     arrows: bool,
+    /// Whether the rows draw the theme's arrow.
+    leads: bool,
     /// The row whose arrow the last press was on, and whether that press was
     /// let go there.
     arrow: Option<(usize, bool)>,
+    slide: TreeSlide,
 }
 
 impl TreeSelection {
@@ -2368,9 +2391,17 @@ impl TreeSelection {
         Self {
             rows,
             ids: Vec::new(),
+            tree: None,
             arrows: false,
+            leads: false,
             arrow: None,
+            slide: TreeSlide::default(),
         }
+    }
+
+    /// Whether the rows' folders have an arrow to press.
+    fn has_arrows(&self) -> bool {
+        self.leads || self.arrows
     }
 
     /// Whether the press held now is on the arrow of row `row`.
@@ -2379,10 +2410,10 @@ impl TreeSelection {
     }
 
     /// Whether a click that ends on row `row` turns its folder, where only
-    /// the arrow does: in a tree whose rows draw none each click does, as
-    /// the pointer would reach no folder else.
+    /// the arrow does ([`arrow_alone`]), at its release: in a tree whose rows
+    /// draw none each click does, as the pointer would reach no folder else.
     fn turned_by_click(&mut self, row: usize) -> bool {
-        !self.arrows || self.arrow.take() == Some((row, true))
+        !self.has_arrows() || self.arrow.take() == Some((row, true))
     }
 
     /// The current row and the selection, by the tree's visible rows.
@@ -2543,36 +2574,61 @@ fn change_tree<T>(
 /// (kde-more.md K256; to a disabled one not measured: nowhere), each with
 /// Control as without it (K256). Up, Down,
 /// Home, End, Page Up and Page Down, Space, Ctrl+A and the presses as a
-/// [`SelectingList`]'s; a plain click on a folder still opens or closes it,
-/// as gpui-base's tree does (KDE's not measured), one with Shift or Control
-/// edits the selection alone, as gpui-base's tree of several does. Each row
-/// is the [`ListRow`] `row` gives, drawn selected, current and disabled as
-/// the selection and the entry say. The Menu key opens the menu
-/// [`SelectingTree::menu_key`] gives, Shift+F10 none (kde-more.md K1221).
+/// [`SelectingList`]'s. Each row is the [`ListRow`] `row` gives, drawn
+/// selected, current and disabled as the selection and the entry say, and as
+/// a tree's ([`ListRow::tree`]): its indentation, its arrow and its branch
+/// lines are the theme's (`tree`), and the application lays none, unless it
+/// says it does ([`SelectingTree::own_lead`]) or the theme states none. The
+/// Menu key opens the menu [`SelectingTree::menu_key`] gives, Shift+F10 none
+/// (kde-more.md K1221).
+///
+/// Where the theme states when a tree's arrow turns its folder
+/// (`tree.toggles_at_press`), a press on the arrow's box does, or its
+/// release, whatever key is held, and the selection and the current row
+/// stay (kde-more.md K1304, K1308; gnome-rows.md GN-95; windows.md E153); a
+/// click on the rest of the row only selects, and under Qt's rules a double
+/// click there turns the folder (K1304). Under a theme that leaves it
+/// unstated, and in a tree whose rows draw no arrow, a plain click anywhere
+/// on a folder opens or closes it, as gpui-base's tree does, and one with
+/// Shift or Control edits the selection alone. A disabled entry's folder
+/// stays as it is, as gpui-base has it, where Qt's arrow turns it too
+/// (K1306). The folder's rows come and go as `tree.rows_transition` says,
+/// at once where the application asks for less motion.
+///
 /// Where the theme states another toolkit's view, its keys and presses are a
 /// [`SelectingList`]'s there, its entries' labels what letters choose by; its
 /// Left and Right open, close and leave as gpui-base's, which are macOS's
 /// (macos-rows.md F2I-4.1) but that neither goes from an open folder to its
-/// first child. GNOME's tree is its list of several rows, whatever the mode,
+/// first child, as WinUI 3's does here (windows.md E153). GNOME's tree is its
+/// list of several rows, whatever the mode,
 /// whose plain Left and Right do nothing (gnome-rows.md GN-89.11): plus,
 /// asterisk and Shift with the key towards the row's end open the current
 /// folder, minus and Shift with the other close it, Control with Space turns
-/// it over; a click turns it on its [`TreeArrow`] alone where the rows draw
-/// one (GN-89.12). Under another theme the tree as gpui-component's, each row
-/// marked as it marks it.
+/// it over; a click turns it on its arrow alone, the focus coming to the row
+/// at the press (GN-89.12). Under another theme the tree as gpui-component's,
+/// each row marked as it marks it.
 #[derive(IntoElement)]
 pub struct SelectingTree {
     state: Entity<TreeState>,
     selection: Entity<TreeSelection>,
-    row: Rc<dyn Fn(usize, &TreeEntry, &mut Window, &mut App) -> ListRow>,
+    row: TreeRow,
+    /// Where a row's cell starts where the application lays what stands
+    /// before it ([`SelectingTree::own_lead`]).
+    lead: Option<TreeLead>,
     menu: Option<TreeMenu>,
 }
+
+/// The row a [`SelectingTree`] is given for an entry.
+type TreeRow = Rc<dyn Fn(usize, &TreeEntry, &mut Window, &mut App) -> ListRow>;
+
+/// Where an entry's cell starts, from its row's leading edge.
+type TreeLead = Rc<dyn Fn(&TreeEntry) -> Pixels>;
 
 /// What the Menu key opens in a [`SelectingTree`]
 /// ([`SelectingTree::menu_key`]).
 #[derive(Clone)]
 struct TreeMenu {
-    start: Rc<dyn Fn(&TreeEntry) -> Pixels>,
+    lead: Option<TreeLead>,
     open: Rc<dyn Fn(KeyMenuPlace, &mut Window, &mut App) -> bool>,
 }
 
@@ -2588,39 +2644,49 @@ impl SelectingTree {
             state: state.clone(),
             selection: selection.clone(),
             row: Rc::new(row),
+            lead: None,
             menu: None,
         }
+    }
+
+    /// The rows lay their indentation and draw their folders' arrows
+    /// themselves, as [`TreeArrow`]s, under every theme: the tree adds none
+    /// of the theme's. An entry's cell starts `start` past its row's leading
+    /// edge.
+    #[must_use]
+    pub fn own_lead(mut self, start: impl Fn(&TreeEntry) -> Pixels + 'static) -> Self {
+        self.lead = Some(Rc::new(start));
+        self
     }
 
     /// The Menu key pressed while the tree has the focus, under a theme
     /// stating Qt's item views, or under one stating WinUI 3's the Menu key
     /// released or Shift+F10 pressed (windows.md E44): `open` is given where and for which row the
     /// application opens its context menu ([`KeyMenuPlace`]; kde-more.md K1218
-    /// to K1220, K1223), the centre of the current entry's cell, which
-    /// starts `start` past the row's leading edge, its indentation as the
-    /// application lays it. Whether `open` opened one; else the key goes on
-    /// to what holds the tree.
+    /// to K1220, K1223), the centre of the current entry's cell: past its
+    /// arrow's box where the theme has the row's highlight begin there, else
+    /// the row, or where [`SelectingTree::own_lead`] says. Whether `open`
+    /// opened one; else the key goes on to what holds the tree.
     #[must_use]
     pub fn menu_key(
         mut self,
-        start: impl Fn(&TreeEntry) -> Pixels + 'static,
         open: impl Fn(KeyMenuPlace, &mut Window, &mut App) -> bool + 'static,
     ) -> Self {
         self.menu = Some(TreeMenu {
-            start: Rc::new(start),
+            lead: None,
             open: Rc::new(open),
         });
         self
     }
 }
 
-/// The arrow of a folder's row in a [`SelectingTree`], which the application
-/// draws and lays in the row it gives: where the theme states GNOME's item
-/// views (`list.interaction` `GtkListBox`) a click on it alone opens or
-/// closes the folder, at the release, the focus coming to the row at the
-/// press and the selection staying (gnome-rows.md GN-89.12). A press on it
-/// let go elsewhere does nothing. Under another theme it is a part of its
-/// row like the rest.
+/// The arrow of a folder's row in a [`SelectingTree`] whose rows lay their
+/// indentation and their arrows themselves ([`SelectingTree::own_lead`]),
+/// which the application draws and lays in the row it gives: a press on it
+/// does what one on the arrow the tree draws else does. Under a theme that
+/// states neither GNOME's item views nor when a tree's arrow turns its
+/// folder it is a part of its row like the rest. In a tree that draws the
+/// theme's arrows it is a second one.
 #[derive(IntoElement)]
 pub struct TreeArrow {
     selection: WeakEntity<TreeSelection>,
@@ -2648,22 +2714,74 @@ impl RenderOnce for TreeArrow {
         } = self;
         // An error is a selection gone, and the tree with it.
         let _ = selection.update(cx, |selection, _| selection.arrows = true);
-        let clicked = selection.clone();
-        div()
-            .id(("native-tree-arrow", row))
-            .flex_none()
-            .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-                let _ = selection.update(cx, |selection, _| {
-                    selection.arrow = Some((row, false));
-                });
-            })
-            .on_click(move |_, _, cx| {
-                let _ = clicked.update(cx, |selection, _| {
-                    selection.arrow = Some((row, true));
-                });
-            })
-            .child(arrow)
+        let area = div().id(("native-tree-arrow", row)).flex_none();
+        arrow_presses(area, selection, row).child(arrow)
     }
+}
+
+/// `area`, where the arrow of row `row` of the tree `selection` is of takes
+/// presses, taking them: the folder turns at the press where the theme
+/// states that it does (`tree.toggles_at_press`), else at a click
+/// ([`TreeSelection::turned_by_click`]), and the row's own press knows that
+/// it was on the arrow. A press let go elsewhere does nothing then.
+pub(super) fn arrow_presses(
+    area: gpui::Stateful<gpui::Div>,
+    selection: WeakEntity<TreeSelection>,
+    row: usize,
+) -> gpui::Stateful<gpui::Div> {
+    let clicked = selection.clone();
+    area.on_any_mouse_down(move |event: &MouseDownEvent, window, cx| {
+        let turns = turns_at_press(cx) == Some(true)
+            && view_of(cx).is_some_and(|toolkit| toolkit.turns_by(event.button));
+        if !turns && event.button != MouseButton::Left {
+            return;
+        }
+        let _ = selection.update(cx, |selection, _| {
+            selection.arrow = Some((row, false));
+        });
+        if turns {
+            turn_folder(&selection, row, window, cx);
+        }
+    })
+    .on_click(move |_, _, cx| {
+        if turns_at_press(cx) != Some(true) {
+            let _ = clicked.update(cx, |selection, _| {
+                selection.arrow = Some((row, true));
+            });
+        }
+    })
+}
+
+/// Opens or closes the folder at row `row` of the tree `selection` is of,
+/// the current row and the selection following their items: gpui-base's
+/// Enter on that row, which is the one way in from outside it. A disabled
+/// entry stays as it is.
+fn turn_folder(
+    selection: &WeakEntity<TreeSelection>,
+    row: usize,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let Some(selection) = selection.upgrade() else {
+        return;
+    };
+    let tree = selection.read(cx).tree.as_ref();
+    let Some(tree) = tree.and_then(WeakEntity::upgrade) else {
+        return;
+    };
+    let folder = tree
+        .read(cx)
+        .entry(row)
+        .is_some_and(|entry| entry.is_folder() && !entry.is_disabled());
+    if !folder {
+        return;
+    }
+    tree.update(cx, |tree, cx| tree.set_selected_index(Some(row), cx));
+    let focus = tree.read(cx).focus_handle(cx);
+    focus.dispatch_action(&Confirm { secondary: false }, window, cx);
+    // An action taken ends the event it was sent from.
+    cx.propagate();
+    change_tree(&selection, &tree, cx, |_, _, _| {});
 }
 
 /// The Menu key in the tree over `tree` whose selection `selection` keeps:
@@ -2680,10 +2798,14 @@ fn tree_menu(
     };
     let current = selection.read(cx).rows.current();
     let state = tree.read(cx);
-    let rows = (0..).map_while(|row| state.entry(row)).count();
+    let places = TreePlace::all(state);
+    let rows = places.len();
     let start = current
-        .and_then(|row| state.entry(row))
-        .map_or(px(0.), |entry| (menu.start)(entry));
+        .and_then(|row| match &menu.lead {
+            Some(lead) => state.entry(row).map(|entry| lead(entry)),
+            None => tree_cell_start(*places.get(row)?, window, cx),
+        })
+        .unwrap_or_default();
     let handle = state.scroll_handle();
     // The entries lie one under the other from the view's top, each as high.
     let laid = handle.0.borrow().last_item_size;
@@ -2874,7 +2996,7 @@ fn tree_side(event: &KeyDownEvent, cx: &App) -> Option<Box<dyn Action>> {
 
 /// The key that opens a folder, pressed on an open one: its first child is
 /// current, chosen as by a plain key, and scrolled into view (kde-more.md
-/// K256). Whether there was one to go to.
+/// K256, windows.md E153). Whether there was one to go to.
 fn tree_enter(
     selection: &WeakEntity<TreeSelection>,
     tree: &WeakEntity<TreeState>,
@@ -2921,26 +3043,92 @@ fn menu_passed(row: ListItem) -> ListItem {
     })
 }
 
+/// How a [`SelectingTree`] draws its rows.
+#[derive(Clone, Copy)]
+struct TreeRowOf<'a> {
+    row: &'a TreeRow,
+    selection: &'a WeakEntity<TreeSelection>,
+    /// Whether the rows are the tree's: one of a folder that closes is no
+    /// more selected nor current.
+    stands: bool,
+}
+
+impl TreeRowOf<'_> {
+    /// Row `ix`, for `entry`, marked as the selection says and standing at
+    /// `place` in the tree where the theme's lead is drawn.
+    fn drawn(
+        self,
+        ix: usize,
+        entry: &TreeEntry,
+        place: Option<TreePlace>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> ListRow {
+        let disabled = entry.is_disabled();
+        let marks = self.selection.upgrade().map(|selection| {
+            let rows = &selection.read(cx).rows;
+            let is_selected = |row: usize| self.stands && rows.is_selected(row);
+            let picked = |row: Option<usize>| row.is_some_and(is_selected);
+            (
+                !disabled && is_selected(ix),
+                (picked(ix.checked_sub(1)), picked(ix.checked_add(1))),
+                (rows.view_focused(), rows.focus),
+                self.stands && rows.is_current(ix),
+            )
+        });
+        let (selected, neighbours, (focused, focus), current) =
+            marks.unwrap_or((false, (false, false), (false, RowFocus::default()), false));
+        let drawn = (self.row)(ix, entry, window, cx)
+            .selected(selected)
+            .selected_neighbors(neighbours.0, neighbours.1)
+            .current(focused && current)
+            .view_focus(focus)
+            .view_focused(focused)
+            .disabled(disabled);
+        match place {
+            Some(place) => drawn.tree(place),
+            None => drawn,
+        }
+    }
+}
+
 impl RenderOnce for SelectingTree {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self {
             state,
             selection,
             row,
+            lead,
             menu,
         } = self;
+        let menu = menu.map(|menu| TreeMenu {
+            lead: lead.clone(),
+            ..menu
+        });
+        let places = TreePlace::all(state.read(cx));
         let Some(toolkit) = view_of(cx) else {
             let focuses = press_focuses(cx);
             let tree = Tree::new(&state, move |ix, entry, selected, window, cx| {
-                menu_passed(ListItem::from(
-                    row(ix, entry, window, cx).selected(selected),
-                ))
-                .when(!focuses, |item| {
+                let drawn = row(ix, entry, window, cx).selected(selected);
+                let place = places.get(ix).filter(|_| lead.is_none());
+                let drawn = match place {
+                    Some(place) => drawn.tree(*place),
+                    None => drawn,
+                };
+                menu_passed(ListItem::from(drawn)).when(!focuses, |item| {
                     item.on_any_mouse_down(|_, window, _| window.prevent_default())
                 })
             });
             return div().size_full().child(tree);
         };
+        let (leads, motion) = match ThemeSource::of(cx) {
+            Some(ThemeSource::Next(r)) => (
+                lead.is_none() && TreeLook::stated(r),
+                Motion::drawn(r.tree.rows_transition),
+            ),
+            None => (false, None),
+        };
+        let motion = motion.filter(|_| !cx.reduce_motion());
         super::keys::claim(cx);
         let focus = state.read(cx).focus_handle(cx);
         let holds = focus.contains_focused(window, cx);
@@ -2949,8 +3137,10 @@ impl RenderOnce for SelectingTree {
         let (ids, disabled) = tree_rows(state.read(cx));
         let own = state.read(cx).selected_index();
         let gone = selection.read(cx).current_gone(&ids, state.read(cx));
+        let of_tree = state.downgrade();
         let current = selection.update(cx, |selection, cx| {
             let before = selection.rows.clone();
+            (selection.tree, selection.leads) = (Some(of_tree), leads);
             selection.drawn(ids, gone, own, (toolkit, focused), &off(&disabled));
             selection.rows.focus_stands(cx.background_executor().now());
             if selection.rows != before {
@@ -2970,36 +3160,50 @@ impl RenderOnce for SelectingTree {
         regained(("native-tree-regained", id), window, cx, move |cx| {
             let _ = rows.update(cx, tree_focus_cleared);
         });
+        let now = cx.background_executor().now();
+        // Read beside the selection that keeps it: neither is the other's.
+        let mut slide = selection.update(cx, |selection, _| std::mem::take(&mut selection.slide));
+        let sliding = slide.frame(state.read(cx), &places, motion, now);
+        selection.update(cx, |selection, _| selection.slide = slide);
+        if sliding.is_some() {
+            window.request_animation_frame();
+        }
         let (rows_selection, rows_tree) = (selection.downgrade(), state.downgrade());
         let tree = Tree::new(&state, move |ix, entry, _, window, cx| {
             let disabled = entry.is_disabled();
-            let marks = rows_selection.upgrade().map(|selection| {
-                let rows = &selection.read(cx).rows;
-                let picked = |row: Option<usize>| row.is_some_and(|row| rows.is_selected(row));
-                (
-                    !disabled && rows.is_selected(ix),
-                    (picked(ix.checked_sub(1)), picked(ix.checked_add(1))),
-                    (rows.view_focused(), rows.focus),
-                    rows.is_current(ix),
-                )
+            let place = places.get(ix).copied().filter(|_| lead.is_none());
+            let of = TreeRowOf {
+                row: &row,
+                selection: &rows_selection,
+                stands: true,
+            };
+            let drawn = of.drawn(ix, entry, place, window, cx);
+            let drawn = match place {
+                Some(_) => drawn.arrow_of(rows_selection.clone(), ix),
+                None => drawn,
+            };
+            let sheet = sliding.as_ref().filter(|sliding| sliding.folder == ix);
+            let sheet = sheet.map(|sliding: &SlideFrame| {
+                sliding.sheet(|slid| {
+                    let of = TreeRowOf {
+                        stands: slid.stands,
+                        ..of
+                    };
+                    let place = Some(slid.place).filter(|_| lead.is_none());
+                    let drawn = of.drawn(slid.ix, &slid.entry, place, window, cx);
+                    ListItem::from(drawn).into_any_element()
+                })
             });
-            let (selected, neighbours, (focused, focus), current) =
-                marks.unwrap_or((false, (false, false), (false, RowFocus::default()), false));
-            let drawn = row(ix, entry, window, cx)
-                .selected(selected)
-                .selected_neighbors(neighbours.0, neighbours.1)
-                .current(focused && current)
-                .view_focus(focus)
-                .view_focused(focused)
-                .disabled(disabled);
+            let under_sheet = sliding.as_ref().is_some_and(|sliding| ix > sliding.folder);
             let any_press = rows_selection.clone();
             let (pressed_selection, pressed_tree) = (rows_selection.clone(), rows_tree.clone());
             let (released_selection, released_tree) = (rows_selection.clone(), rows_tree.clone());
             let clicked = rows_selection.clone();
-            menu_passed(ListItem::from(drawn))
+            menu_passed(ListItem::from(drawn).children(sheet))
+                .when(under_sheet, |item| item.opacity(0.))
                 .on_click(move |event, _, cx| {
                     let modifiers = event.modifiers();
-                    let turns = toolkit != Toolkit::Gtk
+                    let turns = !arrow_alone(toolkit, cx)
                         || clicked
                             .update(cx, |selection, _| selection.turned_by_click(ix))
                             .is_ok_and(|turns| turns);
@@ -3028,16 +3232,30 @@ impl RenderOnce for SelectingTree {
                     } else {
                         window.prevent_default();
                     }
-                    // GN-89.12: the focus comes to the row, the selection
-                    // stays.
-                    if gnome && selection.read(cx).on_arrow(ix) {
-                        change_tree(&selection, &tree, cx, |rows, _, _| {
-                            rows.current.chosen(ix, 0);
-                        });
+                    // On its arrow: the selection stays, and but under
+                    // GNOME's rules, where the focus comes to the row
+                    // (GN-89.12), the current row does.
+                    let alone = arrow_alone(toolkit, cx);
+                    if alone && selection.read(cx).on_arrow(ix) {
+                        if gnome {
+                            change_tree(&selection, &tree, cx, |rows, _, _| {
+                                rows.current.chosen(ix, 0);
+                            });
+                        }
                         return;
                     }
                     let double = selection
                         .update(cx, |selection, cx| selection.rows.press_on(ix, event, cx));
+                    // kde-more.md K1304: with any key held.
+                    if double
+                        && toolkit == Toolkit::Qt
+                        && event.button == MouseButton::Left
+                        && alone
+                        && selection.read(cx).has_arrows()
+                    {
+                        turn_folder(&selection.downgrade(), ix, window, cx);
+                        return;
+                    }
                     if (double && toolkit != Toolkit::WinUi) || !toolkit.answers(event.button) {
                         return;
                     }
@@ -3107,7 +3325,7 @@ impl RenderOnce for SelectingTree {
             let (selection, tree) = (selection.downgrade(), state.downgrade());
             let focus = focus.clone();
             move |right: bool, window: &mut Window, cx: &mut App| {
-                if toolkit == Toolkit::Qt
+                if matches!(toolkit, Toolkit::Qt | Toolkit::WinUi)
                     && focus.is_focused(window)
                     && right != LayoutDirection::global(cx).is_rtl()
                     && tree_enter(&selection, &tree, cx)

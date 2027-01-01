@@ -1603,6 +1603,7 @@ mod reveal_wait;
 mod table;
 mod table_mirror;
 mod table_parts;
+mod tree_place;
 mod view_frame;
 
 pub use current_item::{CurrentAct, CurrentItem, CurrentKey, CurrentView, PressSeen, ScrollSeen};
@@ -1621,6 +1622,7 @@ pub use list_select::{
 pub use table::{TableLayer, TablePlace};
 pub use table_mirror::{TableCx, TableMirror, TableSource};
 pub use table_parts::{HeadCell, TableCell, TableParts};
+pub use tree_place::TreePlace;
 pub use view_frame::ViewFrame;
 
 into_element!(ListRow, HeadCell, TableCell, TablePlace, ViewFrame);

@@ -564,8 +564,9 @@ fn gnomes_tree_opens_and_closes(base: &mut TestAppContext) {
 /// GN-89.12: a click on a folder's arrow opens and closes it at the release,
 /// the focus at its row from the press and the selection where it was; a
 /// press on it let go beside it, one on the row's text and one of another
-/// button open nothing, and the text's selects its row. Under KDE's rules
-/// the whole row opens it, and under GNOME's too where no row has an arrow.
+/// button open nothing, and the text's selects its row. Where no row has an
+/// arrow the whole row opens it, and so it does under KDE's and macOS's
+/// rules where the theme does not say when the arrow turns its folder.
 #[gpui::test]
 fn gnomes_arrow_alone_turns_its_folder(base: &mut TestAppContext) {
     const ARROW: &str = "outline-arrow-0";
@@ -582,8 +583,11 @@ fn gnomes_arrow_alone_turns_its_folder(base: &mut TestAppContext) {
         cx.simulate_mouse_down(at, button, Modifiers::none());
     };
     let mut app = base.new_app();
-    let of = (SelectionMode::Single, true);
-    let (cx, outline) = outline_window_drawn(&mut app, of, |r| r.list.interaction = Some(GTK));
+    let of = (SelectionMode::Single, Arrows::Own);
+    let (cx, outline) = outline_window_drawn(&mut app, of, |r| {
+        r.list.interaction = Some(GTK);
+        r.tree.toggles_at_press = Some(false);
+    });
     let other = centre(bounds(cx, "outline-row-1"));
     down(cx, other, MouseButton::Left);
     up(cx, other);
@@ -609,10 +613,16 @@ fn gnomes_arrow_alone_turns_its_folder(base: &mut TestAppContext) {
     down(cx, text, MouseButton::Left);
     up(cx, text);
     assert_eq!(tree_state(cx, &outline), (2, Some(0), vec![0]), "its text");
-    for (toolkit, arrows) in [(ListInteraction::QtItemView, true), (GTK, false)] {
+    for (toolkit, arrows, states) in [
+        (ListInteraction::QtItemView, Arrows::None, Some(true)),
+        (ListInteraction::QtItemView, Arrows::Own, None),
+        (APPKIT, Arrows::Theme, None),
+        (GTK, Arrows::None, Some(false)),
+    ] {
         let mut app = base.new_app();
         let (cx, outline) = outline_window_drawn(&mut app, (SelectionMode::Single, arrows), |r| {
             r.list.interaction = Some(toolkit);
+            r.tree.toggles_at_press = states;
         });
         let text = centre(bounds(cx, TEXT));
         down(cx, text, MouseButton::Left);
@@ -620,7 +630,7 @@ fn gnomes_arrow_alone_turns_its_folder(base: &mut TestAppContext) {
         assert_eq!(
             tree_state(cx, &outline).0,
             4,
-            "{toolkit:?}, arrows: {arrows}"
+            "{toolkit:?}, {arrows:?}, {states:?}"
         );
     }
 }

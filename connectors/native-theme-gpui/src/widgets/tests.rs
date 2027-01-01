@@ -129,6 +129,7 @@ mod toggles;
 mod tool_focus;
 mod toolkit_trials;
 mod tooltips;
+mod trees;
 mod unroll;
 mod view_frames;
 #[cfg(all(target_os = "linux", feature = "gpui-fast"))]

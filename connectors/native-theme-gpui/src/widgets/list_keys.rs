@@ -180,6 +180,18 @@ impl Toolkit {
         }
     }
 
+    /// Whether a press of `button` on a tree's arrow turns its folder, where
+    /// the press does (`tree.toggles_at_press`): the left one's and the right
+    /// one's under Qt's rules (kde-more.md K1308), any under WinUI 3's
+    /// (windows.md E153).
+    pub(super) fn turns_by(self, button: MouseButton) -> bool {
+        match self {
+            Self::Qt => matches!(button, MouseButton::Left | MouseButton::Right),
+            Self::WinUi => true,
+            Self::Gtk | Self::AppKit => button == MouseButton::Left,
+        }
+    }
+
     /// What Enter asks of the rows before it confirms the current one
     /// (gnome-rows.md GN-89.5, a `GtkListBox`'s and a side bar's; a
     /// `GtkListView`'s selection stays, [`super::RowSelection::boxed`];
