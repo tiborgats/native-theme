@@ -1,10 +1,10 @@
-//! How wide a bar and its handle are for what the pointer does, and their
-//! way from one width to the next.
+//! How wide a bar and its handle are for what the pointer does, how far the
+//! handle is from the view's edge, and their way from one to the next.
 
 use std::time::Instant;
 
 use gpui::{Axis, Pixels, px};
-use native_theme::{PartStyle, ResolvedTheme, WidgetState};
+use native_theme::{PartStated, PartStyle, ResolvedTheme, WidgetState};
 
 use super::super::frame::Motion;
 use super::super::{finite, length};
@@ -12,8 +12,9 @@ use super::query;
 use crate::Mapped;
 use crate::toolkit::base_layer::{UPSTREAM_THUMB_WIDTH, UPSTREAM_TRACK_WIDTH};
 
-/// The width a part is stated across its bar, and the motion it goes there
-/// by; at once where that is `None`.
+/// The width a part is stated across its bar, or its distance there from the
+/// view's edge, and the motion it goes there by; at once where that is
+/// `None`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Width {
     to: Pixels,
@@ -71,17 +72,31 @@ impl Width {
         Ok(widest)
     }
 
-    /// The handle's width with the pointer on it, of a bar along `axis`
-    /// whose track is as wide then as at rest: such a handle grows away from
-    /// the view's edge, as far from it at rest as in the middle of the track
-    /// (windows-11's 2 and 6 in 12, both 3 from the edge: windows-rows.md
-    /// W-55). `None` where the track widens with its handle (GNOME's), which
-    /// is in the middle of it in both.
-    pub(super) fn widened(r: &ResolvedTheme, axis: Axis) -> Mapped<Option<Pixels>> {
-        let on = WidgetState::HOVER_WITHIN | WidgetState::HOVER;
-        let [rest, _] = Self::of(r, axis, WidgetState::NONE, WidgetState::NONE)?;
-        let [track, thumb] = Self::of(r, axis, on, on)?;
-        Ok((rest.to == track.to).then_some(thumb.to))
+    /// How far from its track's side at the view's edge `r` states the handle
+    /// of a bar along `axis` in the state `thumb`, its `margin` on that side
+    /// (`ScrollbarWidget`): the bottom one of a horizontal bar, of a vertical
+    /// one the right one, the left one right to left (`rtl`). It goes there as
+    /// the handle goes to its width. `None` where that side is unstated: the
+    /// handle is in the middle of the track.
+    pub(super) fn from_edge(
+        r: &ResolvedTheme,
+        axis: Axis,
+        thumb: WidgetState,
+        rtl: bool,
+    ) -> Mapped<Option<Self>> {
+        let part = r.scrollbar.thumb(query(thumb, axis));
+        let (side, margin) = match axis {
+            Axis::Horizontal => (PartStated::MARGIN_BOTTOM, part.margin.bottom),
+            Axis::Vertical if rtl => (PartStated::MARGIN_LEFT, part.margin.left),
+            Axis::Vertical => (PartStated::MARGIN_RIGHT, part.margin.right),
+        };
+        if !part.stated.contains(side) {
+            return Ok(None);
+        }
+        Ok(Some(Self {
+            to: finite(length(margin), "scrollbar.thumb.margin")?,
+            motion: Motion::of_part(&part).flatten(),
+        }))
     }
 
     /// This width, reached at once.

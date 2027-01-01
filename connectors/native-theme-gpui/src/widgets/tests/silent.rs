@@ -260,13 +260,13 @@ const SILENT: &[(&str, &str, &[Preset], &str)] = &[
     (
         "scrollbar.thumb, at rest",
         "corners",
-        MACOS_AND_BARE,
+        BARE,
         "layout.corner_radius",
     ),
     (
         "scrollbar.thumb, hovered",
         "corners",
-        MACOS_AND_BARE,
+        BARE,
         "as the resting one's",
     ),
 ];

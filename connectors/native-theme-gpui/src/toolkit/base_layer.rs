@@ -34,8 +34,10 @@ pub struct ScrollbarGeometry {
     /// `scrollbar.thumb(NONE; orientation=Vertical).min_size[0]`, applied to
     /// all three thumb states.
     pub thumb_width: Pixels,
-    /// `((track_width − thumb_width) / 2).max(0)`: centres the thumb, which
-    /// gpui-base anchors `inset` from the track's outer edge
+    /// `scrollbar.thumb(NONE; orientation=Vertical).margin` on the side at the
+    /// view's edge where stated, else `((track_width − thumb_width) /
+    /// 2).max(0)`, which centres the thumb; gpui-base anchors it `inset` from
+    /// the track's outer edge
     /// (gpui-base `src/scrollbar.rs:1347-1397`, painted at `:1696-1730`: 0.6.4
     /// moved the arithmetic into a private `ThumbGeometry`, which subtracts
     /// `2 × inset` from the thumb length and clamps the inset to half of it).
@@ -82,6 +84,9 @@ pub(crate) struct ScrollbarSource {
     /// `None` where the theme states none: gpui-base's own,
     /// [`UPSTREAM_THUMB_WIDTH`].
     pub(crate) thumb_width: Option<f32>,
+    /// The thumb's distance from the track's side at the view's edge; `None`
+    /// where the theme states none: it is centred.
+    pub(crate) thumb_margin: Option<f32>,
     /// The thumb's own corner radius, the layout's where the theme states
     /// none for the thumb.
     pub(crate) corner_radius: f32,
@@ -108,15 +113,15 @@ pub(crate) const UPSTREAM_THUMB_WIDTH: f32 = 6.0;
 const UPSTREAM_THUMB_INSET: f32 = 4.0;
 
 /// The geometry of `s`: [`ScrollbarGeometry`]'s fields, as its field docs
-/// say; where the theme states neither width, gpui-base's own widths and
-/// inset.
+/// say; where the theme states neither width, gpui-base's own widths and,
+/// where it states no margin either, inset.
 pub(crate) fn geometry_of(s: &ScrollbarSource) -> ScrollbarGeometry {
     let groove = s.groove_width.unwrap_or(UPSTREAM_TRACK_WIDTH);
     let thumb = s.thumb_width.unwrap_or(UPSTREAM_THUMB_WIDTH);
-    let inset = if s.groove_width.is_none() && s.thumb_width.is_none() {
-        UPSTREAM_THUMB_INSET
-    } else {
-        ((groove - thumb) / 2.0).max(0.0)
+    let inset = match s.thumb_margin {
+        Some(margin) => margin.max(0.0),
+        None if s.groove_width.is_none() && s.thumb_width.is_none() => UPSTREAM_THUMB_INSET,
+        None => ((groove - thumb) / 2.0).max(0.0),
     };
     ScrollbarGeometry {
         track_width: px(groove),
@@ -203,8 +208,8 @@ mod tests {
     use super::*;
     use crate::{Mapped, fill, fill_of, hsla, state_fill_of, stated};
     use native_theme::{
-        Orientation, PartPatch, Preset, ScrollbarRule, StyleQuery, Theme, ThemeContext, ThemePatch,
-        WidgetState,
+        Orientation, PartPatch, PartStated, Preset, ScrollbarRule, StyleQuery, Theme, ThemeContext,
+        ThemePatch, WidgetState,
     };
 
     /// The vertical bar's query at rest, where the groove's and the thumb's
@@ -228,6 +233,14 @@ mod tests {
         ))
     }
 
+    /// The thumb's stated distance from the view's edge at the right, where
+    /// these themes, resolved left to right, have their vertical bar.
+    fn margin(r: &native_theme::ResolvedTheme) -> Option<f32> {
+        let thumb = r.scrollbar.thumb(vertical());
+        let stated = thumb.stated.contains(PartStated::MARGIN_RIGHT);
+        stated.then_some(thumb.margin.right)
+    }
+
     /// Every bundled preset, light and dark, resolved, with its label.
     fn every_resolved() -> Vec<(String, native_theme::ResolvedTheme)> {
         let mut all = Vec::new();
@@ -240,20 +253,23 @@ mod tests {
         all
     }
 
-    /// §8.2: every receiver value is a theme home or the centring derivation,
+    /// §8.2: every receiver value is a theme home or, for a thumb without a
+    /// stated margin, the centring derivation,
     /// on every bundled preset and scheme; the thumb at rest where a preset
     /// states its fill (one that leaves it unstated takes gpui-component's,
     /// `crate::tests::an_unstated_rest_thumb_is_gpui_components_own`).
     #[test]
     fn scrollbar_geometry_matches_theme_fields() -> Mapped<()> {
-        let mut stated_thumbs = 0usize;
+        let (mut stated_thumbs, mut stated_margins) = (0usize, 0usize);
         for (at, r) in every_resolved() {
             let s = &r.scrollbar;
             let (groove, thumb) = widths(&r)?;
             let g = crate::base_layer::scrollbar_geometry(&r)?;
             assert_eq!(g.track_width, px(groove), "{at}");
             assert_eq!(g.thumb_width, px(thumb), "{at}");
-            assert_eq!(g.thumb_inset, px(((groove - thumb) / 2.0).max(0.0)), "{at}");
+            let inset = margin(&r).unwrap_or(((groove - thumb) / 2.0).max(0.0));
+            assert_eq!(g.thumb_inset, px(inset), "{at}");
+            stated_margins += usize::from(margin(&r).is_some());
             let corner = crate::radius_of(&s.thumb(vertical())).unwrap_or(r.layout.corner_radius);
             assert_eq!(g.thumb_radius, px(corner.max(0.0)), "{at}");
             assert_eq!(g.min_thumb_length, px(s.min_thumb_length), "{at}");
@@ -290,6 +306,7 @@ mod tests {
             stated_thumbs > 0,
             "no preset states the thumb's fill at rest, so the thumb is not checked"
         );
+        assert!(stated_margins > 0, "no preset states the thumb's margin");
         Ok(())
     }
 
@@ -372,9 +389,8 @@ mod tests {
     /// gpui-base clamps the thumb's length to `min_length` and then draws it
     /// shorter by the inset at both ends (`src/scrollbar.rs:1358-1363`), so
     /// the drawn minimum is the stated one only when `min_length` pays for
-    /// both insets: `min_thumb_length` and the groove's room beside the
-    /// thumb, of which the inset is half
-    /// (`scrollbar_geometry_matches_theme_fields`).
+    /// both insets: kde-breeze's centred thumb takes the groove's room beside
+    /// it, windows-11's twice its margin.
     #[test]
     fn the_drawn_thumb_is_at_least_the_stated_minimum() -> Mapped<()> {
         for preset in [Preset::KdeBreeze, Preset::Windows11] {
@@ -382,11 +398,8 @@ mod tests {
             let min = r.scrollbar.min_thumb_length;
             let (groove, thumb) = widths(&r)?;
             let g = crate::base_layer::scrollbar_geometry(&r)?;
-            assert_eq!(
-                thumb_min_length(&g),
-                px(min + (groove - thumb)),
-                "{preset:?}"
-            );
+            let insets = margin(&r).map_or(groove - thumb, |margin| 2.0 * margin);
+            assert_eq!(thumb_min_length(&g), px(min + insets), "{preset:?}");
         }
         Ok(())
     }

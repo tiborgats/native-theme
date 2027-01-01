@@ -4,7 +4,9 @@
 
 use gpui::{MouseButton, ScrollHandle};
 use gpui_base::{ScrollbarAxis, ScrollbarMode};
-use native_theme::{PartPatch, ResolvedTheme, ScrollbarRule, ThemePatch};
+use native_theme::{
+    Edges, Orientation, PartPatch, ResolvedTheme, ScrollbarRule, StyleQuery, ThemePatch,
+};
 
 use super::*;
 
@@ -202,8 +204,8 @@ fn a_bar_that_does_not_show_does_not_widen(cx: &mut TestAppContext) {
 }
 
 /// windows-11's bar is 12 wide at rest and under the pointer, its handle 2
-/// and 6, both 3 from the view's edge (windows-rows.md W-55), along either
-/// axis. Centred in both, it was 5 from it at rest.
+/// and 6, both stated 3 from the view's edge (windows-rows.md W-55), along
+/// either axis. Centred in both, it was 5 from it at rest.
 #[gpui::test]
 fn a_handle_keeps_its_distance_from_the_edge_in_a_bar_as_wide(base: &mut TestAppContext) {
     for (axis, thumb) in [
@@ -230,6 +232,124 @@ fn a_handle_keeps_its_distance_from_the_edge_in_a_bar_as_wide(base: &mut TestApp
         cx.simulate_mouse_move(on, None, Modifiers::default());
         settle(cx);
         assert_eq!(across(cx), (px(3.), px(6.)), "under the pointer");
+    }
+}
+
+/// A bar 12 wide at rest and under the pointer, its handle 2 and 6 wide,
+/// with `margins`, from rest to the pointer, where they are `Some`.
+fn as_wide(r: &mut ResolvedTheme, margins: Option<[Edges; 2]>) {
+    let wide = |w: f32, margin: Option<Edges>| {
+        let part = PartPatch::new().min_size([Some(w), None]);
+        match margin {
+            Some(margin) => part.margin(margin),
+            None => part,
+        }
+    };
+    let [rest, on] = match margins {
+        Some(margins) => margins.map(Some),
+        None => [None; 2],
+    };
+    let hovered = ScrollbarRule::new().states(WidgetState::HOVER);
+    r.scrollbar.overlay_mode = true;
+    r.apply_patch(
+        &ThemePatch::new()
+            .scrollbar(
+                ScrollbarRule::new()
+                    .track(wide(12., None))
+                    .thumb(wide(2., rest)),
+            )
+            .scrollbar(hovered.thumb(wide(6., on))),
+    );
+}
+
+/// How far the handle is from the track's right side and from its left one.
+fn beside(cx: &mut VisualTestContext) -> [f32; 2] {
+    let (track, thumb) = (bounds(cx, TRACK), bounds(cx, THUMB));
+    [
+        f32::from(track.right() - thumb.right()),
+        f32::from(thumb.left() - track.left()),
+    ]
+}
+
+/// The handle stands where its stated margin puts it, from the track's side
+/// at the view's edge: the right one left to right, the left one right to
+/// left, in each state its own, and never past the track's other side. In
+/// the middle of the track it was 5 and 3 from it.
+#[gpui::test]
+fn a_handle_stands_as_far_from_the_edge_as_its_margin(base: &mut TestAppContext) {
+    let margin = |right: f32, left: f32| Edges::new(0., right, 0., left);
+    for rtl in [false, true] {
+        let mut app = base.clone();
+        let cx = area(&mut app, |r| {
+            as_wide(r, Some([margin(4., 8.), margin(1., 20.)]));
+        });
+        if rtl {
+            cx.update(|window, cx| {
+                gpui_base::LayoutDirection::Rtl.set_global(cx);
+                window.refresh();
+            });
+            settle(cx);
+        }
+        let want = if rtl { [2., 8.] } else { [4., 6.] };
+        assert_eq!(beside(cx), want, "at rest, right to left: {rtl}");
+        let on = bounds(cx, THUMB).center();
+        cx.simulate_mouse_move(on, None, Modifiers::default());
+        settle(cx);
+        // 20 from the left is past the track's 12.
+        let want = if rtl { [0., 6.] } else { [1., 5.] };
+        assert_eq!(beside(cx), want, "under the pointer, right to left: {rtl}");
+    }
+}
+
+/// A handle without a stated margin is in the middle of its track, in a
+/// floating bar as wide at rest as under the pointer too, where it was 3
+/// from the edge at rest, its distance there under the pointer.
+#[gpui::test]
+fn a_handle_without_a_margin_is_in_the_middle(cx: &mut TestAppContext) {
+    let cx = area(cx, |r| as_wide(r, None));
+    assert_eq!(beside(cx), [5., 5.], "at rest");
+    let on = bounds(cx, THUMB).center();
+    cx.simulate_mouse_move(on, None, Modifiers::default());
+    settle(cx);
+    assert_eq!(beside(cx), [3., 3.], "under the pointer");
+}
+
+/// The macOS handles keep the distance their presets state, along either
+/// axis: centred, macOS 12's were further from the edge.
+#[gpui::test]
+fn a_macos_handle_keeps_its_stated_distance(base: &mut TestAppContext) {
+    for preset in [
+        Preset::MacosMonterey,
+        Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
+    ] {
+        for (axis, along, thumb) in [
+            (ScrollbarAxis::Vertical, Orientation::Vertical, THUMB),
+            (
+                ScrollbarAxis::Horizontal,
+                Orientation::Horizontal,
+                "native-scroll-bar-horizontal-thumb",
+            ),
+        ] {
+            let r = preset_resolved(preset, &ThemeContext::light());
+            let at_rest = StyleQuery::<()>::new(WidgetState::UNFOCUSED_VIEW);
+            let part = r.scrollbar.thumb(at_rest.orientation(along));
+            let want = match along {
+                Orientation::Vertical => part.margin.right,
+                Orientation::Horizontal => part.margin.bottom,
+            };
+            assert!(want > 0., "precondition: {preset:?} states a margin");
+            let handle = ScrollHandle::new();
+            let own = |theme: &mut ResolvedTheme| *theme = r;
+            let mut app = base.clone();
+            let cx = area_along(&mut app, own, &handle, axis, ScrollbarMode::Always);
+            let b = bounds(cx, thumb);
+            let drawn = match axis {
+                ScrollbarAxis::Horizontal => px(SIDE) - b.bottom(),
+                _ => px(SIDE) - b.right(),
+            };
+            assert_eq!(drawn, px(want), "{preset:?} {along:?}");
+        }
     }
 }
 

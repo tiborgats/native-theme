@@ -71,14 +71,13 @@ const CORNER: &str = "native-scroll-bar-corner";
 /// It goes from look to look by the fades the theme states for it
 /// (`PartStyle::stated_fades`), else over the look's `transition`. Each is
 /// as thick as its part's least size across the bar states, gpui-base's own
-/// widths where it states none, the handle centred; where that differs by
-/// state (GNOME's floating bar widens under the pointer), it goes from
-/// width to width over the part's `transition`, at once where the theme
-/// states none or the application asks for less motion. In a floating bar
-/// that is as wide under the pointer as at rest (windows-11's), the thinner
-/// handle at rest stays as far from the view's edge as the centred one under
-/// the pointer. A floating track goes from look to look over its
-/// `transition` too. The track is asked
+/// widths where it states none; the handle stands as far from the view's
+/// edge as its `margin` on that side states, in the middle of the track where
+/// it states none. Where a width or that distance differs by state (GNOME's
+/// floating bar widens under the pointer), it goes from one to the other over
+/// the part's `transition`, at once where the theme states none or the
+/// application asks for less motion. A floating track goes from look to look
+/// over its `transition` too. The track is asked
 /// `HOVER` and `HOVER_WITHIN` while the pointer is on the bar, and
 /// `HOVER_WITHIN` and `PRESSED` while the handle is held, wherever the
 /// pointer is; one laid out by its parent keeps its box's width. Where the
@@ -257,6 +256,7 @@ impl RenderOnce for ScrollBar {
             end: self.end,
             qt,
             floats,
+            rtl: LayoutDirection::global(cx).is_rtl(),
             reveal,
         };
         let drawn = ThemeSource::of(cx).and_then(|t| t.look(|r| bar.drawn(r)));
@@ -276,10 +276,6 @@ struct Metrics {
     /// The width the groove's fill and line are painted in, in the middle
     /// of its own, where the theme states one (`scrollbar.track_painted_width`).
     painted: Option<Pixels>,
-    /// The handle's width under the pointer, which keeps its distance from
-    /// the view's edge at rest ([`Width::widened`]); `None` where the handle
-    /// is in the middle of the track, as in every bar that does not float.
-    widened: Option<Pixels>,
     /// Whether the handle keeps as far from the groove's ends as from its
     /// side at the view's edge, gpui-base's (`scrollbar.rs`,
     /// `ThumbGeometry`), where the theme states no corners of it.
@@ -313,11 +309,6 @@ impl Metrics {
                 .track_painted_width
                 .map(|width| finite(length(width), "scrollbar.track_painted_width"))
                 .transpose()?,
-            widened: if s.overlay_mode {
-                Width::widened(r, axis)?
-            } else {
-                None
-            },
         })
     }
 }
@@ -429,6 +420,8 @@ struct Bar {
     /// Whether the theme's bar floats over the content
     /// (`scrollbar.overlay_mode`).
     floats: bool,
+    /// Whether the layout reads right to left.
+    rtl: bool,
     /// What shows it, where the theme states that and the caller no mode.
     reveal: Option<Reveal>,
 }
@@ -452,8 +445,8 @@ struct Memory {
     shown: Shown,
     /// A redraw is asked for when the bar is to hide.
     timer: bool,
-    /// The track's width and the handle's.
-    across: [Glide; 2],
+    /// The track's width, the handle's and its distance from the view's edge.
+    across: [Glide; 3],
 }
 
 impl Memory {
@@ -626,9 +619,10 @@ impl Bar {
         (track, rest, look)
     }
 
-    /// The widths `r` states for the track and the handle, for a pointer
-    /// `memory` tells of.
-    fn across(&self, r: &ResolvedTheme, memory: Memory) -> Mapped<[Width; 2]> {
+    /// The widths `r` states for the track and the handle, and the handle's
+    /// distance from the view's edge where it states one
+    /// ([`Width::from_edge`]), for a pointer `memory` tells of.
+    fn across(&self, r: &ResolvedTheme, memory: Memory) -> Mapped<([Width; 2], Option<Width>)> {
         let (track, rest, look) = self.asked(memory);
         let thumb = match look {
             FrameLook::Pressed if self.qt => rest | WidgetState::HOVER | WidgetState::PRESSED,
@@ -636,7 +630,10 @@ impl Bar {
             FrameLook::Hovered => rest | WidgetState::HOVER,
             FrameLook::Rest => rest,
         };
-        Width::of(r, self.axis, track, thumb)
+        Ok((
+            Width::of(r, self.axis, track, thumb)?,
+            Width::from_edge(r, self.axis, thumb, self.rtl)?,
+        ))
     }
 
     /// The track and the handle `r` states for this bar, for a pointer
@@ -733,7 +730,7 @@ impl Element for Bar {
             (memory.clone(), memory)
         });
         let axis = self.axis;
-        let rtl = LayoutDirection::global(cx).is_rtl();
+        let rtl = self.rtl;
         let handle = self.handle.as_ref();
         let extent = extent(handle, axis);
         let mut bar = memory.get();
@@ -796,15 +793,20 @@ impl Element for Bar {
         } else {
             bar
         };
-        let mut asked = source.look(|r| self.across(r, pointer))?;
+        let (mut asked, mut edge) = source.look(|r| self.across(r, pointer))?;
         if hidden || cx.reduce_motion() {
             asked = asked.map(Width::at_once);
+            edge = edge.map(Width::at_once);
         }
-        let ([groove, thumb], [grooves, thumbs]) = (asked, &mut bar.across);
+        let ([groove, thumb], [grooves, thumbs, edges]) = (asked, &mut bar.across);
         let (groove, groove_moves) = grooves.sample(groove, now);
         let (thumb, thumb_moves) = thumbs.sample(thumb, now);
+        let edge = edge.map(|edge| edges.sample(edge, now));
+        if edge.is_none() {
+            *edges = Glide::default();
+        }
         (metrics.groove, metrics.thumb) = (groove, thumb);
-        if groove_moves || thumb_moves {
+        if groove_moves || thumb_moves || edge.is_some_and(|(_, moves)| moves) {
             window.request_animation_frame();
         }
         let region = self.region(bounds, metrics.groove, rtl);
@@ -839,15 +841,13 @@ impl Element for Bar {
             Axis::Horizontal => region.size.height,
         };
         let thumb_across = metrics.thumb.min(thickness);
-        // From the view's edge.
-        let widest = metrics
-            .widened
-            .map_or(thumb_across, |widened| widened.max(thumb_across));
-        let inset = less(thickness, widest.min(thickness)) / 2.;
+        // From the view's edge, and never past the track's other side.
+        let spare = less(thickness, thumb_across);
+        let inset = edge.map_or(spare / 2., |(edge, _)| f32::from(edge).min(spare));
         let beside = if axis == Axis::Vertical && rtl {
             inset
         } else {
-            less(thickness, thumb_across) - inset
+            spare - inset
         };
         let (left, top) = (f32::from(region.left()), f32::from(region.top()));
         // The handle travels at its whole length and is drawn shorter.
