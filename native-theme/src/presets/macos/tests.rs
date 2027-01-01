@@ -1522,8 +1522,8 @@ fn the_toolbar_button_takes_its_measured_states() -> TestResult {
 }
 
 /// A toolbar button keeps its measured room beside its title (MAC-60.59), in
-/// every state, and states none above and below it: round the title "Button",
-/// 41 wide, it is as wide as AppKit's (MAC-17.1, MAC-57.16).
+/// every state, and 0 above and below it: round the title "Button", 41 wide,
+/// it is as wide as AppKit's (MAC-17.1, MAC-57.16).
 #[test]
 fn the_toolbar_button_keeps_its_room_beside_its_title() {
     for (preset, scheme) in every_scheme() {
@@ -1545,7 +1545,9 @@ fn the_toolbar_button_keeps_its_room_beside_its_title() {
             assert_eq!(room.left + 41.0 + room.right, width, "{preset:?} {state:?}");
             let stated = button.stated;
             assert!(stated.contains(PartStated::PADDING_LEFT | PartStated::PADDING_RIGHT));
-            assert!(!stated.intersects(PartStated::PADDING_TOP | PartStated::PADDING_BOTTOM));
+            // nothing above and below: the height is the least height, whatever it holds
+            assert!(stated.contains(PartStated::PADDING_TOP | PartStated::PADDING_BOTTOM));
+            assert_eq!([room.top, room.bottom], [0.0; 2], "{preset:?} {state:?}");
         }
     }
 }

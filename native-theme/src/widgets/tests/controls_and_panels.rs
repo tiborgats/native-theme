@@ -851,9 +851,11 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
                 });
                 assert_eq!(container.stroke, line, "{at}");
                 assert_eq!(container.corners, Corners::uniform(box_radius), "{at}");
-                let mut title = TextStyle::default();
-                title.color = srgb8(text);
-                title.stated = TextStated::COLOR;
+                let title = TextStyle {
+                    color: srgb8(text),
+                    stated: TextStated::COLOR,
+                    ..TextStyle::default()
+                };
                 assert_eq!(group_box.title, title, "{at}");
 
                 let font = TextStated::FAMILY
@@ -874,9 +876,11 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
                 assert_eq!(tag.label.centre_baseline, Some(4.5), "{at}");
 
                 let breadcrumb = theme.breadcrumb.parts(state);
-                let mut nothing = PartStyle::default();
-                nothing.stated = frame | PartStated::SHADOWS | padding;
-                nothing.corners = Corners::uniform(0.0);
+                let mut nothing = PartStyle {
+                    stated: frame | PartStated::SHADOWS | padding,
+                    corners: Corners::uniform(0.0),
+                    ..PartStyle::default()
+                };
                 assert_eq!(breadcrumb.item, nothing, "{at}");
                 nothing.min_size = [None, Some(22.0)];
                 assert_eq!(breadcrumb.container, nothing, "{at}");
