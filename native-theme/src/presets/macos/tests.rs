@@ -1283,6 +1283,51 @@ fn at_text_scale_2_every_font_size_is_doubled() -> TestResult {
     Ok(())
 }
 
+/// An alert's two buttons share its row and three stand in a column
+/// (measured/macos-rows.md F2D-2.1, F2D-2.2), its texts centred on macOS 15
+/// and leading with an informative text on 26 (F2D-3.3): unstated, each
+/// button would be as wide as its label, three in one row, and the texts
+/// where the toolkit puts them.
+#[test]
+fn an_alert_s_buttons_and_texts_stand_as_measured() {
+    for (preset, theme) in every_theme() {
+        let dialog = &theme.dialog;
+        assert_eq!(
+            dialog.button_row_shares,
+            Some(DialogButtonShares::Equal { least: 1 })
+        );
+        assert_eq!(dialog.button_row_most, Some(2));
+        assert_eq!(dialog.button_stack_gap, Some(6.0));
+        assert_eq!(dialog.button.min_size, [None, Some(28.0)]);
+        let align = if preset == Preset::MacosTahoe {
+            DialogTextAlign::StartWithBody
+        } else {
+            DialogTextAlign::Center
+        };
+        assert_eq!(dialog.text_align, Some(align), "{preset:?}");
+    }
+}
+
+/// A pop-up button's list is a menu (measured/macos-rows.md MENUS-5.1), so
+/// its chosen row has the check in the menu's column; and a scroll alone
+/// shows the overlay knob (MAC-CTL-10.1): unstated, no row would be marked.
+#[test]
+fn a_pop_up_s_chosen_row_has_the_menu_s_check() {
+    for (preset, theme) in every_theme() {
+        let place = theme
+            .menu
+            .check_column
+            .map(|[inset, room]| RowCheckPlace::Leading { inset, room });
+        assert!(place.is_some(), "{preset:?}");
+        assert_eq!(theme.combo_box.item_check_place, place, "{preset:?}");
+        assert_eq!(
+            theme.scrollbar.reveal,
+            Some(ScrollbarReveal::Scroll),
+            "{preset:?}"
+        );
+    }
+}
+
 /// The sheet fades in, on macOS 26 growing too (measured/macos.md R5); under
 /// Reduce Motion it comes in one frame (macos.md E49), and
 /// `MotionPreference::None` sets `DialogEntranceStyle::None` as well. The

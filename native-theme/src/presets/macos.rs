@@ -224,7 +224,8 @@ use crate::color::Color;
 use crate::geometry::{Corners, Edges, Stroke, StrokeAlign, StrokeSide};
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{
-    ArrowSide, DialogButtonOrder, DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
+    ArrowSide, DialogButtonOrder, DialogButtonShares, DialogPlacement, DialogTextAlign, LabelSide,
+    LayoutMetrics, MenuCheckStyle,
 };
 use crate::marks::Marks;
 use crate::motion::{CaretSpec, DialogEntranceStyle, MotionTokens, UiTimings};
@@ -259,9 +260,10 @@ use crate::widgets::{
 use crate::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
     InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
-    ProgressBarWidget, RadioWidget, ResolvedTheme, ScrollbarWidget, SegmentedControlWidget,
-    SeparatorWidget, SidebarWidget, SliderWidget, SpinnerWidget, SplitterWidget, StatusBarWidget,
-    SwitchWidget, TabWidget, ToolbarWidget, TooltipWidget, WidgetOrigin,
+    ProgressBarWidget, RadioWidget, ResolvedTheme, RowCheckPlace, ScrollbarReveal, ScrollbarWidget,
+    SegmentedControlWidget, SeparatorWidget, SidebarWidget, SliderWidget, SpinnerWidget,
+    SplitterWidget, StatusBarWidget, SwitchWidget, TabWidget, ToolbarWidget, TooltipWidget,
+    WidgetOrigin,
 };
 use crate::window::{CaptionButtonKind, CaptionLayout, EdgeFlags, WindowChrome};
 
@@ -2438,6 +2440,8 @@ struct Generation {
     dialog_entrance_scale: Option<f32>,
     dialog_icon_size: f32,
     dialog_button_order: DialogButtonOrder,
+    /// Where an alert's icon and texts stand.
+    dialog_text_align: DialogTextAlign,
     alert_title_size_pt: f32,
     alert_title_weight: u16,
     /// The alert's informative text.
@@ -2813,6 +2817,9 @@ const MONTEREY: Generation = Generation {
     // `dialog.button_order`: platform-facts.md (§2.22): the default button rightmost (measured,
     // macos.md 92, measured/macos-rows.md F2D-2.1)
     dialog_button_order: DialogButtonOrder::PrimaryRight,
+    // `dialog.text_align`: centred in every alert (measured, macos.md E13,
+    // measured/macos-rows.md F2D-3.3)
+    dialog_text_align: DialogTextAlign::Center,
     // `dialog.title_font.size`: platform-facts.md (§2.22): the emphasized system font, 13pt Bold
     alert_title_size_pt: 13.0,
     // `dialog.title_font.weight`: 700 (measured, macos.md 93, measured/macos-rows.md F2D-3.1)
@@ -3215,6 +3222,9 @@ const TAHOE: Generation = Generation {
     dialog_icon_size: 64.0,
     // `dialog.button_order`: platform-facts.md (§2.22): the default button rightmost
     dialog_button_order: DialogButtonOrder::PrimaryRight,
+    // `dialog.text_align`: leading with an informative text, centred with the message alone
+    // (measured, macos.md E13, measured/macos-rows.md F2D-3.3)
+    dialog_text_align: DialogTextAlign::StartWithBody,
     // `dialog.title_font` size and weight: 13 at 700 (measured, macos.md 93, measured/macos-rows.md
     // F2D-3.1)
     alert_title_size_pt: 13.0,
@@ -3460,6 +3470,12 @@ const DIALOG_FOOTER_GAP: f32 = 16.0;
 
 /// The space between an alert's buttons (measured/macos.md R10; F2D-2.4).
 const DIALOG_BUTTON_GAP: f32 = 8.0;
+
+/// An alert's buttons, 28 high: two side by side, 110 wide each, one or three
+/// over the whole 228, those in a column 6 apart (F2D-2.1, F2D-2.2, F2D-2.4).
+const DIALOG_BUTTON_HEIGHT: f32 = 28.0;
+const DIALOG_BUTTONS_IN_A_ROW: u32 = 2;
+const DIALOG_BUTTON_STACK_GAP: f32 = 6.0;
 
 /// The pop-up button's chevron, 10 high (macos.md 113).
 const COMBO_ARROW_SIZE: f32 = 10.0;
@@ -4962,13 +4978,17 @@ fn scrollbar(
         ],
     )
     .build();
-    ScrollbarWidget::new(
+    let mut scrollbar = ScrollbarWidget::new(
         WidgetOrigin::Native,
         track,
         thumb,
         SCROLLBAR_MIN_THUMB_LENGTH,
         overlay,
-    )
+    );
+    // `scrollbar.reveal`: platform-facts.md (§2.8): an overlay knob is not drawn until a scroll,
+    // which shows it with the pointer away (measured, measured/macos-rows.md MAC-CTL-10.1)
+    scrollbar.reveal = Some(ScrollbarReveal::Scroll);
+    scrollbar
 }
 
 /// The tooltip: its fill in the default line (0.7.2: `tooltip.border` is
@@ -6168,6 +6188,13 @@ fn dialog(
     dialog.entrance_scale = g.dialog_entrance_scale;
     dialog.placement = Some(DialogPlacement::Centered);
     dialog.button_icons = Some(false);
+    dialog.button_row_shares = Some(DialogButtonShares::Equal { least: 1 });
+    dialog.button_row_most = Some(DIALOG_BUTTONS_IN_A_ROW);
+    dialog.button_stack_gap = Some(DIALOG_BUTTON_STACK_GAP);
+    dialog
+        .button
+        .apply(&PartProp::MinSize([None, Some(DIALOG_BUTTON_HEIGHT)]));
+    dialog.text_align = Some(g.dialog_text_align);
     dialog.header_padding = Some(Edges::new(
         DIALOG_PADDING_TOP,
         DIALOG_PADDING,
@@ -6280,6 +6307,10 @@ fn combo_box(
     combo.list = menu.panel.clone();
     combo.item = menu.item.clone();
     combo.item_label = menu.item_label.clone();
+    // the pop-up's list is a menu, its chosen item checked in the menu's own column
+    // (measured/macos-rows.md MENUS-4.2, MENUS-5.1); the mark's colour and stroke were not read
+    let [inset, room] = g.menu_check_column;
+    combo.item_check_place = Some(RowCheckPlace::Leading { inset, room });
     combo
 }
 

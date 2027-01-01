@@ -43885,10 +43885,6 @@ row = "macOS 116"
 reason = "no field: sidebar.width as a part of the window comes with unit A1"
 
 [[not_taken]]
-row = "macOS E13"
-reason = "the alert's alignment has no field"
-
-[[not_taken]]
 row = "macOS E17"
 reason = "ProgressShortFill has Breeze's cut alone; the accent cap at value 0 (6 px on 15, about 4 on 26) has no form in the model"
 
@@ -55818,3 +55814,257 @@ scheme = "dark"
 at = "calendar.container.corners"
 value = 4.0
 source = "W-27: the panel, corner 4"
+
+# 0.8.4, unit A1, part 3: macOS' values of the fields the model lacked
+
+[[entry]]
+row = "macOS E13"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.text_align"
+value = "center"
+source = "F2D-3.3: 15 centred in every alert; 26 leading with an informative text, else centred"
+
+[[entry]]
+row = "macOS E13"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.text_align"
+value = "center"
+source = "F2D-3.3: 15 centred in every alert; 26 leading with an informative text, else centred"
+
+[[entry]]
+row = "macOS E13"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.text_align"
+value = "start_with_body"
+source = "F2D-3.3: 15 centred in every alert; 26 leading with an informative text, else centred"
+
+[[entry]]
+row = "macOS E13"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.text_align"
+value = "start_with_body"
+source = "F2D-3.3: 15 centred in every alert; 26 leading with an informative text, else centred"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.button_row_shares"
+value = { equal = { least = 1 } }
+source = "F2D-2.1, F2D-2.2: two of 110 in a row of 228, one over the whole of it"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.button_row_shares"
+value = { equal = { least = 1 } }
+source = "F2D-2.1, F2D-2.2: two of 110 in a row of 228, one over the whole of it"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.button_row_shares"
+value = { equal = { least = 1 } }
+source = "F2D-2.1, F2D-2.2: two of 110 in a row of 228, one over the whole of it"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.button_row_shares"
+value = { equal = { least = 1 } }
+source = "F2D-2.1, F2D-2.2: two of 110 in a row of 228, one over the whole of it"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.button_row_most"
+value = 2
+source = "F2D-2.1, F2D-2.2: three stand in a column"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.button_row_most"
+value = 2
+source = "F2D-2.1, F2D-2.2: three stand in a column"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.button_row_most"
+value = 2
+source = "F2D-2.1, F2D-2.2: three stand in a column"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.button_row_most"
+value = 2
+source = "F2D-2.1, F2D-2.2: three stand in a column"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.button_stack_gap"
+value = 6.0
+source = "F2D-2.4: stacked 6"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.button_stack_gap"
+value = 6.0
+source = "F2D-2.4: stacked 6"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.button_stack_gap"
+value = 6.0
+source = "F2D-2.4: stacked 6"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.button_stack_gap"
+value = 6.0
+source = "F2D-2.4: stacked 6"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.button.min_size[1]"
+value = 28.0
+source = "F2D-2.1, F2D-2.2: 28 high"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.button.min_size[1]"
+value = 28.0
+source = "F2D-2.1, F2D-2.2: 28 high"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.button.min_size[1]"
+value = 28.0
+source = "F2D-2.1, F2D-2.2: 28 high"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.button.min_size[1]"
+value = 28.0
+source = "F2D-2.1, F2D-2.2: 28 high"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.item_check_place"
+value = { leading = { inset = 5.0, room = 8.0 } }
+source = "MENUS-5.1: the pop-up's list is a menu; MENUS-4.2: its check column"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.item_check_place"
+value = { leading = { inset = 5.0, room = 8.0 } }
+source = "MENUS-5.1: the pop-up's list is a menu; MENUS-4.2: its check column"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.item_check_place"
+value = { leading = { inset = 5.0, room = 6.0 } }
+source = "MENUS-5.1: the pop-up's list is a menu; MENUS-4.2: its check column"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.item_check_place"
+value = { leading = { inset = 5.0, room = 6.0 } }
+source = "MENUS-5.1: the pop-up's list is a menu; MENUS-4.2: its check column"
+
+[[entry]]
+row = "macOS E16"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "scrollbar.reveal"
+value = "scroll"
+source = "MAC-CTL-10.1: a scroll shows the overlay knob, the pointer away"
+
+[[entry]]
+row = "macOS E16"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "scrollbar.reveal"
+value = "scroll"
+source = "MAC-CTL-10.1: a scroll shows the overlay knob, the pointer away"
+
+[[entry]]
+row = "macOS E16"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "scrollbar.reveal"
+value = "scroll"
+source = "MAC-CTL-10.1: a scroll shows the overlay knob, the pointer away"
+
+[[entry]]
+row = "macOS E16"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "scrollbar.reveal"
+value = "scroll"
+source = "MAC-CTL-10.1: a scroll shows the overlay knob, the pointer away"
