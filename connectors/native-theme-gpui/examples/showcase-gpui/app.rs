@@ -682,6 +682,9 @@ pub(crate) struct Showcase {
     // Buttons page
     pub(crate) toggle_bold: bool,
     pub(crate) toggle_italic: bool,
+    /// The checked segment of the segmented `ToggleGroup`, none where a click
+    /// cleared it.
+    pub(crate) toggle_period: Option<usize>,
 
     // Overlays page
     /// What the last `AlertDialog` was answered with, written by its `on_ok`
@@ -2349,6 +2352,7 @@ impl Showcase {
             check_rows: ([true, false, false], Some(1)),
             toggle_bold: false,
             toggle_italic: false,
+            toggle_period: Some(1),
             alert_choice: None,
             live_count: 0,
             success_alert_closed: false,

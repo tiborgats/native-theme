@@ -35,7 +35,7 @@ use gpui_component::{
     bubble::{Bubble, BubbleVariant},
     button::{
         Button, ButtonCustomVariant, ButtonGroup, ButtonVariant, ButtonVariants, DropdownButton,
-        Toggle, ToggleGroup,
+        Toggle, ToggleGroup, ToggleVariants as _,
     },
     calendar::{Calendar, CalendarState},
     carousel::{
@@ -5525,6 +5525,42 @@ pub(crate) fn toggle_group(
                 .iter()
                 .map(|&label| refined(Toggle::new(label).label(label), style.as_ref())),
         )
+        .info(ui, id, group_info)
+        .debug_selector(move || id.into())
+}
+
+/// A segmented `ToggleGroup` of outlined Toggles reading `labels`, each
+/// refined by `geometry::toggle`, at most one checked: the one at `checked`;
+/// the last is disabled. A click hands `on_click` the checks it asks for.
+pub(crate) fn segmented_toggle_group(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    labels: &[&'static str],
+    checked: Option<usize>,
+    on_click: impl Fn(&Vec<bool>, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let mut group_info = info::buttons::segmented_toggle_group(cx.theme(), labels, checked);
+    let style = info::native_value(
+        cx,
+        native_theme_gpui::geometry::toggle,
+        "toggle",
+        &mut group_info,
+    );
+    if style.is_some() {
+        group_info = info::buttons::styled_toggle(group_info);
+    }
+    let last = labels.len().saturating_sub(1);
+    ToggleGroup::new(id)
+        .outline()
+        .segmented()
+        .single()
+        .children(labels.iter().enumerate().map(|(ix, &label)| {
+            refined(Toggle::new(label).label(label), style.as_ref())
+                .checked(Some(ix) == checked)
+                .disabled(ix == last)
+        }))
+        .on_click(on_click)
         .info(ui, id, group_info)
         .debug_selector(move || id.into())
 }

@@ -30503,7 +30503,11 @@ fn a_styled_toggle_says_what_its_text_takes(cx: &mut TestAppContext) {
         Some(true),
         "kde-breeze's 0.8.0 theme no longer maps geometry::toggle, so this test reads no styled Toggle"
     );
-    for id in ["buttons-toggle-star", "buttons-toggle-group"] {
+    for id in [
+        "buttons-toggle-star",
+        "buttons-toggle-group",
+        "buttons-toggle-segmented",
+    ] {
         let info = settle_on(&mut cx, &showcase, id);
         let text = info
             .as_ref()
@@ -30522,6 +30526,35 @@ fn a_styled_toggle_says_what_its_text_takes(cx: &mut TestAppContext) {
             "{id}: the styled Toggle records no geometry::toggle line: {info:?}"
         );
     }
+}
+
+/// The Buttons page's segmented ToggleGroup holds one choice: a click on
+/// another toggle checks it alone, one on the checked toggle clears it, and
+/// one on the last, disabled, does nothing; its info says which is checked.
+#[gpui::test]
+fn the_segmented_toggle_group_holds_one_choice(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Buttons);
+    let period = |cx: &mut VisualTestContext| read(cx, &showcase, |this, _| this.toggle_period);
+    let group = bounds_of(&mut cx, "buttons-toggle-segmented");
+    let middle = group.center().y;
+    let first = point(group.left() + px(8.), middle);
+    let last = point(group.right() - px(8.), middle);
+    assert_eq!(period(&mut cx), Some(1), "Week at the start");
+    click_at(&mut cx, first);
+    assert_eq!(period(&mut cx), Some(0), "a click on Day");
+    click_at(&mut cx, last);
+    assert_eq!(period(&mut cx), Some(0), "a click on Year, disabled");
+    let info = settle_on(&mut cx, &showcase, "buttons-toggle-segmented");
+    assert!(
+        info.as_ref().is_some_and(|info| info
+            .instance
+            .iter()
+            .any(|n| n.what == "toggles" && n.text.contains("Day checked, Year disabled"))),
+        "the info does not say which toggle is checked: {info:?}"
+    );
+    click_at(&mut cx, first);
+    assert_eq!(period(&mut cx), None, "a second click on Day");
 }
 
 /// The Inputs page's bars waveform and its liquid one show different infos:
