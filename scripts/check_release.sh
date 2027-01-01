@@ -1970,6 +1970,26 @@ run_check "known errors: self-test" \
     python3 -I scripts/check_known_errors.py --self-test
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Section: unstated properties
+#
+# scripts/check_unstated_properties.py (docs/todo_v0.8.3_correct-values-rationale.md
+# C7, check 4). A property one corrected preset leaves out and another states
+# is named in docs/unstated-properties.toml. The full run fails on its open
+# questions too; --commit and --quick, and CI, check that each is named and
+# the record holds.
+# ─────────────────────────────────────────────────────────────────────────────
+print_section "Unstated properties"
+if [[ $COMMIT_MODE ]]; then
+    run_check "unstated properties: each has its reason or its question" \
+        python3 -I scripts/check_unstated_properties.py --form
+else
+    run_check "unstated properties: each has its reason" \
+        python3 -I scripts/check_unstated_properties.py
+fi
+run_check "unstated properties: self-test" \
+    python3 -I scripts/check_unstated_properties.py --self-test
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Section: docs
 # ─────────────────────────────────────────────────────────────────────────────
 print_section "Docs"

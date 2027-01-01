@@ -1172,6 +1172,38 @@ python3 scripts/check_preset_citations.py
 python3 scripts/check_preset_citations.py --self-test
 ```
 
+## check_unstated_properties.py
+
+Checks that a property one corrected preset leaves out and another states has
+a reason. It compares the snapshots of the corrected presets (`CORRECTED` in
+`fact_rows.py`), light and dark, and looks each property left out up in
+`docs/unstated-properties.toml`, whose groups name it with a fact row
+(`[[reason]]`) or with the question that is still open (`[[open]]`); an entry
+of `docs/value-findings.toml` with the value `"unstated"` is a reason too. A
+property named nowhere, a row that does not exist, and a group that names
+nothing any more fail; whole, an open question fails as well. The script's
+docstring states the record's form. Exits 0 when nothing fails, 1 when
+something does, 2 on an input it cannot read. `ci.yml`'s parity job and
+`check_release.sh --commit` and `--quick` run `--form`; `check_release.sh`'s
+full run, `publish_release.sh` before the tag and `publish.yml`'s gate run it
+whole; every one of the first two runs `--self-test`.
+
+Requires Python 3.11+ (for `tomllib`).
+
+```sh
+python3 -I scripts/check_unstated_properties.py
+python3 -I scripts/check_unstated_properties.py --form
+python3 -I scripts/check_unstated_properties.py --cases adwaita
+python3 -I scripts/check_unstated_properties.py --self-test
+```
+
+## fact_rows.py
+
+No program of its own: `check_preset_citations.py`,
+`check_unstated_properties.py` and `check_contrast.py` load it. It names the
+corrected presets with their builders (`CORRECTED`, where a new preset joins
+those checks) and reads the rows of the fact files by document and id.
+
 ## update_icons.sh
 
 Re-downloads every bundled SVG under `native-theme/icons/` from the
