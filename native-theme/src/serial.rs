@@ -1472,7 +1472,7 @@ ruled_widget! {
         track, segment, label, separator, indicator
     }
     ExpanderWidget {
-        origin, arrow_side, arrow_gap, content_indent, frame_enabled;
+        origin, arrow_side, arrow_gap, content_indent, frame_enabled, arrow_shape;
         container, header, header_label, arrow, arrow_button
     }
     CardWidget { origin; container }
