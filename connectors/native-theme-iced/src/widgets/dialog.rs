@@ -16,8 +16,8 @@ use iced_widget::Space;
 use native_theme::icons::IconSet;
 use native_theme::{
     DialogButtonAlign, DialogButtonRole, DialogButtonShares, DialogDefaultButton,
-    DialogInteraction, Direction, Edges, OverlayDialogPlacement, PartStated, PartStyle,
-    ResolvedTheme, Stroke, WidgetState,
+    DialogInteraction, DialogTextAlign, Direction, Edges, OverlayDialogPlacement, PartStated,
+    PartStyle, ResolvedTheme, Stroke, WidgetState,
 };
 
 use super::appear::{Appear, Comings};
@@ -36,14 +36,16 @@ use crate::{Mapped, Unmapped, text_color_of, to_color};
 mod focus;
 mod footer;
 mod inside;
+mod own_button;
 mod stand;
 #[cfg(test)]
 mod tests;
 
 pub(crate) use focus::meet_no_ends;
 use focus::{Covered, Ends, Held, Owed, Reopen};
-use footer::{Footer, Narrow};
+use footer::{Footer, Narrow, Rules};
 use inside::{Measured, Within};
+pub use own_button::dialog_button_theme;
 use stand::{Stand, Start};
 
 /// What a [`Dialog`] draws and how it lays out, read once from the theme.
@@ -66,10 +68,14 @@ pub(crate) struct DialogLook {
     margin: f32,
     /// Whether the panel is as wide as its parts need; else as it may be.
     from_content: bool,
-    button_gap: f32,
+    /// What the theme states of the buttons' row and of their column.
+    buttons: Rules,
     /// How the application's own buttons share the footer's width, and how a
     /// row of standard ones does.
     narrow: [Narrow; 2],
+    /// Where the title stands along the dialog (`dialog.text_align`): the
+    /// leading edge where the theme states none.
+    text_align: Option<DialogTextAlign>,
     /// Where the buttons stand along the footer (`dialog.button_align`):
     /// the trailing end where the theme states none.
     button_align: Option<DialogButtonAlign>,
@@ -324,8 +330,17 @@ pub(crate) fn dialog_look(r: &ResolvedTheme) -> Mapped<DialogLook> {
         max: d.panel.max_size,
         margin: d.window_margin.unwrap_or_default().max(0.0),
         from_content: d.width_from_content != Some(false),
-        button_gap: d.button_gap,
+        buttons: Rules {
+            gap: d.button_gap,
+            stack_gap: d.button_stack_gap.unwrap_or(d.button_gap),
+            most: d.button_row_most,
+        },
+        text_align: d.text_align,
         narrow: match (d.button_row_stacks, d.button_row_shares) {
+            (stacks, Some(DialogButtonShares::Equal { least })) => {
+                let stacks = stacks == Some(true);
+                [Narrow::Equal { least, stacks }; 2]
+            }
             (Some(true), _) => [Narrow::Stacked; 2],
             (_, Some(DialogButtonShares::EqualUpToNatural)) => [Narrow::Rows, Narrow::Shares],
             _ => [Narrow::Rows; 2],
@@ -355,6 +370,42 @@ pub(super) fn title_half_up(r: &ResolvedTheme) -> bool {
         r.dialog.title_placement,
         Some(native_theme::DialogTitlePlacement::RoundedHalfUp)
     )
+}
+
+/// Whether `align` centres the title, body text and icon of a dialog that
+/// has a body text, or the check box that keeps it from being shown again,
+/// where `has_body_text`.
+fn centres_text(align: Option<DialogTextAlign>, has_body_text: bool) -> bool {
+    match align {
+        Some(DialogTextAlign::Center) => true,
+        Some(DialogTextAlign::StartWithBody) => !has_body_text,
+        _ => false,
+    }
+}
+
+/// Where a dialog's body text and its icon stand along the dialog
+/// (`dialog.text_align`), for `text(..).align_x(..)` of a text as wide as
+/// its room and for a container's `align_x`: `None` where the theme states
+/// none. `has_body_text` says whether the dialog has a body text under its
+/// title, or the check box that keeps it from being shown again, as
+/// [`Dialog::body_text`]; an icon or another control does not count. The
+/// start is the right side under a right-to-left theme. A [`Dialog`] puts
+/// its title there itself; its content is the application's widget, whose
+/// lines iced lets nothing outside it place.
+#[must_use]
+pub fn dialog_text_align(
+    r: &ResolvedTheme,
+    has_body_text: bool,
+) -> Option<iced_core::alignment::Horizontal> {
+    use iced_core::alignment::Horizontal;
+    let align = r.dialog.text_align?;
+    Some(if centres_text(Some(align), has_body_text) {
+        Horizontal::Center
+    } else if r.context.direction == Direction::Rtl {
+        Horizontal::Right
+    } else {
+        Horizontal::Left
+    })
 }
 
 /// The icon of a dialog's accepting button (`accept`), or of the one that
@@ -493,6 +544,9 @@ pub struct Dialog<'a, Message, Renderer> {
     /// The theme of the close button still to be made, where it states one.
     close: Option<Box<ResolvedTheme>>,
     has_title: bool,
+    /// Whether the content is, or has, a body text or the check box that
+    /// keeps the dialog from being shown again ([`Dialog::body_text`]).
+    has_body_text: bool,
     has_close: bool,
     has_footer: bool,
     id: Option<widget::Id>,
@@ -550,6 +604,7 @@ where
                 .color_maybe(text_color_of(&r.dialog.title)),
             close,
             has_title: false,
+            has_body_text: true,
             has_close: false,
             has_footer: false,
             id: None,
@@ -559,12 +614,26 @@ where
     }
 
     /// The title, in `dialog.title` on one line, its end "…" where it is
-    /// wider than the panel.
+    /// wider than the panel: at the header's leading end, or in the middle
+    /// of the panel, clear of the close button, as `dialog.text_align`
+    /// states ([`Self::body_text`]).
     #[must_use]
     pub fn title(mut self, title: impl Into<String>) -> Self {
         let [_, _, slot, _, _] = &mut self.parts;
         *slot = Element::new(self.heading.with_content(title.into()));
         self.has_title = true;
+        self
+    }
+
+    /// Whether the content has a body text under the title, or the check box
+    /// that keeps the dialog from being shown again, as it has unless the
+    /// application says otherwise: where the theme states
+    /// `dialog.text_align` `StartWithBody` the title stands at the header's
+    /// leading end with one and in the middle without. An icon or another
+    /// control in the content is neither.
+    #[must_use]
+    pub fn body_text(mut self, has_body_text: bool) -> Self {
+        self.has_body_text = has_body_text;
         self
     }
 
@@ -575,27 +644,40 @@ where
     /// first button rightmost. Those that
     /// do not fit beside the others go to a further row, as far below as the
     /// buttons are apart; where the theme states `dialog.button_row_stacks`
-    /// `true` each then has a row of its own. A space that fills parts the buttons before it
-    /// from those after it and does not widen the panel.
-    /// [`crate::dialog_button_order`] says which of them is the first.
+    /// `true` they then stand in a column, each as wide as the row, in the
+    /// order given, `dialog.button_stack_gap` apart (`dialog.button_gap`
+    /// where it states none), and so do more buttons than
+    /// `dialog.button_row_most`. Where the theme states
+    /// `dialog.button_row_shares` `Equal` each is as wide as its share of
+    /// the row, one that needs more as wide as it needs, those after it
+    /// sharing the rest. A space that fills parts the buttons before it
+    /// from those after it and does not widen the panel; it has no share and
+    /// no place in a column. Any other widget that fills is a button.
+    /// [`crate::dialog_button_order`] says which of them is the first, and
+    /// [`dialog_button_theme`] is the theme to make them with.
     #[must_use]
     pub fn footer<E>(self, buttons: impl IntoIterator<Item = E>) -> Self
     where
         E: Into<Element<'a, Message, Theme, Renderer>>,
     {
         let [narrow, _] = self.look.narrow;
-        self.footer_of(buttons.into_iter().map(Into::into), narrow)
+        let buttons: Vec<Element<'a, Message, Theme, Renderer>> =
+            buttons.into_iter().map(Into::into).collect();
+        let column = (0..buttons.len()).collect();
+        self.footer_of(buttons, narrow, column)
     }
 
-    /// [`Self::footer`], its buttons laid as `narrow` says where they do not
-    /// fit in one row.
+    /// [`Self::footer`], its buttons laid as `narrow` says, those of a
+    /// column in the order of `column`, indices into `buttons`.
     fn footer_of(
         mut self,
-        buttons: impl Iterator<Item = Element<'a, Message, Theme, Renderer>>,
+        buttons: Vec<Element<'a, Message, Theme, Renderer>>,
         narrow: Narrow,
+        column: Vec<usize>,
     ) -> Self {
         let [_, _, _, slot, _] = &mut self.parts;
-        *slot = Element::new(Footer::new(buttons, self.look.button_gap, narrow));
+        let footer = Footer::new(buttons.into_iter(), self.look.buttons, narrow, column);
+        *slot = Element::new(footer);
         self.has_footer = true;
         self
     }
@@ -627,10 +709,17 @@ where
     /// dialog's own width too. A row with an action of the application's own,
     /// which never narrows, goes on in further rows as [`Self::footer`]'s.
     ///
+    /// Where the buttons stand in a column ([`Self::footer`]) an accepting
+    /// one is uppermost, a rejecting one lowest and the others stand between
+    /// them in the application's order; Tab meets them from top to bottom.
+    /// What the theme states of `dialog.button` stands in the place of
+    /// `button.body`'s on each ([`dialog_button_theme`]).
+    ///
     /// # Errors
     ///
     /// [`Unmapped`] where the theme states the push button's or the
-    /// default button's style in a form iced cannot draw.
+    /// default button's style in a form iced cannot draw, and naming
+    /// `dialog.button` where what that states is what it cannot.
     pub fn buttons(
         self,
         r: &ResolvedTheme,
@@ -639,7 +728,18 @@ where
     ) -> Mapped<Self> {
         let (order, default) = role_row(r, buttons);
         let label_style = r.button.label(WidgetState::NONE);
+        let theme = dialog_button_theme(r);
+        // A look only the dialog's own button cannot be drawn in is its.
+        let of_dialog = |kind: ButtonKind, at: Unmapped| {
+            let elsewhere = Button::<Message, Renderer>::new(r, kind, Space::new());
+            if elsewhere.is_ok() {
+                Unmapped("dialog.button")
+            } else {
+                at
+            }
+        };
         let mut row = Vec::with_capacity(order.len());
+        let mut heights = Vec::with_capacity(order.len());
         for index in order {
             let Some(button) = buttons.get(index) else {
                 continue;
@@ -650,8 +750,15 @@ where
                 ButtonKind::Plain
             };
             let label = TextLine::new(r, &label_style, button.label.clone());
-            let mut made = (Button::new(r, kind, label)?.on_press_maybe(Some(on_press(index))))
+            let made = Button::new(&theme, kind, label).map_err(|at| of_dialog(kind, at))?;
+            let mut made = (made.on_press_maybe(Some(on_press(index))))
                 .accepting(button.role == DialogButtonRole::Accept);
+            let height = match button.role {
+                DialogButtonRole::Accept => 0,
+                DialogButtonRole::Reject => 2,
+                _ => 1,
+            };
+            heights.push((height, index));
             if let Some(icon) = &button.icon {
                 made = made.icon(icon.clone());
             }
@@ -663,7 +770,9 @@ where
         let [own, standard] = self.look.narrow;
         let has_own = (buttons.iter()).any(|button| button.role == DialogButtonRole::Action);
         let narrow = if has_own { own } else { standard };
-        Ok(self.footer_of(row.into_iter(), narrow))
+        let mut column: Vec<usize> = (0..row.len()).collect();
+        column.sort_by_key(|at| heights.get(*at).copied());
+        Ok(self.footer_of(row, narrow, column))
     }
 
     /// The message the close button beside the title sends, where the theme
@@ -818,19 +927,6 @@ fn split(tree: &mut Tree) -> Option<(&mut State, &mut Tree, &mut [Tree])> {
 
 /// The footer's place among the parts after the base.
 const FOOTER: usize = 2;
-
-/// Takes `operation` to each of `parts`.
-fn visit<Message, Renderer: iced_core::Renderer>(
-    parts: &mut [Element<'_, Message, Theme, Renderer>],
-    trees: &mut [Tree],
-    layout: Layout<'_>,
-    renderer: &Renderer,
-    operation: &mut dyn Operation,
-) {
-    for ((part, tree), layout) in parts.iter_mut().zip(trees).zip(layout.children()) {
-        crate::scale::operate_on(part.as_widget_mut(), tree, layout, renderer, operation);
-    }
-}
 
 /// Takes `operation` to each of a panel's `parts` in the order Tab meets
 /// them ([`DialogLook::tab_order`]), or to those of `order` alone.
@@ -1100,10 +1196,19 @@ where
         let beside_top = |part: f32, odd_above: bool| {
             above.top + title_down(head - above.y() - part, odd_above, half_up)
         };
-        let title_at = Point::new(
-            across(above, title.size().width, true),
-            beside_top(title.size().height, true),
-        );
+        let title_x = if centres_text(look.text_align, self.has_body_text) {
+            let wide = title.size().width;
+            let (before, after) = if look.rtl {
+                (above.left + beside, above.right)
+            } else {
+                (above.left, above.right + beside)
+            };
+            // Beside the close button where the middle would lie under it.
+            ((width - wide) / 2.0).min(width - after - wide).max(before)
+        } else {
+            across(above, title.size().width, true)
+        };
+        let title_at = Point::new(title_x, beside_top(title.size().height, true));
         let close_at = Point::new(
             across(above, close.size().width, false),
             beside_top(close.size().height, false),

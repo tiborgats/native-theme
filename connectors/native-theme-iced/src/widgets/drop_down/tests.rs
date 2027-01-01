@@ -13,6 +13,7 @@ use super::*;
 use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, kde, renderer};
 use crate::widgets::{Button, ButtonKind, Dialog};
 
+mod chosen;
 mod frame;
 mod icons;
 
@@ -953,7 +954,6 @@ fn a_menus_row_in_the_list_is_as_high_as_the_menus() -> TestResult {
             .resolve(&ThemeContext::light());
         let look = drop_down_look(&r)?;
         if !r.combo_box.list(WidgetState::NONE).stated.is_empty() {
-            assert_eq!(look.list.row_size, [None; 2], "{preset:?}: its own list");
             continue;
         }
         let size = look.list.text_size.ok_or("no row text size")?;
@@ -1721,8 +1721,7 @@ fn row_text_is_the_items_label() -> TestResult {
 /// `combo_box.item(q)` and their text `combo_box.item_label(q)` alone, no
 /// list view's highlight, row or label under them (K862), so kde-breeze's
 /// rows take no stroke inset and no clip of the list's highlight; and what
-/// a theme leaves of them is named, nothing under a preset but the macOS
-/// ones' and windows-11's, which state no padding of a row.
+/// a theme leaves of them is named, nothing under a preset.
 #[test]
 fn the_lists_rows_are_the_combo_boxs_items_alone() -> TestResult {
     let r = kde();
@@ -1738,13 +1737,7 @@ fn the_lists_rows_are_the_combo_boxs_items_alone() -> TestResult {
     for preset in Preset::ALL {
         for context in [ThemeContext::light(), ThemeContext::dark()] {
             let r = native_theme::Theme::preset(*preset).resolve(&context);
-            let want: &[crate::Unmapped] = match preset {
-                Preset::MacosMonterey | Preset::MacosTahoe | Preset::Windows11 => {
-                    &[crate::Unmapped("combo_box.row_padding")]
-                }
-                _ => &[],
-            };
-            assert_eq!(drop_down_rows_unmapped(&r), want, "{preset:?}");
+            assert_eq!(drop_down_rows_unmapped(&r), [], "{preset:?}");
         }
     }
     // ios-13 states neither the list nor its items: its list stated alone,

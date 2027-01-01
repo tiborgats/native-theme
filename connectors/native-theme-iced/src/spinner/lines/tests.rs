@@ -199,6 +199,30 @@ fn a_wheel_of_spokes_turns_and_stands() -> TestResult {
     Ok(())
 }
 
+/// In a place twice its size that it may fill, a wheel's spokes are twice as
+/// long and as wide: it is drawn as one that size is. Without the scaling
+/// its spokes ended 13.5 from the middle, and that was white.
+#[test]
+fn a_wheel_grows_with_its_place() -> TestResult {
+    let wheel = SpinnerSpokes::new(0.25, 6.0 / SIDE, [1.0, 0.5, 0.25, 0.0]);
+    let mut r = stated(
+        SpinnerPatch::new()
+            .kind(SpinnerKind::Spokes)
+            .diameter(SIDE / 2.0)
+            .spokes(wheel),
+    );
+    r.spinner.max_diameter = Some(64.0);
+    let spinner = crate::spinner(&r, IconSet::SfSymbols, None)?.in_place(SIDE);
+    let view = spinner.view(Duration::ZERO, true);
+    let mut drawn = Timed::new(view, iced_core::Size::new(SIDE, SIDE))?;
+    drawn.at(0, mouse::Cursor::Unavailable);
+    for radius in [10.0, 12.0, 16.0] {
+        assert_px(&drawn, (0.0, radius), RED, "the first spoke");
+    }
+    assert_px(&drawn, (0.0, 5.0), WHITE, "inside the spokes");
+    Ok(())
+}
+
 /// The kind `Spokes` with no wheel, or with one that cannot be drawn, is
 /// reported, never drawn as something else.
 #[test]

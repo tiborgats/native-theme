@@ -191,6 +191,21 @@ pub(crate) struct Written {
     whole: bool,
 }
 
+/// The style a check mark outside a check box is written in: `own`'s size
+/// and stroke width, each it leaves unstated `checkbox.checkmark(CHECKED)`'s.
+pub(crate) fn as_check_box(r: &ResolvedTheme, own: &IconStyle) -> IconStyle {
+    let mut style = r.checkbox.checkmark(WidgetState::CHECKED);
+    if own.stated.contains(IconStated::SIZE) {
+        style.size = own.size;
+        style.stated |= IconStated::SIZE;
+    }
+    if own.stated.contains(IconStated::STROKE_WIDTH) {
+        style.stroke_width = own.stroke_width;
+        style.stated |= IconStated::STROKE_WIDTH;
+    }
+    style
+}
+
 impl Written {
     /// `shape` at `style`'s size and stroke width, turned by `turn`;
     /// [`Unwritten`] where the style states no size, a line no stroke

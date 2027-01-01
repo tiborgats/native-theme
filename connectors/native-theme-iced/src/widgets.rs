@@ -42,10 +42,12 @@ mod measured;
 pub mod menu;
 #[cfg(test)]
 mod merged_layers;
+mod message;
 #[cfg(test)]
 mod mirrored;
 mod mnemonic;
 mod number_field;
+mod paint_margin;
 mod pane_drag;
 mod pane_grab;
 mod pane_grip;
@@ -75,6 +77,7 @@ mod text_area;
 mod text_field;
 mod text_line;
 mod tooltip;
+mod window_states;
 
 pub use crate::paint::part_box;
 pub use crate::scale::{
@@ -96,7 +99,7 @@ pub use button::{
     button_margin, own_colors_icon, text_icon, tool_button_margin, tool_button_padding,
 };
 #[cfg(feature = "iced_aw")]
-pub use calendar::date_picker;
+pub use calendar::{calendar_days_unmapped, date_picker};
 pub use check_row::CheckRow;
 pub(crate) use checkbox::is_click_key;
 pub use checkbox::{Checkbox, Checked, Radio};
@@ -105,7 +108,9 @@ pub(crate) use checkbox::{Control, IndicatorFades, toggle_look};
 pub use combo_box::ComboBox;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use dialog::dialog_look;
-pub use dialog::{Dialog, DialogButton, dialog_button_icon};
+pub use dialog::{
+    Dialog, DialogButton, dialog_button_icon, dialog_button_theme, dialog_text_align,
+};
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use drop_down::drop_down_look;
 #[cfg(test)]
@@ -127,6 +132,7 @@ pub use mark::{Turn, expander_arrow, mark};
 pub use marked::mnemonic_line_unmapped;
 #[cfg(feature = "iced_aw")]
 pub use menu::menu_bar_title_unmapped;
+pub use message::message_label_align;
 pub use mnemonic::MnemonicLine;
 pub(crate) use mnemonic::{
     Dispatch, deferred, defers, dispatch, dispatched, dispatching, forwarding,
@@ -177,6 +183,7 @@ pub(crate) use text_field::text_look;
 pub(crate) use text_field::{state_mut, state_of};
 pub use text_line::TextLine;
 pub use tooltip::Tooltip;
+pub use window_states::window_states_unmapped;
 
 /// The colour of a pane grid's lines at rest: `splitter.handle(NONE).fill`,
 /// none where the theme leaves it unstated.

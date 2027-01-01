@@ -4701,6 +4701,131 @@ fn date_picker_days_as_list_rows() -> TestResult {
     Ok(())
 }
 
+/// What `calendar.day` and `calendar.day_label` state is the picker's in
+/// place of the list's, and the list's stays where they are silent; what
+/// `iced_aw` has no field for is named, each home once, and a silent theme
+/// names none. Without the reader the days are the list's rows.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn a_calendars_own_days_are_drawn_or_named() -> TestResult {
+    use iced_aw::style::Status;
+    let silent = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let unmapped = |r: &ResolvedTheme| -> Vec<&'static str> {
+        (crate::widgets::calendar_days_unmapped(r).iter())
+            .map(crate::Unmapped::home)
+            .collect()
+    };
+    assert!(unmapped(&silent).is_empty());
+    let mut r = silent.clone();
+    r.apply_patch(&ThemePatch::from_toml(
+        "[[widgets.calendar.rules]]\n\
+         day.fill = \"#101010\"\nday_label.color = \"#202020\"\n\n\
+         [[widgets.calendar.rules]]\nstates = [\"selected\"]\n\
+         day.fill = \"#303030\"\nday_label.color = \"#404040\"\n\n\
+         [[widgets.calendar.rules]]\nstates = [\"hover\"]\n\
+         day.fill = \"#505050\"\n\n\
+         [[widgets.calendar.rules]]\nvariant = \"other_month\"\n\
+         day_label.color = \"#606060\"\n",
+    )?);
+    let grey = |v: u8| Some([v, v, v, 0xff]);
+    let theme = to_theme(&r)?;
+    let style = super::aw::date_picker(&r)?;
+    for (status, fill, number) in [
+        (Status::Active, 0x10, 0x20),
+        (Status::Selected, 0x30, 0x40),
+        (Status::Hovered, 0x50, 0x20),
+    ] {
+        let s = style(&theme, status);
+        let day = background_color(Some(s.day_background)).map(IcedColor::into_rgba8);
+        assert_eq!(day, grey(fill), "{status:?}");
+        assert_eq!(Some(s.text_color.into_rgba8()), grey(number), "{status:?}");
+        assert_eq!(Some(s.text_attenuated_color.into_rgba8()), grey(0x60));
+    }
+    assert!(unmapped(&r).is_empty());
+    let mut r = silent;
+    r.apply_patch(&ThemePatch::from_toml(
+        "[widgets.calendar]\ncontainer.fill = \"#ffffff\"\n\n\
+         [[widgets.calendar.rules]]\nday.min_size = [34.0, 34.0]\nday.corners = 17.0\n\n\
+         [[widgets.calendar.rules]]\nstates = [\"pressed\"]\n\
+         day.fill = \"#101010\"\nday_label.color = \"#202020\"\n\n\
+         [[widgets.calendar.rules]]\nstates = [\"disabled\"]\nvariant = \"today\"\n\
+         day.fill = \"#303030\"\n\n\
+         [[widgets.calendar.rules]]\nstates = [\"disabled\"]\n\
+         day_label.color = \"#404040\"\n\n\
+         [[widgets.calendar.rules]]\nvariant = \"today\"\n\
+         day_label.color = \"#ff0000\"\n",
+    )?);
+    assert_eq!(
+        unmapped(&r),
+        [
+            "calendar.container",
+            "calendar.day(NONE).min_size",
+            "calendar.day(NONE).corners",
+            "calendar.day(PRESSED).fill",
+            "calendar.day(DISABLED).fill",
+            "calendar.day_label(PRESSED).color",
+            "calendar.day_label(DISABLED).color",
+            "calendar.day(NONE; variant=Today)",
+            "calendar.day_label(NONE; variant=Today)",
+        ]
+    );
+    Ok(())
+}
+
+/// A chosen day a theme shows by a line of its own alone: `iced_aw` draws
+/// no day's line, so it keeps the list's fill, its number the day's own, and
+/// the list's where the day's is that fill's colour. A day with a fill of
+/// its own, at rest too, has that, and one with neither none. Without the
+/// code the chosen day is as transparent as the others.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn a_chosen_day_of_a_line_alone_keeps_the_lists_fill() -> TestResult {
+    use iced_aw::style::Status;
+    use native_theme::{CalendarRule, ListRule};
+    let grey = |v: u8| Color::from_srgb8(v, v, v, 0xff);
+    let bytes = |v: u8| [v, v, v, 0xff];
+    let none = Paint::None;
+    for (rest, line, number, fill, label) in [
+        (none.clone(), true, 0x40, bytes(0x10), bytes(0x40)),
+        (none.clone(), true, 0x10, bytes(0x10), bytes(0x20)),
+        (
+            Paint::solid(grey(0x30)),
+            true,
+            0x40,
+            bytes(0x30),
+            bytes(0x40),
+        ),
+        (none, false, 0x40, [0; 4], bytes(0x40)),
+    ] {
+        let what = format!("{rest:?}, {line}, {number:x}");
+        let chosen = CalendarRule::new()
+            .states(WidgetState::SELECTED)
+            .day_label(TextPatch::new().color(grey(number)));
+        let chosen = if line {
+            chosen.day(PartPatch::new().stroke(Stroke::uniform(1.0, grey(0x50))))
+        } else {
+            chosen
+        };
+        let patch = ThemePatch::new()
+            .list(
+                ListRule::new()
+                    .states(WidgetState::SELECTED)
+                    .highlight(PartPatch::new().fill(Paint::solid(grey(0x10))))
+                    .item_label(TextPatch::new().color(grey(0x20))),
+            )
+            .calendar(CalendarRule::new().day(PartPatch::new().fill(rest)))
+            .calendar(chosen);
+        let r = Theme::preset(Preset::KdeBreeze)
+            .with_patch(patch)
+            .resolve(&ThemeContext::light());
+        let s = super::aw::date_picker(&r)?(&to_theme(&r)?, Status::Selected);
+        let day = background_color(Some(s.day_background)).map(IcedColor::into_rgba8);
+        assert_eq!(day, Some(fill), "{what}");
+        assert_eq!(s.text_color.into_rgba8(), label, "{what}");
+    }
+    Ok(())
+}
+
 /// The colour picker's bars are `iced_aw`'s own, as no part of the model is
 /// theirs; its panel is the popover's.
 #[cfg(feature = "iced_aw")]
@@ -4741,6 +4866,7 @@ fn pickers_of_unstated_parts_are_iced_aw_s() -> TestResult {
     let none = super::aw::box_source(&native_theme::PartStyle::default(), [""; 4])?;
     let date = date_picker_from(&DatePickerSource {
         panel: none,
+        day: None,
         label: None,
         attenuated: None,
         selected: (None, None),

@@ -1688,9 +1688,23 @@ where
             bottom: padding.bottom + margin.bottom,
             left: padding.left + margin.left,
         };
-        layout::padded(limits, size.width, size.height, room, |limits| {
-            self.content.as_widget_mut().layout(child, renderer, limits)
-        })
+        // Given a least size, as a dialog's row gives its buttons, the
+        // content keeps its own and stands in the middle of it.
+        layout::positioned(
+            limits,
+            size.width,
+            size.height,
+            room,
+            |limits| (self.content.as_widget_mut()).layout(child, renderer, &limits.loose()),
+            |content, room| {
+                let own = content.size();
+                let middle = |room: f32, own: f32| ((room - own) / 2.0).max(0.0);
+                content.translate(Vector::new(
+                    middle(room.width, own.width),
+                    middle(room.height, own.height),
+                ))
+            },
+        )
     }
 
     fn operate(

@@ -16,6 +16,7 @@ use iced_widget::container;
 use native_theme::{Direction, GroupPosition, ResolvedTheme, StyleQuery, WidgetState};
 
 use super::checkbox::is_click_key;
+use super::paint_margin::PaintMargin;
 use super::text_field::{state_mut, state_of};
 use crate::focus_ring::{Focus, RingLook, rings_stay};
 use crate::mapping::styles::HELD;
@@ -173,6 +174,9 @@ pub(crate) struct SegmentedLook {
     /// `None`, and the control is today's: a track and the segments
     /// `styles::segment` draws.
     pub(crate) own: Option<OwnSegments>,
+    /// How far a segment's box is drawn from the sides of its place, as
+    /// [`OwnSegments::states`] are ordered.
+    margins: [Vec<PaintMargin>; 4],
     pub(crate) track: Track,
     /// The separators and the segments' indicators.
     pub(crate) lines: Lines,
@@ -324,6 +328,12 @@ pub(crate) fn segmented_look(r: &ResolvedTheme) -> Mapped<SegmentedLook> {
     };
     Ok(SegmentedLook {
         own,
+        margins: POSITIONS.map(|position| {
+            (table_states().into_iter())
+                .map(|(flags, _)| StyleQuery::new(flags).position(position))
+                .map(|at| PaintMargin::of(&sc.segment(at)))
+                .collect()
+        }),
         track: Track {
             frame,
             separator: sc.separator_width,
@@ -977,6 +987,16 @@ where
                 lines.paint_indicator(renderer, *bounds, *flags);
             }
         };
+        let margin_of = |i: usize| {
+            let states = self.look.margins.get(position_index(position_of(i, count)));
+            (flags.get(i).copied())
+                .and_then(index_of)
+                .and_then(|at| states?.get(at))
+        };
+        // The box drawn of segment `i`, whose place is `bounds`.
+        let drawn_in = |i: usize, bounds: &Rectangle| {
+            margin_of(i).map_or(*bounds, |margin| margin.inside(*bounds))
+        };
         match (&self.look.own, &self.today) {
             (Some(own), _) => {
                 if let Some(track) = own.track.as_ref().and_then(|track| track.get(disabled)) {
@@ -1008,7 +1028,7 @@ where
                     else {
                         continue;
                     };
-                    paint_part(renderer, *bounds, &look.look);
+                    paint_part(renderer, drawn_in(i, bounds), &look.look);
                     if let Some(r) = radii.get_mut(i) {
                         *r = look.look.radii();
                     }
@@ -1032,7 +1052,13 @@ where
                 if !thin {
                     separators(renderer);
                 }
-                for (i, bounds) in segments.iter().enumerate() {
+                // One that reaches over its neighbours after them.
+                let reaches = |i: &usize| margin_of(*i).is_some_and(|m| m.reaches_out());
+                let (over, under): (Vec<usize>, Vec<usize>) = (0..count).partition(reaches);
+                for i in under.into_iter().chain(over) {
+                    let Some(bounds) = segments.get(i) else {
+                        continue;
+                    };
                     let status = match flags.get(i) {
                         Some(f) if f.contains(WidgetState::DISABLED) => Status::Disabled,
                         Some(f) if f.contains(WidgetState::PRESSED) => Status::Pressed,
@@ -1055,7 +1081,7 @@ where
                     if let Some(r) = radii.get_mut(i) {
                         *r = look.radii();
                     }
-                    paint_part(renderer, *bounds, &look);
+                    paint_part(renderer, drawn_in(i, bounds), &look);
                     indicator(renderer, i);
                     draw_label(renderer, i, ink(drawn.text_color));
                 }

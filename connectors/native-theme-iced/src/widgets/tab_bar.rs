@@ -24,6 +24,7 @@ use super::button::Icon;
 use super::drop_down::bounding::{NaturalWidths, label_paragraph};
 use super::mark::MarkPaint;
 use super::mnemonic::{Spot, owner};
+use super::paint_margin::PaintMargin;
 use super::row::{Dim, line_opacity, part_opacity, pointed};
 use super::scroll::{asked, reaches_disabled};
 use super::text_field::{state_mut, state_of};
@@ -110,6 +111,8 @@ fn index_of(selected: bool, pointer: usize, focus: usize) -> Option<usize> {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TabLook {
     pub(crate) look: Look,
+    /// How far its box is drawn from the sides of the tab's place.
+    margin: PaintMargin,
     pub(crate) label: Option<Color>,
     /// What dims a disabled bar's label.
     dim: Dim,
@@ -381,6 +384,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
                 })?;
                 Ok(TabLook {
                     look: tab_of(flags, alone)?,
+                    margin: PaintMargin::of(&t.tab(shown(flags))),
                     label: text_color_of(&t.label(shown(flags))),
                     dim: dim.on(r, shown(flags), |state| {
                         [t.bar(state & WidgetState::DISABLED), t.tab(state)]
@@ -2022,13 +2026,14 @@ where
                         shared_sides(bounds, before, after)
                     }
                 };
+                let drawn = tab.margin.inside(bounds);
                 let layered = match (&look.fades, state.fades.get(i)) {
                     (Some(part), Some(fades)) => {
                         let flags = self.tab_state(state, i, hovered);
                         let faded = part.look(fades, flags, &tab.look);
-                        paint_part_layered(renderer, bounds, &faded, clip)
+                        paint_part_layered(renderer, drawn, &faded, clip)
                     }
-                    _ => paint_part_layered(renderer, bounds, &tab.look, clip),
+                    _ => paint_part_layered(renderer, drawn, &tab.look, clip),
                 };
                 let over = |renderer: &mut Renderer| {
                     if let (Some(label), Some(child), Some(placed), Some(content)) = (
@@ -2076,15 +2081,26 @@ where
                         && (under - look.inset.bottom).abs() < 0.01
                 })
                 .map(|under| under + self.page_line);
-            let strip = (look.flares.zip(selected))
-                .and_then(|(flares, tab)| Some((flares, flares.strip(tab)?)));
+            // The flares stand at the feet of the selected tab's box as it is
+            // drawn, inside its margin.
+            let flared = (look.flares.zip(selected))
+                .zip(self.tab_look(state, self.selected, hovered))
+                .map(|((flares, tab), look)| (flares, look.margin.inside(tab)));
+            let strip = flared.and_then(|(flares, tab)| Some((flares, flares.strip(tab)?)));
             // No layer where the open tab, drawn in the next one, is the only
             // one: an empty layer can take what is drawn under another clip
             // ([`Look::draws`]).
             let any = count > usize::from(foot.is_some()) || strip.is_some();
             let tabs_drawn = |renderer: &mut Renderer| {
+                // One that reaches over its neighbours after them.
+                let reaches = |i: &usize| {
+                    (self.tab_look(state, *i, hovered)).is_some_and(|tab| tab.margin.reaches_out())
+                };
+                let (over, under): (Vec<usize>, Vec<usize>) = (0..count)
+                    .filter(|i| *i != self.selected)
+                    .partition(reaches);
                 let mut layered = false;
-                for i in (0..count).filter(|i| *i != self.selected) {
+                for i in under.into_iter().chain(over) {
                     layered |= draw_tab(renderer, i, 0.0, clip);
                 }
                 if !look.separators.are_none() {
@@ -2133,7 +2149,7 @@ where
                     draw_tab(renderer, self.selected, foot, clip);
                 });
             }
-            if let (Some(flares), Some(tab)) = (look.flares, selected) {
+            if let Some((flares, tab)) = flared {
                 for flare in flares.flares(tab) {
                     let Some(cut) = flare.square.intersection(&clip) else {
                         continue;

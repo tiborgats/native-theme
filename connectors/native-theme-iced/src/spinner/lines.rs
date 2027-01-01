@@ -177,6 +177,15 @@ impl Wheel {
             opacities: Arc::clone(&spokes.opacities),
         })
     }
+
+    /// This wheel at `times` its size: its lengths are parts of its diameter.
+    pub(super) fn scaled(self, times: f32) -> Self {
+        Self {
+            length: self.length * times,
+            width: self.width * times,
+            ..self
+        }
+    }
 }
 
 /// A [`Wheel`] in `color`, turned by `turned` radians clockwise: its first

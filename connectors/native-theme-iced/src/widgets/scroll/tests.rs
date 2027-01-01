@@ -9,6 +9,7 @@ const ID: &str = "area";
 const WINDOW: Size = Size::new(300.0, 300.0);
 
 mod painted_width;
+mod reveal;
 mod widths;
 
 /// An area of `r` 200 by 200 scrolling `direction` over content of

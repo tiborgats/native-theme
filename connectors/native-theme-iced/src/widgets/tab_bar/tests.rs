@@ -15,6 +15,8 @@ use crate::widgets::text_field::tests::{
     El, Swatch, TestResult, Timed, Window, assert_between, kde,
 };
 
+mod margin;
+
 const SIZE: Size = Size::new(600.0, 120.0);
 const ID: &str = "tabs";
 const LABELS: [&str; 3] = ["First", "Second", "Third"];

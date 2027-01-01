@@ -11,6 +11,8 @@ use super::*;
 use crate::widgets::drop_down::tests::{framed, key_event, near, send, send_told};
 use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
 
+mod margin;
+
 const SIZE: Size = Size::new(400.0, 120.0);
 const ID: &str = "segments";
 const LABELS: [&str; 3] = ["Day", "Week", "Month"];

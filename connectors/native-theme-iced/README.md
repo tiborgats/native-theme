@@ -302,7 +302,9 @@ let controls: Column<'_, Message> = column![
   state, the neighbours the gap apart (KDE's -1: one shared line), the
   highlighted ones over the others, at least as wide as high where
   `segment_at_least_square` says so, over the track where one is stated;
-  else it is the control `segmented_control` and `segment` style. Only this
+  else it is the control `segmented_control` and `segment` style. In both a
+  segment's stated margin is paint alone: its box is drawn that far from its
+  place, below zero over its neighbours. Only this
   widget draws a segment's own line, its shadow and its focused look, the
   separator as the states of the two segments beside it state it, in its own
   height, and the line along a segment's bottom
@@ -398,7 +400,8 @@ let controls: Column<'_, Message> = column![
   `menu.item` and its label, shortcut, icon and submenu arrow as they are
   stated at rest, hovered, pressed and disabled, a check box or radio
   button in `menu.check_column` (the mark alone where `menu.check_style`
-  says so), its text at `menu.label_inset` in a menu with no icon, the
+  says so, in `menu.check`'s look: what that leaves unstated is the row's
+  text colour and the check box's mark's size and line), its text at `menu.label_inset` in a menu with no icon, the
   arrow centred in `menu.arrow_column`, the check mark `menu.check_shape`
   and the arrow `menu.submenu_arrow_shape` where the theme states them, else
   `marks.check` and `marks.arrow`; every row is as wide as the
@@ -548,6 +551,14 @@ let controls: Column<'_, Message> = column![
   from `list.item_icon` and `list.icon_size`, `combo_box.item_icon_text_gap`
   before the text, its row `combo_box.item_icon_room` higher (K993, K1282).
   The field shows the text alone.
+- The open list of `widgets::DropDown` and `widgets::ComboBox` is no higher
+  than `combo_box.list`'s `max_size`, its padding in it, nor than
+  `combo_box.max_rows` rows, and scrolls past the lower of the two. Where
+  `combo_box.item_check_place` is stated the row whose choice the field shows
+  has `marks.check` in `combo_box.item_check`'s look, whichever row the
+  pointer or the keys are on: in a column before every row's icon and text, its inset from the item's box as in a menu,
+  or after the chosen row's text, which is then shortened before it. A
+  colour combo box's own rows (`combo_box.swatch`) have none.
 - Enter and Return on the open list of `widgets::DropDown` and
   `widgets::ComboBox` take its row and close it, and reach the window too, so
   that a dialog's default button takes them, only where
@@ -578,7 +589,9 @@ let controls: Column<'_, Message> = column![
   they leave to iced, for an application that reports what it can't draw:
   a row's text colour (then the one iced hands the list), the current and
   the pressed row's highlight (then none), the rows' text size (then the
-  renderer's) and `combo_box.row_padding` (then iced's button padding).
+  renderer's) and `combo_box.row_padding` where the margin and the padding of
+  `combo_box.item`, which stand in for it, leave a side without padding too
+  (then iced's button padding there).
   Empty under every preset.
 - `widgets::transitions_unmapped` — the theme's transitions the widgets do
   not draw, by their names, for an application that reports what it can't
@@ -638,7 +651,9 @@ let controls: Column<'_, Message> = column![
   outline, and its outward corners, the line between two tabs where
   `tab.separator` states one for the states of both, the tabs
   `tab.item_gap` apart and at least
-  `tab.tab(NONE).min_size`, inside the bar's line and padding, the line
+  `tab.tab(NONE).min_size`, each tab's box drawn its stated margin from its
+  place (paint alone, below zero over its neighbours), inside the bar's line
+  and padding, the line
   open under the selected tab (kde-breeze: the line under the tabs, the
   first tab 1 in, K813, K814). A bar with no pages under it (`alone`) outlines
   each tab in `iced_aw`'s own `TabBar`'s grey line where the theme states a
@@ -1241,7 +1256,12 @@ let controls: Column<'_, Message> = column![
   that widens under the pointer grows from the area's edge, by the part's
   `transition`, and moves no content), beside the
   content or, under
-  `scrollbar.overlay_mode`, over it while the pointer is there. `view` is
+  `scrollbar.overlay_mode`, over it while the pointer is there, or, where
+  the theme states both `scrollbar.reveal` and
+  `timings.scrollbar_auto_hide_ms`, that long after the content last moved
+  (`Scroll`), or also the pointer left the bar's own strip (`ScrollOrBar`) or
+  last moved over the area (`ScrollOrPointer`); a bar that shows stays while
+  the pointer is on it or holds its handle. `view` is
   `NONE` where the area itself holds the keyboard focus (a list),
   `UNFOCUSED_VIEW` otherwise. A press on the handle holds it, a press on the
   groove moves the handle's middle there and holds it; where
@@ -1368,8 +1388,12 @@ let controls: Column<'_, Message> = column![
   arrows and a press outside send nothing, and no control gets the focus
   back. From right to left the footer is mirrored and the Tab order kept. The close button beside the title
   (`dialog.close_button`) sends `Dialog::on_dismiss`'s message under every
-  rule. Buttons that do not fit beside the others go to a further row, each to one of its own where the theme
-  states `dialog.button_row_stacks` `true`; where it states `dialog.button_row_shares` `EqualUpToNatural`
+  rule. Buttons that do not fit beside the others go to a further row; where the theme
+  states `dialog.button_row_stacks` `true` all stand in a column instead, each as wide as the row,
+  `dialog.button_stack_gap` apart, and so do more of them than `dialog.button_row_most` at every width.
+  Where the theme states `dialog.button_row_shares` `Equal` the row is divided into as many equal shares as it
+  has buttons, `least` or more, fewer buttons in the trailing ones, one that needs more than its share as wide as
+  it needs and those after it sharing the rest; where it states `dialog.button_row_shares` `EqualUpToNatural`
   (kde-breeze, K1070) a row by roles stays one instead, each button at most an equal share of it, its label
   shortened with "…", at the dialog's own width too, except a row with an action of the application's own, which never narrows.
   `dialog_button_order` gives the buttons'
@@ -1383,7 +1407,15 @@ let controls: Column<'_, Message> = column![
   press sends the button's index in `buttons`; the default button is none
   where `dialog.default_button` states none (kde-breeze, K377), the first
   of the role it names (K374), else the one the application marks
-  (`DialogButton::default_where_unstated`).
+  (`DialogButton::default_where_unstated`). In a column an accepting button
+  is uppermost and a rejecting one lowest. Each is drawn by
+  `dialog_button_theme(r)`, the theme with what `dialog.button` states in the
+  place of `button.body`'s; make the buttons of `Dialog::footer` with it. The
+  title stands along the dialog as `dialog.text_align` states;
+  `dialog_text_align(r, has_body_text)` gives the same place for the content's own text and
+  icon, which are the application's widgets. `StartWithBody` asks whether the dialog has a body text, or the check
+  box that keeps it from being shown again: the application says so, there and by `Dialog::body_text(false)` for one
+  that has neither.
 - `dialog_button_icon(r, accept)` — the icon of a dialog's accepting or
   cancelling button (`dialog-ok`, `dialog-cancel` of the icon theme) where
   `dialog.button_icons` states one; `Ok(None)` elsewhere, and
@@ -1570,7 +1602,9 @@ the element it is wrapped round.
 
 The model's other parts of Kirigami's small controls (`message`, `tag`,
 `breadcrumb`) have no widget in iced or `iced_aw`; `widgets::part_box` draws
-their boxes.
+their boxes, and `widgets::message_label_align` gives the place of a
+message's text between its icon and its buttons (`message.label_align`), for
+the `align_x` of the application's text or container.
 
 > Note: `iced_aw::Card::on_close` styles its built-in close button with the
 > default card class rather than `.style(..)`: put `widgets::close_button` in
@@ -1992,7 +2026,12 @@ colour is a different SVG, and iced's cache keys a handle by its bytes.
 
 `spinner(&resolved, icon_set, icon_theme)` builds a `Spinner` at
 `spinner.diameter`, in the middle of a square of `spinner.room` where the theme
-states one. `spinner.kind` says what it draws:
+states one. `Spinner::in_place(side)` puts it in the middle of a square of the
+application's size instead: where the theme states `spinner.max_diameter` it
+fills that up to this size, and where it states none but that the stroke
+grows with the spinner (`spinner.stroke_scales`) all of it, no smaller than
+`spinner.min_diameter`, the arc's stroke with it where `spinner.stroke_scales`
+says so; elsewhere it stays as large as it is. `spinner.kind` says what it draws:
 
 - `Icon`: the icon set's icon of the role `StatusBusy`, in the theme's colours,
   turning;
@@ -2061,8 +2100,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `window::Settings` holds whether the window has one and its icon, no more,
   so `ThemeContext::decoration_direction` is not read, nor what the theme's
   `window` states of the title bar and the frame: `title_place`,
-  `caption_layout`, `window_icon_rule`, `frame_borders`, `tiled` and
-  `fullscreen_title_bar`.
+  `caption_layout`, `window_icon_rule`, `frame_borders`, `tiled` with its
+  `line` and `line_inset`, `inactive_content_opacity` and
+  `fullscreen_title_bar`; `widgets::window_states_unmapped` names what the
+  theme states of an inactive and of a tiled window, for an application that
+  draws its own title bar and frame.
   `styles::dialog` and `styles::toolbar` style app-built containers with
   iced's one border and one shadow.
 - **Parts not drawn:** four parts the theme states have no widget here that
@@ -2705,6 +2747,20 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
     the arrows keeping their pictures and changing places with their
     meaning, the arrow keys as from left to right;
   - names the months and weekdays in English only;
+  - stands over the window alone, so a calendar's box on a page
+    (`calendar.container`) has nothing to stand round;
+  - draws every day as a pill that fills its cell, in one fill at rest, and
+    tells no day as today: of `calendar.day` and `calendar.day_label` the
+    picker takes the fill and the colour of a day at rest, chosen and under
+    the pointer and the colour of another month's, while the day's size,
+    line and corners, today's look, another month's fill, the fill and the
+    colour of a pressed and of a disabled day and the number's
+    size and weight are not drawn; `widgets::calendar_days_unmapped` names
+    those the theme states (`iced_aw` 0.14.1
+    `src/widget/overlay/date_picker.rs`, `day_table`). A chosen day that the
+    theme shows by a line of its own and no fill (windows-11) has
+    `list.highlight(SELECTED)`'s fill in that line's place, its number in
+    `list.item_label(SELECTED)`'s colour where its own is that fill's;
   - has no days that can't be chosen: every day is a choice, so the theme's
     look of a refused day (`calendar.refused_day_fill`) is not drawn;
   - lays its days itself, so the rule the theme lays them by on device
