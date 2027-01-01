@@ -44,6 +44,7 @@ CORRECTED: dict[str, str] = {
     "windows-11": "windows.rs",
     "macos-monterey": "macos.rs",
     "macos-tahoe": "macos.rs",
+    "macos-golden-gate": "macos.rs",
 }
 
 FACT_DIR = re.compile(r"^todo_v\d+\.\d+\.\d+_correct-values-facts$")
