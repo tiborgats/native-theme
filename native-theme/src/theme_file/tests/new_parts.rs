@@ -809,11 +809,11 @@ a_field_is_read_back! {
 }
 
 a_field_is_read_back! {
-    /// `MnemonicUnderline::Off`; the delay alone states no mode.
-    mnemonics_switched_off_are_read_back:
-    typography.mnemonic_underline = MnemonicUnderline::Off;
-    ThemePatch::new().mnemonic_underline(MnemonicUnderline::Off);
-    "[typography]\nmnemonic_underline = \"off\"\n";
+    /// `MnemonicUnderline::NoMnemonics`; the delay alone states no mode.
+    a_theme_without_mnemonics_is_read_back:
+    typography.mnemonic_underline = MnemonicUnderline::NoMnemonics;
+    ThemePatch::new().mnemonic_underline(MnemonicUnderline::NoMnemonics);
+    "[typography]\nmnemonic_underline = \"no_mnemonics\"\n";
     "[typography]\nmnemonic_delay_ms = 300\n"
 }
 

@@ -46659,7 +46659,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "typography.mnemonic_underline"
-value = "off"
+value = "no_mnemonics"
 source = "docs/todo_v0.8.4_desktops-spec.md §2.1: macOS has neither the line nor the key"
 
 [[entry]]
@@ -46668,7 +46668,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "typography.mnemonic_underline"
-value = "off"
+value = "no_mnemonics"
 source = "docs/todo_v0.8.4_desktops-spec.md §2.1: macOS has neither the line nor the key"
 
 [[entry]]
@@ -46677,7 +46677,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "typography.mnemonic_underline"
-value = "off"
+value = "no_mnemonics"
 source = "docs/todo_v0.8.4_desktops-spec.md §2.1: macOS has neither the line nor the key"
 
 [[entry]]
@@ -46686,7 +46686,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "typography.mnemonic_underline"
-value = "off"
+value = "no_mnemonics"
 source = "docs/todo_v0.8.4_desktops-spec.md §2.1: macOS has neither the line nor the key"
 
 [[entry]]

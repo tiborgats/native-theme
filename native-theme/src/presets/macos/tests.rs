@@ -2934,7 +2934,11 @@ fn the_controls_answer_as_app_kit_s() {
         }
         assert_eq!(theme.toolbar.button_focus, Some(ButtonFocus::Never));
         let underline = theme.typography.mnemonic_underline;
-        assert_eq!(underline, Some(MnemonicUnderline::Off), "{preset:?}");
+        assert_eq!(
+            underline,
+            Some(MnemonicUnderline::NoMnemonics),
+            "{preset:?}"
+        );
         let place = if preset == Preset::MacosMonterey {
             TitleAlign::Center
         } else {

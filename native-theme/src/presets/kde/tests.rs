@@ -5835,7 +5835,7 @@ fn a_mnemonic_s_line_follows_breeze_s_mode() {
             Preset::Windows11 => Some(MnemonicUnderline::Never),
             // docs/todo_v0.8.4_desktops-spec.md §2.1: no mnemonics
             Preset::MacosMonterey | Preset::MacosTahoe | Preset::MacosGoldenGate => {
-                Some(MnemonicUnderline::Off)
+                Some(MnemonicUnderline::NoMnemonics)
             }
             _ => None,
         };

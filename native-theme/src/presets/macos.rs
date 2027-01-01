@@ -5832,7 +5832,7 @@ fn typography(
         composition_underline: None,
         // `typography.mnemonic_underline`: macOS has neither the line nor the key
         // (docs/todo_v0.8.4_desktops-spec.md §2.1)
-        mnemonic_underline: Some(MnemonicUnderline::Off),
+        mnemonic_underline: Some(MnemonicUnderline::NoMnemonics),
         font_dpi: units.dpi,
         font_whole_pixels: None,
         text_metrics: None,
