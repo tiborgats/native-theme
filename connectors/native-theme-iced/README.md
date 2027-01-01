@@ -255,10 +255,12 @@ let controls: Column<'_, Message> = column![
   no focus, Tab passing it, as iced's `Toggler`. It draws
   the focus ring round its track. Toggled, its thumb slides as
   `switch.thumb`'s transition states, from where it stands when toggled
-  back on the way; where the theme states `switch.slide_fill`
+  back on the way and past its end, inside the track, where the curve
+  passes it; where the theme states `switch.slide_fill`
   `BreezeTrack` (K190) the checked fill reaches the thumb's far edge over
-  the unchecked one, else the track goes to its new fill and line by
-  `switch.track`'s transition, at once where it states none, and
+  the unchecked one, else the track goes to its new fill, a gradient too,
+  and line by `switch.track`'s transition in the state it goes to, at once
+  where it states none or one of 0 ms, as macOS' for a press, and
   nothing else fades. From right to left off is the right end.
 - `widgets::Checkbox` (`Checked`) / `widgets::Radio` — a check box (off, on
   and mixed) and a radio button whose box or circle, mark or dot and label

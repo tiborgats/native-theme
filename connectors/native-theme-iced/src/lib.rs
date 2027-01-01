@@ -502,18 +502,18 @@ impl<Message> SwitchBox<'_, Message> {
 
     /// Where the thumb stands while it slides, as the last frame showed it;
     /// `None` at its end, and where the switch has been toggled since that
-    /// frame, which shows the change at once until a frame takes it. A curve
-    /// that overshoots is held to the ends, the thumb and the checked fill
-    /// inside the track.
+    /// frame, which shows the change at once until a frame takes it. Past its
+    /// end where the curve passes it, as a spring does.
     fn sliding(&self, state: &SwitchState) -> Option<f32> {
         let thumb = state.thumb.as_ref()?;
         let (shown, now) = thumb.shown;
         (shown == self.is_toggled && thumb.position.is_running(now))
-            .then(|| thumb.position.look(now).clamp(0.0, 1.0))
+            .then(|| thumb.position.look(now))
     }
 
     /// The track of a switch at `bounds` and its thumb, `position` of the
-    /// way from the off end to the on end.
+    /// way from the off end to the on end, past an end as far as the track
+    /// reaches.
     fn parts(
         &self,
         bounds: iced_core::Rectangle,
@@ -529,11 +529,15 @@ impl<Message> SwitchBox<'_, Message> {
             from.x = if rtl { right - off } else { track.x + inset };
             to.x = if rtl { track.x + inset } else { right - on };
         }
+        let grown = position.clamp(0.0, 1.0);
+        let width = from.width.blend(&to.width, grown);
+        let first = track.x.min(from.x).min(to.x);
+        let last = (track.x + track.width - width).max(from.x).max(to.x);
         let thumb = iced_core::Rectangle {
-            x: from.x.blend(&to.x, position),
-            y: from.y.blend(&to.y, position),
-            width: from.width.blend(&to.width, position),
-            height: from.height.blend(&to.height, position),
+            x: from.x.blend(&to.x, position).max(first).min(last),
+            y: from.y.blend(&to.y, grown),
+            width,
+            height: from.height.blend(&to.height, grown),
         };
         (track, thumb)
     }
@@ -881,7 +885,7 @@ where
             .and_then(|state| state.track.as_ref())
             .and_then(|track| track.between(shown, |look| self.look(theme, look)))
         {
-            t.background = fill.into();
+            t.background = fill;
             t.background_border_color = line;
             t.background_border_width = width;
         }

@@ -18,6 +18,15 @@ const HOVERED: [u8; 3] = [0, 0, 255];
 /// no line round it, its `timing` over 200 ms, and a white thumb that casts
 /// no shadow on it.
 fn blending(timing: Option<Timing>, motion: MotionPreference) -> ResolvedTheme {
+    blending_with(timing, motion, ThemePatch::new())
+}
+
+/// [`blending`] with `more` laid over it.
+fn blending_with(
+    timing: Option<Timing>,
+    motion: MotionPreference,
+    more: ThemePatch,
+) -> ResolvedTheme {
     let fill = |[r, g, b]: [u8; 3]| {
         let channel = |v: u8| f32::from(v) / 255.0;
         PartPatch::new()
@@ -52,6 +61,7 @@ fn blending(timing: Option<Timing>, motion: MotionPreference) -> ResolvedTheme {
         );
     native_theme::Theme::preset(Preset::Adwaita)
         .with_patch(patch)
+        .with_patch(more)
         .resolve(&ThemeContext::light().with_motion(motion))
 }
 
@@ -90,6 +100,106 @@ fn a_track_goes_to_its_new_fill_by_its_own_transition() -> TestResult {
         assert_eq!(frame.redraw, ms < 200, "{what}");
     }
     Ok(())
+}
+
+/// A track that is on in a gradient, as macOS 15's, goes to it by the same
+/// transition, each of its rows from the fill off to its own, and back.
+/// Without the code the gradient is there in the first frame.
+#[test]
+fn a_track_goes_to_a_gradient_by_its_transition() -> TestResult {
+    let none = mouse::Cursor::Unavailable;
+    let macos = native_theme::Theme::preset(Preset::MacosMonterey).resolve(&ThemeContext::light());
+    let fill = macos.switch.track(WidgetState::CHECKED).fill;
+    assert!(crate::mapping::ramp::Ramp::of(&fill).is_some(), "{fill:?}");
+    let on = PartPatch::new().fill(fill);
+    let r = blending_with(
+        Some(Timing::Linear),
+        MotionPreference::Full,
+        ThemePatch::new().switch(SwitchRule::new().states(WidgetState::CHECKED).track(on)),
+    );
+    let shown = |on: bool| -> Result<_, Box<dyn std::error::Error>> {
+        let mut t = Timed::new(switch(&r, on)?, SIZE)?;
+        let b = bounds(&t.window).ok_or("no switch")?;
+        // Left of the thumb's inset: under the middle the ends' arc cuts it.
+        let rows = [-5.0, 0.0, 5.0].map(|by| ((b.x + 2.5) as u32, (b.center_y() + by) as u32));
+        let _ = t.at(0, none);
+        Ok((rows, rows.map(|at| t.px(at)), t))
+    };
+    let (rows, off, mut t) = shown(false)?;
+    let (_, on, _) = shown(true)?;
+    assert_ne!(on[0], on[2], "a gradient");
+    for (start, is_on) in [(100, true), (1000, false)] {
+        t.window.rebuild(switch(&r, is_on)?);
+        for (ms, part) in [(0, 0.0), (100, 0.5), (200, 1.0)] {
+            let frame = t.at(start + ms, none);
+            let part = if is_on { part } else { 1.0 - part };
+            for ((at, off), on) in rows.into_iter().zip(off).zip(on) {
+                let what = format!("on {is_on}, {ms} ms, {at:?}");
+                assert_between(frame.px(at), off, on, part, &what);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A thumb whose curve passes its end goes past it with it, 1.0752 of the
+/// way at 200 of 266 ms, and stands at it from there on; never out of the
+/// track. Without the code it is held to its end.
+#[test]
+fn a_thumb_passes_its_end_where_its_curve_does() -> TestResult {
+    let none = mouse::Cursor::Unavailable;
+    let bounces = PartPatch::new().transition(Some(Transition {
+        duration_ms: 266,
+        delay_ms: 0,
+        timing: Timing::CubicBezier(0.33, 0.71, 0.27, 1.305),
+    }));
+    let r = blending_with(
+        None,
+        MotionPreference::Full,
+        ThemePatch::new().switch(SwitchRule::new().thumb(bounces)),
+    );
+    let look = crate::mapping::switch_look(&r);
+    let mut t = Timed::new(switch(&r, false)?, SIZE)?;
+    let b = bounds(&t.window).ok_or("no switch")?;
+    let ends = |across, on| crate::switch_parts(b, look.track_height, across, on).1;
+    let (from, to) = (
+        ends(look.unchecked_thumb_diameter, false),
+        ends(look.thumb_diameter, true),
+    );
+    let past = (to.x - from.x) * 0.0752;
+    assert!(past > 1.0, "a pixel past: {past}");
+    // The thumb's last column past its end, on the thumb's axis.
+    let edge = ((to.x + to.width) as u32, to.center_y() as u32);
+    let _ = t.at(0, none);
+    t.window.rebuild(switch(&r, true)?);
+    let _ = t.at(100, none);
+    assert_eq!(t.at(300, none).px(edge), [255; 3], "past its end");
+    assert!(t.redraw);
+    assert_eq!(t.at(366, none).px(edge), ON, "at its end");
+    assert!(!t.redraw);
+    Ok(())
+}
+
+/// macOS states a transition for a switch that goes on or off and one of
+/// 0 ms for a pressed one: pressed, its track has its fill in the first
+/// frame, and let go it goes to the one at rest in the stated time. Without
+/// the state's own transition read the press would fade.
+#[test]
+fn a_press_is_at_once_where_the_theme_says_so() {
+    use crate::switch_track::{Face, TrackMotions};
+    for preset in [
+        Preset::MacosMonterey,
+        Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
+    ] {
+        let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
+        let motions = TrackMotions::of(&r);
+        for on in [false, true] {
+            assert_eq!(motions.to((Face::PressedHovered, on)), None, "{preset:?}");
+            assert!(motions.to((Face::Hovered, on)).is_some(), "{preset:?}");
+            assert!(motions.to((Face::Rest, on)).is_some(), "{preset:?}");
+        }
+    }
 }
 
 /// The pointer leaving on the way turns the track round from where it
