@@ -17951,7 +17951,8 @@ fn every_rendered_character_is_in_the_installed_fonts() {
         "the scan read no string of the showcase"
     );
     let manifest = Manifest::parse(MANIFEST).expect("the manifest parses");
-    for row in &manifest.rows {
+    let of_groups = manifest.groups.iter().map(|group| &group.row);
+    for row in manifest.rows.iter().chain(of_groups) {
         texts.push(row.home.clone());
         texts.extend(
             [&row.tested_by, &row.sub_tag, &row.upstream]
@@ -18688,6 +18689,62 @@ fn a_ms_home_reads_its_value() -> Result<(), String> {
     assert!(
         row.sinks.iter().any(|s| how.contains(&s.path)),
         "the route {how:?} is not the timings.tooltip_show_ms row's"
+    );
+    Ok(())
+}
+
+/// A home with no row of its own is routed by what holds it: a home beside a row's (`also`) by
+/// that row, a field of an entry by the entry's row, any other by its `[[groups]]` entry, a text
+/// style by the group of its size. Without it Widget Info says of each that no row holds it.
+#[test]
+fn a_home_without_a_row_is_routed_by_what_holds_it() -> Result<(), Box<dyn std::error::Error>> {
+    let manifest = Manifest::parse(
+        r#"
+["list.row(NONE).padding.top"]
+also = ["list.row(NONE; variant=Table).padding.top"]
+verdict = "scoped"
+sinks = [{ path = "visuals.table.cell_margin.top", scope = "list" }]
+
+["dialog.header_padding"]
+verdict = "unmappable"
+sub_tag = "widgets-crate"
+upstream = "native-theme-egui-widgets: dialog::Dialog; egui has none"
+
+[[groups]]
+homes = ["badge.label.*"]
+verdict = "unmappable"
+sub_tag = "egui-limited"
+upstream = "egui: a badge"
+
+[[groups]]
+homes = ["tooltip.*"]
+verdict = "unmappable"
+sub_tag = "egui-limited"
+upstream = "native-theme-egui: native_tooltip; egui's Tooltip has none"
+
+[[groups]]
+homes = ["badge.*"]
+verdict = "derived"
+tested_by = "T14(b)"
+"#,
+    )?;
+    let how = |home: &str| crate::info::how_line(&manifest, home, &[Seam::Base]);
+    assert!(
+        how("list.row(NONE; variant=Table).padding.top").contains("visuals.table.cell_margin.top")
+    );
+    assert_eq!(
+        how("dialog.header_padding.top"),
+        "egui: native-theme-egui-widgets dialog::Dialog paints it"
+    );
+    assert_eq!(
+        how("tooltip.dismissal"),
+        "egui: no Style field; native-theme-egui's native_tooltip; egui's Tooltip has none"
+    );
+    assert_eq!(how("badge.label"), "not reachable: egui lacks a badge");
+    assert!(how("badge.panel.fill").starts_with("egui: per call, no Style field; "));
+    assert_eq!(
+        how("card.no_such_home"),
+        "not reachable: no mapping.toml row holds it"
     );
     Ok(())
 }

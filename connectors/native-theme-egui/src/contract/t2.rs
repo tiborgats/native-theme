@@ -10,10 +10,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use egui::Theme;
 use native_theme::{Preset, ResolvedTheme, TextStated, ThemeContext, ThemePatch};
+use native_theme_showcase_support::homes::stated_homes;
 use native_theme_showcase_support::patch::STATE_NAMES;
 
 use super::{Combination, Styled, at_home, pair_of, ruled_home};
-use crate::mapping_doc::{Manifest, Row, Sink, Verdict, below, preset_reads, surface_by_key};
+use crate::mapping_doc::{
+    Holder, Holders, Manifest, Row, Sink, Verdict, below, preset_reads, surface_by_key,
+};
 use crate::mapping_tests::{built_from, covers, no_row_write, role_by_key, variant_by_key};
 use crate::style_diff::{Change, Location, atlas_diff};
 use crate::{Role, RoleVariant, Surface};
@@ -1173,6 +1176,116 @@ fn splice(
     Ok((spliced, moved))
 }
 
+/// The bases of every preset of [`PAIRS`], by its name and the scheme's place in [`SCHEMES`].
+fn bases(m: &Manifest) -> Result<BTreeMap<(&'static str, usize), Box<Base>>, String> {
+    let mut bases = BTreeMap::new();
+    for (a, b) in PAIRS {
+        for name in [a, b] {
+            if bases.contains_key(&(name, 0)) {
+                continue;
+            }
+            let preset = Preset::from_name(name).ok_or_else(|| format!("no preset {name}"))?;
+            let [light, dark] = Base::of(m, preset)?;
+            bases.insert((name, 0), light);
+            bases.insert((name, 1), dark);
+        }
+    }
+    Ok(bases)
+}
+
+/// `a` with `home` as `b` states it, `None` where the two state it alike, where it is the window
+/// chrome's, which only the whole chrome states, or where no route of T2's states it on `a`.
+fn restated(a: &Base, b: &Base, home: &str) -> Option<Combination> {
+    let at = locate(&a.combo, home).ok()?;
+    if matches!(at.route, Route::Window) {
+        return None;
+    }
+    let theirs = locate(&b.combo, home).ok()?;
+    let value = theirs.value()?;
+    if at.value() == Some(value) {
+        return None;
+    }
+    a.with(&edit_for(Some(b), &at, value).ok()?).ok()
+}
+
+/// T2 for the homes of no row: a home a `[[groups]]` entry holds is one the build writes
+/// nowhere, so stating it on a bundled preset, in each scheme, as another one states it leaves
+/// the atlas as it was. A splice that also moves a row's home (an entry a patch states whole)
+/// says nothing of the group's, and the next pair of presets is tried. Without it a home the
+/// build writes could stand in a group as one egui has no place for, and nothing would say so.
+/// The homes no splice states alone are printed.
+#[test]
+fn t2_no_home_of_a_group_moves_the_atlas() -> Result<(), Box<dyn std::error::Error>> {
+    let m = Manifest::load();
+    let holders = Holders::new(&m);
+    let bases = bases(&m)?;
+    let mut problems = Vec::new();
+    let mut unspliced = Vec::new();
+    let mut spliced = 0_usize;
+    for scheme in 0..SCHEMES.len() {
+        let of_scheme: Vec<(&Base, BTreeSet<String>)> = bases
+            .iter()
+            .filter(|((_, s), _)| *s == scheme)
+            .map(|(_, base)| (&**base, stated_homes(&base.combo.json)))
+            .collect();
+        let homes: BTreeSet<&String> = of_scheme.iter().flat_map(|(_, stated)| stated).collect();
+        for home in homes {
+            let Some(Holder::Group(n, pattern)) = holders.of(home) else {
+                continue;
+            };
+            let pairs = of_scheme
+                .iter()
+                .filter(|(_, stated)| stated.contains(home))
+                .flat_map(|(b, _)| of_scheme.iter().map(move |(a, _)| (*a, *b)))
+                .filter(|(a, b)| a.key != b.key);
+            let mut alone = false;
+            for (a, b) in pairs {
+                let Some(with) = restated(a, b, home) else {
+                    continue;
+                };
+                let changes = atlas_diff(&a.combo.atlas, &with.atlas);
+                if !changes.is_empty()
+                    && m.rows
+                        .keys()
+                        .any(|row| reading(&a.combo, row) != reading(&with, row))
+                {
+                    continue;
+                }
+                alone = true;
+                for c in changes {
+                    problems.push(format!(
+                        "{} <- {} [{}]: {home}, which group {n} holds by `{pattern}`, moved {}:{}",
+                        a.key,
+                        b.key,
+                        a.combo.label(),
+                        loc_name(c.location),
+                        c.path
+                    ));
+                }
+                break;
+            }
+            if alone {
+                spliced += 1;
+            } else {
+                unspliced.push(format!("{home} (scheme {scheme})"));
+            }
+        }
+    }
+    println!(
+        "{spliced} homes of a group spliced, {} not:\n{}",
+        unspliced.len(),
+        unspliced.join("\n")
+    );
+    assert!(spliced > 0, "no home of a group was spliced");
+    assert!(
+        problems.is_empty(),
+        "{} findings:\n{}",
+        problems.len(),
+        problems.join("\n")
+    );
+    Ok(())
+}
+
 /// T2: for every row that is not `unmappable`, stating its home on a bundled preset — every
 /// pair whose other preset states it otherwise (or, where only that one states it, the other way
 /// round), in both schemes, and its `probe` — moves only sinks the row declares, at a location
@@ -1183,18 +1296,7 @@ fn splice(
 fn t2_every_row_s_declared_sinks_are_exactly_what_its_leaf_moves()
 -> Result<(), Box<dyn std::error::Error>> {
     let m = Manifest::load();
-    let mut bases: BTreeMap<(&str, usize), Box<Base>> = BTreeMap::new();
-    for (a, b) in PAIRS {
-        for name in [a, b] {
-            if bases.contains_key(&(name, 0)) {
-                continue;
-            }
-            let preset = Preset::from_name(name).ok_or_else(|| format!("no preset {name}"))?;
-            let [light, dark] = Base::of(&m, preset)?;
-            bases.insert((name, 0), light);
-            bases.insert((name, 1), dark);
-        }
-    }
+    let bases = bases(&m)?;
     let get = |name: &'static str, scheme: usize| -> Result<&Base, String> {
         bases
             .get(&(name, scheme))
