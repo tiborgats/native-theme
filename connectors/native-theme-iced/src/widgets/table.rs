@@ -29,12 +29,13 @@ use super::row::{
     off_the_line, on_device_rows, over_the_parts, paint_cell, paint_row, part_opacity, pointed,
     selection_bar,
 };
+use super::rows::rule::{self, Act, Laid, Led, Rule};
 use super::rows::{
     Candidate, Current, FOCUS_STATES, FrameLook, Keys, Move, POINTER, RowPaint, RowSet, STATES,
     VIEW, Waited, chooses, distinct, double_ends_the_wait, ends_a_wait, focus_frame, focus_homes,
-    focus_index, index_of, is_control_space, is_disabled, is_press, is_release, is_space,
-    keeps_press, keeps_release, key_move, key_of, moved_to, paint_ring, pairing_button,
-    reveal_wait, scrolls, span_of, toggled, view_key,
+    focus_index, index_of, is_control_space, is_disabled, is_press, is_release, is_right_press,
+    is_space, keeps_press, keeps_release, key_at, key_move, key_of, moved_to, paint_ring,
+    pairing_button, pressed_among, reveal_wait, scrolls, span_of, toggled, view_key,
 };
 use super::scroll::{
     DISABLED_VIEW, Scroll, ScrollLook, asked, offset_of, operate_disabled, reaches_disabled,
@@ -598,13 +599,18 @@ pub(crate) struct TableLook {
     /// The theme states Qt's item view model (`list.interaction`
     /// `QtItemView`): the current cell's keys, Space, Tab along the cells,
     /// the wait after a press and Qt's pairing of presses; else the table
-    /// binds no key, a press on a cell chooses its row, and a double click
-    /// is iced's own click's ([`super::rows::pairing`]).
+    /// has the keys of [`Self::rule`], and without one binds no key, a
+    /// press on a cell chooses its row, and a double click is iced's own
+    /// click's ([`super::rows::pairing`]).
     pub(crate) qt: bool,
+    /// The keys and presses of a `list.interaction` that is not Qt's.
+    pub(crate) rule: Option<Rule>,
+    /// Whether a press on a cell gives the table the focus:
+    /// `list.takes_focus_at_press`, as iced's own views where unstated.
+    pub(crate) press_focuses: bool,
     /// The pointer lights the cell it is on alone, as Qt's view does (K217):
-    /// where the theme states how the view behaves (`list.interaction`);
-    /// else all a press there selects, nothing in a table that selects
-    /// nothing.
+    /// where the theme states Qt's item view model; else all a press there
+    /// selects, nothing in a table that selects nothing.
     pub(crate) lights_cell: bool,
     /// The double-click interval of a press on a cell
     /// ([`super::rows::pairing`]).
@@ -642,8 +648,8 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
     );
     let (double_click, double_distance) = super::rows::pairing(r, qt);
     let always = asked(enabled);
-    let behaves = l.interaction.is_some();
-    let at = |flags: WidgetState| pointed(flags | always, behaves);
+    let rule = Rule::of_list(l.interaction);
+    let at = |flags: WidgetState| pointed(flags | always, qt);
     let q = |flags: WidgetState| table_query(flags, false);
     let off = WidgetState::DISABLED;
     let (frame_homes, header_homes, separator_homes) = if enabled {
@@ -660,7 +666,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         always,
         frame_homes,
         "list.container(NONE; table).fades",
-        |flags| l.container(q(pointed(flags, behaves))),
+        |flags| l.container(q(pointed(flags, qt))),
     )?;
     let (inset, inner_radius) = frame_room(
         &l.container(q(WidgetState::NONE)),
@@ -915,10 +921,12 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             Some(native_theme::HeaderLinePlacement::AliasedClipped)
         ),
         qt,
-        lights_cell: behaves,
+        rule,
+        press_focuses: l.takes_focus_at_press != Some(false),
+        lights_cell: qt,
         double_click,
         double_distance,
-        reveal_wait: reveal_wait(r, qt),
+        reveal_wait: reveal_wait(r, qt || rule.is_some_and(Rule::waits)),
     })
 }
 
@@ -1227,7 +1235,7 @@ where
 /// as a table: `list.row` where it states a fill or a line (an alternate
 /// row's stripe), then `list.highlight` in the cell's state, cell by cell
 /// (a selected row's cells each; a hovered or pressed cell alone where the
-/// theme states `list.interaction` (kde-breeze, K217), else every cell a
+/// theme states `list.interaction` `QtItemView` (K217), else every cell a
 /// press there selects, its row's or its column's); its
 /// content the caller's element in `list.item_label`'s colour, inside
 /// `list.row(NONE)`'s padding (iced's own table's on a side it leaves
@@ -1325,6 +1333,12 @@ where
 /// over the cell's highlight and content in the cell's box without its grid
 /// lines, inset by the part's margin and rounded by its corners where
 /// stated.
+///
+/// Those are the keys and presses of `list.interaction` `QtItemView`. Under
+/// `GtkListBox`, `NsTableView` and `WinUiListView` a table choosing rows has a
+/// [`super::List`]'s, the letters finding a row by its first text and the
+/// current cell's column kept; one selecting columns or nothing binds no
+/// key, which no source reads.
 pub struct Table<'a, Message, Renderer> {
     columns: Vec<Column<'a, Message, Renderer>>,
     rows: Vec<Vec<Element<'a, Message, Theme, Renderer>>>,
@@ -1401,7 +1415,7 @@ where
     /// `ItemIsEnabled` flag. Each cell of one has its row's part, highlight
     /// and label asked with `DISABLED` too, never with `SELECTED`, with
     /// `HOVER` on the cell under the pointer alone where the theme states
-    /// `list.interaction` (kde-breeze), else with none; the grid round it is
+    /// `list.interaction` `QtItemView`, else with none; the grid round it is
     /// the table's, the frame and the headers asked as the table is
     /// (kde-more.md K275 (1): KDE's disabled row keeps the view's ground,
     /// with no line, its text in the disabled colour, grey on the hovered
@@ -1472,8 +1486,8 @@ where
     /// each part it draws, the frame, the headers with their titles, lines
     /// and sort arrows, the rows, their highlights and labels and the scroll
     /// bars, with `DISABLED` too, its chosen row with `SELECTED` as ever and
-    /// what is under the pointer with `HOVER` only where the theme states
-    /// how it behaves (`list.interaction`, the handles by
+    /// what is under the pointer with `HOVER` only where the theme says it
+    /// behaves as Qt's (`list.interaction` `QtItemView`, the handles by
     /// `scrollbar.interaction`: kde-breeze), and draws its
     /// grid in `list.grid_color_disabled` where stated; it chooses nothing,
     /// sorts nothing, does not scroll and is no Tab stop, nor is a control
@@ -1581,8 +1595,8 @@ where
     /// Shift press that selects nothing for want of a cell at the view's
     /// top left corner (K1266), no anchor set, a later range running from
     /// the pressed cell's row.
-    /// Under `list.interaction` other than `QtItemView` every press
-    /// selects its row alone.
+    /// Under `list.interaction` other than `QtItemView` a press and a key
+    /// select as [`super::List::selection`] has them.
     #[must_use]
     pub fn selection(
         mut self,
@@ -1684,8 +1698,12 @@ struct Shared {
     /// The row and the column of the cell the last press fell on, which the
     /// panel takes as the current cell.
     pressed_cell: Cell<Option<(usize, usize)>>,
-    /// The enabled cell the last release of a press on a cell fell on.
+    /// The enabled cell the last release of a press on a cell fell on, where
+    /// it is of the row or the column that press selects ([`Mode::joins`]).
     released_cell: Cell<Option<(usize, usize)>>,
+    /// The cell a right press now gives the focus, choosing nothing
+    /// ([`Rule::right_press_focuses`]).
+    right_cell: Cell<Option<(usize, usize)>>,
     /// The press a second one makes a double click with now
     /// ([`Current::double_candidate`]).
     double: Cell<Option<Candidate>>,
@@ -1962,13 +1980,14 @@ struct State {
     frame: Fades,
     headers: Vec<Fades>,
     current: Current,
+    led: Led,
     column: usize,
     modifiers: keyboard::Modifiers,
     anchor: Anchor,
-    /// The cell of a selected row or column a plain press fell on, among
-    /// several selected, whose release on its row or column selects that
-    /// alone ([`leaves_to_release`]).
-    deferred: Option<(usize, usize)>,
+    /// Whether the last press was a plain one on one of several selected
+    /// rows or columns, which its release on that one selects alone
+    /// ([`leaves_to_release`]).
+    deferred: bool,
 }
 
 impl State {
@@ -2168,6 +2187,95 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
         self.selected.filter(|_| self.mode.is_one())
     }
 
+    /// The keys a table selecting rows has where they are not Qt's; none in
+    /// one selecting columns or nothing, which no source reads.
+    fn rule(&self) -> Option<Rule> {
+        (self.look.rule).filter(|_| matches!(self.mode, Mode::One | Mode::Rows(_)))
+    }
+
+    /// Takes in an event's outcome: [`Current::follow`], and that of a table
+    /// under a [`Rule`].
+    fn follow(&self, state: &mut State, event: (bool, bool)) {
+        let State {
+            led,
+            current,
+            focus,
+            ..
+        } = state;
+        match self.rule() {
+            Some(rule) => {
+                let rows = self.rows();
+                let chosen = match &self.mode {
+                    Mode::Rows(selection) => selection.first(rows),
+                    Mode::One | Mode::Columns(..) | Mode::Nothing => self.chosen(),
+                };
+                let rows = (self.chosen(), chosen, rows);
+                led.follow(rule, current, rows, focus, event);
+            }
+            None => current.follow(self.chosen(), self.rows(), focus, event),
+        }
+    }
+
+    /// Takes `event`, a key's, in a table under `rule` that holds the focus,
+    /// its rows lying as `laid` says ([`Led::act`]), the current cell's
+    /// column kept: the row to scroll into view, with the span to show where
+    /// that is not the row's own.
+    fn key_by(
+        &self,
+        rule: Rule,
+        state: &mut State,
+        event: &Event,
+        laid: &Laid<'_>,
+        shell: &mut Shell<'_, Message>,
+    ) -> Option<(usize, Option<(f32, f32)>)> {
+        let from = self.current(state);
+        let row = from.map(|(row, _)| row);
+        let disabled = self.shared.disabled.as_slice();
+        let (row, change) = match state.led.act(rule, event, row, laid, disabled) {
+            Act::PassOn => return None,
+            Act::Stay => {
+                shell.capture_event();
+                return None;
+            }
+            Act::Show(row) => {
+                shell.capture_event();
+                return Some((row, None));
+            }
+            Act::Rest(foot) => return Some((0, Some(laid.end(foot)))),
+            Act::AllOrNone => {
+                let at = (from, from.unwrap_or_default());
+                let message = self.select(&mut state.anchor, |_| Change::AllOrNone, at);
+                if let Some(message) = message {
+                    shell.publish(message);
+                }
+                shell.capture_event();
+                return None;
+            }
+            Act::Focus(row) => (row, None),
+            Act::To(row) => (row, Some(Change::Alone)),
+            Act::Select(row) => (row, Some(Change::Add)),
+            Act::Toggle(row) => (row, Some(Change::Toggle)),
+            Act::Range(row, keep) => (row, Some(Change::Range(keep))),
+        };
+        if let Some(change) = change {
+            let message = if self.mode.is_one() && change == Change::Toggle {
+                let on_deselect = self.on_deselect.as_deref();
+                toggled(row, self.selected, &*self.on_select, on_deselect)
+            } else if self.mode.is_one() {
+                (self.selected != Some(row)).then(|| (self.on_select)(row))
+            } else {
+                let to = (row, state.column);
+                self.select(&mut state.anchor, |_| change, (from, to))
+            };
+            if let Some(message) = message {
+                shell.publish(message);
+            }
+        }
+        state.current.set(row);
+        shell.capture_event();
+        Some((row, laid.span(rule, event, row)))
+    }
+
     /// The selection of several rows or of columns changed as `change`
     /// says, the current cell moving from `from` to `to` (a press's cell, a
     /// key's target): the message handing over the items then selected,
@@ -2216,15 +2324,6 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
         }
     }
 
-    /// Whether the cells `a` and `b` stand in one item, a row or a column as
-    /// the table selects.
-    fn same_item(&self, a: (usize, usize), b: (usize, usize)) -> bool {
-        match &self.mode {
-            Mode::Columns(..) => a.1 == b.1,
-            Mode::One | Mode::Rows(_) | Mode::Nothing => a.0 == b.0,
-        }
-    }
-
     /// The message handing over no row selected, where the table selects
     /// several rows and holds some selected.
     fn unselected(&self) -> Option<Message> {
@@ -2254,7 +2353,10 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
     /// where none was; none in a table of no columns.
     fn current(&self, state: &State) -> Option<(usize, usize)> {
         let last = self.headers.len().checked_sub(1)?;
-        let row = if self.look.qt || !self.mode.is_one() {
+        let row = if let Some(rule) = self.rule() {
+            let rows = (self.chosen(), self.rows());
+            (state.led).row(rule, &state.current, rows, &state.focus)?
+        } else if self.look.qt || !self.mode.is_one() {
             state
                 .current
                 .row(self.chosen(), self.rows(), &state.focus)?
@@ -2404,10 +2506,11 @@ where
             frame: Fades::default(),
             headers: Vec::new(),
             current: Current::default(),
+            led: Led::default(),
             column: 0,
             modifiers: keyboard::Modifiers::default(),
             anchor: Anchor::default(),
-            deferred: None,
+            deferred: false,
         })
     }
 
@@ -2602,8 +2705,7 @@ where
             && let Some(state) = state_mut::<State>(tree)
         {
             operation.focusable(self.id.as_ref(), layout.bounds(), &mut state.focus);
-            let rows = self.rows();
-            (state.current).follow(self.chosen(), rows, &state.focus, (false, false));
+            self.follow(state, (false, false));
             state.anchor.follow(self.anchor_keys());
             if state.current.is_none() {
                 state.column = 0;
@@ -2669,6 +2771,7 @@ where
         };
         let before = state.focus;
         state.focus.see(event, &[rings_stay(self.look.ring)], shell);
+        state.led.see(event);
         match event {
             Event::Window(window::Event::Focused) => state.focus.window = true,
             Event::Window(window::Event::Unfocused) => state.focus.window = false,
@@ -2698,6 +2801,7 @@ where
             .set(state.focus.field && state.focus.window);
         self.shared.hit.set(false);
         self.shared.released_cell.set(None);
+        self.shared.right_cell.set(None);
         self.shared.doubled.set(false);
         let candidate = state.current.double_candidate(
             self.look.double_click,
@@ -2746,6 +2850,24 @@ where
         }
         let moved_by_user =
             scrolls(event) && tree.children.get(count).and_then(offset_of) != offset;
+        // Where the table has a rule, its rows, read at a key alone.
+        let key = matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. }));
+        let ruled: Vec<Rectangle> = (body(layout).filter(|_| key && self.look.rule.is_some()))
+            .map(|rows| {
+                (rows.children().take(self.count))
+                    .map(|row| row.bounds())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let labels = rule::labels(self.rule(), event, &ruled, |texts| {
+            if let (Some(child), Some(area)) =
+                (tree.children.get_mut(count), layout.children().last())
+            {
+                self.area
+                    .as_widget_mut()
+                    .operate(child, area, renderer, texts);
+            }
+        });
         let Some(state) = state_mut::<State>(tree) else {
             return;
         };
@@ -2782,7 +2904,11 @@ where
                     state.focus.unfocus();
                 } else if self.shared.hit.get() || !shell.is_event_captured() {
                     empty_press = pressed_cell.is_none() && !doubled;
-                    state.focus.focus();
+                    let at_release = self.look.rule.is_some_and(Rule::focuses_at_release);
+                    if self.look.press_focuses && !(at_release && self.shared.hit.get()) {
+                        state.focus.focus();
+                    }
+                    state.led.pressed();
                     shell.capture_event();
                 }
             }
@@ -2830,7 +2956,7 @@ where
         // The rows' keys are followed before a pressed cell is taken, whose
         // row's number is the new rows'.
         let rows = self.rows();
-        (state.current).follow(self.chosen(), rows, &state.focus, (empty_press, activated));
+        self.follow(state, (empty_press, activated));
         state.anchor.follow(self.anchor_keys());
         if state.current.is_none() {
             // The first column where a cell is next made current (T1).
@@ -2875,11 +3001,10 @@ where
                     | Event::Touch(touch::Event::FingerLost { .. })
             )
         {
-            state.deferred = None;
+            state.deferred = false;
         } else if is_release(event)
-            && let Some(cell) = state.deferred.take()
-            && let Some(released) = self.shared.released_cell.take()
-            && self.same_item(cell, released)
+            && std::mem::take(&mut state.deferred)
+            && let Some(cell) = self.shared.released_cell.take()
             && let Some(message) =
                 self.select(&mut state.anchor, |_| Change::Alone, (Some(cell), cell))
         {
@@ -2919,11 +3044,13 @@ where
             }
             shell.request_redraw();
         } else if let Some((row, column)) = pressed_cell {
-            // Shift and Control count under Qt's item view model alone.
-            let modifiers = if self.look.qt {
-                state.modifiers
-            } else {
-                keyboard::Modifiers::default()
+            // Shift and Control count under Qt's item view model, and as a
+            // rule reads them.
+            let rule = self.rule();
+            let modifiers = match rule {
+                Some(rule) => rule.press_modifiers(state.modifiers),
+                None if self.look.qt => state.modifiers,
+                None => keyboard::Modifiers::default(),
             };
             let single = self.single();
             // With no row current a range of rows runs from the row of the
@@ -2941,15 +3068,13 @@ where
             // until its release (K446, K474, K1261).
             let qt = self.look.qt;
             let defers = |selected| qt && leaves_to_release(event, modifiers, selected, single);
-            let change = |selected| {
-                if defers(selected) {
-                    Change::Move
-                } else {
-                    press_change(event, modifiers, selected, single)
-                }
+            let change = |selected| match rule {
+                _ if defers(selected) => Change::Move,
+                Some(rule) => rule.press_change(event, modifiers, selected),
+                None => press_change(event, modifiers, selected, single),
             };
             let selected = self.item_selected(&state.anchor, (row, column));
-            state.deferred = defers(selected).then_some((row, column));
+            state.deferred = defers(selected);
             let message = if rows_from_corner && from.is_none() && change(false) == Change::Extend {
                 let _ = state.anchor.take_handed();
                 self.unselected()
@@ -2963,6 +3088,20 @@ where
             state.column = column;
             let timed = self.look.double_click.is_some() && self.look.reveal_wait.is_some();
             state.current.press(timed);
+            if self.look.rule.is_some_and(Rule::reveals_at_once) {
+                reveal = Some((row, None));
+            }
+            if self.look.press_focuses && self.look.rule.is_some_and(Rule::focuses_at_release) {
+                state.focus.focus();
+            }
+            shell.request_redraw();
+        } else if let Some((row, column)) = self.shared.right_cell.get() {
+            state.current.set(row);
+            state.column = column;
+            if self.look.press_focuses {
+                state.focus.focus();
+            }
+            reveal = Some((row, None));
             shell.request_redraw();
         }
         // Qt pairs every press the view hears, in it or out of it; iced's
@@ -2984,8 +3123,12 @@ where
         // The Menu key opens the context menu round the table at the
         // current cell's centre, as it lies in the view, also out of view,
         // whatever the pointer's place; with none current at the view's
-        // middle (kde-more.md K1185; probe Q72, K1218 to K1220).
-        if held && self.look.qt && crate::scale::is_menu_key(event) {
+        // middle (kde-more.md K1185; probe Q72, K1218 to K1220); WinUI's Menu
+        // key's release and Shift+F10 at the current cell too (windows.md
+        // E44).
+        let qt = self.look.qt;
+        let asked = self.rule().is_some_and(|rule| rule.asks_for_menu(event));
+        if held && (asked || (qt && crate::scale::is_menu_key(event))) {
             let centre = match self.current(state) {
                 Some((row, column)) => body(layout)
                     .and_then(|body| body.children().nth(row))
@@ -2999,7 +3142,9 @@ where
                         )
                     }),
                 None => {
-                    state.current.menu_key_none();
+                    if qt {
+                        state.current.menu_key_none();
+                    }
                     Some(crate::scale::menu_key_view_point(layout.bounds()))
                 }
             };
@@ -3085,6 +3230,18 @@ where
         }
         if step != Step::Pass {
             shell.capture_event();
+        }
+        if let Some(rule) = self.rule().filter(|_| held && key)
+            && let Some(rows) = body(layout)
+        {
+            let laid = Laid {
+                rows: &ruled,
+                content: rows.bounds(),
+                view: view_of(layout).map(|view| view + offset.unwrap_or(Vector::ZERO)),
+                labels: &labels,
+                several: !self.mode.is_one(),
+            };
+            reveal = self.key_by(rule, state, event, &laid, shell);
         }
         // The rows a removal hands over that no press or key acted on.
         if let Mode::Rows(selection) = &self.mode
@@ -3551,11 +3708,13 @@ struct Body<'a, Message, Renderer> {
 /// A cell's row and column.
 type CellAt = (usize, usize);
 
-/// The body's own state: the cell the pointer holds pressed, the chosen row
-/// a Control press fell on, whose choice its release on that row clears,
-/// and what was shown at the last redraw.
+/// The body's own state: the cell the pointer holds pressed, with its row's
+/// key where the rows have keys, the chosen row a Control press fell on,
+/// whose choice its release on that row clears, and what was shown at the
+/// last redraw.
 struct BodyState {
     pressed: Option<(usize, usize)>,
+    pressed_key: Option<u64>,
     toggles: Option<usize>,
     shown: Option<(Option<CellAt>, Option<CellAt>)>,
 }
@@ -3718,6 +3877,7 @@ where
     fn state(&self) -> tree::State {
         tree::State::new(BodyState {
             pressed: None,
+            pressed_key: None,
             toggles: None,
             shown: None,
         })
@@ -3733,7 +3893,11 @@ where
         tree.diff_children(&children);
         let count = self.rows.len();
         if let Some(state) = state_mut::<BodyState>(tree) {
-            state.pressed = state.pressed.filter(|(r, _)| *r < count);
+            let keys = self.shared.keys.as_deref();
+            let key = state.pressed_key;
+            state.pressed = (state.pressed)
+                .and_then(|(r, c)| pressed_among((r, key), keys, count).map(|r| (r, c)));
+            state.toggles = state.toggles.and(state.pressed.map(|(r, _)| r));
             state.shown = None;
         }
     }
@@ -3914,23 +4078,34 @@ where
         let hovered = self.cell_at(layout, cursor);
         // A press on a disabled row falls on no cell (K274 (6)).
         let hit = self.enabled_cell_at(layout, cursor);
+        let at_release = self.look.rule.is_some_and(Rule::chooses_at_release);
         let Some(state) = state_mut::<BodyState>(tree) else {
             return;
         };
-        if !self.shared.enabled {
+        let presses = chooses(event, self.look.qt);
+        if !self.shared.enabled || presses {
+            // A press anywhere ends the one before, whose release a menu
+            // opened meanwhile may have had.
             state.pressed = None;
             state.toggles = None;
-        } else if !shell.is_event_captured() {
-            if chooses(event, self.look.qt) {
+        }
+        if self.shared.enabled && !shell.is_event_captured() {
+            if presses {
+                state.pressed_key = hit.and_then(|(r, _)| key_at(self.shared.keys.as_deref(), r));
                 let double = (hit.zip(self.shared.double.get()))
                     .is_some_and(|(cell, first)| first.takes(cell));
-                state.toggles = None;
                 if let Some(cell) = hit.filter(|_| double) {
                     // A double click: the current cell and the choice stay
                     // where they are (probe Q6, K501, K504).
                     state.pressed = Some(cell);
                     self.shared.hit.set(true);
                     self.shared.doubled.set(true);
+                    if keeps_press(event) {
+                        shell.capture_event();
+                    }
+                } else if let Some(cell) = hit.filter(|_| at_release) {
+                    state.pressed = Some(cell);
+                    self.shared.hit.set(true);
                     if keeps_press(event) {
                         shell.capture_event();
                     }
@@ -3954,13 +4129,38 @@ where
                         shell.capture_event();
                     }
                 }
+            } else if is_right_press(event) && self.look.rule.is_some_and(Rule::right_press_focuses)
+            {
+                self.shared.right_cell.set(hit);
             } else if is_release(event) && state.pressed.is_some() {
-                state.pressed = None;
-                self.shared.released_cell.set(hit);
+                let pressed = state.pressed.take();
+                let joined = (hit.zip(pressed))
+                    .filter(|(cell, pressed)| self.mode.joins(*pressed, *cell))
+                    .map(|(cell, _)| cell);
+                self.shared.released_cell.set(joined);
                 let released = hit.map(|(r, _)| r);
                 // A cancelled touch is no release: it clears no choice (not
                 // measured).
                 let lost = matches!(event, Event::Touch(touch::Event::FingerLost { .. }));
+                let chosen = (hit.zip(pressed))
+                    .filter(|(cell, pressed)| cell.0 == pressed.0)
+                    .filter(|_| at_release && !lost && keeps_release(event));
+                if let Some((cell, _)) = chosen {
+                    // GTK's row is chosen at its release (GN-29), and
+                    // WinUI's, whose chosen row Control with the click
+                    // clears (windows.md E40).
+                    let one = self.mode.is_one();
+                    if one && Some(cell.0) != self.selected {
+                        shell.publish((self.on_select)(cell.0));
+                    } else if one
+                        && self.look.rule.is_some_and(Rule::turns_over)
+                        && self.shared.modifiers.get().control()
+                        && let Some(deselect) = &self.on_deselect
+                    {
+                        shell.publish(deselect());
+                    }
+                    self.shared.pressed_cell.set(Some(cell));
+                }
                 if state.toggles.take().is_some_and(|r| released == Some(r))
                     && !lost
                     && let Some(deselect) = &self.on_deselect

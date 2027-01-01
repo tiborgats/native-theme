@@ -7,6 +7,7 @@ use std::cell::Cell;
 use iced_core::layout::{self, Layout};
 use iced_core::renderer;
 use iced_core::text::{self, paragraph};
+use iced_core::time::Instant;
 use iced_core::widget::operation::Focusable as _;
 use iced_core::widget::operation::scrollable::{AbsoluteOffset, Scrollable as Scrolled};
 use iced_core::widget::{self, Operation, Tree, tree};
@@ -41,13 +42,19 @@ use crate::{Mapped, RingHomes, text_color_of, to_color};
 mod area;
 pub(crate) mod bounding;
 mod chosen;
+pub(crate) mod edit;
 mod icons;
 #[cfg(test)]
 mod panel_tests;
+pub(crate) mod rule;
 #[cfg(test)]
 pub(crate) mod tests;
+pub(crate) mod winui;
 
 use area::ArrowArea;
+use edit::Edit;
+use rule::{Act, Open, Rule};
+use winui::OnClosed;
 
 /// What the field draws in one state.
 #[derive(Clone, Debug, PartialEq)]
@@ -261,9 +268,12 @@ pub(crate) struct DropDownLook {
     /// theme leaves it unstated.
     pub(crate) enter_passes: bool,
     /// `combo_box.interaction` `QComboBox`: the keys of the box, closed and
-    /// open, plain and editable, run as Qt's (K185); else it binds none,
-    /// as iced's `PickList` and its menu take no key.
+    /// open, plain and editable, run as Qt's (K185); else it has those of
+    /// [`Self::rule`], and without one binds none, as iced's `PickList` and
+    /// its menu take no key.
     pub(crate) qt_keys: bool,
+    /// The keys and presses of a `combo_box.interaction` that is not Qt's.
+    pub(crate) rule: Option<Rule>,
     /// The context's direction is right to left: the arrow stands at the
     /// left, the text at the right.
     pub(crate) rtl: bool,
@@ -540,6 +550,7 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
             c.interaction,
             Some(native_theme::ComboBoxInteraction::QComboBox)
         ),
+        rule: Rule::of(c.interaction),
         rtl: r.context.direction == Direction::Rtl,
         states: [
             by_pointer(WidgetState::NONE)?,
@@ -839,6 +850,21 @@ impl ListLook {
 }
 
 impl DropDownLook {
+    /// The rule of a box of `keys`: none of GTK's in an editable one, which
+    /// has no such control read.
+    pub(crate) fn rule_of(&self, keys: ListKeys) -> Option<Rule> {
+        self.rule
+            .filter(|rule| keys == ListKeys::All || *rule != Rule::Gtk)
+    }
+
+    /// Whether an editable combo box's list shows while its field holds the
+    /// focus, as iced's own `ComboBox`'s does (iced_widget 0.14.2
+    /// `src/combo_box.rs`, `overlay`): where no model of its keys is
+    /// stated.
+    pub(crate) fn edit_follows_the_focus(&self) -> bool {
+        !self.qt_keys && self.rule_of(ListKeys::Arrows).is_none()
+    }
+
     /// The field's look while `enabled`, `open` or not, the pointer at
     /// `pointer` and the focus at `focus` (indices into [`POINTER`] and
     /// [`FOCUS`]); disabled, faded over `backdrop` where the theme fades a
@@ -1144,8 +1170,23 @@ pub(crate) struct ListState<P: text::Paragraph> {
     /// The current row: the chosen one when the list opens, then the row
     /// the pointer was last on, moved by keys.
     pub(crate) current: Cell<Option<usize>>,
+    /// The list's own chosen row ([`rule::Open::marked`]), which a list
+    /// closed by Escape keeps to its next opening (GN-86.2).
+    marked: Cell<Option<usize>>,
+    /// The box's choice [`Self::marked`] last began from.
+    marked_from: Option<Option<usize>>,
     /// The row the pointer was over at the last draw.
     pointed: Cell<Option<usize>>,
+    /// The row the pointer was last on since the list opened, where it moves
+    /// no current row ([`Rule::keeps_the_current_row`]): WinUI's is lit
+    /// beside the current one, GTK's is what Enter takes until another key
+    /// ([`rule::Open::pointed`]).
+    lit: Cell<Option<usize>>,
+    /// The box's choice as the list opened, which WinUI's Escape brings
+    /// back.
+    opened_on: Option<usize>,
+    /// The letters typed in a row, under WinUI's rule.
+    pub(crate) word: winui::Word,
     /// The row the left button went down on.
     pressed: Cell<Option<usize>>,
     /// The row a press and a release on it took.
@@ -1153,6 +1194,9 @@ pub(crate) struct ListState<P: text::Paragraph> {
     /// Whether the open list took a row since its owner last looked
     /// ([`ListOverlay::take`]).
     pub(crate) taken: bool,
+    /// Whether the Escape that closed WinUI's list is still held
+    /// ([`Self::keeps_escape`]).
+    escaping: bool,
     /// Whether the current row is to be scrolled into view.
     reveal: bool,
     /// The panel's inside in the window, where the rows' corners round.
@@ -1176,10 +1220,16 @@ impl<P: text::Paragraph> ListState<P> {
             widths: Vec::new(),
             measured: Vec::new(),
             current: Cell::new(None),
+            marked: Cell::new(None),
+            marked_from: None,
             pointed: Cell::new(None),
+            lit: Cell::new(None),
+            opened_on: None,
+            word: winui::Word::default(),
             pressed: Cell::new(None),
             chosen: Cell::new(None),
             taken: false,
+            escaping: false,
             reveal: false,
             frame: Cell::new(Rectangle::default()),
             scrolled: Cell::new(Vector::ZERO),
@@ -1199,11 +1249,27 @@ impl<P: text::Paragraph> ListState<P> {
     ) {
         self.open = true;
         self.current.set(selected);
+        self.lit.set(None);
         self.pressed.set(None);
         self.chosen.set(None);
         self.reveal = true;
         self.measured.clear();
         self.measure(texts, font, size, line);
+    }
+
+    /// Makes row `row` of the open list current, in view at its next layout.
+    pub(crate) fn go_to(&mut self, row: usize) {
+        self.current.set(Some(row));
+        self.reveal = true;
+    }
+
+    /// Marks the box's chosen row `selected`, where it is another than the
+    /// one the mark last began from.
+    fn mark(&mut self, selected: Option<usize>) {
+        if self.marked_from != Some(selected) {
+            self.marked_from = Some(selected);
+            self.marked.set(selected);
+        }
     }
 
     /// Measures the widest of `texts`, where they are not the texts
@@ -1230,6 +1296,30 @@ impl<P: text::Paragraph> ListState<P> {
         self.pressed.set(None);
     }
 
+    /// Whether `event` is of the Escape that closed WinUI's list, still held:
+    /// its repeats and its release go to nothing else, so that a dialog
+    /// round the box does not close with them (windows.md E120). A press
+    /// anew, or the focus or the window's lost, ends it.
+    pub(crate) fn keeps_escape(&mut self, event: &Event, focused: bool) -> bool {
+        if !self.escaping {
+            return false;
+        }
+        let escape = keyboard::Key::Named(keyboard::key::Named::Escape);
+        let (kept, held) = match event {
+            _ if !focused => (false, false),
+            Event::Keyboard(keyboard::Event::KeyPressed { key, repeat, .. }) if *key == escape => {
+                (*repeat, *repeat)
+            }
+            Event::Keyboard(keyboard::Event::KeyReleased { key, .. }) if *key == escape => {
+                (true, false)
+            }
+            Event::Window(window::Event::Unfocused) => (false, false),
+            _ => (false, true),
+        };
+        self.escaping = held;
+        kept
+    }
+
     /// Runs the list's opacity by `event`, where it is a frame.
     pub(crate) fn appear<Message>(
         &mut self,
@@ -1250,7 +1340,8 @@ impl<P: text::Paragraph> ListState<P> {
 struct Rows<'b, Renderer: text::Renderer> {
     labels: &'b mut Vec<Label<Renderer::Paragraph>>,
     texts: &'b [String],
-    /// The row whose choice the field shows.
+    /// The row whose choice the field shows; under GTK's rule the one the
+    /// keys marked ([`Open::marked`]).
     selected: Option<usize>,
     /// What the rows of a colour combo box show.
     swatches: Swatches<'b>,
@@ -1259,11 +1350,17 @@ struct Rows<'b, Renderer: text::Renderer> {
     current: &'b Cell<Option<usize>>,
     /// The row the pointer was over at the last draw.
     pointed: &'b Cell<Option<usize>>,
+    /// [`ListState::lit`], under a rule by which the pointer [moves no
+    /// current row](Rule::keeps_the_current_row).
+    lit: Option<&'b Cell<Option<usize>>>,
     pressed: &'b Cell<Option<usize>>,
     chosen: &'b Cell<Option<usize>>,
     frame: &'b Cell<Rectangle>,
     scrolled: &'b Cell<Vector>,
     look: &'b ListLook,
+    /// Whether the row under the pointer alone is drawn current
+    /// ([`Rule::lights_the_pointers_row_alone`]).
+    lights_pointed: bool,
     heights: RowHeights,
     line: f32,
     size: f32,
@@ -1310,11 +1407,11 @@ impl<Renderer: text::Renderer> Rows<'_, Renderer> {
 
     /// The look of row `index`, the pointer over it or not.
     fn look(&self, index: usize, under: bool) -> Option<&RowLook> {
-        let current = self.current.get() == Some(index);
         let pressed = self.pressed.get() == Some(index);
         match self.colour_rows {
             Some(colours) => {
-                let pointer = match (under, pressed) {
+                let current = self.is_current(index, under);
+                let pointer = match (under || self.is_lit(index), pressed) {
                     (false, _) => 0,
                     (true, false) => 1,
                     (true, true) => 2,
@@ -1324,28 +1421,45 @@ impl<Renderer: text::Renderer> Rows<'_, Renderer> {
                     .get(usize::from(current))
                     .and_then(|row| row.get(pointer))
             }
-            None => self.look.rows.get(self.row_state(index)),
+            None => self.look.rows.get(self.row_state(index, under)),
         }
     }
 
-    /// The index in [`ROW`] of the state row `index` is in.
-    fn row_state(&self, index: usize) -> usize {
-        let current = self.current.get() == Some(index);
+    /// Whether row `index`, the pointer `under` it or not, is drawn as the
+    /// one the keys are on.
+    fn is_current(&self, index: usize, under: bool) -> bool {
+        if self.lights_pointed {
+            under
+        } else {
+            self.current.get() == Some(index)
+        }
+    }
+
+    /// Whether the pointer lights row `index` beside the one the keys are
+    /// on.
+    fn is_lit(&self, index: usize) -> bool {
+        !self.lights_pointed && self.lit.is_some_and(|lit| lit.get() == Some(index))
+    }
+
+    /// The index in [`ROW`] of the state row `index` is in, the pointer
+    /// `under` it or not.
+    fn row_state(&self, index: usize, under: bool) -> usize {
+        let lit = self.is_current(index, under) || self.is_lit(index);
         let pressed = self.pressed.get() == Some(index);
-        match (current, pressed) {
+        match (lit, pressed) {
             (false, _) => 0,
             (true, false) => 1,
             (true, true) => 2,
         }
     }
 
-    /// The bar at the start of row `index`, where it is the field's choice
-    /// and the theme states one.
-    fn bar(&self, index: usize) -> Option<&Bar> {
+    /// The bar at the start of row `index` in the state at [`ROW`]'s index
+    /// `at`, where it is the chosen one and the theme states one.
+    fn bar(&self, index: usize, at: usize) -> Option<&Bar> {
         let chosen = self.selected == Some(index);
         self.look
             .bars
-            .get(self.row_state(index))
+            .get(at)
             .filter(|_| chosen)?
             .as_ref()
     }
@@ -1430,23 +1544,24 @@ where
         let under = cursor
             .position_over(*viewport)
             .and_then(|point| self.row_at(bounds, point));
-        if self.colour_rows.is_some() && under != self.pointed.get() {
+        if (self.colour_rows.is_some() || self.lights_pointed) && under != self.pointed.get() {
             shell.request_redraw();
         }
         match event {
             Event::Mouse(mouse::Event::CursorMoved { .. })
             | Event::Touch(touch::Event::FingerMoved { .. }) => {
-                if let Some(row) = under
-                    && self.current.get() != Some(row)
-                {
-                    self.current.set(Some(row));
-                    shell.request_redraw();
+                if let Some(row) = under {
+                    let lit = self.lit.unwrap_or(self.current);
+                    if lit.get() != Some(row) {
+                        lit.set(Some(row));
+                        shell.request_redraw();
+                    }
                 }
             }
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerPressed { .. }) => {
                 if let Some(row) = under {
-                    self.current.set(Some(row));
+                    self.lit.unwrap_or(self.current).set(Some(row));
                     self.pressed.set(Some(row));
                     shell.request_redraw();
                     shell.capture_event();
@@ -1503,6 +1618,7 @@ where
             let Some(look) = self.look(index, under == Some(index)) else {
                 continue;
             };
+            let state = self.row_state(index, under == Some(index));
             paint_row(
                 renderer,
                 row,
@@ -1525,7 +1641,7 @@ where
                 fill_swatch(renderer, row, inset, radius, colour);
             }
             // Over a colour's box too, which fills most of its row.
-            if let Some(bar) = self.bar(index) {
+            if let Some(bar) = self.bar(index, state) {
                 bar.paint(renderer, bar.beside(look.highlight_box(row), self.look.rtl));
             }
             if let Some(check) = self.check()
@@ -1534,7 +1650,7 @@ where
                 let content = row_text_padding(self.look, None, index);
                 let [rest, _, _] = &self.look.rows;
                 let boxes = (row, rest.highlight_box(row));
-                let (state, rtl) = (self.row_state(index), self.look.rtl);
+                let rtl = self.look.rtl;
                 check.draw(renderer, boxes, content, (state, color), rtl, *viewport);
             }
             if !self.swatches.is_texted(index) {
@@ -1548,7 +1664,7 @@ where
             };
             if let Some((icon, size)) = self.swatches.icons.of(index) {
                 let edges = self.padding(index);
-                self.look.icons.paint(self.row_state(index)).draw_svg_icon(
+                self.look.icons.paint(state).draw_svg_icon(
                     renderer,
                     &icon.handle,
                     (!icon.own_colors).then_some(color),
@@ -1705,8 +1821,19 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     reported: &'b mut bool,
     reveal: &'b mut bool,
     current: &'b Cell<Option<usize>>,
+    marked: &'b Cell<Option<usize>>,
+    /// [`ListState::lit`].
+    lit: &'b Cell<Option<usize>>,
+    /// The box's chosen row, which a row chosen here is at once: the
+    /// application's answer is the next view.
+    selected: &'b mut Option<usize>,
+    /// [`ListState::opened_on`].
+    opened_on: Option<usize>,
+    word: &'b mut winui::Word,
     chosen: &'b Cell<Option<usize>>,
     taken: &'b mut bool,
+    /// [`ListState::escaping`].
+    escaping: &'b mut bool,
     frame: &'b Cell<Rectangle>,
     scrolled: &'b Cell<Vector>,
     window: &'b Cell<Size>,
@@ -1716,6 +1843,10 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     /// The message the list's closing sends, where the application asked
     /// for one.
     on_close: Option<&'b Message>,
+    /// The message of a choice cleared ([`DropDown::on_clear`]).
+    on_clear: Option<&'b Message>,
+    /// The text of an editable box under WinUI's rule.
+    edit: Option<Edit<'b, T, Message>>,
     /// The rows' heights.
     heights: RowHeights,
     /// How many rows the list shows before it scrolls.
@@ -1729,6 +1860,12 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     enter_passes: bool,
     /// Whether the list takes Qt's keys ([`DropDownLook::qt_keys`]).
     qt_keys: bool,
+    /// The keys of a list that are not Qt's ([`DropDownLook::rule_of`]).
+    rule: Option<Rule>,
+    /// Whether the list shows while its field holds the focus: an editable
+    /// box's alone ([`DropDownLook::edit_follows_the_focus`]). A press on
+    /// the field and the window's loss of the focus then leave it open.
+    follows_the_focus: bool,
     /// The rows whose Enter the list keeps all the same ([`DropDown::asks`]).
     asks: &'b [bool],
 }
@@ -1752,7 +1889,7 @@ where
         state: &'b mut ListState<Renderer::Paragraph>,
         look: &'b DropDownLook,
         field: Rectangle,
-        (options, selected): (&'b [T], Option<usize>),
+        (options, selected): (&'b [T], &'b mut Option<usize>),
         texts: &'b [String],
         mut swatches: Swatches<'b>,
         on_select: &'b dyn Fn(T) -> Message,
@@ -1774,17 +1911,25 @@ where
             widest,
             widths,
             current,
+            marked,
+            marked_from: _,
             pointed,
+            lit,
+            opened_on,
+            word,
             pressed,
             chosen,
             taken,
+            escaping,
             reveal,
             frame,
             scrolled,
             window,
         } = state;
         let current: &'b Cell<Option<usize>> = current;
+        let marked: &'b Cell<Option<usize>> = marked;
         let chosen: &'b Cell<Option<usize>> = chosen;
+        let lit: &'b Cell<Option<usize>> = lit;
         let frame: &'b Cell<Rectangle> = frame;
         let scrolled: &'b Cell<Vector> = scrolled;
         if swatches.any() {
@@ -1814,13 +1959,20 @@ where
             Some(check) if colour_rows.is_none() => check.beside(text_padding, true, look.rtl),
             _ => text_padding,
         };
+        let rule = look.rule_of(keys);
         let rows = Rows {
+            lights_pointed: rule.is_some_and(Rule::lights_the_pointers_row_alone),
             labels,
             texts,
-            selected,
+            // GTK's list shows the mark the keys move (GN-86.2).
+            selected: match rule {
+                Some(Rule::Gtk) => marked.get(),
+                _ => *selected,
+            },
             swatches,
             colour_rows,
             pointed,
+            lit: (rule.is_some_and(Rule::keeps_the_current_row)).then_some(lit),
             current,
             pressed,
             chosen,
@@ -1849,8 +2001,14 @@ where
             reported,
             reveal,
             current,
+            marked,
+            lit,
+            selected,
+            opened_on: *opened_on,
+            word,
             chosen,
             taken,
+            escaping,
             frame,
             scrolled,
             window,
@@ -1858,6 +2016,8 @@ where
             texts,
             on_select,
             on_close,
+            on_clear: None,
+            edit: None,
             heights,
             max_rows,
             text_padding,
@@ -1865,8 +2025,22 @@ where
             keys,
             enter_passes: look.enter_passes,
             qt_keys: look.qt_keys,
+            rule,
+            follows_the_focus: keys == ListKeys::Arrows && look.edit_follows_the_focus(),
             asks,
         }
+    }
+
+    /// Sends `on_clear` as WinUI's keys clear the choice.
+    fn on_clear(mut self, on_clear: Option<&'b Message>) -> Self {
+        self.on_clear = on_clear;
+        self
+    }
+
+    /// Writes an editable box's text as WinUI's keys do.
+    pub(crate) fn editing(mut self, edit: Option<Edit<'b, T, Message>>) -> Self {
+        self.edit = edit;
+        self
     }
 
     /// Scrolls the current row into view.
@@ -1885,22 +2059,82 @@ where
             .operate(self.tree, area, renderer, &mut reveal);
     }
 
-    /// Publishes row `row`'s option and closes.
+    /// Publishes row `row`'s option and closes. WinUI's box tells a change
+    /// of its choice, so the chosen row taken again publishes nothing there,
+    /// but where it asks the application for something.
     fn take(&mut self, row: usize, shell: &mut Shell<'_, Message>) {
-        if let Some(option) = self.options.get(row) {
+        let again = self.rule == Some(Rule::Win)
+            && *self.selected == Some(row)
+            && self.asks.get(row) != Some(&true);
+        if let Some(edit) = &mut self.edit {
+            edit.take_row(row, shell);
+        } else if let Some(option) = self.options.get(row).filter(|_| !again) {
+            *self.selected = Some(row);
             shell.publish((self.on_select)(option.clone()));
         }
         *self.taken = true;
         self.close(shell);
     }
 
-    /// Whether the list shows while its field holds the focus, as iced's
-    /// own `ComboBox`'s does (iced_widget 0.14.2 `src/combo_box.rs`,
-    /// `overlay`): an editable combo box's where the theme states no
-    /// `combo_box.interaction`. A press on the field and the window's loss
-    /// of the focus then leave it open.
-    fn follows_the_focus(&self) -> bool {
-        !self.qt_keys && self.keys == ListKeys::Arrows
+    /// The open list laid out at `layout` as a key finds it.
+    fn as_open(&self, layout: Layout<'_>) -> Open<'_> {
+        let shown = layout.children().next().map(|area| area.bounds().height);
+        let row = self.heights.height(1);
+        // GTK's page is one row less than the list shows whole (GN-86.2).
+        let kept = usize::from(self.rule == Some(Rule::Gtk));
+        let page = shown
+            .filter(|_| row > 0.0)
+            .map(|shown| ((shown / row) as usize).saturating_sub(kept));
+        Open {
+            texts: self.texts,
+            current: self.current.get(),
+            marked: self.marked.get(),
+            pointed: self.lit.get(),
+            selected: *self.selected,
+            page: page.unwrap_or_default().max(1),
+            keys: self.keys,
+        }
+    }
+
+    /// What `event` does in a list under `rule` ([`Rule::act`]), a held
+    /// key's repeats neither taking a row nor closing it: whether it was
+    /// the list's. The Enter that takes a row is, as no source reads it
+    /// going on, and a closed GTK field would open the list again with it.
+    fn key_by(
+        &mut self,
+        rule: Rule,
+        event: &Event,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        shell: &mut Shell<'_, Message>,
+    ) -> bool {
+        let repeat = matches!(
+            event,
+            Event::Keyboard(keyboard::Event::KeyPressed { repeat: true, .. })
+        );
+        let act = rule.act(event, &self.as_open(layout));
+        if matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. })) {
+            self.lit.set(None);
+        }
+        match act {
+            Act::PassOn => return false,
+            Act::Stay => {}
+            Act::Current(row) | Act::Mark(row) => {
+                self.current.set(Some(row));
+                if let Act::Mark(_) = act {
+                    self.marked.set(Some(row));
+                }
+                self.reveal(layout, renderer);
+                shell.request_redraw();
+            }
+            Act::Take(row) if !repeat => self.take(row, shell),
+            Act::Close if !repeat => self.close(shell),
+            Act::Take(_) | Act::Close => {}
+            // WinUI's alone ([`Self::key_by_winui`]).
+            Act::Choose(_) | Act::Restore | Act::Clear | Act::Commit | Act::Leave => return false,
+        }
+        shell.capture_event();
+        true
     }
 
     /// Closes the list and sends `on_close` at once, where the open list was
@@ -2144,6 +2378,14 @@ where
             return;
         }
         let bounds = layout.bounds();
+        let keyed = match self.rule {
+            Some(Rule::Win) => self.key_by_winui(event, layout, renderer, shell),
+            Some(rule) => self.key_by(rule, event, layout, renderer, shell),
+            None => false,
+        };
+        if keyed {
+            return;
+        }
         if let Event::Keyboard(keyboard::Event::KeyPressed {
             key,
             text,
@@ -2151,7 +2393,7 @@ where
             modifiers,
             ..
         }) = event
-            && (self.qt_keys || self.keys == ListKeys::Arrows)
+            && (self.qt_keys || self.follows_the_focus)
         {
             // Where the theme states no combo box model, the editable combo
             // box's open list takes the keys iced's own `ComboBox` gives its
@@ -2224,7 +2466,7 @@ where
             Event::Mouse(mouse::Event::ButtonPressed(_))
             | Event::Touch(touch::Event::FingerPressed { .. })
                 if !cursor.is_over(bounds)
-                    && !(self.follows_the_focus() && cursor.is_over(self.field)) =>
+                    && !(self.follows_the_focus && cursor.is_over(self.field)) =>
             {
                 self.close(shell);
                 // A press on the field closes the list and opens nothing.
@@ -2232,8 +2474,15 @@ where
                     shell.capture_event();
                 }
             }
-            Event::Window(window::Event::Unfocused) if !self.follows_the_focus() => {
+            Event::Window(window::Event::Unfocused) if !self.follows_the_focus => {
                 self.close(shell);
+            }
+            // The wheel over WinUI's open list scrolls nothing outside it
+            // (E61).
+            Event::Mouse(mouse::Event::WheelScrolled { .. })
+                if self.rule == Some(Rule::Win) && cursor.is_over(bounds) =>
+            {
+                shell.capture_event();
             }
             _ => {}
         }
@@ -2338,6 +2587,34 @@ impl<P: text::Paragraph> State<P> {
 /// for a row of [`Self::asks`]), Space does nothing, Escape and a press
 /// elsewhere close the list.
 ///
+/// Those are the keys and presses of `combo_box.interaction` `QComboBox`.
+/// Under `GtkDropDown` the list opens at the release of a press, Space and
+/// Enter; its first row has the focus, whatever is chosen, and is drawn as
+/// the others until the pointer lights one. The arrows, Home, End, the page
+/// keys and Space mark a row of the list, Tab moves the focus alone, and
+/// Enter takes the marked row, or the one the pointer went to since the last
+/// key; the model has no part for that mark, so none is drawn. Escape closes
+/// the list, which keeps its mark to the next opening. Up and Down on the
+/// closed box go on to the application, which moves its focus by them as
+/// GTK's window does, or not.
+/// Under `NsPopUpButton` it opens at the press, Space, Down and Alt+Down on
+/// the chosen row; Down and Up move the current row, a letter to the first
+/// row that begins with it, Enter takes it and Escape closes the list. Any
+/// other key does nothing in the open list and goes on from the closed box,
+/// and every key goes on where none is stated.
+///
+/// Under `WinUiComboBox` it opens at the release of a press, by Enter,
+/// Space, F4, Alt+Down and Alt+Up, on the chosen row, the first where none
+/// is. Closed, Down, Up, Home, End, a letter and, with the pointer over it,
+/// the wheel choose another option at once, the letters typed within a
+/// second of each other as one word. Open, Down, Up, Home, End and the page
+/// keys move the focused row, which the pointer's does not change, Enter and
+/// Space take it, a letter chooses a row at once and leaves the list open,
+/// Escape brings back the option chosen at the opening, and F4, Alt+Up,
+/// Alt+Down and Tab close the list, Tab going on to the window; Ctrl with
+/// Enter or Space on the chosen row clears the choice ([`Self::on_clear`])
+/// and leaves the list open.
+///
 /// Requires the `widgets` feature (on by default) and a renderer that draws
 /// text and svgs.
 pub struct DropDown<'a, T, Message, Renderer>
@@ -2356,6 +2633,7 @@ where
     backdrop: Option<Color>,
     on_open: Option<Message>,
     on_close: Option<Message>,
+    on_clear: Option<Message>,
     /// Each option's colour, where the drop-down is a colour combo box.
     swatches: Vec<Option<Color>>,
     /// Whether each option's text stands over its colour.
@@ -2420,6 +2698,7 @@ where
             backdrop: None,
             on_open: None,
             on_close: None,
+            on_clear: None,
             swatches: Vec::new(),
             texted: Vec::new(),
             asking: Vec::new(),
@@ -2515,6 +2794,17 @@ where
         self
     }
 
+    /// The message sent when Ctrl with Enter or Space on the chosen row of
+    /// the open list clears the choice, as it does under
+    /// `combo_box.interaction` `WinUiComboBox`: the application then shows
+    /// no option as selected. The list stays open. Without one those keys do
+    /// nothing; no other interaction clears the choice.
+    #[must_use]
+    pub fn on_clear(mut self, message: Message) -> Self {
+        self.on_clear = Some(message);
+        self
+    }
+
     /// The text shown while nothing is chosen, in
     /// `combo_box.placeholder(NONE)`'s colour (kde-breeze #707d8a, K820),
     /// else `input.placeholder(NONE)`'s; in a disabled drop-down in
@@ -2604,16 +2894,32 @@ where
         }
     }
 
+    /// Chooses the option of row `row`, where another is chosen. Another
+    /// event before the application's next view goes on from it.
+    fn choose(&mut self, row: usize, shell: &mut Shell<'_, Message>)
+    where
+        T: Clone,
+    {
+        if self.selected != Some(row)
+            && let Some(option) = self.options.get(row)
+        {
+            self.selected = Some(row);
+            shell.publish((self.on_select)(option.clone()));
+        }
+    }
+
     fn open(&self, state: &mut State<Renderer::Paragraph>, renderer: &Renderer) {
         let size = self.row_size(renderer);
         let line = self.look.row_line(size);
-        state.list.open_on(
-            self.selected,
-            &self.texts,
-            self.font_of(renderer),
-            size,
-            line,
-        );
+        let current = match self.look.rule {
+            Some(rule) => rule.current_at_opening(self.selected),
+            None => self.selected,
+        };
+        state.list.mark(self.selected);
+        state.list.opened_on = self.selected;
+        state
+            .list
+            .open_on(current, &self.texts, self.font_of(renderer), size, line);
     }
 }
 
@@ -2778,6 +3084,11 @@ where
             }
         }
         let over = cursor.is_over(bounds);
+        let at_release = self.look.rule.is_some_and(Rule::opens_at_release);
+        if state.list.keeps_escape(event, state.focus.field) && !shell.is_event_captured() {
+            shell.capture_event();
+            return;
+        }
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerPressed { .. }) => {
@@ -2788,7 +3099,7 @@ where
                     state.pressed = true;
                     if state.list.open {
                         state.list.close();
-                    } else {
+                    } else if !at_release {
                         self.open(state, renderer);
                     }
                     shell.invalidate_layout();
@@ -2797,7 +3108,71 @@ where
             }
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. }) => {
-                state.pressed = false;
+                let lost = matches!(event, Event::Touch(touch::Event::FingerLost { .. }));
+                let pressed = std::mem::take(&mut state.pressed);
+                if at_release && pressed && over && !lost && !state.list.open {
+                    self.open(state, renderer);
+                    shell.invalidate_layout();
+                    shell.capture_event();
+                }
+            }
+            Event::Keyboard(keyboard::Event::KeyPressed { repeat, .. })
+                if self.enabled
+                    && state.focus.field
+                    && !state.list.open
+                    && !shell.is_event_captured()
+                    && (self.look.rule).is_some_and(|rule| rule.opens(event, ListKeys::All)) =>
+            {
+                if !repeat {
+                    self.open(state, renderer);
+                    shell.invalidate_layout();
+                }
+                shell.capture_event();
+            }
+            // Closed, as WinUI's combo box (E56, E57, E61).
+            Event::Keyboard(keyboard::Event::KeyPressed { repeat, .. })
+                if self.enabled
+                    && self.look.rule == Some(Rule::Win)
+                    && state.focus.field
+                    && !state.list.open
+                    && !shell.is_event_captured() =>
+            {
+                let does = winui::closed(
+                    event,
+                    &self.texts,
+                    self.selected,
+                    ListKeys::All,
+                    &mut state.list.word,
+                    Instant::now(),
+                );
+                if does != OnClosed::PassOn {
+                    shell.capture_event();
+                }
+                match does {
+                    OnClosed::Open if !repeat => {
+                        self.open(state, renderer);
+                        shell.invalidate_layout();
+                    }
+                    OnClosed::Choose(row) => self.choose(row, shell),
+                    OnClosed::Open | OnClosed::Stay | OnClosed::PassOn => {}
+                }
+            }
+            Event::Mouse(mouse::Event::WheelScrolled { delta })
+                if self.enabled
+                    && self.look.rule == Some(Rule::Win)
+                    && state.focus.field
+                    && over
+                    && !shell.is_event_captured() =>
+            {
+                // With the list open it is used up, nothing chosen (E122).
+                if state.list.open {
+                    shell.capture_event();
+                } else if let Some(to) = winui::wheeled(*delta, self.texts.len(), self.selected) {
+                    if let Some(row) = to {
+                        self.choose(row, shell);
+                    }
+                    shell.capture_event();
+                }
             }
             // Closed, as Qt's combo box that is not editable (K185): Space,
             // Alt+Down and F4 open the list; Up, Down, Page Up, Page Down,
@@ -2834,11 +3209,7 @@ where
                     )
                 {
                     // A held key moves on every repeat, as Qt's does.
-                    if self.selected != Some(row)
-                        && let Some(option) = self.options.get(row)
-                    {
-                        shell.publish((self.on_select)(option.clone()));
-                    }
+                    self.choose(row, shell);
                     shell.capture_event();
                 }
             }
@@ -3012,7 +3383,7 @@ where
             &mut state.list,
             &self.look,
             moved(field_in(layout.bounds(), self.look.margin), translation),
-            (self.options, self.selected),
+            (self.options, &mut self.selected),
             &self.texts,
             Swatches {
                 colours: &self.swatches,
@@ -3028,7 +3399,8 @@ where
             font,
             ListKeys::All,
             &self.asking,
-        );
+        )
+        .on_clear(self.on_clear.as_ref());
         Some(overlay::Element::new(Box::new(list)))
     }
 }

@@ -117,6 +117,9 @@ pub(super) struct Numbers<T> {
     /// Whether typed text is judged as Qt's spin box judges it; else as
     /// iced_aw's `NumberInput` does ([`Self::read`]).
     qt: bool,
+    /// Whether any text may stand in the field until it is taken, as
+    /// WinUI's number box has it ([`Self::read_whenever`]).
+    late: bool,
 }
 
 /// What typed text is to the range, as Qt's validator judges it.
@@ -148,6 +151,7 @@ impl<T: FieldNumber> Numbers<T> {
             separator,
             group: None,
             qt: true,
+            late: false,
         };
         numbers.low = numbers.clamped(numbers.rounded(low));
         numbers.high = numbers.clamped(numbers.rounded(high));
@@ -165,6 +169,13 @@ impl<T: FieldNumber> Numbers<T> {
     /// `qt`, else as iced_aw's `NumberInput` does.
     pub(super) fn judged_as_qt(mut self, qt: bool) -> Self {
         self.qt = qt;
+        self
+    }
+
+    /// These numbers' typed text read as WinUI's number box reads it where
+    /// `late`, whatever [`Self::judged_as_qt`] says.
+    pub(super) fn read_late(mut self, late: bool) -> Self {
+        self.late = late;
         self
     }
 
@@ -262,9 +273,12 @@ impl<T: FieldNumber> Numbers<T> {
     /// `QDoubleSpinBox`'s; the group separator is read where the range
     /// reaches [`GROUPED_FROM`] from zero. Where these numbers are not
     /// judged as Qt's ([`Self::judged_as_qt`]), as iced_aw's `NumberInput`
-    /// judges an edit ([`Self::read_parsed`]).
+    /// judges an edit ([`Self::read_parsed`]); read late, as WinUI's number
+    /// box takes one ([`Self::read_whenever`]).
     pub(super) fn read(&self, text: &str) -> Reading<T> {
-        if !self.qt {
+        if self.late {
+            self.read_whenever(text)
+        } else if !self.qt {
             self.read_parsed(text)
         } else if T::WHOLE {
             self.read_whole(text)
@@ -308,6 +322,32 @@ impl<T: FieldNumber> Numbers<T> {
                 Reading::Number(if number == T::ZERO { T::ZERO } else { number })
             }
             _ => Reading::Refused,
+        }
+    }
+
+    /// `text` as WinUI's number box takes it (windows.md E62, E64): a number
+    /// where `T::from_str` reads one with the field's separator in the place
+    /// of `.`, brought into the range and rounded to the decimals; any other
+    /// text is none, and none is refused as it is typed.
+    fn read_whenever(&self, text: &str) -> Reading<T> {
+        let text = text.trim();
+        let d = self.separator;
+        if d != '.' && text.contains('.') {
+            return Reading::Unfinished;
+        }
+        match text.replace(d, ".").parse::<T>() {
+            Ok(number) if number.is_finite() => {
+                let number = self.clamped(self.rounded(self.clamped(number)));
+                // No sign before a zero.
+                Reading::Number(if number == T::ZERO { T::ZERO } else { number })
+            }
+            // A whole number the type itself has no room for.
+            Err(_) if T::WHOLE && all_digits(text) => Reading::Number(if text.starts_with('-') {
+                self.low
+            } else {
+                self.high
+            }),
+            _ => Reading::Unfinished,
         }
     }
 
@@ -478,12 +518,27 @@ impl<T: FieldNumber> Numbers<T> {
         let moved = self.clamped(value.moved(self.step, up, count));
         self.clamped(self.rounded(moved))
     }
+
+    /// `value` moved up or down by the number `by`, whatever the step, as
+    /// [`Self::moved`] moves it by steps.
+    pub(super) fn moved_by(&self, value: T, up: bool, by: u32) -> T {
+        if !self.steps(value, up) {
+            return value;
+        }
+        let moved = self.clamped(value.moved(T::ONE, up, by));
+        self.clamped(self.rounded(moved))
+    }
 }
 
-/// `text` read as a whole number: an optional `+` or `-`, then digits.
-fn whole<T: FieldNumber>(text: &str) -> Option<T> {
+/// Whether `text` is an optional `+` or `-`, then digits.
+fn all_digits(text: &str) -> bool {
     let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
-    if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
+    !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit())
+}
+
+/// `text` read as a whole number ([`all_digits`]).
+fn whole<T: FieldNumber>(text: &str) -> Option<T> {
+    if !all_digits(text) {
         return None;
     }
     text.parse::<T>().ok()
@@ -532,6 +587,32 @@ mod tests {
         assert_eq!(wide.moved(f64::MAX, true, 1), f64::MAX);
         let far = Numbers::new((-1.0, f64::INFINITY), f64::MAX, Some(1), '.');
         assert_eq!(far.moved(1.0, true, 10), f64::MAX);
+    }
+
+    /// E62, E64: read late, a number beyond the range is its end, one with
+    /// more decimals is rounded and no other text is refused; the page keys'
+    /// ten is a number, not ten steps. Judged as an edit, 250, 2.57 and x
+    /// would be refused.
+    #[test]
+    fn a_text_read_late_is_brought_into_the_range() {
+        let tenths = Numbers::new((0.0_f64, 100.0), 0.5, Some(1), ',').read_late(true);
+        for (text, want) in [
+            ("250", Reading::Number(100.0)),
+            ("-3", Reading::Number(0.0)),
+            (" 2,57 ", Reading::Number(2.6)),
+            ("2.5", Reading::Unfinished),
+            ("x", Reading::Unfinished),
+            ("", Reading::Unfinished),
+            ("inf", Reading::Unfinished),
+        ] {
+            assert_eq!(tenths.read(text), want, "{text:?}");
+        }
+        assert_eq!(tenths.moved_by(50.0, true, 10), 60.0);
+        assert_eq!(tenths.moved_by(5.0, false, 10), 0.0);
+        let bytes = Numbers::new((5_u8, 200), 1, None, '.').read_late(true);
+        for (text, want) in [("300", 200), ("-3", 5), ("7", 7)] {
+            assert_eq!(bytes.read(text), Reading::Number(want), "{text:?}");
+        }
     }
 
     /// With decimals a number is the one it is written as; a step down to

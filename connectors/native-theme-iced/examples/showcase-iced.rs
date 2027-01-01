@@ -3876,6 +3876,10 @@ fn update_inner(state: &mut State, message: Message) {
             state.combo_rows.take();
             state.combo_selected = Some(v);
         }
+        // Escape brings back the row taken: every row is offered again.
+        Message::ComboBoxInput(typed) if state.combo_selected.as_ref() == Some(&typed) => {
+            state.combo_rows.take();
+        }
         Message::ComboBoxInput(typed) => state.combo_rows.type_text(typed),
         Message::ActionSelected(row) => state.action_selected = row,
         Message::MatchTyped(typed) => state.match_query = typed,
@@ -20251,6 +20255,56 @@ const COLOUR_ROWS: [ColourRow; 8] = [
     ColourRow::Listed(Color::from_rgb8(255, 0, 255)),
 ];
 
+/// The keys `widgets::DropDown` binds as `combo_box.interaction` names them.
+fn drop_down_keys(r: &native_theme::ResolvedTheme) -> &'static str {
+    use native_theme::ComboBoxInteraction as Keys;
+    match r.combo_box.interaction {
+        Some(Keys::QComboBox) => {
+            "QComboBox's: closed, Up, Down, Page Up, Page Down, Home, End and a letter choose, \
+             Space, Alt+Down and F4 open; open, Up, Down, Home and End move the row, Enter \
+             chooses it, Escape closes"
+        }
+        Some(Keys::GtkDropDown) => {
+            "GtkDropDown's: closed, Space and Enter open; open, the arrows, Home, End, the page \
+             keys and Space mark a row, Tab moves the focus alone, Enter chooses the marked row \
+             or the one the pointer went to since, Escape closes"
+        }
+        Some(Keys::NsPopUpButton) => {
+            "NSPopUpButton's: closed, Space, Down and Alt+Down open; open, Down and Up move, a \
+             letter goes to the first row that begins with it, Enter chooses, Escape closes"
+        }
+        Some(Keys::WinUiComboBox) => {
+            "WinUI's ComboBox's: closed, Up, Down, Home, End, a letter and the wheel over the \
+             focused box choose, Enter, Space, F4, Alt+Up and Alt+Down open; open, the moving \
+             keys move the row, Enter and Space choose it, a letter chooses at once, F4, Alt+Up, \
+             Alt+Down and Tab close, Escape closes and brings the choice back"
+        }
+        _ => "none: the theme states no combo_box.interaction",
+    }
+}
+
+/// The keys `widgets::ComboBox`, the editable box, binds as
+/// `combo_box.interaction` names them; GTK has no such box.
+fn combo_box_keys(r: &native_theme::ResolvedTheme) -> &'static str {
+    use native_theme::ComboBoxInteraction as Keys;
+    match r.combo_box.interaction {
+        Some(Keys::QComboBox) => {
+            "QComboBox's: closed, Up, Down, Page Up and Page Down choose, Alt+Down and F4 open; \
+             open, Up, Down, Home and End move the row, Enter chooses it, Escape closes"
+        }
+        Some(Keys::NsPopUpButton) => {
+            "AppKit's: closed, Down opens; open, Down and Up move the row, Enter chooses it, \
+             Escape closes"
+        }
+        Some(Keys::WinUiComboBox) => {
+            "WinUI's editable ComboBox's: what is typed is completed; closed, Down, Up and F4 \
+             open; open, Down and Up write their row into the text; Enter, Tab and the loss of \
+             the focus take the option the text is, Escape brings back the text last taken"
+        }
+        _ => "no platform's own: the theme's combo_box.interaction states none of an editable box",
+    }
+}
+
 /// The Widget Info of the Selection page's colour combo box.
 fn colour_combo_box_info(state: &State) -> String {
     let next = state.shown();
@@ -20329,6 +20383,7 @@ fn colour_combo_box_info(state: &State) -> String {
                 "combo_box.swatch.row_inset from the row's edge; the row's content room \
                  where unstated",
             ),
+            ("keys", drop_down_keys(next)),
             ("rows", rows.as_str()),
             ("row highlight", rows_home),
             (
@@ -20750,6 +20805,7 @@ fn combo_box_info(state: &State) -> String {
             ("list rows", rows.as_str()),
             ("list height", stated_rows::list_height(next).as_str()),
             ("chosen row's mark", stated_rows::chosen_mark(next).as_str()),
+            ("keys", combo_box_keys(next)),
         ],
         &[(
             "search",
@@ -23831,7 +23887,7 @@ fn disabled_row_table_info(state: &State) -> String {
     let query = |flags: WidgetState| native_theme::ListQuery::new(flags).variant(list_kind(true));
     let label = |flags: WidgetState| native_theme_iced::text_color_of(&l.item_label(query(flags)));
     let off = WidgetState::DISABLED;
-    let lit = l.interaction.is_some();
+    let lit = l.interaction == Some(native_theme::ListInteraction::QtItemView);
     let colours: Vec<Paint> = [
         toggle_paint(
             "text",
@@ -23863,12 +23919,15 @@ fn disabled_row_table_info(state: &State) -> String {
          ({}), a label on an opaque fill so faded as one with it, another is drawn as stated",
         next.colors.disabled_opacity
     );
+    let stated = l.interaction.is_some();
     let pointer = if lit {
         "the hovered cell alone, asked with HOVER beside DISABLED, as list.interaction is stated"
+    } else if stated {
+        "the disabled row looks as away from it"
     } else {
         "the disabled row looks as away from it: the theme states no list.interaction"
     };
-    let keys = if lit {
+    let keys = if stated {
         "a press on the disabled row chooses nothing, and Up and Down pass over it"
     } else {
         "a press on the disabled row chooses nothing; none is bound: the theme states no \
@@ -25182,15 +25241,25 @@ fn group_box_info(state: &State) -> String {
 }
 
 /// What the card beside the Extra page's side bar says of a press and the
-/// keys, which `widgets::SideBar` binds where `sidebar.interaction` names
-/// them.
+/// keys, which `widgets::SideBar` binds as `sidebar.interaction` names them.
 fn side_bar_keys(r: &native_theme::ResolvedTheme) -> &'static str {
-    if r.sidebar.interaction.is_some() {
-        "A press on a row chooses it and gives the side bar the focus; Up, Down, Home and End \
-         then choose and scroll it into view."
-    } else {
-        "A press on a row chooses it and gives the side bar the focus; the theme names no keys \
-         for it, and none is bound."
+    match r.sidebar.interaction {
+        Some(native_theme::SidebarInteraction::NsOutlineView) => {
+            "A press on a row chooses it and gives the side bar the focus; Up, Down and the \
+             letters a row begins with then choose and scroll it into view."
+        }
+        Some(native_theme::SidebarInteraction::WinUiNavigationView) => {
+            "A click on a row chooses it and gives the side bar the focus; Up, Down, Home and \
+             End then move the focus alone, and Enter or Space chooses its row."
+        }
+        Some(_) => {
+            "A press on a row chooses it and gives the side bar the focus; Up, Down, Home and \
+             End then choose and scroll it into view."
+        }
+        None => {
+            "A press on a row chooses it and gives the side bar the focus; the theme names no \
+             keys for it, and none is bound."
+        }
     }
 }
 
@@ -38986,7 +39055,7 @@ mod tests {
             );
             assert_eq!(
                 info.contains("list.highlight(HOVER|DISABLED).fill"),
-                state.shown().list.interaction.is_some(),
+                state.shown().list.interaction == Some(native_theme::ListInteraction::QtItemView),
                 "{}: {info}",
                 preset.as_str()
             );

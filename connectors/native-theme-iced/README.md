@@ -328,18 +328,37 @@ let controls: Column<'_, Message> = column![
   font at `input.step_arrow`'s size; under either glyph the button's box,
   `input.step_button`'s fill and line for its state, inside the field's
   corners, where the theme states one. Where the theme states
-  `input.interaction`, as wide as its
+  `input.interaction` `QLineEdit`, as wide as its
   range needs (K161), else `iced_aw`'s 127, unless `width` says otherwise;
   from right to left the column at its left. An arrow steps at the press and
   while it is held by `timings.spin_repeat_delay_ms` and
   `timings.spin_repeat_interval_ms` (once where either is unstated);
-  where the theme states `input.interaction`, Control makes a step ten, a
+  where the theme states `input.interaction` `QLineEdit`, Control makes a step ten, a
   press on an arrow gives the field the focus and one on an arrow that
   cannot step goes on to what is round the field, as Qt's spin box (K243);
   the wheel steps where `input.wheel_steps` says
   so, its parts summed, and under `window_scale` gives the field the focus,
   taking it from another widget; without `window_scale` it gives none.
-  Where the theme states no `input.interaction`, the field binds no key
+  Under `GtkEntry` Up and Down step by one and Page Up and Page Down by ten,
+  each without a modifier alone, and an arrow that steps gives the field the
+  focus; the steps of an arrow or of Up or Down held grow from one to ten as
+  GTK's spin button's do (GN-84.11, GN-84.12); the rest is as where none is
+  stated.
+  Under `WinUiTextBox` (E62 to E66) Up and Down step by one and Page Up and
+  Page Down by the number ten, whatever the step, with Control too, and the
+  caret then stands at the text's end; an arrow held does not step while the
+  pointer is off it and gives no focus; the wheel steps once an event, only
+  while the field has the focus, where `input.wheel_steps` is unstated. Any
+  text may be typed and nothing is sent until a step, Enter's release or the
+  loss of the focus takes it: a number beyond the range is then its end, and
+  text that is no number gives way to the value, as all of it does at
+  Escape's release. An emptied text is no number, which
+  `NumberField::on_clear` tells, the field staying empty until it is given
+  one; without that message the value comes back. Both keys are the field's,
+  their presses too, so what is round it closes at neither. A focus by a key
+  or a press selects the number.
+  Where the theme states no `input.interaction`, and under `NsTextField`, whose
+  stepper's keys are not read, the field binds no key
   and selects nothing, a step is one whatever the modifiers, and a press on
   an arrow gives no focus and is kept, as `iced_aw`'s `NumberInput` takes
   it; typing is checked as `iced_aw`'s `NumberInput`
@@ -369,9 +388,10 @@ let controls: Column<'_, Message> = column![
   that is a digit, a sign, `e` or `E`, and a decimal separator that is white
   space, is refused: the field keeps the one it had, and
   `NumberField::fault` reports it (`NumberFieldFault::Separator`), as the
-  egui connector's spin box does. Where the theme states
-  `input.interaction`, Escape is left to what is round it, as Qt's spin box
-  leaves it (K270): the text, the number and the focus stay, and a `Dialog`
+  egui connector's spin box does. Under
+  `QLineEdit`, `GtkEntry` and `NsTextField` Escape is left to what is round
+  the field, as Qt's spin box (K270) and GTK's (GN-23) keep the focus at it:
+  the text, the number and the focus stay, and a `Dialog`
   round it closes at the first press, the number typed or stepped to
   already sent.
 - `widgets::number_arrows` (feature `iced_aw`) — for an application that has
@@ -434,7 +454,20 @@ let controls: Column<'_, Message> = column![
   (elsewhere `iced_aw`'s own): in an open menu Down, Up, Home, End, Page Up and Page Down move
   the current row, Return triggers it or opens its submenu, the arrows
   open and close submenus and move to the next title, Escape closes one
-  menu. A `panel` in an application's own `MenuBar` takes no key: the
+  menu. Under `GtkPopoverMenu` the first row is current as a menu opens,
+  Down and Up stop at the ends, Right and Left open and close a submenu
+  and Escape closes every menu, and the pointer only lights a submenu's row
+  where no `menu_hover_open_ms` is stated, a click opening it; under `NsMenu` no row is current at
+  first, and a letter makes the first row that begins with it current.
+  Under `WinUiMenuFlyout` the first row has the focus as a menu opens,
+  its ring showing where a key opened it or moved there; Down and Up wrap,
+  Right, Enter and Space open a submenu, Left and Escape close one, in
+  either direction, Enter and Space run a row as they are let go, and a
+  letter acts as an access key alone. A title opens at the press; Left and
+  Right go to the next title, Escape gives the focus to the title, and a
+  title with no entries opens nothing. The pointer lights a row and leaves
+  the focus, and a row runs at the release of a press that began on it.
+  A `panel` in an application's own `MenuBar` takes no key: the
   connector's bar leads them. `context` is a context menu
   over an element, opened by the right button at the pointer (where the
   theme places popups as KDE, `layout.popup_placement` `GlobalRounded`,
@@ -489,7 +522,9 @@ let controls: Column<'_, Message> = column![
   and `&&` a literal `&`; the marks are not shown. Where the theme states
   a mnemonic mode (`typography.mnemonic_underline`, kde-breeze from
   Breeze's `MnemonicsMode`) the marked letters are underlined while Alt is
-  held, always or never as it says, and the keys work under each mode:
+  held (from `typography.mnemonic_delay_ms` after it went down, where
+  stated), always or never as it says, and the keys work under each mode
+  but `Off`:
   Alt and a title's letter opens its menu with its first row current, and
   in an open menu a row's letter triggers it or opens its submenu. Where
   the theme states no mode, no line shows and no key reacts. A key an
@@ -559,7 +594,41 @@ let controls: Column<'_, Message> = column![
   pointer or the keys are on: in a column before every row's icon and text, its inset from the item's box as in a menu,
   or after the chosen row's text, which is then shortened before it. A
   colour combo box's own rows (`combo_box.swatch`) have none.
-- Enter and Return on the open list of `widgets::DropDown` and
+- The keys and presses of `widgets::DropDown` and `widgets::ComboBox` are
+  those of `combo_box.interaction`. Under `QComboBox` (kde-breeze) they are
+  Qt's. Under `GtkDropDown` a drop-down opens at the release of a press, by
+  Space and by Enter, with the focus on its first row; no row is lit but the
+  one under the pointer, the arrows, Home, End, the page keys and Space mark
+  a row, which then has `combo_box.item_check`'s mark, Tab moves the
+  focus alone, Enter takes the marked row or the one the pointer went to
+  since the last key, and Escape closes the list (GN-86.1, GN-86.2); Up and
+  Down on the closed box, which move GTK's focus, go on to the application,
+  as Tab does, and the showcase moves none by them. Under
+  `NsPopUpButton` it opens at the press, by Space, Down and Alt+Down, on the
+  chosen row; Down and Up move, a letter goes to the first row that begins
+  with it, Enter takes the row and Escape closes the list; an editable box
+  opens by Down alone, not as it is typed in. Under `WinUiComboBox` they are
+  WinUI's (windows.md E56 to E61, E103 to E106): a drop-down opens at the
+  release of a press, by Enter, Space, F4, Alt+Down and Alt+Up; closed, Up,
+  Down, Home, End, letters and, over the focused box, the wheel choose a row
+  at once; open, Up, Down, Home, End and the page keys move the focused row
+  beside the one under the pointer, Enter and Space take it, a letter chooses
+  at once and leaves the list open, Escape brings back the choice of the opening,
+  and F4, Alt+Up, Alt+Down and Tab take nothing; Ctrl with Enter or Space on
+  the chosen row clears the choice where the application gives
+  `DropDown::on_clear`, the list staying open, and the wheel over the box
+  does nothing then. The Escape that closed the list is the box's until it is
+  let go of. An editable box completes what is typed, opens by
+  Down, Up, F4 and its arrow, and takes its text's row at Enter, as the
+  field loses the focus, by Tab or otherwise (the window's own loss aside),
+  and at F4 from the open list; what it completes or moves to stands in the field
+  alone, so an application that filters its rows by `ComboBox::on_input`
+  hears what is typed, and the text last taken, which Escape brings back, and
+  so does an emptied text as it is taken. Another text written in the place
+  of the one there is selected whole. Any other key does nothing in the open
+  list and goes on from the closed box, and an editable box under
+  `GtkDropDown`, which has none, is as where none is stated (Limits).
+- Under `QComboBox`, Enter and Return on the open list of `widgets::DropDown` and
   `widgets::ComboBox` take its row and close it, and reach the window too, so
   that a dialog's default button takes them, only where
   `combo_box.list_enter_reaches_parent` is true (kde-breeze). On a row
@@ -708,11 +777,15 @@ let controls: Column<'_, Message> = column![
   width as the innermost `window_scale` knows it, else of the room the bar
   is laid in. Where the theme states
   `sidebar.interaction` `KPageView` (kde-breeze), the keys, presses, pairing
-  and wait below are KDE's page list's; elsewhere a left press or a finger
+  and wait below are KDE's page list's; under `GtkListBox` and
+  `NsOutlineView` they are GTK's and AppKit's, as of a `List` below; under
+  `WinUiNavigationView` Up, Down, Home and End move the current row alone,
+  Enter and Space choose it, and a click chooses and focuses at its release;
+  elsewhere a left press or a finger
   on a row chooses it, two pair as iced's own click, and no key is bound
   (Limits). A press chooses a row and
   takes the focus, as a press on its scroll bar does where the theme
-  states `sidebar.interaction` (K212; elsewhere a press on the bar takes
+  states `KPageView` (K212; elsewhere a press on the bar takes
   no focus, as on iced's `Scrollable`); a right or middle
   press as a list's, as KDE's page list's (K300, K467): it chooses the
   row and goes on to what is round the bar (the middle one's going on: not
@@ -753,7 +826,24 @@ let controls: Column<'_, Message> = column![
   named by code current and unselected, K311).
 - `widgets::List` (`ListRow`) — where the theme states `list.interaction`
   `QtItemView` (kde-breeze), its keys, presses, pairing, current row and wait
-  below, and the table's, are KDE's views'; elsewhere a left press or a
+  below, and the table's, are KDE's views'. Under `GtkListBox` a row is
+  chosen at the click's release and a part-shown one shown whole at once;
+  Up, Down, Home, End and the page keys choose, Ctrl+Up and Ctrl+Down move
+  the current row alone and Space chooses it. Under `NsTableView` Up, Down
+  and the letters a row begins with choose, End scrolls alone, Shift and
+  Command with a click select several, and a part-shown row pressed is
+  shown whole after `row_reveal_wait_ms`, where stated. Under
+  `WinUiListView` the same keys as GTK's choose, a page being the rows
+  shown, Control with them moves the current row alone, Space and Enter
+  choose it and Ctrl+Space turns its choice over; a click chooses, shows the
+  row whole and gives the focus at its release, the right button gives the
+  focus alone, several rows are selected as in WinUI's mode Extended, where
+  one is selected Shift adds nothing to a key (E109), Tab comes back to the
+  chosen row, of several to the first (E41), with none chosen to the row the
+  focus left (E107), and
+  Shift+F10 and the Menu key's release open the context menu round the list
+  at the current row. Any other key goes on. `list.takes_focus_at_press` `false` lets a press choose without the
+  focus. Elsewhere a left press or a
   finger on a row chooses it, two pair as iced's own click, the current row
   is the chosen one and no key is bound (Limits). A list view as `list.*` states it: the
   frame `list.container`, its line turning `FOCUSED`'s with the focus and
@@ -819,7 +909,7 @@ let controls: Column<'_, Message> = column![
   Control, K290); a list's Control with Down, Up, Home, End and the page
   keys chooses as without (K277, K290). A press
   chooses a row and takes the focus, and where the theme states
-  `list.interaction` a press on the scroll bar takes the focus too, as on
+  `QtItemView` a press on the scroll bar takes the focus too, as on
   a Qt view (K212; the table's likewise); Up, Down, Home, End, Page Up and Page
   Down move the selection from the current row and scroll it into view
   (a row taller than the view, here and in a side bar and a drop-down's
@@ -837,15 +927,15 @@ let controls: Column<'_, Message> = column![
   choose its row (K271, K274), passing over a disabled row's cells; a wrap
   onto a disabled row leaves Tab to what is round the table (K275, K277).
   The pointer lights a table's one cell under it where the theme states
-  `list.interaction` (`kde-breeze`, K217), else all a press there selects,
+  `QtItemView` (`kde-breeze`, K217), else all a press there selects,
   its row or its column, and nothing in a table that selects nothing.
   A row with an icon on a theme that states no
   icon size or gap is reported (`Unmapped`), not drawn at a size of ours.
   A row `ListRow::enabled(false)` disables (a table's, `Table::disabled_rows`)
   keeps the view's ground, with no line of its own, its parts asked with
   `DISABLED`, never `SELECTED`, `HOVER` under the pointer (a table's on
-  the hovered cell alone) where the theme states how the view behaves
-  (`list.interaction`, `sidebar.interaction`: `kde-breeze`) and none
+  the hovered cell alone) where the theme says the view behaves as Qt's
+  (`QtItemView`, `KPageView`: `kde-breeze`) and none
   elsewhere, the grid round it the view's (K275); a press on it chooses
   nothing and keeps the current row; Up and Down pass over it, and Home,
   End, the page keys and a table's Control with Home and End stop at the
@@ -958,9 +1048,9 @@ let controls: Column<'_, Message> = column![
 - `TabBar`, `SideBar`, `List` and `Table` each have `enabled(false)`: every
   part, the scroll bars, the table's headers and its grid among them, is
   drawn as the theme states it with `DISABLED`, the chosen row or tab too,
-  what is under the pointer with `HOVER` only where the theme states how it
-  behaves (`list.interaction`, `sidebar.interaction`,
-  `scrollbar.interaction`, `tab.interaction` `QTabBar`: `kde-breeze`); the
+  what is under the pointer with `HOVER` only where the theme says it
+  behaves as Qt's (`list.interaction` `QtItemView`, `sidebar.interaction`
+  `KPageView`, `scrollbar.interaction`, `tab.interaction` `QTabBar`: `kde-breeze`); the
   view takes no press, no key and no turn of the wheel, and is no Tab stop,
   nor is a control in it. A label a theme letters
   disabled as enabled is dimmed by `colors.disabled_opacity`, and where that
@@ -1004,9 +1094,14 @@ let controls: Column<'_, Message> = column![
   holds the caret as they state (kde-breeze: the field's blink starting
   again, shown, at each key's press, a repeat's too, and at each release, a
   modifier's press leaving its phase, K806, K954, K955; the area's shown at a
-  press, its blink keeping its phase, K807), or leaves it alone
-  (`Unaffected`: the blink goes on through the keys, a key putting off its
-  end, and a press of the pointer starts it again); elsewhere the
+  press, its blink keeping its phase, K807), or as
+  GTK's do (GN-86): in an entry (`Unaffected`) a letter leaves the blink and
+  its end as they are and an arrow starts it again, in a text view
+  (`RestartsAtPress`) every key but a modifier does, the caret's next fade
+  then a whole cycle less one fade after the key; a press of the pointer
+  leaves the phase and puts the end off, and a blink that has ended starts
+  again at a letter and at a press, in an entry only at one that moves the
+  caret. Elsewhere the
   blink starts again at each change of text, cursor or focus, as iced's.
   `TextArea::read_only` takes no edit (no key, paste, cut or input method
   changes its text) and draws no caret where the theme states
@@ -1064,15 +1159,24 @@ let controls: Column<'_, Message> = column![
   `focus_next` and a press leave iced's caret at the end. Where
   `input.interaction` (a field) or `text_area.interaction` (an area)
   states `QLineEdit`, Ctrl+Insert copies, Shift+Insert pastes and
-  Shift+Delete cuts, as Qt's line edit and text edit do;
+  Shift+Delete cuts, as Qt's line edit and text edit do, and under
+  `WinUiTextBox` too (E67);
   Shift+Delete with nothing selected deletes nothing, and a read-only
   area takes Ctrl+Insert alone (K1171).
   Where the
   theme states `input.interaction` (the field) and `text_area.interaction`
   (the area), `QLineEdit` (kde-breeze), both leave Escape to their parent,
-  as Qt's text fields do (elsewhere Escape is iced's own): the field keeps the focus,
-  its text, caret and selection, and a `Dialog` round it closes at the first
-  press, where iced's give up the focus. Their builders
+  as Qt's text fields do (elsewhere Escape is iced's own): they keep the focus,
+  their text, caret and selection, and a `Dialog` round them closes at the
+  first press, where iced's give up the focus. They do so under `GtkEntry`
+  and `NsTextField` too, whose platforms keep the focus at Escape (GN-23 in
+  an entry, F2I-1.7, F2I-2.5), and under `WinUiTextBox`, whose Escape was not
+  read (E67), by the connector's choice, as in GTK's text view. Under
+  `NsTextField` Home and End move no caret (F2I-1.1, F2I-2.1); Up and Down
+  move the field's to the text's start and end (F2I-1.5), and in the area Up
+  on the first line moves it to the line's start (F2I-2.4), and Shift with
+  Home and End selects to the text's start and end (F2I-2.3).
+  Their builders
   pass through to iced's; an application that gives the area a highlighter of
   its own uses iced's `TextEditor` in `styles::text_editor` instead.
 - `widgets::focus_next_by_tab` / `widgets::focus_previous_by_tab` — Tab's
@@ -2492,12 +2596,42 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   focus, the window's own included (K1009); a button's, a radio
   button's and a slider's stays, as their behaviour after the window's
   reactivation is not measured.
+- **A press that leaves the focus:** where `list.takes_focus_at_press` is
+  `false` a list and a table take no focus at a press, but a text field
+  that holds it still lets it go: iced's `TextInput` drops its focus at any
+  press beside it, whatever the press falls on. So under `WinUiListView` and
+  `WinUiNavigationView`, whose row takes the focus at the release (E40), a
+  press let go beside its row leaves the focus nowhere.
+- **Keys no reading gives on GNOME, macOS and Windows:** under `GtkListBox`,
+  `NsTableView`, `NsOutlineView`, `WinUiListView`, `WinUiNavigationView`,
+  `GtkPopoverMenu`, `NsMenu`, `WinUiMenuFlyout`, `GtkDropDown`,
+  `NsPopUpButton` and `WinUiComboBox` a key the platform was not read with
+  goes on to the window, but from an open menu or
+  a drop-down's open list, which has the keyboard: there it does nothing,
+  and only Ctrl or the logo key with a letter goes on. Some such keys act by
+  the connector's choice, as the platform's own were not read: Enter in the
+  menus of `GtkPopoverMenu` and `NsMenu` and Up in `NsMenu`'s, Enter in
+  `NsPopUpButton`'s open list and Page Up in `GtkDropDown`'s. The time after
+  which AppKit's typed letters begin anew is not read either, so a letter begins
+  anew where no row goes on with it, or after another key or a press.
+- **Fields on Windows:** iced's text field keeps no history of its text and
+  this crate adds none, so Ctrl+Z and Ctrl+Y (E67) do nothing under
+  `WinUiTextBox`. The page keys of `widgets::NumberField` step by ten,
+  WinUI's default, with no builder for another number (E62). A field
+  emptied under `NumberField::on_clear` knows that it is empty by its own
+  state alone: one that a view makes anew shows the number the application
+  gives it.
+- **Accents in the letters typed on Windows:** under `WinUiComboBox` a letter
+  finds the rows that begin with it in either case and width, but not those
+  that begin with it under an accent, which WinUI finds too (E57): the crate
+  has no table of them.
 - **Keys and timers under a theme that states no interaction model:**
   the widgets iced has no counterpart of, `widgets::List`,
-  `widgets::Table`, the side bar and `widgets::NumberField`, run KDE's
-  model only where the theme states it (`list.interaction` `QtItemView`,
-  `sidebar.interaction` `KPageView`, `input.interaction` `QLineEdit`;
-  kde-breeze alone, or a theme file or patch that states it). Elsewhere
+  `widgets::Table`, the side bar and `widgets::NumberField`, run a
+  platform's model only where the theme states it (`list.interaction`,
+  `sidebar.interaction`, `input.interaction`: KDE's `QtItemView`,
+  `KPageView` and `QLineEdit`, which kde-breeze states, or another
+  platform's, which a theme file or patch may). Where it states none
   they keep only their API: a left press or a finger on a row chooses it
   (a right or a middle press chooses nothing, a Ctrl+click clears no
   choice), the current row
@@ -2526,7 +2660,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   the focus up, as iced's; a field's Enter, with any modifier, submits
   and is taken, as iced's `TextInput`'s; a number field is `iced_aw`'s
   127 px wide. A number field typed into checks its text as Qt's spin box does
-  only where `input.interaction` is stated; elsewhere as `iced_aw`'s
+  only under `QLineEdit`, and reads it as WinUI's number box only under
+  `WinUiTextBox`; elsewhere it checks it as `iced_aw`'s
   `NumberInput` does, by `FromStr` and the range, the empty text and a
   `-` alone standing for zero, and it neither selects its number nor puts
   the last one back. The button-like widgets' keys and presses
@@ -2576,8 +2711,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   the list. KDE counts the interval from the press; the connector counts
   from the first frame iced draws after the press, as iced's mouse events
   carry no time, and tells a double click by a frame it draws at the
-  interval's end. Where the theme states `list.interaction` or
-  `sidebar.interaction`, presses pair as Qt pairs them, whatever they fall
+  interval's end. Where the theme states `list.interaction` `QtItemView` or
+  `sidebar.interaction` `KPageView`, presses pair as Qt pairs them, whatever they fall
   on (probe Q11): a press of the same button as the last press anywhere,
   less than the interval after it and within the theme's
   `timings.double_click_distance_px` of it along each axis (kde-breeze's

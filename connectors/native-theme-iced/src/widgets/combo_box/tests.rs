@@ -13,6 +13,8 @@ use crate::widgets::text_field::tests::{
 };
 
 mod place;
+mod rule;
+mod winui;
 
 const ID: &str = "combo-box";
 

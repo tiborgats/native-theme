@@ -7,6 +7,7 @@ use native_theme::{PartPatch, Preset, ThemeContext, ThemePatch};
 
 use super::*;
 
+mod keys;
 mod typing;
 
 pub(crate) type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -914,7 +915,9 @@ impl clipboard::Clipboard for Clip {
 /// clipboard "CLIP", Ctrl+Insert copies "beta", the text kept; Shift+Insert
 /// replaces it by "CLIP"; Shift+Delete cuts it, "alpha  gamma" and "beta"
 /// on the clipboard. With the caret at 6 and nothing selected Shift+Delete
-/// deletes nothing. (The field has no read-only state.) Under a theme
+/// deletes nothing. (The field has no read-only state.) The same under
+/// `WinUiTextBox` (windows.md E67, which states the three keys; that
+/// nothing selected is not read there, and is as Qt has it). Under a theme
 /// stating no interaction (adwaita) the three are iced's own: Ctrl+Insert
 /// copies nothing.
 #[test]
@@ -957,30 +960,37 @@ fn ctrl_insert_shift_insert_and_shift_delete_copy_paste_and_cut() -> TestResult 
         let values = values.borrow().clone();
         Ok((values, clip.0))
     };
-    let r = kde();
     let beta = Some((6, 10));
     let clip = |text: &str| Some(text.to_owned());
-    assert_eq!(
-        pressed(&r, beta, Named::Insert, ctrl)?,
-        (vec![], clip("beta")),
-        "Ctrl+Insert"
-    );
-    assert_eq!(
-        pressed(&r, beta, Named::Insert, shift)?,
-        (vec!["alpha CLIP gamma".to_owned()], clip("CLIP")),
-        "Shift+Insert"
-    );
-    assert_eq!(
-        pressed(&r, beta, Named::Delete, shift)?,
-        (vec!["alpha  gamma".to_owned()], clip("beta")),
-        "Shift+Delete"
-    );
-    assert_eq!(
-        pressed(&r, None, Named::Delete, shift)?,
-        (vec![], clip("CLIP")),
-        "Shift+Delete, nothing selected"
-    );
-    assert!(captured.get(), "Shift+Delete, nothing selected, taken");
+    let mut windows = kde();
+    windows.input.interaction = Some(native_theme::InputInteraction::WinUiTextBox);
+    for r in [kde(), windows] {
+        let named = r.input.interaction;
+        assert_eq!(
+            pressed(&r, beta, Named::Insert, ctrl)?,
+            (vec![], clip("beta")),
+            "{named:?}: Ctrl+Insert"
+        );
+        assert_eq!(
+            pressed(&r, beta, Named::Insert, shift)?,
+            (vec!["alpha CLIP gamma".to_owned()], clip("CLIP")),
+            "{named:?}: Shift+Insert"
+        );
+        assert_eq!(
+            pressed(&r, beta, Named::Delete, shift)?,
+            (vec!["alpha  gamma".to_owned()], clip("beta")),
+            "{named:?}: Shift+Delete"
+        );
+        assert_eq!(
+            pressed(&r, None, Named::Delete, shift)?,
+            (vec![], clip("CLIP")),
+            "{named:?}: Shift+Delete, nothing selected"
+        );
+        assert!(
+            captured.get(),
+            "{named:?}: Shift+Delete, nothing selected, taken"
+        );
+    }
     let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
     assert_eq!(
         pressed(&adwaita, beta, Named::Insert, ctrl)?,

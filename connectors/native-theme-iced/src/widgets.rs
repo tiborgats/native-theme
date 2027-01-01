@@ -77,6 +77,7 @@ mod text_area;
 mod text_field;
 mod text_line;
 mod tooltip;
+mod typed;
 mod window_states;
 
 pub use crate::paint::part_box;

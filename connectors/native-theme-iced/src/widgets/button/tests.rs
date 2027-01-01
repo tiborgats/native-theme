@@ -14,6 +14,7 @@ use crate::widgets::text_line::TextLines;
 use crate::widgets::text_line::tests::texts;
 use crate::widgets::tool_bar;
 
+mod held;
 mod pressed_toggle;
 mod tool_focus;
 

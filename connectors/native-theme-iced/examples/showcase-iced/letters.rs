@@ -21,7 +21,9 @@ pub const WRAP: &str = "letters-wrap";
 /// What the letters do under `r`, and when their lines show.
 pub fn caption(r: &ResolvedTheme) -> &'static str {
     match r.typography.mnemonic_underline {
-        None => "The theme has no mnemonics: no letter is underlined, and none works a control.",
+        None | Some(MnemonicUnderline::Off) => {
+            "The theme has no mnemonics: no letter is underlined, and none works a control."
+        }
         Some(MnemonicUnderline::WhileAltHeld) => {
             "Hold Alt to see the letters. Alt+S presses Save, Alt+N goes to the field, Alt+D to \
              the box's first control, Alt+W switches Wrap lines."

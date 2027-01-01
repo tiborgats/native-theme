@@ -43,6 +43,7 @@ use super::mark::{MarkPaint, Turn, Written, as_check_box};
 use super::marked::{Marks, Place, TextLook};
 #[cfg(test)]
 use super::marked::{certain_columns, draw_qt_line};
+use super::mnemonic::held::{AltHeld, alt_delay};
 use super::mnemonic::mnemonic_key;
 use super::row::{Dim, menu_row_height, part_opacity, pointed};
 use super::scroll::reaches_disabled;
@@ -54,12 +55,17 @@ use crate::paint::{Look, PenAt, paint_iced_shadow, paint_part, pen_drawn};
 use crate::toolkit::styles::{composite_over, flat_label, in_state, painted};
 use crate::{Mapped, padding_of, radius_of, state_fill_of, state_text_color_of, text_color_of};
 use branches::{Branch, Build, Since, Waited, branch_place};
+use press::Press;
 use scrolled::{Scroll, ScrolledRows, Scrollers};
 use toward::toward;
 
 mod branches;
+mod keys;
+mod lit;
+mod press;
 mod scrolled;
 mod toward;
+mod winui;
 
 /// The padding `iced_aw` gives a menu's panel round its rows where the
 /// application sets none: `Padding::new(5.0)` in `Menu::new` (iced_aw
@@ -353,6 +359,8 @@ pub(crate) struct MenuLook {
     /// When a mnemonic's line shows, `typography.mnemonic_underline`;
     /// mnemonics take no key where unstated.
     mnemonic: Option<native_theme::MnemonicUnderline>,
+    /// How long Alt is held before that line shows ([`alt_delay`]).
+    alt_delay: Option<Duration>,
     /// `layout.popup_placement`: how a menu, a window of its own, is put on
     /// the device grid ([`crate::scale::on_window`]).
     popup_placement: Option<native_theme::PopupPlacement>,
@@ -365,11 +373,17 @@ pub(crate) struct MenuLook {
     /// `menu.interaction` `QMenu`: the bar's and the menus' keys, their
     /// mnemonic letters, the bar's keyboard focus and an empty title held
     /// lit run as KDE's (K555 to K578, K629 to K636, K642); else the menus
-    /// take only what `iced_aw`'s take, its context menu closing at Escape.
+    /// take the keys of [`Self::rule`], and without one only what
+    /// `iced_aw`'s take, its context menu closing at Escape.
     qt_keys: bool,
-    /// `menu.interaction` `GtkPopoverMenu`: the menus stay while the pointer
-    /// is off them, until a press (GN-84.8).
-    gtk_menus: bool,
+    /// `menu.interaction`, whose keys [`keys::act`] has where they are not
+    /// Qt's; under `GtkPopoverMenu` the menus stay while the pointer is off
+    /// them, until a press (GN-84.8).
+    rule: Option<native_theme::MenuInteraction>,
+    /// The rings of a row and of a bar's title that has the focus a key
+    /// gave, under `WinUiMenuFlyout` ([`winui::rings`]); no other rule draws
+    /// one.
+    rings: [Option<crate::RingLook>; 2],
 }
 
 /// A separator's look: its line's colour and height and its margins, top,
@@ -615,6 +629,7 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         submenu_offset: m.submenu_offset,
         rtl,
         mnemonic: r.typography.mnemonic_underline,
+        alt_delay: alt_delay(r),
         popup_placement: r.layout.popup_placement,
         context_menu_dismissal: r.layout.context_menu_dismissal,
         whole_label: matches!(
@@ -622,10 +637,11 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
             Some(native_theme::WholePixelCentring::OddPixelBelow)
         ),
         qt_keys: matches!(m.interaction, Some(native_theme::MenuInteraction::QMenu)),
-        gtk_menus: matches!(
-            m.interaction,
-            Some(native_theme::MenuInteraction::GtkPopoverMenu)
-        ),
+        rule: m.interaction,
+        rings: match m.interaction {
+            Some(native_theme::MenuInteraction::WinUiMenuFlyout) => winui::rings(r)?,
+            _ => [None, None],
+        },
     })
 }
 
@@ -677,15 +693,16 @@ struct Shared {
 /// moved it from where `iced_aw` laid it, whether the menu's panel is
 /// painted yet in the frame, and each entry's item box as laid out and as
 /// drawn, with its menu's depth; and what the bar's overlay tells the rows
-/// of a press and a release ([`Delayed`]): which press is the last, whether
-/// the button is still down, the depth of the menu whose row under the
+/// of a press and a release ([`Delayed`]): the press held ([`Press`]), which
+/// is the menu's own state's, the depth of the menu whose row under the
 /// pointer acts on the release being handed on, and whether a row acted on
 /// it. And which row opened each open submenu, by its menu's depth, while
 /// the overlay asks for it ([`Delayed::opener`]), and of the frame being
 /// drawn the depth of the deepest open menu under the pointer and the row
 /// whose submenu waits to close. And the row the keys made current in each
 /// open menu, by depth, while the keys lead ([`Keyed`]), and the row a key
-/// triggers, by its menu's depth and its index.
+/// triggers, by its menu's depth and its index. And WinUI's focused row
+/// ([`winui`]).
 #[derive(Debug, Default)]
 struct Record {
     /// Whether Alt is held, which shows a mnemonic's line under
@@ -699,13 +716,13 @@ struct Record {
     moves: Vec<Option<Shift>>,
     painted: Vec<bool>,
     items: Vec<Placed>,
-    press: u64,
-    down: bool,
+    press: Press,
     release: Option<usize>,
     acted: bool,
     openers: Option<Vec<(usize, Rectangle)>>,
     pointed: Option<usize>,
     waiting: Option<Rectangle>,
+    focus: Option<winui::FocusedRow>,
 }
 
 /// A bar's [`Record`], shared by its menus and its overlay.
@@ -736,6 +753,11 @@ impl Record {
         self.pointed = laid.iter().rposition(|laid| {
             laid.is_some_and(|(items, _, shift)| cursor.is_over(shift.shown(items)))
         });
+    }
+
+    /// Whether `cursor` is over a row of an open menu, as drawn.
+    fn on_row(&self, cursor: mouse::Cursor) -> bool {
+        self.rows.iter().any(|spot| cursor.is_over(spot.shown))
     }
 
     /// `cursor` where `iced_aw` laid out what is drawn under it: in the
@@ -1304,7 +1326,7 @@ impl<Message> EntryWidget<Message> {
     fn held(&self, state: &RowState) -> bool {
         let shared = self.shared.borrow();
         match &shared.spots {
-            Some(spots) => spots.borrow().down,
+            Some(spots) => spots.borrow().press.is_down(),
             None => state.pressed,
         }
     }
@@ -1325,6 +1347,13 @@ impl<Message> EntryWidget<Message> {
         } else {
             0
         }
+    }
+
+    /// What the row draws of WinUI's focus, where it has it ([`winui`]).
+    fn focus(&self) -> Option<winui::FocusedRow> {
+        let shared = self.shared.borrow();
+        let focus = shared.spots.as_ref()?.borrow().focus;
+        focus.filter(|row| row.at == (shared.depth, self.index))
     }
 
     /// `laid`, a box of the menu as laid out, as last drawn ([`Shift`]);
@@ -1772,7 +1801,7 @@ where
             | Event::Touch(touch::Event::FingerPressed { .. }) => {
                 if over && enabled && on_press.is_some() {
                     state.pressed = true;
-                    state.press = spots.as_ref().map(|spots| spots.borrow().press);
+                    state.press = spots.as_ref().map(|spots| spots.borrow().press.count());
                     shell.capture_event();
                     shell.request_redraw();
                 }
@@ -1781,8 +1810,9 @@ where
                 if let Some(spots) = &spots {
                     let (chosen, held) = {
                         let record = spots.borrow();
-                        let held =
-                            state.pressed && record.down && Some(record.press) == state.press;
+                        let held = state.pressed
+                            && record.press.is_down()
+                            && Some(record.press.count()) == state.press;
                         (record.release == Some(depth), held)
                     };
                     state.pressed = false;
@@ -1949,8 +1979,17 @@ where
                 } else if let Some(row) = state_of::<RowState>(tree) {
                     let elsewhere = self.elsewhere(laid, cursor);
                     let over = cursor.is_over(self.shown(laid_item));
-                    let i = self.state(row, over, elsewhere);
+                    let focus = self.focus();
+                    let i = if focus.is_some_and(|row| row.held) {
+                        2
+                    } else {
+                        self.state(row, over, elsewhere)
+                    };
                     self.draw_row(renderer, i, item, style.text_color, viewport);
+                    if focus.is_some_and(|row| row.ring) {
+                        let [ring, _] = look.rings;
+                        winui::paint_focus(renderer, ring, item, *viewport);
+                    }
                 }
             }
             Drawn::Separator => {
@@ -2348,7 +2387,7 @@ fn title_style(
     let off_pointed = if own {
         let state = pointed(
             WidgetState::DISABLED | WidgetState::HOVER,
-            m.interaction.is_some(),
+            matches!(m.interaction, Some(native_theme::MenuInteraction::QMenu)),
         );
         in_state_of(state, ["menu_bar.item(HOVER|DISABLED).fill"; 2])?
     } else {
@@ -2420,6 +2459,15 @@ fn title_style(
 /// title until another title's menu opens or, once a menu has opened since
 /// the bar opened, Escape clears the bar, as KDE's (K555 to K557). Escape closes a title's open menu and clears the
 /// bar (K556).
+///
+/// Where the theme states `WinUiMenuFlyout` a title opens at the press and
+/// the menus take WinUI's keys (windows.md E50 to E55): one row of the
+/// deepest menu has the focus, which the pointer lights but does not move,
+/// its ring showing once a key gave it; Enter and Space run it as they are
+/// let go; Escape closes one menu, a title's giving its title the focus,
+/// where Left and Right move it and Down, Enter and Space open. A row runs
+/// at the release of a press that began on it. A press outside the menus
+/// closes them, which no row reads.
 ///
 /// From right to left the first title is the rightmost and the rows are
 /// mirrored, a submenu's arrow pointing left. `iced_aw` opens a menu and
@@ -2580,6 +2628,7 @@ where
         spaced(r, &part, home, MenuBar::new(roots))?.style(under_the_titles(style.clone(), row));
     let wait = |ms: Option<u32>| ms.map(|ms| Duration::from_millis(u64::from(ms)));
     let titles = Element::new(Titles {
+        alt_delay: look.alt_delay,
         content: bar.into(),
         open,
         empty,
@@ -2802,7 +2851,7 @@ where
 /// `menu_bar.bar(DISABLED)`, each title in `menu_bar.item(DISABLED)` and
 /// `.item_label(DISABLED)`, else iced's own flat button's, with `HOVER`
 /// beside it under the pointer where the theme states `menu.interaction`
-/// (kde-breeze). It opens no menu and takes no press and no key.
+/// `QMenu` (kde-breeze). It opens no menu and takes no press and no key.
 ///
 /// # Errors
 ///
@@ -2894,6 +2943,7 @@ where
     let bar =
         spaced(r, &part, home, MenuBar::new(roots))?.style(under_the_titles(style.clone(), row));
     let titles = Element::new(Titles {
+        alt_delay: look.alt_delay,
         content: bar.into(),
         open: pointed,
         empty: Vec::new(),
@@ -2982,6 +3032,8 @@ where
 /// one it left ([`Delayed`]). Where not `enabled` it opens nothing, and the
 /// cell holds the title under the pointer as drawn.
 struct Titles<'a, Message, Renderer> {
+    /// [`MenuLook::alt_delay`], a disabled bar's too, whose `look` is none.
+    alt_delay: Option<Duration>,
     content: Element<'a, Message, Theme, Renderer>,
     open: Rc<Cell<Option<usize>>>,
     /// Whether each title, from the bar's left edge, has no entries.
@@ -3048,21 +3100,33 @@ struct Wait {
     others: bool,
     /// Whether Alt is held, which a bar made anew at a view hands its
     /// [`Record`] (kde-more.md K593: the line shows while Alt is held).
-    alt: bool,
+    alt: AltHeld,
     resting: Option<(Rectangle, Option<Instant>)>,
     released: Option<(Rectangle, usize)>,
     left: Option<Closing>,
     pressed: Option<usize>,
+    press: Press,
+    /// Under `WinUiMenuFlyout`, what the menus keep of the focus
+    /// [`Self::keyed`] holds.
+    focused: winui::Focused,
+    /// Under `WinUiMenuFlyout`, the title that has the keyboard focus with
+    /// no menu open (E55).
+    at: Option<usize>,
+    /// Left or Right came to that title, which has no entries (E116), from
+    /// an open menu while another widget holds the focus: the title has the
+    /// keys until one it does not take gives them back.
+    lent: bool,
 }
 
 impl Wait {
     /// A wait with nothing open, the bar's keyboard focus and another
-    /// widget's and Alt's state kept.
+    /// widget's, Alt's state and the press held kept.
     fn kept(&self) -> Self {
         Self {
             focus: self.focus,
             others: self.others,
             alt: self.alt,
+            press: self.press.clone(),
             ..Self::default()
         }
     }
@@ -3191,7 +3255,18 @@ struct Closing {
 /// bar's own state.
 #[derive(Default)]
 struct Disabled {
-    alt: bool,
+    alt: AltHeld,
+}
+
+impl Record {
+    /// Hands the titles and the rows whether Alt counts as held, as their
+    /// bar has it, a frame asked for where that changed.
+    fn set_alt<Message>(&mut self, alt: AltHeld, shell: &mut Shell<'_, Message>) {
+        if self.alt != alt.counts() {
+            self.alt = alt.counts();
+            shell.request_redraw();
+        }
+    }
 }
 
 /// The pointer off an open submenu and the row it opened from: that row, its
@@ -3330,6 +3405,7 @@ where
                     chain: Vec::new(),
                     current: Some(current),
                 }),
+                focused: winui::Focused::by_key(),
                 ..wait.kept()
             };
         }
@@ -3415,10 +3491,16 @@ where
                 let Some(target) = bar_order(index, titles.len(), look.rtl) else {
                     return false;
                 };
+                let lights = matches!(action, Some(MnemonicAction::LightTitle(_)));
+                // WinUI's title without entries opens nothing (E55).
+                if lights && winui::is_rule(&look) {
+                    keep(index);
+                    shell.capture_event();
+                    return true;
+                }
                 if lit != Some(target) {
                     self.switch(tree, target, layout, renderer, clipboard, shell, viewport);
                 }
-                let lights = matches!(action, Some(MnemonicAction::LightTitle(_)));
                 if let Some(wait) = state_mut::<Wait>(tree) {
                     wait.focus = focus || (lit.is_some() && !lights && !wait.others);
                     if lights {
@@ -3465,10 +3547,10 @@ where
     fn diff(&self, tree: &mut Tree) {
         if let Some(wait) = state_mut::<Wait>(tree) {
             self.open.set(wait.title);
-            self.spots.borrow_mut().alt = wait.alt;
+            self.spots.borrow_mut().alt = wait.alt.counts();
         }
         if let Some(disabled) = state_mut::<Disabled>(tree) {
-            self.spots.borrow_mut().alt = disabled.alt;
+            self.spots.borrow_mut().alt = disabled.alt.counts();
         }
         tree.diff_children(std::slice::from_ref(&self.content));
     }
@@ -3511,6 +3593,15 @@ where
                 .as_widget()
                 .draw(child, renderer, theme, style, layout, cursor, viewport);
         }
+        // The title that has the keyboard focus under WinUI's rule.
+        let at = state_of::<Wait>(tree).and_then(|wait| wait.at);
+        if let (None, Some(at), Some(look)) = (self.open.get(), at, &self.look)
+            && let Some(title) =
+                (layout.children().next()).and_then(|titles| titles.children().nth(at))
+        {
+            let [_, ring] = look.rings;
+            winui::paint_focus(renderer, ring, title.bounds(), *viewport);
+        }
     }
 
     fn operate(
@@ -3524,7 +3615,7 @@ where
         // (`super::mnemonic::dispatch`); a disabled bar's take no key
         // (K688 to K690), nor a bar whose theme states no menu model.
         if let (true, Some(look)) = (self.enabled, self.look.as_ref())
-            && look.qt_keys
+            && look.rule.is_some()
             && native_theme::fonts::mnemonic_keys_active(look.mnemonic)
         {
             let lit = state_of::<Wait>(tree).and_then(|wait| wait.title);
@@ -3557,6 +3648,9 @@ where
         }
         if let (Some(held), Some(wait)) = (crate::scale::focus_held(), state_mut::<Wait>(tree)) {
             wait.others = held;
+            if held && !wait.lent && wait.at.take().is_some() {
+                shell.request_redraw();
+            }
         }
         if let Some(target) = state_mut::<Wait>(tree).and_then(|wait| wait.switch.take()) {
             self.switch(tree, target, layout, renderer, clipboard, shell, viewport);
@@ -3569,22 +3663,44 @@ where
             && !cursor.is_over(layout.bounds());
         if closed_focus_lost && let Some(wait) = state_mut::<Wait>(tree) {
             wait.focus = false;
-        }
-        if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
-            if let Some(wait) = state_mut::<Wait>(tree) {
-                wait.alt = modifiers.alt();
-            }
-            if let Some(disabled) = state_mut::<Disabled>(tree) {
-                disabled.alt = modifiers.alt();
-            }
-            let mut record = self.spots.borrow_mut();
-            if record.alt != modifiers.alt() {
-                record.alt = modifiers.alt();
+            if wait.at.take().is_some() {
                 shell.request_redraw();
             }
         }
+        let delay = self.alt_delay;
+        let alt = state_mut::<Wait>(tree).map(|wait| {
+            // The open menus have had the event: a press they closed at is
+            // over too.
+            if press::ends(event) {
+                wait.press.end();
+            }
+            wait.alt.see(event, delay, shell);
+            wait.alt
+        });
+        let alt = alt.or_else(|| {
+            state_mut::<Disabled>(tree).map(|disabled| {
+                disabled.alt.see(event, delay, shell);
+                disabled.alt
+            })
+        });
+        if let Some(alt) = alt {
+            self.spots.borrow_mut().set_alt(alt, shell);
+        }
         let qt_keys = self.look.as_deref().is_some_and(|look| look.qt_keys);
-        if qt_keys && self.mnemonic(tree, event, layout, renderer, clipboard, shell, viewport) {
+        let rule = self.look.as_deref().and_then(|look| look.rule);
+        if rule.is_some()
+            && self.mnemonic(tree, event, layout, renderer, clipboard, shell, viewport)
+        {
+            return;
+        }
+        let winui = self.look.as_deref().is_some_and(winui::is_rule);
+        if winui
+            && self.enabled
+            && self.open.get().is_none()
+            && self.closed(
+                tree, event, layout, cursor, renderer, clipboard, shell, viewport,
+            )
+        {
             return;
         }
         // A closed bar that holds the keyboard focus (K634) keeps a further
@@ -3704,11 +3820,24 @@ where
             let moved = was.is_some()
                 && open.is_some()
                 && matches!(event, Event::Mouse(mouse::Event::CursorMoved { .. }));
+            // WinUI's first row has the focus at every title's opening (E53).
+            let current = (open.filter(|_| was.is_none() || winui))
+                .and_then(|title| self.keys.get(title))
+                .and_then(|entries| keys::current_at_opening(rule, entries));
             if let Some(wait) = state_mut::<Wait>(tree) {
                 *wait = Wait {
                     title: open,
+                    keyed: current.map(|current| Keyed {
+                        chain: Vec::new(),
+                        current: Some(current),
+                    }),
                     menued: bar_open && (wait.menued || open.is_some_and(|title| !empty(title))),
                     focus: wait.focus || moved,
+                    focused: if winui {
+                        winui::Focused::by_pointer()
+                    } else {
+                        winui::Focused::default()
+                    },
                     ..wait.kept()
                 };
             }
@@ -3754,18 +3883,21 @@ where
                 .overlay(child, layout, renderer, viewport, translation)?;
         match (state, &self.look) {
             (tree::State::Some(state), Some(look)) => match state.downcast_mut::<Wait>() {
-                Some(wait) => Some(overlay::Element::new(Box::new(Delayed {
-                    inner,
-                    look: Rc::clone(look),
-                    spots: Rc::clone(&self.spots),
-                    delay: self.delay,
-                    close: self.close,
-                    title: self.open.get(),
-                    open: Rc::clone(&self.open),
-                    keys: Rc::clone(&self.keys),
-                    marks: Rc::clone(&self.marks),
-                    wait,
-                }))),
+                Some(wait) => {
+                    self.spots.borrow_mut().press = wait.press.clone();
+                    Some(overlay::Element::new(Box::new(Delayed {
+                        inner,
+                        look: Rc::clone(look),
+                        spots: Rc::clone(&self.spots),
+                        delay: self.delay,
+                        close: self.close,
+                        title: self.open.get(),
+                        open: Rc::clone(&self.open),
+                        keys: Rc::clone(&self.keys),
+                        marks: Rc::clone(&self.marks),
+                        wait,
+                    })))
+                }
                 None => Some(inner),
             },
             _ => Some(inner),
@@ -4063,7 +4195,12 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         else {
             return false;
         };
-        let Some(title) = self.title.filter(|_| self.look.qt_keys) else {
+        if !self.look.qt_keys {
+            return self.look.rule.is_some_and(|rule| {
+                self.key_by(rule, event, layout, cursor, renderer, clipboard, shell)
+            });
+        }
+        let Some(title) = self.title else {
             return false;
         };
         let letter = mnemonic_key(key, modified_key, *modifiers)
@@ -4377,8 +4514,10 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
     /// a release outside the menus, which reaches the bar alone; under it
     /// and under `GtkPopoverMenu` a
     /// pointer off the menus and the bar reaches none of them, so the menus
-    /// stay until a press closes them, as Qt's and GTK's do; else they reach
-    /// `iced_aw`, which closes the menus 50 pixels off.
+    /// stay until a press closes them, as Qt's and GTK's do; where it states
+    /// `WinUiMenuFlyout` the menus stay too (windows-rows.md W-76); else
+    /// they reach `iced_aw`, which closes the menus 50 pixels off. On a row
+    /// the pointer only lights it is beside the rows ([`lit`]).
     fn handed(
         &mut self,
         event: &Event,
@@ -4395,17 +4534,24 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
             None => None,
         };
         let held = self.holds(event, cursor, shell);
+        let lit_alone = self.lit_alone(event, layout, cursor, renderer, clipboard);
         let laid = self.back(cursor);
+        let winui = winui::is_rule(&self.look);
         let Some((close, left)) = left else {
             self.wait.left = None;
+            if let Some(beside) = lit_alone {
+                return beside;
+            }
             // A press off GTK's menus closes them, through `iced_aw`.
             let pressed = matches!(
                 event,
                 Event::Mouse(mouse::Event::ButtonPressed(_) | mouse::Event::ButtonReleased(_))
                     | Event::Touch(_)
             );
-            let stay = self.look.qt_keys || (self.look.gtk_menus && !pressed);
-            let away = stay && self.close.is_some() && self.off_menus(layout, cursor);
+            let gtk = self.look.rule == Some(native_theme::MenuInteraction::GtkPopoverMenu);
+            let stay = self.look.qt_keys || (gtk && !pressed);
+            let keeps = winui || (stay && self.close.is_some());
+            let away = keeps && self.off_menus(layout, cursor);
             return if held || away {
                 mouse::Cursor::Unavailable
             } else {
@@ -4416,14 +4562,14 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         let opens = {
             let record = self.spots.borrow();
             let spot = record.rows.iter().rev().find(|spot| on(spot.shown));
-            spot.is_some_and(|spot| spot.submenu)
+            spot.is_some_and(|spot| spot.submenu) && lit_alone.is_none()
         };
         let aside = left.aside.map_or(laid, mouse::Cursor::Available);
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(_))
             | Event::Touch(touch::Event::FingerPressed { .. }) => laid,
             Event::Mouse(mouse::Event::ButtonReleased(_)) if left.outside => {
-                if self.look.qt_keys && self.off_menus(layout, cursor) {
+                if (self.look.qt_keys || winui) && self.off_menus(layout, cursor) {
                     mouse::Cursor::Unavailable
                 } else {
                     laid
@@ -4598,11 +4744,18 @@ where
             record.rows.clear();
             record.items.clear();
             record.waiting = self.wait.left.map(|left| left.opener);
-            record.keyed = (self.wait.keyed.as_ref()).map(|keyed| {
-                (keyed.chain.iter().copied().map(Some))
-                    .chain([keyed.current])
-                    .collect()
-            });
+            let keyed = self.wait.keyed.as_ref();
+            if winui::is_rule(&self.look) {
+                let focused = self.wait.focused;
+                record.focus =
+                    keyed.and_then(|keyed| focused.row(keyed.chain.len(), keyed.current));
+            } else {
+                record.keyed = keyed.map(|keyed| {
+                    (keyed.chain.iter().copied().map(Some))
+                        .chain([keyed.current])
+                        .collect()
+                });
+            }
             record.lay(open_menus(layout), &self.look, cursor);
         }
         self.inner
@@ -4634,14 +4787,8 @@ where
     ) {
         // Alt held shows the mnemonics' line under `WhileAltHeld`; the open
         // menus may take the change before the bar sees it.
-        if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
-            self.wait.alt = modifiers.alt();
-            let mut record = self.spots.borrow_mut();
-            if record.alt != modifiers.alt() {
-                record.alt = modifiers.alt();
-                shell.request_redraw();
-            }
-        }
+        self.wait.alt.see(event, self.look.alt_delay, shell);
+        self.spots.borrow_mut().set_alt(self.wait.alt, shell);
         // A title a key moved the bar to opens at the next event the bar is
         // handed ([`Titles::switch`]); a key before it is lost.
         if self.wait.switch.is_some() {
@@ -4651,18 +4798,45 @@ where
             return;
         }
         // The pointer, moved, pressed or scrolled, leads again.
-        let pointer = matches!(event, Event::Mouse(_) | Event::Touch(_));
-        if pointer && self.wait.keyed.take().is_some() {
+        let on_row = self.spots.borrow().on_row(cursor);
+        let pointer = keys::pointer_leads(self.look.rule, event, on_row);
+        let winui = winui::is_rule(&self.look);
+        if winui {
+            // WinUI's focused row stays under the pointer's moves ([`winui`]).
+            self.wait.focused.apart |= pointer;
+            let asks = matches!(
+                event,
+                Event::Window(window::Event::RedrawRequested(_))
+                    | Event::Keyboard(keyboard::Event::KeyPressed { .. })
+            );
+            if asks && self.wait.focused.apart {
+                self.refocus(layout, renderer, clipboard);
+            }
+            if self.let_go(event, layout, cursor, renderer, clipboard, shell) {
+                return;
+            }
+        } else if pointer && self.wait.keyed.take().is_some() {
             shell.request_redraw();
         }
         if self.key(event, layout, cursor, renderer, clipboard, shell) {
             return;
         }
+        // `iced_aw` uses up every event its menus are handed without the
+        // pointer, which a shortcut the keys' rule lets go on is not.
+        if !self.look.qt_keys
+            && self.look.rule.is_some()
+            && crate::widgets::typed::is_shortcut(event)
+        {
+            return;
+        }
         // Where the theme states `menu.interaction` `QMenu`, a release acts
-        // or closes as [`Record::release`] says; else a row acts as
-        // `iced_aw`'s, at a release over the row the press went down on.
+        // or closes as [`Record::release`] says, where it states
+        // `WinUiMenuFlyout` as [`Record::press_on_row`] does; else a row acts
+        // as `iced_aw`'s, at a release over the row the press went down on.
         let release = if self.look.qt_keys {
             self.release(event, cursor)
+        } else if winui {
+            self.spots.borrow_mut().press_on_row(event, cursor)
         } else {
             Release::Keep
         };
@@ -4675,8 +4849,10 @@ where
         // them open while the pointer is within its safe margin of them.
         // A bar open with no
         // menu, its title one with no entries, stays open as KDE's (K555 to
-        // K557; [`Titles`]).
-        let pressed_outside = self.look.qt_keys
+        // K557; [`Titles`]). Under `WinUiMenuFlyout` the press closes them in
+        // the same way, which no row reads: `iced_aw` would close them at a
+        // release there, which leaves them open (W-76).
+        let pressed_outside = (self.look.qt_keys || winui)
             && matches!(
                 event,
                 Event::Mouse(mouse::Event::ButtonPressed(_))
@@ -4702,7 +4878,7 @@ where
             return;
         }
         // While the keys lead, the pointer at rest opens and closes nothing.
-        if self.wait.keyed.is_some() {
+        if self.wait.keyed.is_some() && !self.wait.focused.apart {
             self.inner.as_overlay_mut().update(
                 event,
                 layout,
@@ -4720,8 +4896,7 @@ where
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                     | Event::Touch(touch::Event::FingerPressed { .. })
             ) {
-                record.press = record.press.wrapping_add(1);
-                record.down = true;
+                record.press.begin();
                 // The row under the pointer is drawn pressed, also where
                 // `iced_aw` hands it no press.
                 shell.request_redraw();
@@ -4745,7 +4920,7 @@ where
                         touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. }
                     )
             ) {
-                record.down = false;
+                record.press.end();
                 shell.request_redraw();
             }
             std::mem::take(&mut record.acted)
@@ -4841,7 +5016,8 @@ where
 /// A row with a submenu opens it beside the row, as in a [`bar`]'s menu, and
 /// publishes nothing, a message of its own neither: under the pointer
 /// `timings.menu_hover_open_ms` after it came to rest on the row, at once
-/// where the theme states none and at a press; by Return, by its letter and
+/// where the theme states none, but under `menu.interaction`
+/// `GtkPopoverMenu` not at all then (GN-27), and at a press; by Return, by its letter and
 /// by the arrow towards it with its first row current. The submenu stays
 /// `timings.menu_hover_close_ms` after the pointer went elsewhere, unless it
 /// reached the submenu or came back to the row; where the theme states none
@@ -4870,9 +5046,10 @@ pub struct Context<'a, Message, Renderer> {
     keys: Rc<[KeyEntry]>,
     titles: Rc<[MnemonicItem]>,
     id: Option<widget::Id>,
-    /// The theme states Qt's item view model (`list.interaction`
-    /// `QtItemView`), whose view chooses a row at a right press before the
-    /// context menu opens (kde-more.md K300).
+    /// The theme states an item view that takes the right press before the
+    /// context menu opens (`list.interaction`): `QtItemView`, which chooses
+    /// the row under it (kde-more.md K300), or `WinUiListView`, which gives
+    /// it the focus (windows.md E40).
     item_view: bool,
     /// Set while the press that opens the menu goes to the underlay
     /// ([`Uncaptured`]).
@@ -4966,7 +5143,13 @@ where
         keys: keys.into(),
         titles: titles.into(),
         id: None,
-        item_view: r.list.interaction == Some(native_theme::ListInteraction::QtItemView),
+        item_view: matches!(
+            r.list.interaction,
+            Some(
+                native_theme::ListInteraction::QtItemView
+                    | native_theme::ListInteraction::WinUiListView
+            )
+        ),
         opening,
         scroll,
     })
@@ -5242,7 +5425,8 @@ struct ContextWait {
     open: bool,
     keyed: Option<Option<usize>>,
     pressed: Option<usize>,
-    alt: bool,
+    press: Press,
+    alt: AltHeld,
     at: Point,
     /// Where the window last saw the pointer, in the window.
     seen: Option<Point>,
@@ -5268,11 +5452,14 @@ struct ContextWait {
     /// The entries the rows above are rows of, by which the next view's are
     /// told from others that took their places ([`Self::keep`]).
     keys: Option<Rc<[KeyEntry]>>,
+    /// Under `WinUiMenuFlyout`, what the menu keeps of the focus
+    /// [`Self::keyed`] holds.
+    focused: winui::Focused,
 }
 
 impl ContextWait {
-    /// The wait of a closed menu, Alt and the pointer as they are; the
-    /// item view under the menu told of the close where it asked to be
+    /// The wait of a closed menu, Alt, the pointer and the press held as
+    /// they are; the item view under the menu told of the close where it asked to be
     /// ([`Self::on_close`]).
     fn closed(&self) -> Self {
         if let Some(closed) = &self.on_close {
@@ -5280,6 +5467,7 @@ impl ContextWait {
         }
         Self {
             alt: self.alt,
+            press: self.press.clone(),
             seen: self.seen,
             ..Self::default()
         }
@@ -5414,15 +5602,18 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
-        let menu_key = crate::scale::is_menu_key(event);
+        let menu_key = crate::scale::asks_for_menu(event);
         if menu_key {
             let _ = crate::scale::take_menu_key_at();
             let _ = crate::scale::take_menu_key_closing();
         }
+        let mut open = false;
         if let Some(wait) = state_mut::<ContextWait>(tree) {
-            if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
-                wait.alt = modifiers.alt();
+            open = wait.open;
+            if press::ends(event) {
+                wait.press.end();
             }
+            wait.alt.see(event, self.look.alt_delay, shell);
             if let Event::Mouse(mouse::Event::CursorMoved { position }) = event {
                 wait.seen = Some(*position);
             }
@@ -5432,15 +5623,30 @@ where
                 && cursor.is_over(layout.bounds())
             {
                 // The press that opens the menu reaches the underlay as one
-                // no widget took, where the theme states Qt's item view,
-                // whose view chooses the row under it first (K300).
+                // no widget took, where the theme states an item view that
+                // takes the row under it first ([`Self::item_view`]).
                 self.opening.set(self.item_view && !wait.open);
                 *wait = ContextWait {
                     open: !wait.open,
+                    keyed: (!wait.open)
+                        .then(|| keys::current_at_opening(self.look.rule, &self.keys))
+                        .flatten()
+                        .map(Some),
+                    focused: if winui::is_rule(&self.look) {
+                        winui::Focused::by_pointer()
+                    } else {
+                        winui::Focused::default()
+                    },
                     at: cursor.position().unwrap_or_default(),
                     ..wait.closed()
                 };
             }
+        }
+        // A key the open menu leaves to the application, a shortcut, is not
+        // the underlay's: it goes on untaken.
+        let pressed_key = matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. }));
+        if open && pressed_key && self.look.rule.is_some() {
+            return;
         }
         if let Some(child) = tree.children.first_mut() {
             self.inner.as_widget_mut().update(
@@ -5449,7 +5655,8 @@ where
         }
         self.opening.set(false);
         // The Menu key a list or table under it took (`list.interaction`
-        // `QtItemView`, kde-more.md K1185, K1218): the menu opened at the
+        // `QtItemView`, kde-more.md K1185, K1218), or `WinUiListView`'s
+        // Shift+F10 or Menu key's release (windows.md E44): the menu opened at the
         // point the view states, its current item's centre, also out of view, or
         // its middle, by a press of the right button there, as `iced_aw`
         // opens it, the press kept inside the bounds `iced_aw` opens at and
@@ -5467,6 +5674,8 @@ where
             Some(wait) if !wait.open => {
                 *wait = ContextWait {
                     open: true,
+                    keyed: keys::current_at_opening(self.look.rule, &self.keys).map(Some),
+                    focused: winui::Focused::by_key(),
                     at,
                     by_key: Some(wait.seen),
                     on_close: crate::scale::take_menu_key_closing(),
@@ -5530,6 +5739,7 @@ where
         };
         match state.downcast_mut::<ContextWait>() {
             Some(wait) if wait.open => {
+                self.spots.borrow_mut().press = wait.press.clone();
                 if let Ok(mut scroll) = self.scroll.try_borrow_mut() {
                     scroll.clone_from(&wait.scroll);
                 }
@@ -5883,7 +6093,8 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
                 }
             }
         }
-        let opens = spot
+        let lit_alone = lit::is_rule(&self.look, self.delay) && !pressed;
+        let opens = (spot.filter(|_| !lit_alone))
             .filter(|spot| spot.submenu && !on_opener)
             .map(|spot| (spot.depth, spot.index));
         if let Some(row) = opens {
@@ -6144,10 +6355,16 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
         // (iced_aw 0.14.1 `src/widget/overlay/context_menu.rs`, `update`):
         // every Escape closes it here, so that the open state kept in
         // `ContextWait` and `iced_aw`'s stay one (review 41, M1); but that
-        // a plain one closes the deepest submenu alone under KDE's keys.
+        // a plain one closes the deepest submenu alone under KDE's keys and
+        // WinUI's (windows.md E52).
         if *key == keyboard::Key::Named(Named::Escape) {
-            if self.look.qt_keys && modifiers.is_empty() && !self.wait.branches.is_empty() {
+            let winui = winui::is_rule(&self.look);
+            let one = (self.look.qt_keys || winui) && modifiers.is_empty();
+            if one && !self.wait.branches.is_empty() {
                 self.close_deepest(shell);
+                if winui {
+                    self.wait.focused = winui::Focused::by_key();
+                }
                 shell.capture_event();
             } else {
                 self.close_all(layout, cursor, renderer, clipboard, shell);
@@ -6155,7 +6372,9 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
             return true;
         }
         if !self.look.qt_keys {
-            return false;
+            return self.look.rule.is_some_and(|rule| {
+                self.key_by(rule, event, layout, cursor, renderer, clipboard, shell)
+            });
         }
         let mnemonic = mnemonic_key(key, modified_key, *modifiers)
             .filter(|_| fonts::mnemonic_keys_active(self.look.mnemonic));
@@ -6341,12 +6560,17 @@ where
                 let row = self.wait.branches.get(depth)?.row;
                 self.row_box(layout, depth, row)
             });
-            record.alt = self.wait.alt;
-            record.keyed = self.wait.keyed.map(|current| {
-                (self.wait.branches.iter().map(|branch| Some(branch.row)))
-                    .chain([current])
-                    .collect()
-            });
+            record.alt = self.wait.alt.counts();
+            if winui::is_rule(&self.look) {
+                let depth = self.wait.branches.len();
+                record.focus = self.wait.focused.row(depth, self.wait.keyed.flatten());
+            } else {
+                record.keyed = self.wait.keyed.map(|current| {
+                    (self.wait.branches.iter().map(|branch| Some(branch.row)))
+                        .chain([current])
+                        .collect()
+                });
+            }
             record.lay(self.items(layout), &self.look, cursor);
         }
         self.inner
@@ -6400,15 +6624,22 @@ where
         clipboard: &mut dyn Clipboard,
         shell: &mut Shell<'_, Message>,
     ) {
-        if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event
-            && self.wait.alt != modifiers.alt()
-        {
-            self.wait.alt = modifiers.alt();
+        let before = self.wait.alt.counts();
+        self.wait.alt.see(event, self.look.alt_delay, shell);
+        if self.wait.alt.counts() != before {
             shell.request_redraw();
         }
         // The pointer, moved, pressed or scrolled, leads again.
-        let pointer = matches!(event, Event::Mouse(_) | Event::Touch(_));
-        if pointer && self.wait.keyed.take().is_some() {
+        let on_row = self.spots.borrow().on_row(cursor);
+        let pointer = keys::pointer_leads(self.look.rule, event, on_row);
+        let winui = winui::is_rule(&self.look);
+        if winui {
+            // WinUI's focused row stays under the pointer's moves ([`winui`]).
+            self.wait.focused.apart |= pointer;
+            if self.let_go(event, layout, cursor, renderer, clipboard, shell) {
+                return;
+            }
+        } else if pointer && self.wait.keyed.take().is_some() {
             shell.request_redraw();
         }
         if self.key(event, layout, cursor, renderer, clipboard, shell) {
@@ -6450,8 +6681,12 @@ where
             return;
         }
         // While the keys lead, the pointer at rest opens and closes nothing.
-        if self.wait.keyed.is_none() {
+        if self.wait.keyed.is_none() || self.wait.focused.apart {
+            let was: Vec<usize> = self.wait.branches.iter().map(|branch| branch.row).collect();
             self.follow(event, pointed, layout, cursor, shell);
+            if winui {
+                self.refocus(&was);
+            }
         }
         // A press or a release on a scroller of a menu cut to its window
         // goes to no row and keeps the menu open.
@@ -6461,12 +6696,16 @@ where
         ) && self.on_scroller(cursor)
         {
             self.wait.pressed = None;
-            self.spots.borrow_mut().down = false;
+            self.wait.press.end();
             shell.request_redraw();
             shell.capture_event();
             return;
         }
-        let release = (self.spots.borrow()).release(&mut self.wait.pressed, event, cursor);
+        let release = if winui {
+            self.spots.borrow_mut().press_on_row(event, cursor)
+        } else {
+            (self.spots.borrow()).release(&mut self.wait.pressed, event, cursor)
+        };
         let left_release = matches!(
             event,
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
@@ -6479,7 +6718,7 @@ where
             && release == Release::Keep
             && self.spots.borrow().menus.iter().any(Option::is_some)
         {
-            self.spots.borrow_mut().down = false;
+            self.wait.press.end();
             shell.request_redraw();
             shell.capture_event();
             return;
@@ -6487,7 +6726,7 @@ where
         // One that closes the menus over a submenu, which `iced_aw`, which
         // would close its own, does not get.
         if left_release && release == Release::Close && on_branch {
-            self.spots.borrow_mut().down = false;
+            self.wait.press.end();
             self.close_all(layout, cursor, renderer, clipboard, shell);
             return;
         }
@@ -6498,8 +6737,7 @@ where
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                     | Event::Touch(touch::Event::FingerPressed { .. })
             ) {
-                record.press = record.press.wrapping_add(1);
-                record.down = true;
+                record.press.begin();
                 shell.request_redraw();
             }
             record.release = match release {
@@ -6528,7 +6766,7 @@ where
                     )
                 )
             {
-                record.down = false;
+                record.press.end();
                 shell.request_redraw();
             }
             std::mem::take(&mut record.acted)

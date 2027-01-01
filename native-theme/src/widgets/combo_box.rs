@@ -198,12 +198,23 @@ pub enum ComboBoxInteraction {
     ///   that begins so, the added part selected. Enter takes the text,
     ///   Escape brings back the value, Tab takes the text and goes on. Left,
     ///   Right, Home, End and Space are the text's.
-    /// * **Open** (E59): Up, Down, Home, End and the page keys move the
-    ///   focused row, and the choice waits. Enter and Space choose the row
-    ///   and close the list. Escape, F4, Alt+Up and Alt+Down close it;
-    ///   Escape brings back the row chosen at the opening. Tab closes it and
-    ///   goes on. Left and Right are taken and do nothing. Ctrl with Enter
-    ///   or Space on the chosen row clears the choice.
+    /// * **Open and plain** (E59, E103, E105): Up, Down, Home, End and the
+    ///   page keys move the focused row, and the choice waits. Enter and
+    ///   Space choose the row and close the list, and they alone take the
+    ///   focused row: F4 without a modifier, Alt+Up and Alt+Down close it
+    ///   and leave the choice, and so does Tab, which goes on. Escape closes
+    ///   it and brings back the row chosen at the opening. Typed letters
+    ///   choose at once the next row that begins with them, from the chosen
+    ///   row, not the focused one, the word as above; the list stays open
+    ///   and the focus goes to that row, scrolled into view. Left and Right
+    ///   are taken and do nothing. Ctrl with Enter or Space on the chosen
+    ///   row clears the choice.
+    /// * **Open and editable** (E104, E106): Up and Down, with Alt or
+    ///   without, move the focused row and write it into the text. F4, Tab
+    ///   and Enter close the list and take the row moved to or typed; a text
+    ///   that is no row goes to the application. Escape brings back the row
+    ///   and the text of the opening. Letters go into the text, completed as
+    ///   above, the matching row marked and scrolled into view.
     /// * **The pointer** (E60) opens the list at the button's release, over
     ///   the box alone (W-91), an editable box's only from its arrow, which
     ///   closes it too. As it opens the chosen row is focused, the first
@@ -215,9 +226,8 @@ pub enum ComboBoxInteraction {
     ///   next or the previous row; over one without the focus it scrolls
     ///   what is round it. On the open list it scrolls nothing outside.
     ///
-    /// Not read: typed letters on the open list, the page keys in an
-    /// editable box, whether F4, Alt+Up, Alt+Down and Tab choose the focused
-    /// row as they close the list.
+    /// Not read: the page keys in an editable box, Up on a closed box with
+    /// no row chosen, where the caret stands in a text a key wrote.
     WinUiComboBox,
 }
 

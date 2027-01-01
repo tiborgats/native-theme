@@ -2,17 +2,24 @@
 //! the arrow's column at its end and [`super::DropDown`]'s list under it
 //! (spec I8).
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use iced_core::layout::{self, Layout};
 use iced_core::renderer;
 use iced_core::text;
+use iced_core::time::Instant;
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
     Clipboard, Element, Event, Length, Padding, Rectangle, Shell, Size, Theme, Vector, Widget,
     keyboard, mouse, overlay, svg, touch, window,
 };
-use iced_widget::text_input;
+use iced_widget::text_input::{self, Value, cursor};
 use native_theme::{ResolvedTheme, WidgetState};
 
+use super::drop_down::edit::{Draft, Edit};
+use super::drop_down::rule::Rule;
+use super::drop_down::winui::{self, OnClosed};
 use super::drop_down::{
     DropDownLook, ListKeys, ListOverlay, ListState, Swatches, draw_arrow, drop_down_look, field_in,
     field_margin, moved, row_for_key, text_size,
@@ -50,7 +57,9 @@ mod tests;
 /// draws it.
 ///
 /// It shows the rows the application passes and filters nothing: an
-/// application that filters passes the matching rows. Where the theme
+/// application that filters passes the rows that match the text
+/// [`Self::on_input`] tells, and every row again once an option is taken or
+/// that text is the chosen option's, which Escape brings back. Where the theme
 /// states `combo_box.interaction` `QComboBox`, typing, Alt+Down, F4 and a
 /// press on the arrow's column open the list, a press on the column closes
 /// it; closed, Up, Down, Page Up and Page Down choose another option
@@ -59,7 +68,26 @@ mod tests;
 /// still pass on to the window where `combo_box.list_enter_reaches_parent`
 /// is true) and Escape closes the list; Space, Home,
 /// End and letters stay the field's, and Enter and Return pass on to the
-/// window while it is closed. Where it states none, the list shows as
+/// window while it is closed. Under `NsPopUpButton`, AppKit's editable box,
+/// Down and a press on the column open it, Alt+Down and typing do not;
+/// while it is open Down and Up move its current row, stopping at the ends,
+/// Enter takes it and Escape closes the list. Under `WinUiComboBox` Down and
+/// Up, with Alt or without, and F4 open it, and so does a click on the
+/// column, and typing does not: it completes the text with the first option
+/// that begins so, the added part selected. Enter takes the option the text
+/// is, Escape brings back the text last taken, or the one at the focus, and
+/// Tab takes the option and goes on, as does every other loss of the focus,
+/// the window's own aside; a text that is no option stays the application's,
+/// told by [`Self::on_input`] alone, and an empty one gives way to the one
+/// last taken. While the list is open Down and Up, with
+/// Alt or without, write the row they move to into the text, Enter, F4 and
+/// Tab close the list and take the option the text is, and Escape closes it
+/// and brings back the text last taken. Another text written in the place of
+/// the one there is selected whole. What is completed or moved to
+/// stands in the field alone, the application hearing of what is typed and,
+/// by `on_select`, of the option taken. With the pointer over the closed
+/// box that has the focus the wheel chooses another option. Where it states
+/// none, or `GtkDropDown`, which has no editable box, the list shows as
 /// iced's own `ComboBox`'s: while the field holds the focus and it has
 /// options, through a press on the field or the column and the window's
 /// loss of the focus; it closes when the options become none; taking a row
@@ -73,6 +101,7 @@ where
     Renderer: text::Renderer,
 {
     field: Box<TextField<'a, Message, Renderer>>,
+    value: String,
     options: &'a [T],
     texts: Vec<String>,
     selected: Option<usize>,
@@ -145,6 +174,7 @@ where
         };
         Ok(Self {
             selected: texts.iter().position(|text| text == value),
+            value: value.to_owned(),
             texts,
             field: Box::new(field),
             options,
@@ -159,8 +189,8 @@ where
         })
     }
 
-    /// The message a change of the text sends; a combo box without one is
-    /// disabled.
+    /// The message a text typed sends, and one that Escape brings back under
+    /// `WinUiComboBox`; a combo box without one is disabled.
     #[must_use]
     pub fn on_input(mut self, on_input: impl Fn(String) -> Message + 'a) -> Self {
         self.on_input = Some(Box::new(on_input));
@@ -209,8 +239,24 @@ where
         }
         field = field.padding(self.padding);
         let enabled = self.on_input.is_some();
-        if let Some(on_input) = self.on_input {
-            field = field.on_input(on_input);
+        let mut edited = None;
+        match self.on_input {
+            Some(on_input) if self.look.rule_of(ListKeys::Arrows) == Some(Rule::Win) => {
+                let on_input: Rc<dyn Fn(String) -> Message + 'a> = Rc::from(on_input);
+                let typed = Rc::new(RefCell::new(None));
+                let (inner, text) = (Rc::clone(&on_input), Rc::clone(&typed));
+                field = field.on_input(move |now| {
+                    *text.borrow_mut() = Some(now.clone());
+                    inner(now)
+                });
+                edited = Some(Edited {
+                    on_input,
+                    typed,
+                    value: self.value,
+                });
+            }
+            Some(on_input) => field = field.on_input(on_input),
+            None => {}
         }
         if let Some(width) = self.width {
             field = field.width(width);
@@ -225,10 +271,20 @@ where
             selected: self.selected,
             on_select: self.on_select,
             enabled,
+            edited,
             font: self.font,
             look: self.look,
         }
     }
+}
+
+/// The text of a box whose keys write it: under WinUI's rule.
+struct Edited<'a, Message> {
+    on_input: Rc<dyn Fn(String) -> Message + 'a>,
+    /// The text the field last told a change to.
+    typed: Rc<RefCell<Option<String>>>,
+    /// The application's text; the field may show another ([`Draft`]).
+    value: String,
 }
 
 /// A [`ComboBox`] with its settings in its field.
@@ -242,6 +298,7 @@ where
     selected: Option<usize>,
     on_select: Box<dyn Fn(T) -> Message + 'a>,
     enabled: bool,
+    edited: Option<Edited<'a, Message>>,
     font: Option<Renderer::Font>,
     look: Box<DropDownLook>,
 }
@@ -249,6 +306,11 @@ where
 /// The combo box's own state; the field's is its child's.
 struct State<P: text::Paragraph> {
     list: ListState<P>,
+    /// The field's text under WinUI's rule.
+    draft: Draft,
+    /// Whether the left button went down on the arrow's column, where its
+    /// release opens the list.
+    pressed: bool,
     /// Whether the pointer is on the arrow's column.
     on_column: bool,
     /// The arrow's fades.
@@ -281,11 +343,34 @@ where
         }
     }
 
-    fn open(&self, list: &mut ListState<Renderer::Paragraph>, renderer: &Renderer) {
+    /// The text under WinUI's rule, its state `draft`.
+    fn edit<'s>(&'s mut self, draft: &'s mut Draft) -> Option<Edit<'s, T, Message>> {
+        let edited = self.edited.as_mut()?;
+        Some(Edit {
+            draft,
+            value: &mut edited.value,
+            options: self.options,
+            texts: &self.texts,
+            on_select: &*self.on_select,
+            on_input: &*edited.on_input,
+        })
+    }
+
+    fn open(&mut self, state: &mut State<Renderer::Paragraph>, renderer: &Renderer)
+    where
+        T: Clone,
+    {
         let size = self.row_size(renderer);
         let line = self.look.row_line(size);
-        list.open_on(
-            self.selected,
+        let mut selected = self.selected;
+        if let Some(edit) = self.edit(&mut state.draft) {
+            selected = edit.row();
+        }
+        state.list.open_on(
+            match self.look.rule_of(ListKeys::Arrows) {
+                Some(rule) => rule.current_at_opening(selected),
+                None => selected,
+            },
             &self.texts,
             self.font_of(renderer),
             size,
@@ -304,6 +389,137 @@ fn edit_line(height: f32, padding: Padding, own: Option<f32>) -> Option<f32> {
     let slack = height.abs() * 4.0 * f32::EPSILON;
     let holds = own.is_none_or(|own| line + slack >= own);
     (line.is_finite() && line > 0.0 && holds).then_some(line)
+}
+
+/// A typed text completed by a row (E58).
+struct Completed {
+    row: usize,
+    /// The added part, in graphemes of the row's text.
+    from: usize,
+    to: usize,
+}
+
+impl<T, Message, Renderer> Combo<'_, T, Message, Renderer>
+where
+    T: Clone,
+    Renderer: text::Renderer,
+    Renderer::Paragraph: 'static,
+{
+    /// Takes in, under WinUI's rule, what the focus and the open list did to
+    /// the text in the combo box's `tree`. The focus lost takes the text,
+    /// which `shell` hears of; without one the next event does it.
+    fn settle(&mut self, tree: &mut Tree, shell: Option<&mut Shell<'_, Message>>) {
+        let focused = field_focused::<Renderer::Paragraph>(tree);
+        let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) else {
+            return;
+        };
+        if self.edited.is_none() {
+            state.draft = Draft::default();
+        }
+        let Some(mut edit) = self.edit(&mut state.draft) else {
+            return;
+        };
+        if focused {
+            edit.enter();
+        } else if let Some(shell) = shell {
+            edit.leave(shell);
+        }
+        if state.draft.take_selects()
+            && let Some(input) = input_in::<Renderer::Paragraph>(tree)
+        {
+            input.select_all();
+        }
+    }
+
+    /// What `event` does to the text of a closed box under WinUI's rule
+    /// (E58): Enter and Tab take the option the changed text is, Enter's then
+    /// used up, Escape brings back the text last taken. Whether the field is
+    /// not to have the key: iced's gives the focus up at Escape.
+    fn text_key(&mut self, tree: &mut Tree, event: &Event, shell: &mut Shell<'_, Message>) -> bool {
+        use keyboard::key::Named;
+        let Event::Keyboard(keyboard::Event::KeyPressed {
+            key: keyboard::Key::Named(named),
+            modifiers,
+            ..
+        }) = event
+        else {
+            return false;
+        };
+        if shell.is_event_captured() || !field_focused::<Renderer::Paragraph>(tree) {
+            return false;
+        }
+        let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) else {
+            return false;
+        };
+        if state.list.open {
+            return false;
+        }
+        let Some(mut edit) = self.edit(&mut state.draft) else {
+            return false;
+        };
+        let changed = edit.is_changed();
+        let plain = modifiers.is_empty();
+        let kept = match named {
+            Named::Escape if plain => {
+                if changed {
+                    edit.bring_back(shell);
+                    shell.capture_event();
+                }
+                true
+            }
+            Named::Enter | Named::Tab
+                if changed
+                    && (plain
+                        || (*named == Named::Tab && *modifiers == keyboard::Modifiers::SHIFT)) =>
+            {
+                let used = edit.take(shell) && *named == Named::Enter;
+                if used {
+                    shell.capture_event();
+                }
+                used
+            }
+            _ => false,
+        };
+        self.settle(tree, None);
+        kept
+    }
+
+    /// The row that completes `typed`, the text `event` typed into the field
+    /// in `field`, wherever its caret is (windows.md E123).
+    fn completed(&self, field: &Tree, event: &Event, typed: &str) -> Option<Completed> {
+        let Event::Keyboard(keyboard::Event::KeyPressed {
+            text: Some(letters),
+            modifiers,
+            ..
+        }) = event
+        else {
+            return None;
+        };
+        // Ctrl with Alt is AltGr, which types.
+        let shortcut = modifiers.logo() || (modifiers.control() && !modifiers.alt());
+        if shortcut || letters.chars().any(char::is_control) {
+            return None;
+        }
+        let value = Value::new(typed);
+        let (_, caret) = input_of::<Renderer::Paragraph>(field)?;
+        let cursor::State::Index(at) = caret.state(&value) else {
+            return None;
+        };
+        let row = winui::completing(&self.texts, typed)?;
+        Some(Completed {
+            row,
+            from: at,
+            to: Value::new(self.texts.get(row)?).len(),
+        })
+    }
+}
+
+/// iced's field in `tree`, the combo box's.
+fn input_in<P: text::Paragraph + 'static>(tree: &mut Tree) -> Option<&mut text_input::State<P>> {
+    tree.children
+        .first_mut()
+        .and_then(|field| field.children.first_mut())
+        .and_then(state_mut::<text_input::State<P>>)
 }
 
 /// Whether the field in `tree`, the combo box's, holds the focus.
@@ -327,6 +543,8 @@ where
     fn state(&self) -> tree::State {
         tree::State::new(State::<Renderer::Paragraph> {
             list: ListState::new(),
+            draft: Draft::default(),
+            pressed: false,
             on_column: false,
             arrow: Fades::default(),
         })
@@ -353,6 +571,17 @@ where
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
+        if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree)
+            && let Some(mut edit) = self.edit(&mut state.draft)
+        {
+            let moved = edit.sync();
+            if let Some(row) = moved.filter(|_| state.list.open) {
+                state.list.go_to(row);
+            }
+            if self.field.value().to_string() != state.draft.text() {
+                self.field.set_value(state.draft.text());
+            }
+        }
         let Some(child) = tree.children.first_mut() else {
             return layout::Node::new(Size::ZERO);
         };
@@ -390,6 +619,9 @@ where
         };
         let column = self.look.edit_column_in(bounds, size);
         let on_column = self.enabled && cursor.is_over(column);
+        let rule = self.look.rule_of(ListKeys::Arrows);
+        let at_release = rule.is_some_and(Rule::opens_at_release);
+        self.settle(tree, Some(&mut *shell));
         if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) {
             if state.on_column != on_column {
                 state.on_column = on_column;
@@ -426,15 +658,53 @@ where
             }
             if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) {
                 // Qt's column closes an open list; iced's field keeps it.
-                if !state.list.open {
-                    self.open(&mut state.list, renderer);
-                } else if self.look.qt_keys {
+                if at_release {
+                    state.pressed = true;
+                } else if !state.list.open {
+                    self.open(state, renderer);
+                } else if !self.look.edit_follows_the_focus() {
                     state.list.close();
                 }
             }
             shell.invalidate_layout();
             shell.request_redraw();
             shell.capture_event();
+            return;
+        }
+        let released = matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+                | Event::Touch(touch::Event::FingerLifted { .. })
+        );
+        if (released || matches!(event, Event::Touch(touch::Event::FingerLost { .. })))
+            && let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree)
+            && std::mem::take(&mut state.pressed)
+            && released
+            && on_column
+        {
+            if state.list.open {
+                state.list.close();
+            } else {
+                self.open(state, renderer);
+            }
+            shell.invalidate_layout();
+            shell.request_redraw();
+            shell.capture_event();
+            return;
+        }
+        let focused = field_focused::<Renderer::Paragraph>(tree);
+        if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) {
+            let over = cursor.is_over(bounds);
+            let wheel = matches!(event, Event::Mouse(mouse::Event::WheelScrolled { .. }));
+            // With the list open the wheel over the box is used up, nothing
+            // chosen (E122).
+            let wheel = wheel && over && focused && state.list.open && rule == Some(Rule::Win);
+            if (state.list.keeps_escape(event, focused) || wheel) && !shell.is_event_captured() {
+                shell.capture_event();
+                return;
+            }
+        }
+        if self.text_key(tree, event, shell) {
             return;
         }
         let (Some(child), Some(field)) = (tree.children.first_mut(), layout.children().next())
@@ -456,17 +726,72 @@ where
         );
         let published = !inner.is_empty();
         shell.merge(inner, |message| message);
+        let text = (self.edited.as_ref()).and_then(|edited| edited.typed.borrow_mut().take());
+        let completed = (text.as_deref()).and_then(|text| self.completed(child, event, text));
+        if let Some(Completed { from, to, .. }) = completed
+            && let Some(input) = input_in::<Renderer::Paragraph>(tree)
+        {
+            input.select_range(from, to);
+        }
         let focused = field_focused::<Renderer::Paragraph>(tree);
         let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) else {
             return;
         };
+        if let Some(text) = text {
+            let row = completed.map(|completed| completed.row);
+            if let Some(mut edit) = self.edit(&mut state.draft) {
+                edit.type_in(text, row);
+            }
+            if let Some(row) = row.filter(|_| state.list.open) {
+                state.list.go_to(row);
+            }
+            shell.invalidate_layout();
+            shell.request_redraw();
+        }
         let typed = published && matches!(event, Event::Keyboard(_));
         if self.enabled && focused && !state.list.open {
             // Closed, as Qt's editable combo box (K185): Alt+Down and F4
             // open the list; Up, Down, Page Up and Page Down choose another
             // option without opening it; Space, Home, End, Enter and Return
-            // stay the field's.
-            let mut opens = typed;
+            // stay the field's. AppKit's opens on Down alone, and not as it
+            // is typed in (F2I-5.2).
+            let mut opens = typed && rule.is_none();
+            if rule == Some(Rule::Win) && !shell.is_event_captured() {
+                match event {
+                    Event::Keyboard(keyboard::Event::KeyPressed { repeat, .. }) => {
+                        let keys = ListKeys::Arrows;
+                        let word = &mut state.list.word;
+                        let now = Instant::now();
+                        if winui::closed(event, &self.texts, self.selected, keys, word, now)
+                            == OnClosed::Open
+                        {
+                            opens = !repeat;
+                            shell.capture_event();
+                        }
+                    }
+                    Event::Mouse(mouse::Event::WheelScrolled { delta })
+                        if cursor.is_over(bounds) =>
+                    {
+                        let count = self.texts.len();
+                        if let Some(mut edit) = self.edit(&mut state.draft)
+                            && let Some(to) = winui::wheeled(*delta, count, edit.row())
+                        {
+                            if let Some(row) = to {
+                                edit.take_row(row, shell);
+                            }
+                            shell.capture_event();
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if let Event::Keyboard(keyboard::Event::KeyPressed { repeat, .. }) = event
+                && !shell.is_event_captured()
+                && rule.is_some_and(|rule| rule.opens(event, ListKeys::Arrows))
+            {
+                opens = !repeat;
+                shell.capture_event();
+            }
             if let Event::Keyboard(keyboard::Event::KeyPressed {
                 key,
                 modifiers,
@@ -494,34 +819,35 @@ where
                     if self.selected != Some(row)
                         && let Some(option) = self.options.get(row)
                     {
+                        self.selected = Some(row);
                         shell.publish((self.on_select)(option.clone()));
                     }
                     shell.capture_event();
                 }
             }
             if opens {
-                self.open(&mut state.list, renderer);
+                self.open(state, renderer);
                 shell.invalidate_layout();
             }
         }
-        // Where the theme states no `combo_box.interaction`, iced's own
+        // Where the theme states no model of these keys, iced's own
         // `ComboBox`'s rule: the list shows while the field holds the focus
         // and there are options, the window's focus aside, and a row taken
         // gives the focus up (iced_widget 0.14.2 `src/combo_box.rs`,
         // `overlay`).
         let taken = std::mem::take(&mut state.list.taken);
         let mut unfocus = false;
-        if !self.look.qt_keys && self.enabled {
+        let follows = self.look.edit_follows_the_focus();
+        if follows && self.enabled {
             if focused && taken {
                 unfocus = true;
             } else if focused && !state.list.open && !self.texts.is_empty() {
-                self.open(&mut state.list, renderer);
+                self.open(state, renderer);
                 shell.invalidate_layout();
             }
         }
-        let window_lost =
-            self.look.qt_keys && matches!(event, Event::Window(window::Event::Unfocused));
-        let emptied = !self.look.qt_keys && self.texts.is_empty();
+        let window_lost = !follows && matches!(event, Event::Window(window::Event::Unfocused));
+        let emptied = follows && self.texts.is_empty();
         if state.list.open && (!focused || unfocus || window_lost || emptied) {
             state.list.close();
             shell.invalidate_layout();
@@ -538,6 +864,7 @@ where
             input.unfocus();
             shell.request_redraw();
         }
+        self.settle(tree, Some(shell));
     }
 
     fn draw(
@@ -634,12 +961,14 @@ where
         let size = self.row_size(renderer);
         let font = self.font_of(renderer);
         // A row the list took, which keeps its event from the field, gives
-        // the focus up as iced's own `ComboBox`'s does, where the theme
-        // states no `combo_box.interaction` ([`ListState::taken`]).
+        // the focus up as iced's own `ComboBox`'s does, where the list
+        // follows the focus as it does ([`ListState::taken`]).
+        let follows = self.look.edit_follows_the_focus();
+        self.settle(tree, None);
         let focused = field_focused::<Renderer::Paragraph>(tree);
         let state = state_mut::<State<Renderer::Paragraph>>(tree)?;
         let taken = std::mem::take(&mut state.list.taken);
-        if !self.look.qt_keys
+        if follows
             && focused
             && taken
             && let Some(input) = tree
@@ -651,20 +980,30 @@ where
             input.unfocus();
         }
         let state = state_mut::<State<Renderer::Paragraph>>(tree)?;
-        let emptied = !self.look.qt_keys && self.texts.is_empty();
+        let emptied = follows && self.texts.is_empty();
         if (!self.enabled || emptied) && state.list.open {
             state.list.close();
         }
         if !state.list.is_shown(&self.look.list.comings) {
             return None;
         }
+        let mut edit = None;
+        if let Some(edited) = &mut self.edited {
+            edit = Some(Edit {
+                draft: &mut state.draft,
+                value: &mut edited.value,
+                options: self.options,
+                texts: &self.texts,
+                on_select: &*self.on_select,
+                on_input: &*edited.on_input,
+            });
+        }
         let list = ListOverlay::new(
             &mut state.list,
             &self.look,
             moved(field_in(layout.bounds(), self.look.margin), translation),
-            (self.options, self.selected),
+            (self.options, &mut self.selected),
             &self.texts,
-            self.selected,
             Swatches::default(),
             &*self.on_select,
             None,
@@ -672,7 +1011,8 @@ where
             font,
             ListKeys::Arrows,
             &[],
-        );
+        )
+        .editing(edit);
         Some(overlay::Element::new(Box::new(list)))
     }
 }

@@ -37,6 +37,8 @@ use crate::toolkit::styles::painted;
 use crate::widgets::button::line_align_of;
 use crate::{Mapped, RingHomes, Unmapped, part_ring_look, radius_of, text_color_of, to_color};
 
+pub(crate) mod keys;
+
 /// iced's own caret width, 1 logical pixel (iced_widget 0.14.2
 /// `src/text_input.rs`, `draw`; `src/text_editor.rs`, `draw`): the width a
 /// theme that leaves `caret.width` unstated is drawn with.
@@ -561,9 +563,11 @@ where
     place: Option<FieldText>,
     ring: Option<RingLook>,
     key_ring: Option<RingLook>,
-    /// `input.interaction` `QLineEdit`: Escape passes on, as Qt's line
-    /// edit leaves it (K264), and Enter submits as Qt's (K234, K585,
-    /// K586); else iced's field takes both.
+    /// `input.interaction`, whose keys [`keys`] has where they are not
+    /// iced's.
+    rule: Option<native_theme::InputInteraction>,
+    /// `input.interaction` `QLineEdit`: Enter submits as Qt's line edit's
+    /// (K234, K585, K586); else iced's field takes it.
     qt_keys: bool,
     /// `input.caret_typing`; iced's own where `None`.
     typing: Option<CaretTyping>,
@@ -609,6 +613,7 @@ where
             place: FieldText::of(r),
             ring,
             key_ring,
+            rule: r.input.interaction,
             qt_keys: matches!(
                 r.input.interaction,
                 Some(native_theme::InputInteraction::QLineEdit)
@@ -1208,10 +1213,10 @@ where
         };
         // iced's field gives up the focus at Escape and keeps the key; Qt's
         // passes it on, to a dialog that it closes (kde-more.md K264, K359:
-        // a line edit ignores Escape, one press closes its `QDialog`), where
-        // the theme states `input.interaction` `QLineEdit`.
+        // a line edit ignores Escape, one press closes its `QDialog`), and
+        // so do the fields of [`keys::escape_goes_on`].
         if let Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) = event
-            && self.qt_keys
+            && keys::escape_goes_on(self.rule)
             && *key == keyboard::Key::Named(keyboard::key::Named::Escape)
         {
             return;
@@ -1243,19 +1248,14 @@ where
                 return;
             }
         }
-        let events = match event {
-            Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. })
-                if self.qt_keys
-                    && input_of::<Renderer::Paragraph>(tree)
-                        .is_some_and(|(focused, _)| focused) =>
-            {
-                let selected = input_of::<Renderer::Paragraph>(tree).is_some_and(|(_, caret)| {
-                    matches!(caret.state(&self.shown()), cursor::State::Selection { .. })
-                });
-                clipboard_keys(key, *modifiers, selected).unwrap_or_else(|| vec![event.clone()])
-            }
-            _ => vec![event.clone()],
-        };
+        let focused = input_of::<Renderer::Paragraph>(tree).filter(|(focused, _)| *focused);
+        let events = (self.rule.zip(focused))
+            .and_then(|(rule, (_, caret))| {
+                let selected =
+                    matches!(caret.state(&self.shown()), cursor::State::Selection { .. });
+                keys::handed(rule, event, selected)
+            })
+            .unwrap_or_else(|| vec![event.clone()]);
         let Some(child) = tree.children.first_mut() else {
             return;
         };
