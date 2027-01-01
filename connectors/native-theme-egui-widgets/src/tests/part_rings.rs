@@ -16,7 +16,7 @@ use native_theme_egui::native_theme::{
 };
 
 /// The ring of these tests, in a colour no part of a preset has: its width and colour.
-const RING: (f32, egui::Color32) = (3.0, egui::Color32::from_rgb(255, 0, 255));
+pub(super) const RING: (f32, egui::Color32) = (3.0, egui::Color32::from_rgb(255, 0, 255));
 
 /// A part that states [`RING`], `offset` out of its box, for a focus by key.
 pub(super) fn ringed(offset: f32) -> PartPatch {

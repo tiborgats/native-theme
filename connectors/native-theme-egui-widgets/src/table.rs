@@ -1724,9 +1724,22 @@ fn show_themed<R>(
     let stop = id.with("view");
     let parent =
         |held: egui::Id| ctx.viewport(|v| v.prev_pass.widgets.get(held).map(|w| w.parent_id));
+    let title_held = held.is_some_and(|held| {
+        kept.header
+            .is_some_and(|header| parent(held) == Some(header))
+    });
+    // under the models of GTK, AppKit and WinUI a Tab that gave a title of the header the focus
+    // came into the view: it goes on to the row it enters at, and the title has the rows' keys
+    // where there is none; not where the application lays the view's focus ([`Table::focused`])
+    let tabbed_title = own_focus
+        && walk.is_some()
+        && title_held
+        && held.is_some_and(|held| native_theme_egui::focus_by_key(&ctx, held));
     // the view's own stop or a cell of its body, where one holds egui's focus
     let holder = held
-        .filter(|&held| held == stop || kept.body.is_some_and(|body| parent(held) == Some(body)))
+        .filter(|&held| {
+            held == stop || tabbed_title || kept.body.is_some_and(|body| parent(held) == Some(body))
+        })
         .filter(|_| qt || walk.is_some());
     // the focus that comes to a `GtkListView` or a `GtkColumnView` otherwise than by a press goes
     // to its first row, whatever is selected, where it had none before (GN-89.7)
@@ -1762,10 +1775,6 @@ fn show_themed<R>(
     // K295); not where the application lays the view's focus ([`Table::focused`]), which lays no
     // stop, and not from a widget the application put in a header cell, whose parent is the
     // cell's `Ui`
-    let title_held = held.is_some_and(|held| {
-        kept.header
-            .is_some_and(|header| parent(held) == Some(header))
-    });
     if qt && own_focus && rows == 0 && title_held && holder.is_none() {
         ctx.memory_mut(|memory| memory.request_focus(stop));
     }
