@@ -2923,6 +2923,10 @@ const GOLDEN_GATE_DARK: SchemeColors = SchemeColors {
     // `window.title_bar.stroke`, its lower side: with Reduce Transparency on (measured,
     // measured/macos-rows.md MAC-58.27)
     title_bar_line: srgb8(0x2e2e_2eff),
+    // `list.header` stroke, and its shadow for the row above: two rows, #383838 and #2e2e2e below
+    // it, Reduce Transparency on (measured, measured/macos-rows.md MAC-58.52)
+    list_header_line: srgb8(0x2e2e_2eff),
+    list_header_line_above: Some(srgb8(0x3838_38ff)),
     // `input.field.fill`: #171717f9, Reduce Transparency on (measured, measured/macos-rows.md
     // MAC-58.42), disabled the same (measured, measured/macos-rows.md MAC-57.2)
     input_background: srgb8(0x1717_17f9),
@@ -4470,8 +4474,8 @@ const GOLDEN_GATE: Generation = Generation {
     light_increased: contrast::GOLDEN_GATE_LIGHT,
     dark_increased: contrast::GOLDEN_GATE_DARK,
     accents: accents::golden_gate,
-    // `list.header` stroke: two rows, in light both #e5e5e5, in dark #383838 and #2e2e2e, of which
-    // the line has the first (measured, measured/macos-rows.md MAC-58.52)
+    // `list.header` stroke: two rows, in light both #e5e5e5 (measured, measured/macos-rows.md
+    // MAC-58.52); in dark each has its colour, `SchemeColors::list_header_line_above`
     list_header_line_width: 2.0,
     // `list.selects_at_press`, `sidebar.selects_at_press`: a held row is drawn as at rest and is
     // selected after the click (measured, measured/macos-rows.md MAC-57.22)
@@ -4750,7 +4754,8 @@ const LIST_PADDING_VERTICAL: f32 = 4.0;
 const LIST_HEADER_FONT_PT: f32 = 11.0;
 
 /// One of the two rows of the line under a table's header, where the two have
-/// a colour each: 1 high (measured, measured/macos-rows.md MAC-57.31).
+/// a colour each: 1 high (measured, measured/macos-rows.md MAC-58.52,
+/// MAC-57.31).
 const LIST_HEADER_LINE_ROW: f32 = 1.0;
 
 /// The line between two sections of a table's header: 1 wide, 16 high, 6

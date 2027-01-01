@@ -293,6 +293,10 @@ fn adwaitas_bar_fades_in_and_out() {
     }
     let winui = Theme::preset(Preset::Windows11).resolve(&still).scrollbar;
     assert_eq!(winui.hide_transition, Some(windows));
+    // An application's own wish for no motion ends WinUI's too.
+    let none = ThemeContext::light().with_motion(MotionPreference::None);
+    let winui = Theme::preset(Preset::Windows11).resolve(&none).scrollbar;
+    assert_eq!(winui.hide_transition.map(|t| t.duration_ms), Some(0));
 }
 
 /// The line above an alert's buttons has a shade over it on GNOME, 4 high (gnome-rows.md GN-92.11);

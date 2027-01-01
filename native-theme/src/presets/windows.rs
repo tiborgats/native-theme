@@ -196,7 +196,8 @@
 //! `MotionPreference::None` collapses every transition, and so does
 //! `MotionPreference::Reduced`, which is how the reader gives *Animation
 //! effects* off: every change between states then ends at once, while what
-//! runs for ever goes on (windows.md E101). The contrast changes the theme only where the
+//! runs for ever goes on (windows.md E101), and so does the fade of a scroll
+//! bar that hides (W-99), which `MotionPreference::None` alone ends. The contrast changes the theme only where the
 //! system's settings make `Contrast::High` available (their high-contrast
 //! colours, spec §6, resolution step 1): the high-contrast mapping of
 //! [`HighContrast`]. The accessibility flags change nothing here.
@@ -1616,7 +1617,8 @@ const SCROLLBAR_NARROWS: Transition = Transition {
     timing: CONTROL_EASING,
 };
 // `scrollbar.hide_transition`: windows-rows.md W-99 (measured): the thumb's opacity from 1 to 0 in
-// 110 to 136 ms, with the animations off too; here the middle, 123, linear and at once, 0
+// 110 to 136 ms, with the animations off too, unlike every other change between states; here the
+// middle, 123, linear and at once, 0
 const SCROLLBAR_HIDES: Transition = Transition {
     duration_ms: 123,
     delay_ms: 0,
@@ -2312,6 +2314,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         MotionPreference::Reduced => MotionPreference::None,
         preference => preference,
     };
+    // What moves with *Animation effects* off too, and stops where the application asks for none.
+    let despite_effects_off = motion(ctx.motion, None);
     let motion = motion(preference, None);
     let layout = LayoutMetrics {
         widget_gap: Some(WIDGET_GAP),
@@ -2455,21 +2459,27 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         ),
         checkbox: checkbox(c, &hc, &colors, &typography, &layout, motion),
         radio: radio(c, &hc, &colors, &typography, &layout, motion),
-        scrollbar: scrollbar(
-            c,
-            &hc,
-            system
-                .and_then(|s| s.scrollbar_width_px)
-                .unwrap_or(SCROLLBAR_GROOVE_WIDTH),
-            system
-                .and_then(|s| s.scrollbar_min_thumb_length_px)
-                .unwrap_or(SCROLLBAR_MIN_THUMB_LENGTH),
-            system
-                .and_then(|s| s.overlay_scrollbars)
-                .unwrap_or(SCROLLBAR_OVERLAY),
-            motion,
-            direction,
-        ),
+        scrollbar: ScrollbarWidget {
+            // `scrollbar.hide_transition`: windows-rows.md W-99 (measured): with *Animation
+            // effects* off the bar fades as with them on, so `Reduced` keeps it; an application's
+            // own `None` takes it away
+            hide_transition: Some(transition(SCROLLBAR_HIDES, despite_effects_off)),
+            ..scrollbar(
+                c,
+                &hc,
+                system
+                    .and_then(|s| s.scrollbar_width_px)
+                    .unwrap_or(SCROLLBAR_GROOVE_WIDTH),
+                system
+                    .and_then(|s| s.scrollbar_min_thumb_length_px)
+                    .unwrap_or(SCROLLBAR_MIN_THUMB_LENGTH),
+                system
+                    .and_then(|s| s.overlay_scrollbars)
+                    .unwrap_or(SCROLLBAR_OVERLAY),
+                motion,
+                direction,
+            )
+        },
         list: list(c, &hc, &colors, &typography, &layout, direction),
         tree: tree(c, &hc, direction),
         tab: tab(c, &hc, &colors, &typography, units, direction),
@@ -4986,7 +4996,6 @@ fn scrollbar(
     // `scrollbar.reveal`: windows.md E93; windows-rows.md W-55, W-99 (measured): a move of the
     // pointer in the view and a scroll each show the bar
     scrollbar.reveal = Some(ScrollbarReveal::ScrollOrPointer);
-    scrollbar.hide_transition = Some(SCROLLBAR_HIDES);
     scrollbar
 }
 
@@ -7872,8 +7881,10 @@ fn calendar(
     ] {
         calendar.container.apply(&prop);
     }
-    // `calendar.weekday_label`: windows-rows.md W-27: the day's text SemiBold, 600, in
-    // TextFillColorPrimary
+    // `calendar.weekday_label`: windows-rows.md W-27: the day's text SemiBold, 600. Its colour is the
+    // day's number's, CalendarItemForeground (the template of CalendarView_themeresources_21h1.xaml
+    // at microsoft-ui-xaml v2.7.2): TextFillColorPrimary, under high contrast the button text
+    // (windows.md E130)
     calendar.weekday_label = label(&typography.body, hc.button_text);
     calendar.weekday_label.weight = CALENDAR_NAMES_WEIGHT;
     // `calendar.refused_day_strike`: windows.md E147; windows-rows.md W-27:
