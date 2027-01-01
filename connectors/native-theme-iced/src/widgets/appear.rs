@@ -449,7 +449,7 @@ const POINTERS: [WidgetState; 3] = [WidgetState::NONE, WidgetState::HOVER, Widge
 /// a radio button's dot ([`RADIO_DOT`]), a message's box
 /// ([`MESSAGE_KINDS`]) and the parts only `iced_aw`'s widgets draw, read
 /// beside them.
-const STILL_PARTS: [((&str, &str), Part); 45] = [
+const STILL_PARTS: [((&str, &str), Part); 46] = [
     (
         (
             "input.step_button(NONE).transition",
@@ -517,6 +517,13 @@ const STILL_PARTS: [((&str, &str), Part); 45] = [
             "combo_box.item(NONE).fades",
         ),
         |r, s| r.combo_box.item(s),
+    ),
+    (
+        (
+            "combo_box.edit_arrow_area(NONE).transition",
+            "combo_box.edit_arrow_area(NONE).fades",
+        ),
+        |r, s| r.combo_box.edit_arrow_area(s),
     ),
     (
         (
@@ -1005,6 +1012,21 @@ mod tests {
             assert!(named.contains(&Unmapped(home)), "{home} in {named:?}");
         }
         assert_eq!(named.len(), 8 + still.len());
+    }
+
+    /// adwaita's editable combo box's arrow changes at once, its 200 ms
+    /// named under full motion alone.
+    #[test]
+    fn adwaitas_editable_arrow_names_its_transition() {
+        let arrow = Unmapped("combo_box.edit_arrow_area(NONE).transition");
+        for (motion, named) in [
+            (MotionPreference::Full, true),
+            (MotionPreference::Reduced, false),
+        ] {
+            let context = ThemeContext::light().with_motion(motion);
+            let r = Theme::preset(Preset::Adwaita).resolve(&context);
+            assert_eq!(transitions_unmapped(&r).contains(&arrow), named);
+        }
     }
 
     /// A part or an icon the widgets draw without motion names every fade
