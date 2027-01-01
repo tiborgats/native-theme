@@ -39511,3 +39511,17 @@ at = "slider.container(NONE).focus.corners"
 value = 6.5
 source = "W-119: fitted to the captures, 8.5 at the outer edge"
 test = "src/presets/windows/tests.rs::the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it"
+
+# what the model has no field for
+
+[[not_taken]]
+row = "Windows E5"
+reason = "partly: the line of the selected tab stands 1 px outside the tab's box, and the model has no field for it: a part's line lies within its box in every StrokeAlign; the line itself, open at the bottom, and the corners are the entries Windows E5"
+
+[[not_taken]]
+row = "Windows E16"
+reason = "partly: the hover layer of a segment, 55 x 24 at 2, 4 inside the item of 59 x 32, has no part in the model: a hovered segment's fill covers the whole segment; its outline and corners are the entry Windows E16"
+
+[[not_taken]]
+row = "Windows E93"
+reason = "no field: what shows a hidden scroll bar (a move of the pointer in the view, a scroll) and how long a scroll by the program shows it, 0.52 s; the model has overlay_mode and timings.scrollbar_auto_hide_ms alone, the 2.0 s of the indicator"
