@@ -85,7 +85,10 @@ pub enum ButtonKind {
 /// (Breeze 6.8.4 `Style::pushButtonSizeFromContents`). A tool button is at least
 /// `toolbar.button(NONE).min_size` each way the theme states it (gnome-black-box.md GN-51,
 /// GN-13: adwaita's image button 34 x 34), its content and padding where it states none; one
-/// drawn as a push button takes the push button's. Where the theme states
+/// drawn as a push button takes the push button's. One that shows an image alone is
+/// `toolbar.image_button_width` wide where the theme states it, the image in its middle, and wider
+/// only where the image asks for more inside its line (macos-rows.md MAC-60.59: 40 on macOS 15,
+/// 36 on 27, its padding beside a title alone). Where the theme states
 /// `button.even_label_box`, the box round all lines of a text is even each way, but in a tool
 /// button and a [`Self::small`] one. A tool button that shows a text alone keeps
 /// `toolbar.button_label_spaces` advances of its font's space beside it, each rounded to a whole
@@ -299,6 +302,20 @@ fn shows_image(atoms: &egui::Atoms<'_>) -> bool {
     })
 }
 
+/// Whether `atoms` show an image, or what is painted in the place of one, and no text, one laid in
+/// a nested `egui::ContainerAtom` counted too.
+fn shows_image_alone(atoms: &egui::Atoms<'_>) -> bool {
+    fn letters(atoms: &egui::Atoms<'_>) -> bool {
+        atoms.iter().any(|atom| match &atom.kind {
+            egui::AtomKind::Text(text) => !text.is_empty(),
+            egui::AtomKind::Container(container) => letters(&container.atoms),
+            _ => false,
+        })
+    }
+    let pictured = |atom: &egui::Atom<'_>| !matches!(atom.kind, egui::AtomKind::Text(_));
+    atoms.iter().any(pictured) && !letters(atoms)
+}
+
 /// Each image of `atoms` through `map`, told whether it is laid in a nested
 /// `egui::ContainerAtom` ([`shows_image`]), where egui's `Atoms::map_images` reaches the
 /// button's own images alone.
@@ -347,6 +364,17 @@ pub(crate) fn label_spaces(r: &NtResolvedTheme) -> Result<Option<f32>, &'static 
         Some(spaces) => scope::length(spaces)
             .map(Some)
             .ok_or("toolbar.button_label_spaces"),
+    }
+}
+
+/// The width of a tool button that shows an image alone, `toolbar.image_button_width`: `None`
+/// where the theme states none, `Err(home)` where it states one that is no length.
+pub(crate) fn image_width(r: &NtResolvedTheme) -> Result<Option<f32>, &'static str> {
+    match r.toolbar.image_button_width {
+        None => Ok(None),
+        Some(width) => scope::length(width)
+            .map(Some)
+            .ok_or("toolbar.image_button_width"),
     }
 }
 
@@ -735,6 +763,23 @@ impl egui::Widget for Button<'_> {
                     } else {
                         min_size
                     };
+                    // one that shows an image alone is as wide as the theme states, no padding
+                    // beside the image counted, but never narrower than the image inside its line,
+                    // which egui takes out of the padding
+                    let alone = image_width(r)
+                        .ok()
+                        .flatten()
+                        .filter(|_| kind == ButtonKind::Tool && shows_image_alone(&atoms));
+                    let min_size = match alone {
+                        Some(width) => {
+                            let [_, right, _, left] = native_theme_egui::edge_strokes_of(&rest);
+                            let drawn = [right, left].into_iter().flatten();
+                            let line = drawn.map(|line| line.width).fold(0.0, f32::max);
+                            ui.spacing_mut().button_padding.x = line;
+                            min_size.max(egui::vec2(width, 0.0))
+                        }
+                        None => min_size,
+                    };
                     let spaces = label_spaces(r).ok().flatten();
                     let spaced = spaces
                         .filter(|_| kind == ButtonKind::Tool)
@@ -917,7 +962,10 @@ fn focus_at_press(ui: &egui::Ui, focus: Option<ButtonFocus>, button: &egui::Resp
 /// margin where the theme states none, as egui's button has none, nor where
 /// it states one egui's whole-point margin cannot hold, which [`crate::fills_unmapped`] notes.
 /// Where the theme states no padding for a tool button, the `Ui` handed to `add` pads one as the
-/// push button, as the tool button is ([`ButtonKind::Tool`]). Without an installed atlas, `add`
+/// push button, as the tool button is ([`ButtonKind::Tool`]). What `add` shows is not read, so a
+/// button of an image alone keeps its padding where the theme states `toolbar.image_button_width`:
+/// that width is for the application to give (`egui::Button::min_size`, the `Ui`'s
+/// `spacing.button_padding.x` the button's line alone). Without an installed atlas, `add`
 /// alone, as the tool button is egui's button there.
 pub fn in_tool_margin<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
@@ -1495,8 +1543,10 @@ impl Look {
                 unmapped.push(Note::unmapped(home));
             }
         }
-        if let Err(home) = label_spaces(r) {
-            unmapped.push(Note::unmapped(home));
+        for stated in [label_spaces(r), image_width(r)] {
+            if let Err(home) = stated {
+                unmapped.push(Note::unmapped(home));
+            }
         }
     }
 

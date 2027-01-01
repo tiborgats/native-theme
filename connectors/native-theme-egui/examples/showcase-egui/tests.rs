@@ -1487,16 +1487,24 @@ fn a_press_on_the_side_bars_scroll_bar_focuses_it() -> Result<(), String> {
 /// kde-breeze, which states a tool button margin, its frame 32 high round the 22 px icon, its box
 /// 34 (kde-more.md K149), centred in the row, not stretched to it (K266), 8 below the row's top
 /// and 8 above its bottom, the 7 the box leaves and the margin's 1; under windows-11,
-/// material-3 and macos-monterey its own height, the icon, the tool button's stated padding
-/// above, or the push button's where the tool bar states none, and the scope's resting border at
-/// each side, as egui frames a button, at least `toolbar.button(NONE).min_size`'s where stated
-/// (`demo::tool_least_size`: windows-11's 36, macos-monterey's 22), centred in the
-/// row, not the row's height.
+/// material-3, macos-monterey and macos-golden-gate its own height, the icon, the tool button's
+/// stated padding above (the scope's own where the tool bar states one at the sides alone, as the
+/// macos presets do), or the push button's where the tool bar states none, and the scope's resting
+/// border at each side, as egui frames a button, at least `toolbar.button(NONE).min_size`'s where
+/// stated (`demo::tool_least_size`: windows-11's 36, macos-monterey's 22), centred in the
+/// row, not the row's height. Both are as wide, macos-monterey's 40 and macos-golden-gate's 36
+/// (`toolbar.image_button_width`).
 #[test]
 fn a_showcase_toolbar_button_keeps_its_tool_margins_height() -> Result<(), String> {
     use native_theme_egui::{Role, RoleVariant};
     use native_theme_egui_widgets::button::{Button, ButtonKind, in_tool_margin};
-    for preset in ["kde-breeze", "windows-11", "material-3", "macos-monterey"] {
+    for (preset, image_width) in [
+        ("kde-breeze", None),
+        ("windows-11", None),
+        ("material-3", None),
+        ("macos-monterey", Some(40.0)),
+        ("macos-golden-gate", Some(36.0)),
+    ] {
         let harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
         let atlas = harness.state().atlas.clone();
         let r = atlas
@@ -1506,10 +1514,10 @@ fn a_showcase_toolbar_button_keeps_its_tool_margins_height() -> Result<(), Strin
         let tool = r.toolbar.button(native_theme::WidgetState::NONE);
         let body = r.button.body(native_theme::WidgetState::NONE);
         let padded = [&tool, &body].map(native_theme_egui::padding_of);
-        let Some([Some(padding), ..]) = padded.iter().find(|p| p.iter().any(Option::is_some))
-        else {
-            return Err(format!("{preset} states no button padding above"));
+        let Some([above, ..]) = padded.iter().find(|p| p.iter().any(Option::is_some)) else {
+            return Err(format!("{preset} states no button padding"));
         };
+        assert_eq!(r.toolbar.image_button_width, image_width, "{preset}");
         let least = tool.min_size[1].unwrap_or_default();
         let sized = egui::load::SizedTexture::new(egui::TextureId::User(3), [size, size]);
         let icon = || egui::Image::from_texture(sized);
@@ -1528,6 +1536,7 @@ fn a_showcase_toolbar_button_keeps_its_tool_margins_height() -> Result<(), Strin
                     let mut rects = None;
                     crate::demo::scoped(&mut reg, ui, Role::Toolbar, variant, "bar", |ui| {
                         let border = ui.visuals().widgets.inactive.bg_stroke.width;
+                        let padding = above.unwrap_or(ui.spacing().button_padding.y);
                         framed = size + 2.0 * (padding.round() + (-border).round() + border);
                         framed = framed.max(least);
                         ui.spacing_mut().interact_size.y = row;
@@ -1539,7 +1548,9 @@ fn a_showcase_toolbar_button_keeps_its_tool_margins_height() -> Result<(), Strin
                                     crate::demo::disabled_toolbar_button(ui, Some(r));
                                 }
                                 let button = egui::Button::new(icon()).frame_when_inactive(false);
-                                ui.add(crate::demo::tool_least_size(button, Some(r)))
+                                let button =
+                                    crate::demo::tool_least_size(ui, button, Some(r), true);
+                                ui.add(button)
                             });
                             let tool = ui.add(Button::new(icon()).kind(ButtonKind::Tool));
                             (own.rect, tool.rect)
@@ -1558,6 +1569,9 @@ fn a_showcase_toolbar_button_keeps_its_tool_margins_height() -> Result<(), Strin
         for (variant, bar, (own, tool)) in got {
             let at = format!("{preset}, {variant:?}: {own:?} {tool:?} {bar:?}");
             assert_eq!(own.height(), tool.height(), "{at}");
+            if let Some(width) = image_width {
+                assert_eq!([own.width(), tool.width()], [width; 2], "{at}");
+            }
             assert_eq!(bar.height(), row, "{at}");
             if preset == "kde-breeze" {
                 let (above, below) = (own.top() - bar.top(), bar.bottom() - own.bottom());

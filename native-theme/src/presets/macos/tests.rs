@@ -1550,6 +1550,34 @@ fn the_toolbar_button_keeps_its_room_beside_its_title() {
     }
 }
 
+/// A toolbar button that holds an image alone is 40 wide on 15 and a circle
+/// of 36 on 27, neither of them the image and the room beside a title; on 26
+/// that room gives the 39 read round an image of 23 (MAC-57.16, MAC-60.59).
+#[test]
+fn the_toolbar_button_with_an_image_alone_has_its_measured_width() {
+    for (preset, scheme) in every_scheme() {
+        let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
+        let button = theme.toolbar.button(WidgetState::NONE);
+        let beside = button.padding.left + button.padding.right;
+        let stated = theme.toolbar.image_button_width;
+        match preset {
+            Preset::MacosMonterey => {
+                assert_eq!(stated, Some(40.0), "{scheme:?}");
+                assert_eq!(17.0 + beside, 31.0, "{scheme:?}");
+            }
+            Preset::MacosTahoe => {
+                assert_eq!(stated, None, "{scheme:?}");
+                assert_eq!(23.0 + beside, 39.0, "{scheme:?}");
+            }
+            _ => {
+                assert_eq!(stated, Some(36.0), "{scheme:?}");
+                assert_eq!(stated, button.min_size[1], "{scheme:?}");
+                assert_eq!(23.0 + beside, 47.0, "{scheme:?}");
+            }
+        }
+    }
+}
+
 /// `macos-monterey`'s checked toolbar button keeps its grey fills, label and
 /// icon under a custom accent the reader reads: under the red accent the
 /// on toggle reads as under the default one (os-probe run 45663039135,

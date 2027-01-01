@@ -92343,3 +92343,39 @@ scheme = "dark"
 at = "combo_box.edit_arrow_area(NONE).min_size[0]"
 value = 36.0
 source = "gnome.md E148: measured/gnome-rows.md GN-92.28: the arrow 36 wide"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "toolbar.image_button_width"
+value = 40.0
+source = "measured/macos-rows.md MAC-60.59: a button of 40 round an image alone of 17, the one image read"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "toolbar.image_button_width"
+value = 40.0
+source = "measured/macos-rows.md MAC-60.59: a button of 40 round an image alone of 17, the one image read"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.image_button_width"
+value = 36.0
+source = "measured/macos-rows.md MAC-57.16, MAC-60.59: with an image alone 36 x 36, a circle, whatever the image"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.image_button_width"
+value = 36.0
+source = "measured/macos-rows.md MAC-57.16, MAC-60.59: with an image alone 36 x 36, a circle, whatever the image"

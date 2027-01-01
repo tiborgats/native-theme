@@ -3225,6 +3225,9 @@ struct Generation {
     toolbar_button_min_height: f32,
     /// A toolbar button's room on either side of its title.
     toolbar_button_padding_horizontal: f32,
+    /// The width of a toolbar button that holds an image alone, where its
+    /// room is not a title's.
+    toolbar_image_button_width: Option<f32>,
     toolbar_item_gap: Option<f32>,
     toolbar_padding_vertical: Option<f32>,
     toolbar_padding_horizontal: Option<f32>,
@@ -3674,6 +3677,9 @@ const MONTEREY: Generation = Generation {
     // `toolbar.button.padding`, left and right: 7, beside a title; an image alone has 12 and 11
     // (measured, measured/macos-rows.md MAC-60.59)
     toolbar_button_padding_horizontal: 7.0,
+    // `toolbar.image_button_width`: 40, read round one image, 17 wide (measured,
+    // measured/macos-rows.md MAC-60.59)
+    toolbar_image_button_width: Some(40.0),
     // `toolbar.item_gap`: platform-facts.md (§2.13): AppKit 8
     toolbar_item_gap: Some(8.0),
     // `toolbar.border.padding.top`, `toolbar.border.padding.bottom`: platform-facts.md (§2.13): 0,
@@ -4194,6 +4200,9 @@ const TAHOE: Generation = Generation {
     // `toolbar.button.padding`, left and right: 8, beside a title and beside an image alone
     // (measured, measured/macos-rows.md MAC-60.59)
     toolbar_button_padding_horizontal: 8.0,
+    // `toolbar.image_button_width` unstated: the padding holds round an image too (measured,
+    // measured/macos-rows.md MAC-60.59)
+    toolbar_image_button_width: None,
     // `toolbar.item_gap`: 16 from one button to the next (measured, measured/macos-rows.md
     // MAC-57.16)
     toolbar_item_gap: Some(16.0),
@@ -4375,6 +4384,9 @@ const GOLDEN_GATE: Generation = Generation {
     // `toolbar.button.padding`, left and right: 12, beside a title; with an image alone the button
     // is a circle of 36 (measured, measured/macos-rows.md MAC-57.16, MAC-60.59)
     toolbar_button_padding_horizontal: 12.0,
+    // `toolbar.image_button_width`: 36, whatever the image (measured, measured/macos-rows.md
+    // MAC-57.16, MAC-60.59)
+    toolbar_image_button_width: Some(36.0),
     // `toolbar.item_gap`: 8 (measured, measured/macos-rows.md MAC-57.16)
     toolbar_item_gap: Some(8.0),
     ..TAHOE
@@ -8196,6 +8208,7 @@ fn toolbar(
         RuleBuilder::new(PartStyle::default()).build(),
         g.toolbar_item_gap,
     );
+    toolbar.image_button_width = g.toolbar_image_button_width;
     // `toolbar.button_focus`: no Tab stop until Full Keyboard Access is on, and a click leaves the
     // focus where it is (measured, measured/macos-rows.md MAC-30.1, F2F-2.1)
     let full_keyboard_access = system.and_then(|s| s.full_keyboard_access) == Some(true);
