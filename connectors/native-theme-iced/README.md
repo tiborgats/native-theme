@@ -2490,7 +2490,7 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `tag.remove_gap` (`iced_aw`'s badge has no remove button),
   `switch.label_side`, `label_gap` and `label_gap_stretches` (`switch` has no
   label, and the application lays the one of `switch_with_label`),
-  `expander.content_indent` and `input.helper_text` (the application lays
+  `expander.content_indent`, `expander.content` and `input.helper_text` (the application lays
   what stands in an expander and under a field), and
   `colors.link_visited` (a link here does not know it was visited). The
   fields are public: an application that lays such a thing reads them.

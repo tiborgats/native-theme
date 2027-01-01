@@ -114,6 +114,13 @@ const UNREAD_HOMES: &[UnreadHomes] = &[
              application's own text",
     },
     UnreadHomes {
+        homes: &["expander.content*"],
+        kind: "no widget",
+        why: "the connector has an expander's header and frame (`widgets::Button::expander_header`, \
+             `styles::expander_frame`) and no expander: what stands open under the header is the \
+             application's own",
+    },
+    UnreadHomes {
         homes: &["list.drop_indicator*"],
         kind: "no widget",
         why: "no list, table or tree of the connector takes a dragged row, so none marks where \

@@ -116,6 +116,8 @@ use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+#[path = "showcase-iced/expander_content.rs"]
+mod expander_content;
 #[path = "showcase-iced/letters.rs"]
 mod letters;
 #[path = "showcase-iced/painted_image.rs"]
@@ -13904,7 +13906,19 @@ fn expander_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Opti
             "the header row's spacing, expander.arrow_gap; layout.widget_gap where unstated"
         }
         "expander.content_indent" => {
-            "the body's left padding, expander.content_indent; under the title where unstated"
+            "the body's left padding, expander.content_indent; under the title where unstated; \
+             expander.content(NONE).padding.left where the theme states that"
+        }
+        "expander.content(NONE).fill" => {
+            "expander_content::view: background of the open content's box, from the header's \
+             foot to the frame's inside, expander.content(NONE).fill"
+        }
+        "expander.content(NONE).padding.top"
+        | "expander.content(NONE).padding.right"
+        | "expander.content(NONE).padding.bottom"
+        | "expander.content(NONE).padding.left" => {
+            "expander_content::view: the body's padding in the open content's box, the side of \
+             expander.content(NONE).padding"
         }
         "expander.frame_enabled" => {
             "one frame round header and body where true (styles::expander_frame); none where \
@@ -17600,7 +17614,13 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
                 Some(body_id) => tagged(body_id, body).into(),
                 None => body.into(),
             };
-            item = item.push(container(body).padding(Padding::ZERO.left(body_inset)));
+            // The content's own box begins at the header's foot.
+            item = if expander_content::is_stated(next) {
+                item.spacing(0.0)
+                    .push(expander_content::view(next, body, body_inset))
+            } else {
+                item.push(container(body).padding(Padding::ZERO.left(body_inset)))
+            };
         }
         let item: Element<'a, Message> = match x.frame_enabled {
             Some(true) => outlined(container(item), frame_line)
@@ -40481,6 +40501,52 @@ mod tests {
                 ));
             }
         }
+        Ok(())
+    }
+
+    /// An open expander's content stands in the box the theme states
+    /// (`expander.content`, windows.md E141, E26): from the header's foot,
+    /// its fill round the text, which is its padding in from the frame's
+    /// inside. Without the code the text stands at `expander.content_indent`
+    /// a gap below the header, on the frame's fill.
+    #[test]
+    fn an_expanders_content_has_its_own_box() -> Result<(), String> {
+        let patch = native_theme::ThemePatch::from_toml(
+            "[[widgets.expander.rules]]\ncontent.fill = \"#13579b\"\n\
+             content.padding = { top = 16.0, right = 16.0, bottom = 16.0, left = 16.0 }\n",
+        )
+        .map_err(|error| format!("the patch: {error:?}"))?;
+        let mut state = page_state("adwaita", Tab::Basic);
+        state.basic_details_open = true;
+        splice_next(&mut state, |r| r.apply_patch(&patch));
+        let size = Size::new(WINDOW_SIZE.0, 2000.0);
+        let (image, rects, scale) = frame_of(&state, view(&state), size);
+        let get = |id: &str| (rects.get(id).copied()).ok_or(format!("{id} is not drawn"));
+        let (item, body) = (
+            get("basic.expander.details")?,
+            get("basic.expander.details.body")?,
+        );
+        let line = native_theme_iced::stroke_width_of(
+            &state.shown().expander.container(WidgetState::NONE),
+        )
+        .unwrap_or_default();
+        assert!(
+            (body.x - (item.x + line + 16.0)).abs() < 0.01,
+            "{body:?} in {item:?}"
+        );
+        let beside = Rectangle::new(
+            Point::new(body.x - 12.0, body.y - 12.0),
+            Size::new(8.0, body.height + 24.0),
+        );
+        let pixels = pixels_in(&image, beside, scale);
+        assert!(!pixels.is_empty());
+        assert!(
+            pixels
+                .iter()
+                .all(|pixel| *pixel == [0x13, 0x57, 0x9b, 0xff]),
+            "the fill round the text: {:?}",
+            pixels.first()
+        );
         Ok(())
     }
 
