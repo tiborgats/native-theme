@@ -763,8 +763,8 @@ fn mirror(ui: &egui::Ui, first: egui::layers::ShapeIdx, field: egui::Rect) {
 /// `list.item_icon`'s opacity in the row's state (the greys of a disabled row's picture are the
 /// caller's to give, `native_theme::icons::gray_icon`), where stated, egui's own
 /// otherwise. The image takes the list's `list.item_icon`, as the model has no icon field of the
-/// drop-down's own: a disabled row of KDE's item views draws Qt's disabled icon (kde-more.md
-/// K304, measured in a list and a table, not in a drop-down's list), which is what
+/// drop-down's own: a disabled row of KDE's drop-down list draws Qt's disabled icon, as a
+/// disabled row of its lists and tables does (kde-more.md K1282, K304), which is what
 /// `list.item_icon(DISABLED)` states (K224). The rows of one list are the rows
 /// added to one popup; [`ComboBox`] starts a list opened again at the chosen row. The first of
 /// them takes `combo_box.first_row_padding` above and below where the theme states it, the room
