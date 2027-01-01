@@ -6267,8 +6267,7 @@ fn a_scrollbar_that_is_not_an_overlay_is_embedded() -> TestResult {
 /// scroller in its stated hovered fill, the rails in the track's fill, here
 /// a patch's opaque one, so that a rail shown at rest is seen. A bar that
 /// does not float is shown at rest, its scroller in the fill the theme
-/// states at rest, else iced's own (macos-tahoe states none for a floating
-/// knob at rest).
+/// states at rest, else iced's own.
 #[test]
 fn a_floating_scrollbar_is_hidden_at_rest() -> TestResult {
     use iced_widget::scrollable::Status;
