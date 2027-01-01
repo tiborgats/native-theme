@@ -262,8 +262,8 @@ use crate::paint::Paint;
 use crate::palette::Palette;
 use crate::preset::{Preset, ResolveInputs};
 use crate::presets::helpers::{
-    Motion, bottom_line, dialog_entrance, linear_font_px, motion, motion_tokens, physical_edges,
-    rest_color_rules, transition,
+    Motion, bottom_line, dialog_entrance, from_the_edge, linear_font_px, motion, motion_tokens,
+    physical_edges, rest_color_rules, transition,
 };
 use crate::query::{
     ButtonVariant, Contrast, ControlSize, Direction, InputVariant, ListVariant, MotionPreference,
@@ -6767,10 +6767,6 @@ fn scrollbar(
             }])
         }))
     };
-    let trailing = match direction {
-        Direction::Ltr => EdgeFlags::RIGHT,
-        Direction::Rtl => EdgeFlags::LEFT,
-    };
     let thumb = RuleBuilder::new(PartStyle::default()).base([
         fill(rest_fill),
         // `scrollbar.thumb.corners`, `scrollbar.thumb.stroke` (measured, measured/macos-rows.md
@@ -6782,21 +6778,8 @@ fn scrollbar(
         Some(line) if overlay => thumb.rules(active(), [thumb_line(Some(line))]),
         _ => thumb.base([thumb_line(legacy_line.filter(|_| !overlay))]),
     };
-    let thumb = across(thumb, rest_width)
-        .rule(
-            RuleSelector::on(WidgetState::NONE).orientation(Orientation::Vertical),
-            [PartProp::MarginSides(
-                physical_edges(Edges::new(0.0, margin, 0.0, 0.0), direction),
-                trailing,
-            )],
-        )
-        .rule(
-            RuleSelector::on(WidgetState::NONE).orientation(Orientation::Horizontal),
-            [PartProp::MarginSides(
-                Edges::new(0.0, 0.0, margin, 0.0),
-                EdgeFlags::BOTTOM,
-            )],
-        )
+    let any = RuleSelector::on(WidgetState::NONE);
+    let thumb = from_the_edge(across(thumb, rest_width), any, margin, direction)
         .rules(active(), [fill(active_fill)])
         .rules(
             active_states.map(|state| {

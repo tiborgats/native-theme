@@ -2,7 +2,7 @@ use super::*;
 
 use crate::geometry::{StrokeAlign, StrokeSide};
 use crate::preset::Theme;
-use crate::query::{ButtonQuery, ListQuery, MotionPreference};
+use crate::query::{ButtonQuery, ListQuery, MotionPreference, StyleQuery};
 use crate::window::WindowState;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -858,6 +858,49 @@ fn only_an_overlay_scroll_bar_has_an_edge_and_a_hovered_groove() {
             assert_eq!(track(WidgetState::HOVER) != Paint::None, overlay);
             let thumb = theme.scrollbar.thumb(WidgetState::NONE);
             assert_eq!(thumb.shadows.is_some(), overlay);
+        }
+    }
+}
+
+/// The scroll handle's distance from the view's edge: 4 of an overlay bar at rest, 8 with the
+/// pointer on it and of a classic one (GN-45, GN-84.19, measured), on the side the bar stands at.
+/// Without the wide one's the handle grew towards the edge alone.
+#[test]
+fn the_scroll_handle_stands_at_its_distance_from_the_edge() {
+    use crate::style::PartStated;
+    for (direction, side) in [
+        (Direction::Ltr, PartStated::MARGIN_RIGHT),
+        (Direction::Rtl, PartStated::MARGIN_LEFT),
+    ] {
+        for (overlay, rest) in [(true, 4.0_f32), (false, 8.0)] {
+            let theme = Theme::preset(Preset::Adwaita)
+                .with_system_overrides(SystemOverrides {
+                    overlay_scrollbars: Some(overlay),
+                    ..SystemOverrides::default()
+                })
+                .resolve(&ThemeContext::light().with_direction(direction));
+            for (state, distance) in [
+                (WidgetState::NONE, rest),
+                (WidgetState::DISABLED | WidgetState::HOVER_WITHIN, rest),
+                (WidgetState::HOVER_WITHIN, 8.0),
+                (WidgetState::HOVER, 8.0),
+                (WidgetState::PRESSED, 8.0),
+            ] {
+                let upright: StyleQuery = StyleQuery::new(state).orientation(Orientation::Vertical);
+                let thumb = theme.scrollbar.thumb(upright);
+                let sides = PartStated::MARGIN_LEFT | PartStated::MARGIN_RIGHT;
+                let at = if side == PartStated::MARGIN_RIGHT {
+                    thumb.margin.right
+                } else {
+                    thumb.margin.left
+                };
+                assert_eq!(at, distance, "{direction:?} overlay {overlay} {state:?}");
+                assert_eq!(thumb.stated & sides, side, "{direction:?} {state:?}");
+                let flat: StyleQuery = StyleQuery::new(state).orientation(Orientation::Horizontal);
+                let thumb = theme.scrollbar.thumb(flat);
+                assert_eq!(thumb.margin.bottom, distance, "{state:?}");
+                assert!(thumb.stated.contains(PartStated::MARGIN_BOTTOM));
+            }
         }
     }
 }

@@ -3920,6 +3920,33 @@ fn dots_grow_and_the_scroll_bar_waits() {
     }
 }
 
+/// The scroll bar's indicator and its thumb stand 3 from the groove's outer edge (W-55), the
+/// groove's ends are round at twice the thumb's corners (ScrollBar_themeresources.xaml at
+/// microsoft-ui-xaml 2.7.2): with no margin the indicator of 2 stood in the middle of the 12, and
+/// the groove had each toolkit's own ends.
+#[test]
+fn the_scroll_bar_s_parts_stand_and_end_as_winui_s() {
+    for (direction, edge) in [
+        (Direction::Ltr, Edges::new(0.0, 3.0, 0.0, 0.0)),
+        (Direction::Rtl, Edges::new(0.0, 0.0, 0.0, 3.0)),
+    ] {
+        let theme = Theme::preset(Preset::Windows11)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        let bar = &theme.scrollbar;
+        for state in [REST, WidgetState::HOVER_WITHIN] {
+            let at =
+                |orientation| -> StyleQuery { StyleQuery::new(state).orientation(orientation) };
+            let upright = bar.thumb(at(Orientation::Vertical));
+            assert_eq!(upright.margin, edge, "{direction:?} {state:?}");
+            let flat = bar.thumb(at(Orientation::Horizontal));
+            assert_eq!(flat.margin, Edges::new(0.0, 0.0, 3.0, 0.0), "{state:?}");
+            let track = bar.track(state);
+            assert!(track.stated.contains(PartStated::CORNERS), "{state:?}");
+            assert_eq!(track.corners, Corners::uniform(6.0), "{state:?}");
+        }
+    }
+}
+
 /// What a part does not draw is stated as none (windows.md E133 to E141; windows-rows.md W-53):
 /// left unstated, a toolkit would draw its own fill, line, shadow or ring there.
 #[test]

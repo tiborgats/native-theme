@@ -193,8 +193,8 @@ use crate::palette::Palette;
 use crate::platform::adw_standalone::adw_standalone;
 use crate::preset::{Preset, ResolveInputs};
 use crate::presets::helpers::{
-    Motion, bottom_line, dialog_entrance, linear_font_px, motion, motion_tokens, physical_edges,
-    rest_color_rules, transition,
+    Motion, bottom_line, dialog_entrance, from_the_edge, linear_font_px, motion, motion_tokens,
+    physical_edges, rest_color_rules, transition,
 };
 use crate::query::{
     ButtonShape, ButtonVariant, CalendarDay, Contrast, Direction, InputVariant, ListVariant,
@@ -1528,6 +1528,15 @@ const SCROLLBAR_THUMB_WIDTH: f32 = 8.0;
 // gnome.md E38; gnome-rows.md GN-26, GN-84.19 (measured): 3
 const SCROLLBAR_REST_THUMB_WIDTH: f32 = 3.0;
 
+/// The space between the handle and its view's edge, an overlay one's with
+/// the pointer on the bar, and an overlay one's at rest.
+// `scrollbar.thumb.margin`: gnome-rows.md GN-45 (measured): 8 from the outer edge; gnome.md 2.19
+// (_scrolling.scss:12-15 at libadwaita 1.10.0): the same 8 of an overlay bar's 24
+const SCROLLBAR_THUMB_MARGIN: f32 = 8.0;
+// gnome-rows.md GN-84.19 (measured): the handle 3 wide at x 213 of a list 220 wide; gnome.md 2.19:
+// 3 + 4 + 4
+const SCROLLBAR_REST_THUMB_MARGIN: f32 = 4.0;
+
 /// The handle's corner radius.
 // `scrollbar.thumb` corners: gnome-rows.md GN-45 (measured): 4
 const SCROLLBAR_THUMB_CORNER_RADIUS: f32 = 4.0;
@@ -2794,6 +2803,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 .and_then(|s| s.overlay_scrollbars)
                 .unwrap_or(SCROLLBAR_OVERLAY),
             motion,
+            ctx.direction,
         ),
         list: list(
             c,
@@ -4329,7 +4339,15 @@ fn across_on(
 /// setting, else the preset's): it then is narrow until the pointer is on
 /// it, its handle has a line round it and its groove a fill under the
 /// pointer, as wide as the wide handle.
-fn scrollbar(c: &SchemeColors, overlay: bool, motion: Motion) -> ScrollbarWidget {
+///
+/// The handle stands in the middle of the groove's width, overlay or classic,
+/// at rest and under the pointer.
+fn scrollbar(
+    c: &SchemeColors,
+    overlay: bool,
+    motion: Motion,
+    direction: Direction,
+) -> ScrollbarWidget {
     let layer = |alpha: f32| fill(layer_of(c.window_foreground, alpha));
     let hovered = || RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED);
     // `scrollbar.track_color`: gnome.md 3.11: no fill (_scrolling.scss:47-63 at libadwaita
@@ -4337,18 +4355,19 @@ fn scrollbar(c: &SchemeColors, overlay: bool, motion: Motion) -> ScrollbarWidget
     // GN-84.19 (measured): an overlay bar's appears there.
     // An overlay bar is narrow until the pointer is on it, its handle too where the pointer is on
     // the groove alone (`HOVER_WITHIN`; GN-84.19), a classic one wide in every state.
+    let on_the_bar = [
+        WidgetState::HOVER_WITHIN,
+        WidgetState::HOVER,
+        WidgetState::PRESSED,
+    ];
     let widened = |builder, narrow: f32, wide: f32| {
         if overlay {
-            [
-                WidgetState::HOVER_WITHIN,
-                WidgetState::HOVER,
-                WidgetState::PRESSED,
-            ]
-            .into_iter()
-            .fold(across(builder, narrow), |builder, state| {
-                let enabled = RuleSelector::on(state).except(WidgetState::DISABLED);
-                across_on(builder, enabled, wide)
-            })
+            on_the_bar
+                .into_iter()
+                .fold(across(builder, narrow), |builder, state| {
+                    let enabled = RuleSelector::on(state).except(WidgetState::DISABLED);
+                    across_on(builder, enabled, wide)
+                })
         } else {
             across(builder, wide)
         }
@@ -4397,13 +4416,24 @@ fn scrollbar(c: &SchemeColors, overlay: bool, motion: Motion) -> ScrollbarWidget
             .base(edge),
         SCROLLBAR_REST_THUMB_WIDTH,
         SCROLLBAR_THUMB_WIDTH,
-    )
-    .rule(hovered(), [layer(c.contrast.scroll_thumb_hover)])
-    .rule(
-        RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
-        [layer(c.contrast.scroll_thumb_pressed)],
-    )
-    .build();
+    );
+    let any = RuleSelector::on(WidgetState::NONE);
+    let thumb = if overlay {
+        let rest = from_the_edge(thumb, any, SCROLLBAR_REST_THUMB_MARGIN, direction);
+        on_the_bar.into_iter().fold(rest, |thumb, state| {
+            let enabled = RuleSelector::on(state).except(WidgetState::DISABLED);
+            from_the_edge(thumb, enabled, SCROLLBAR_THUMB_MARGIN, direction)
+        })
+    } else {
+        from_the_edge(thumb, any, SCROLLBAR_THUMB_MARGIN, direction)
+    };
+    let thumb = thumb
+        .rule(hovered(), [layer(c.contrast.scroll_thumb_hover)])
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            [layer(c.contrast.scroll_thumb_pressed)],
+        )
+        .build();
     let mut scrollbar = ScrollbarWidget::new(
         WidgetOrigin::Native,
         track,
