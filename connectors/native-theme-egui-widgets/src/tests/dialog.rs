@@ -10,6 +10,7 @@ use crate::dialog::{Choice, Dialog, DialogButton, buttons, role_buttons};
 use native_theme_egui::native_theme::{DialogButtonRole, DialogButtonShares, Direction};
 
 mod grows;
+mod row;
 
 /// A window of 800 x 600 with one button, and a dialog over it.
 struct Stage {
