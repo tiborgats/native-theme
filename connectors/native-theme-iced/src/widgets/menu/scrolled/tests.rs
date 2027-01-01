@@ -2,10 +2,11 @@ use iced_core::keyboard::{self, key::Named};
 use iced_core::{Vector, mouse};
 use native_theme::{Preset, ThemeContext};
 
+use super::super::tests::kde;
 use super::super::{ContextWait, Entry, context, menu_look};
 use super::*;
 use crate::widgets::drop_down::tests::{key_event, send, send_told};
-use crate::widgets::text_field::tests::{TestResult, Window, kde};
+use crate::widgets::text_field::tests::{TestResult, Window};
 
 /// The window the menus open in: 400 high, so a menu of [`ROWS`] rows is
 /// taller.

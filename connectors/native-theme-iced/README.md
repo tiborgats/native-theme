@@ -756,6 +756,8 @@ let controls: Column<'_, Message> = column![
   theme states none. Each slides out from its opening edge where
   `content_moves` says so, else only the cut moves; its place and what the
   pointer and the keys meet are the whole panel's from the first frame.
+  Each menu fades in over `menu.panel`'s transition and out over
+  `menu.exit_transition`, taking no input on its way out.
 - Where the theme states `timings.menu_linger_ms`, the menus of
   `widgets::menu::bar` and `widgets::menu::context` and the list of
   `widgets::DropDown` stay that long after a click ran a row, from the next
@@ -2595,27 +2597,28 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   the view no longer holds: a popover or a dialog the application takes out
   of its view, rather than closing it by `Popover::open(false)` or
   `Dialog::open(false)`, is gone at once.
-- **Menus do not fade:** `iced_aw` 0.14.1 draws a menu's panel whole
-  in the first frame and no more in the one that closes it, so
-  `menu.panel`'s transition and `menu.exit_transition` are not drawn;
-  `menu.unroll` and `menu.submenu_unroll` are. Only the menu of
-  `widgets::menu::panel`, which an application's own bar opens, unrolls by
-  neither and comes at once, as nothing of it lives on between frames. A new
+- **The menu of an application's own bar does not fade:** the menu of
+  `widgets::menu::panel`, which an `iced_aw` bar of the application opens,
+  comes and goes at once and does not unroll, as nothing of it lives on
+  between frames: `menu.panel`'s transition, `menu.exit_transition`,
+  `menu.unroll` and `menu.submenu_unroll` are drawn by
+  `widgets::menu::bar`'s and `widgets::menu::context`'s menus alone. What
+  fades out there is a picture of the closed menu: it is gone at once where
+  the window changes its size. A new
   view while a menu is closed makes its title anew, and one while a submenu is
   closed the row that opens it: the fade of either then ends at once.
 - **The theme's motion tokens:** `motion_tokens` reach nothing: iced 0.14's
   theme carries colours alone, and iced's own widgets change their looks at
   once. This crate's widgets take each part's own transition.
-- **Parts drawn without motion:** with `iced_aw` the date picker's panel
-  (`calendar.popup`, kde-breeze's 150 ms), which `iced_aw` draws whole in its
-  first frame, and kde-breeze's box in a `widgets::CheckRow` and in a menu's
+- **Parts drawn without motion:** kde-breeze's box in a
+  `widgets::CheckRow` and in a menu's
   row, of which no measurement says whether Breeze moves it as it does a check
   box's. A part that no bundled preset
   moves (a badge, a card, a separator, an icon of most kinds, …) changes at
   once under a theme that states a motion of it. Where the theme was resolved
   for full motion `widgets::transitions_unmapped` names such a transition
-  (kde-breeze: the menu's panel's, `menu.exit_transition` and, with
-  `iced_aw`, the date picker panel's, K859) and `widgets::fades_unmapped`
+  (kde-breeze, with `iced_aw`: `menu.exit_transition`, which the date
+  picker's calendar does not take) and `widgets::fades_unmapped`
   such fades; under less motion a connector animates nothing, and neither
   names them. In a part that does move, the label, the icons and the corners
   change at once, and so does a splitter's line under
@@ -3206,11 +3209,17 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
 - **Date, colour and time pickers (`iced_aw`):** `styles::aw::date_picker`
   fills the seven colours and sizes `DatePicker`'s style has; `iced_aw` 0.14.1
   lays and draws the rest itself, so that its calendar
-  - opens and closes at once: `iced_aw` has no motion for it, so the
-    panel's `calendar.popup` transition and fades are not drawn
-    (kde-breeze states the menu's 150 ms fade, K859), and
-    `widgets::transitions_unmapped` and `widgets::fades_unmapped` name
-    them under full motion;
+  - opens at once unless wrapped in `widgets::date_picker`, which fades it
+    in over `calendar.popup`'s transition (kde-breeze's the menu's 150 ms,
+    K859): what `styles::aw::date_picker` gives it, its buttons, and what
+    another style reads from its theme, while a colour another style sets
+    itself is whole from the first frame;
+  - closes at once: `iced_aw` makes the calendar only while its picker shows
+    it (`src/widget/date_picker.rs`, `overlay`), from a style and a size the
+    picker keeps to itself, so nothing is left to draw along
+    `menu.exit_transition`, by which the theme closes a popup it states;
+    `widgets::transitions_unmapped` names it under full motion for this,
+    though the widgets' menus draw it;
   - does not mirror from right to left, unless wrapped in
     `widgets::date_picker`, which mirrors every part as KDE's calendar,
     the arrows keeping their pictures and changing places with their

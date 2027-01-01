@@ -7,8 +7,9 @@ use crate::scale::with_scale;
 use crate::toolkit::styles::composite_over;
 use crate::widgets::baseline::tests::{FIRA, Metrics, baseline_row, theme};
 use crate::widgets::drop_down::tests::{framed, send, send_told};
-use crate::widgets::text_field::tests::{El, Swatch, TestResult, Window, kde};
+use crate::widgets::text_field::tests::{self as shared, El, Swatch, TestResult, Window};
 
+mod fades;
 mod fading;
 mod gtk;
 mod keys;
@@ -22,6 +23,21 @@ mod unroll;
 mod winui;
 
 const SIZE: Size = Size::new(500.0, 400.0);
+
+/// kde-breeze, its menus there and gone at once ([`still`]).
+pub(in crate::widgets::menu) fn kde() -> ResolvedTheme {
+    still(shared::kde())
+}
+
+/// `r` whose menus come whole in the first frame and are gone with the one
+/// that closes them, for the tests that ask for no frame.
+fn still(mut r: ResolvedTheme) -> ResolvedTheme {
+    let panel = native_theme::PartPatch::new().transition(None);
+    let menu = native_theme::MenuRule::new().panel(panel);
+    r.apply_patch(&native_theme::ThemePatch::new().menu(menu));
+    r.menu.exit_transition = None;
+    r
+}
 
 /// Every preset maps its menu, in light and dark (C10).
 #[test]
@@ -237,7 +253,7 @@ fn a_disabled_rows_icon_is_its_grey_at_half() -> TestResult {
         ),
         (ThemeContext::light(), None),
     ] {
-        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
+        let r = still(native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context));
         let entries = vec![
             Entry::new(&r, "On")
                 .icon(Icon::in_own_colors(square.clone()))
@@ -556,9 +572,11 @@ fn submenu_opens_where_the_session_places_it() -> TestResult {
     ] {
         let mut system = native_theme::SystemOverrides::default();
         system.kde_x11_session = x11;
-        let r = native_theme::Theme::preset(Preset::KdeBreeze)
-            .with_system_overrides(system)
-            .resolve(&ThemeContext::light());
+        let r = still(
+            native_theme::Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(system)
+                .resolve(&ThemeContext::light()),
+        );
         let look = menu_look(&r)?;
         let entries = vec![
             Entry::new(&r, "Open").on_press_maybe(Some(())),
@@ -603,7 +621,7 @@ fn submenu_opens_where_the_session_places_it() -> TestResult {
 fn submenu_waits_the_stated_delay() -> TestResult {
     use std::time::Duration;
     for (preset, wait) in [(Preset::KdeBreeze, Some(150)), (Preset::Adwaita, None)] {
-        let mut r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
+        let mut r = still(native_theme::Theme::preset(preset).resolve(&ThemeContext::light()));
         r.timings.menu_hover_open_ms = r.timings.menu_hover_open_ms.and(wait);
         assert_eq!(r.timings.menu_hover_open_ms, wait, "{preset:?}");
         if wait.is_none() {
@@ -3306,7 +3324,7 @@ fn menus_are_mirrored_from_right_to_left() -> TestResult {
     use native_theme::Direction;
     for preset in [Preset::KdeBreeze, Preset::Adwaita] {
         let one = |direction| -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-            let mut r = mirrored::theme(preset, direction);
+            let mut r = still(mirrored::theme(preset, direction));
             // kde-breeze states no submenu offset from right to left under
             // KWin Wayland, where no probe measured it (core round 61): the
             // mirror is compared at the offset it states from left to right.
@@ -4069,8 +4087,10 @@ fn right_and_left_walk_the_titles_round_as_kdes() -> TestResult {
 #[test]
 fn right_to_left_the_arrows_follow_the_screen() -> TestResult {
     use iced_core::keyboard::key::Named;
-    let r = native_theme::Theme::preset(Preset::KdeBreeze)
-        .resolve(&ThemeContext::light().with_direction(native_theme::Direction::Rtl));
+    let r = still(
+        native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(native_theme::Direction::Rtl)),
+    );
     for (key, want) in [(Named::ArrowRight, 0), (Named::ArrowLeft, 2)] {
         let (mut window, titles) = q15_bar(&r, false)?;
         let [help, .., file] = titles[..] else {
@@ -5515,7 +5535,7 @@ fn a_kerned_marks_line_is_cut_at_the_label() -> TestResult {
     let scale = 1.0_f32;
     let mut shots = Vec::new();
     for mode in [MnemonicUnderline::Always, MnemonicUnderline::Never] {
-        let r = in_mode(dejavu(), Some(mode));
+        let r = still(in_mode(dejavu(), Some(mode)));
         if r.menu
             .item_label(WidgetState::NONE)
             .centre_baseline

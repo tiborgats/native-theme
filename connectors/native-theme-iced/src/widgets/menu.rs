@@ -33,7 +33,7 @@ use native_theme::{
 
 #[cfg(test)]
 use super::appear::Comings;
-use super::appear::unroll::{self, Cut, Opening, Unrolls, opens_down};
+use super::appear::unroll::{self, Cut, Opening, opens_down};
 use super::baseline::line_top;
 use super::button::{Button, Icon, Opens};
 use super::checkbox::{
@@ -54,12 +54,13 @@ use super::scroll::reaches_disabled;
 use super::text_field::{state_mut, state_of};
 use crate::fade::{PartFade, PartMoves};
 use crate::mapping::styles::shown::Shown;
-use crate::opacity::ink;
+use crate::opacity::{ink, with_opacity};
 use crate::paint::form::Form;
 use crate::paint::{Look, PenAt, paint_iced_shadow, paint_part, pen_drawn};
 use crate::toolkit::styles::{composite_over, flat_label, in_state, painted};
 use crate::{Mapped, padding_of, radius_of, state_fill_of, state_text_color_of, text_color_of};
 use branches::{Branch, Build, Since, Waited, branch_place};
+use leave::{Drawings, Kept, Motions};
 use press::Press;
 use scrolled::{Scroll, ScrolledRows, Scrollers};
 use toward::toward;
@@ -67,6 +68,7 @@ use toward::toward;
 mod branches;
 mod gtk;
 mod keys;
+mod leave;
 mod lit;
 mod press;
 mod scrolled;
@@ -401,8 +403,7 @@ pub(crate) struct MenuLook {
     /// gave, under `WinUiMenuFlyout` ([`winui::rings`]), and the title's
     /// under `GtkPopoverMenu`; no other rule draws one.
     rings: [Option<crate::RingLook>; 2],
-    /// What a menu and a submenu unroll by, `menu.unroll` and
-    /// `menu.submenu_unroll` ([`Unrolls`]).
+    /// What a menu and a submenu come and go by ([`Motions`]).
     comings: [Comings; 2],
     /// `timings.menu_linger_ms`: how long the menus stay after a click ran a
     /// row; none where unstated.
@@ -741,9 +742,11 @@ struct Shared {
 /// whose submenu waits to close. And the row the keys made current in each
 /// open menu, by depth, while the keys lead ([`Keyed`]), and the row a key
 /// triggers, by its menu's depth and its index. And WinUI's focused row
-/// ([`winui`]). And what is cut off each open menu while it unrolls
-/// ([`Unrolls::cuts`]).
-#[derive(Debug, Default)]
+/// ([`winui`]). And what is cut off each open menu while it unrolls, by
+/// depth, and its opacity while it fades in ([`Motions::drawn`]), and where
+/// the menus leave what they draw, for the time a frame is drawn
+/// ([`Motions::drawings`]).
+#[derive(Default)]
 struct Record {
     /// Whether Alt is held, which shows a mnemonic's line under
     /// `MnemonicUnderline::WhileAltHeld` (kde-more.md K593).
@@ -769,6 +772,8 @@ struct Record {
     waiting: Option<Rectangle>,
     focus: Option<winui::FocusedRow>,
     cuts: Vec<Option<Cut>>,
+    opacities: Vec<Option<f32>>,
+    drawings: Option<Drawings>,
 }
 
 /// A bar's [`Record`], shared by its menus and its overlay.
@@ -929,6 +934,50 @@ struct Placed {
     laid: Rectangle,
     shown: Rectangle,
     depth: usize,
+}
+
+/// An entry as one frame draws it: its panel, the box it stands in there and
+/// what of it changes with the pointer, the keys and the menu's motions.
+#[derive(Clone, Debug)]
+struct Picture {
+    /// The open menu's panel; `None` before a draw has recorded the menus.
+    on: Option<OnPanel>,
+    /// The item's box, before it is moved with the panel.
+    item: Rectangle,
+    /// What shows of the entry, before it is moved with the panel.
+    viewport: Rectangle,
+    cut: Option<Cut>,
+    /// Whether the entry paints the panel, as the first one drawn.
+    first: bool,
+    row: Option<RowPicture>,
+}
+
+/// A row as one frame draws it.
+#[derive(Clone, Debug)]
+struct RowPicture {
+    /// Its state, by its index into [`STATES`].
+    at: usize,
+    /// Its box on its way to that state ([`RowState::body`]).
+    body: Option<Look>,
+    /// Whether WinUI's focus ring is round it.
+    ringed: bool,
+}
+
+/// The panel an entry is drawn on: how far it is moved as a window, its box
+/// as one, and its entries' box as laid out.
+#[derive(Clone, Copy, Debug)]
+struct OnPanel {
+    shift: Shift,
+    window: Rectangle,
+    items: Rectangle,
+}
+
+/// `draw`, at `opacity` where it is one a menu fades by.
+fn at_opacity(opacity: Option<f32>, draw: impl FnOnce()) {
+    match opacity {
+        Some(opacity) => with_opacity(opacity, draw),
+        None => draw(),
+    }
 }
 
 /// How far a menu's panel laid as a window (rule WIN) moved its rows from
@@ -1608,13 +1657,11 @@ impl<Message> EntryWidget<Message> {
         texts
     }
 
-    /// The row in its state `i` of [`STATES`], its box as `row` shows it on
-    /// its way there.
+    /// The row as `row` has it.
     fn draw_row<Renderer>(
         &self,
         renderer: &mut Renderer,
-        row: &RowState,
-        i: usize,
+        row: &RowPicture,
         item: Rectangle,
         text_color: Color,
         viewport: &Rectangle,
@@ -1635,10 +1682,10 @@ impl<Message> EntryWidget<Message> {
         else {
             return;
         };
+        let i = row.at;
         let look = &*self.look;
         let clip = viewport.intersection(&item).unwrap_or(item);
-        let moved = (look.moves.as_ref()).and_then(|moves| row.body(moves, &look.rows, i));
-        if let Some(part) = moved.as_ref().or(look.rows.get(i)) {
+        if let Some(part) = row.body.as_ref().or(look.rows.get(i)) {
             // QMenu clips each item's painting to its rect.
             let own = look.margin.inside(item);
             crate::scale::with_widget(item, || paint_part(renderer, own, part));
@@ -1782,6 +1829,184 @@ impl<Message> EntryWidget<Message> {
                     arrow_color,
                     clip,
                 ),
+            }
+        }
+    }
+
+    /// The entry as what it draws: it publishes nothing.
+    fn silent(&self) -> EntryWidget<()> {
+        let drawn = match &self.drawn {
+            Drawn::Row {
+                label,
+                marks,
+                icon,
+                shortcut,
+                check,
+                on_press,
+                submenu,
+            } => Drawn::Row {
+                label: label.clone(),
+                marks: marks.clone(),
+                icon: icon.clone(),
+                shortcut: shortcut.clone(),
+                check: *check,
+                on_press: on_press.as_ref().map(|_| ()),
+                submenu: *submenu,
+            },
+            Drawn::Separator => Drawn::Separator,
+            Drawn::Section(label) => Drawn::Section(label.clone()),
+        };
+        EntryWidget {
+            index: self.index,
+            lead: self.lead,
+            id: None,
+            drawn,
+            look: Rc::clone(&self.look),
+            shared: Rc::clone(&self.shared),
+        }
+    }
+
+    /// The row laid out at `laid` as a frame draws it, the pointer at
+    /// `cursor` and `state` its own.
+    fn row_shown(&self, state: &RowState, laid: Rectangle, cursor: mouse::Cursor) -> RowPicture {
+        let look = &*self.look;
+        let at = self.now(state, laid, cursor);
+        RowPicture {
+            at,
+            body: (look.moves.as_ref()).and_then(|moves| state.body(moves, &look.rows, at)),
+            ringed: self.focus().is_some_and(|row| row.ring),
+        }
+    }
+
+    /// Paints the entry as `picture` has it, at `opacity` where its menu
+    /// fades, with the panel where it is the entry that paints it, its texts
+    /// in `text_color` where the theme states them none.
+    fn paint<Renderer>(
+        &self,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        text_color: Color,
+        opacity: Option<f32>,
+        picture: &Picture,
+    ) where
+        Renderer: text::Renderer<Font = iced_core::Font>
+            + svg::Renderer
+            + image::Renderer<Handle = image::Handle>,
+    {
+        let text_color = match opacity {
+            Some(opacity) => text_color.scale_alpha(opacity),
+            None => text_color,
+        };
+        let &Picture {
+            on,
+            item,
+            viewport,
+            cut,
+            first,
+            ref row,
+        } = picture;
+        at_opacity(opacity, || {
+            let content = |renderer: &mut Renderer| {
+                self.content(renderer, theme, text_color, item, viewport, row.as_ref())
+            };
+            let Some(OnPanel {
+                shift,
+                window,
+                items,
+            }) = on
+            else {
+                content(renderer);
+                return;
+            };
+            if first {
+                paint_panel(renderer, theme, &self.look, window, cut);
+            }
+            unroll::drawn(cut, renderer, window, shift.shown(items), |renderer| {
+                renderer.with_translation(shift.moved, content);
+            });
+        });
+    }
+
+    /// What the entry draws in its box `item` of its menu's panel: a row as
+    /// `row` has it ([`Picture::row`]), a separator's line or a heading.
+    fn content<Renderer>(
+        &self,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        text_color: Color,
+        item: Rectangle,
+        viewport: Rectangle,
+        row: Option<&RowPicture>,
+    ) where
+        Renderer: text::Renderer<Font = iced_core::Font>
+            + svg::Renderer
+            + image::Renderer<Handle = image::Handle>,
+    {
+        let look = &*self.look;
+        let clip = viewport.intersection(&item).unwrap_or(item);
+        let rule = || iced_widget::rule::default(theme).color;
+        match &self.drawn {
+            Drawn::Row { .. } => {
+                let Some(row) = row else {
+                    return;
+                };
+                self.draw_row(renderer, row, item, text_color, &viewport);
+                if row.ringed {
+                    let [ring, _] = look.rings;
+                    let own = look.margin.inside(item);
+                    winui::paint_focus(renderer, ring, own, viewport);
+                }
+            }
+            Drawn::Separator => {
+                let (bounds, color) = pen_drawn(
+                    self.separator_line(item),
+                    false,
+                    PenAt::Drawn,
+                    look.separator.fill.unwrap_or_else(rule),
+                );
+                renderer.fill_quad(
+                    renderer::Quad {
+                        bounds,
+                        ..renderer::Quad::default()
+                    },
+                    ink(color),
+                );
+            }
+            Drawn::Section(label) => {
+                let s = &look.section;
+                let [top, right, bottom, left] = s.padding;
+                let inner = Rectangle {
+                    x: item.x + left,
+                    y: item.y + top,
+                    width: (item.width - left - right).max(0.0),
+                    height: (item.height - top - bottom).max(0.0),
+                };
+                let centre = inner.center_y();
+                let color = s.color.map_or(text_color, ink);
+                let width = s.text.width(renderer, label);
+                let at = Point::new(look.part_x(inner, 0.0, width), centre);
+                s.text.draw(renderer, label, at, color, clip);
+                let from = width + s.gap;
+                let long = (inner.width - from).max(0.0);
+                let line = look.separator.line;
+                let (bounds, color) = pen_drawn(
+                    Rectangle {
+                        x: look.part_x(inner, from, long),
+                        y: centre - line / 2.0,
+                        width: long,
+                        height: line,
+                    },
+                    false,
+                    PenAt::Drawn,
+                    look.separator.fill.unwrap_or_else(rule),
+                );
+                renderer.fill_quad(
+                    renderer::Quad {
+                        bounds,
+                        ..renderer::Quad::default()
+                    },
+                    ink(color),
+                );
             }
         }
     }
@@ -2077,10 +2302,18 @@ where
             },
             None => laid_item,
         };
-        let cut = {
+        let (cut, opacity) = {
             let shared = self.shared.borrow();
-            (shared.spots.as_ref())
-                .and_then(|spots| spots.borrow().cuts.get(shared.depth).copied().flatten())
+            match &shared.spots {
+                Some(spots) => {
+                    let record = spots.borrow();
+                    (
+                        record.cuts.get(shared.depth).copied().flatten(),
+                        record.opacities.get(shared.depth).copied().flatten(),
+                    )
+                }
+                None => (None, None),
+            }
         };
         // What shows of the entries, where the menu unrolls, as they lie
         // before they are moved.
@@ -2090,84 +2323,35 @@ where
                 .intersection(viewport),
             _ => Some(*viewport),
         };
-        let viewport = &sight.unwrap_or(Rectangle::with_size(Size::ZERO));
-        let look = &*self.look;
-        let clip = viewport.intersection(&item).unwrap_or(item);
-        let rule = || iced_widget::rule::default(theme).color;
-        let content = |renderer: &mut Renderer| match &self.drawn {
+        let row = match &self.drawn {
             Drawn::Row { .. } => {
-                if let Some(row) = state_of::<RowState>(tree) {
-                    let i = self.now(row, laid, cursor);
-                    self.draw_row(renderer, row, i, item, style.text_color, viewport);
-                    if self.focus().is_some_and(|row| row.ring) {
-                        let [ring, _] = look.rings;
-                        let own = look.margin.inside(item);
-                        winui::paint_focus(renderer, ring, own, *viewport);
-                    }
-                }
+                state_of::<RowState>(tree).map(|state| self.row_shown(state, laid, cursor))
             }
-            Drawn::Separator => {
-                let (bounds, color) = pen_drawn(
-                    self.separator_line(item),
-                    false,
-                    PenAt::Drawn,
-                    look.separator.fill.unwrap_or_else(rule),
-                );
-                renderer.fill_quad(
-                    renderer::Quad {
-                        bounds,
-                        ..renderer::Quad::default()
-                    },
-                    ink(color),
-                );
-            }
-            Drawn::Section(label) => {
-                let s = &look.section;
-                let [top, right, bottom, left] = s.padding;
-                let inner = Rectangle {
-                    x: item.x + left,
-                    y: item.y + top,
-                    width: (item.width - left - right).max(0.0),
-                    height: (item.height - top - bottom).max(0.0),
-                };
-                let centre = inner.center_y();
-                let color = s.color.map_or(style.text_color, ink);
-                let width = s.text.width(renderer, label);
-                let at = Point::new(look.part_x(inner, 0.0, width), centre);
-                s.text.draw(renderer, label, at, color, clip);
-                let from = width + s.gap;
-                let long = (inner.width - from).max(0.0);
-                let line = look.separator.line;
-                let (bounds, color) = pen_drawn(
-                    Rectangle {
-                        x: look.part_x(inner, from, long),
-                        y: centre - line / 2.0,
-                        width: long,
-                        height: line,
-                    },
-                    false,
-                    PenAt::Drawn,
-                    look.separator.fill.unwrap_or_else(rule),
-                );
-                renderer.fill_quad(
-                    renderer::Quad {
-                        bounds,
-                        ..renderer::Quad::default()
-                    },
-                    ink(color),
-                );
-            }
+            Drawn::Separator | Drawn::Section(_) => None,
         };
-        let Some((shift, window, items, first)) = placed else {
-            content(renderer);
-            return;
+        let picture = Picture {
+            on: placed.map(|(shift, window, items, _)| OnPanel {
+                shift,
+                window,
+                items,
+            }),
+            item,
+            viewport: sight.unwrap_or(Rectangle::with_size(Size::ZERO)),
+            cut,
+            first: placed.is_some_and(|(.., first)| first),
+            row,
         };
-        if first {
-            paint_panel(renderer, theme, look, window, cut);
+        self.paint(renderer, theme, style.text_color, opacity, &picture);
+        let (depth, drawings) = {
+            let shared = self.shared.borrow();
+            let drawings =
+                (shared.spots.as_ref()).and_then(|spots| spots.borrow().drawings.clone());
+            (shared.depth, drawings)
+        };
+        if let Some(drawings) = drawings {
+            let kept = Kept::entry(depth, self.silent(), picture);
+            drawings.borrow_mut().push(kept);
         }
-        unroll::drawn(cut, renderer, window, shift.shown(items), |renderer| {
-            renderer.with_translation(shift.moved, content);
-        });
     }
 
     fn mouse_interaction(
@@ -3323,8 +3507,8 @@ struct Wait {
     /// closes the menus gives it: the open title has it once they are
     /// closed ([`Self::focus_title`]).
     returns: bool,
-    /// How far the open menus have unrolled.
-    unrolls: Unrolls,
+    /// How far the open menus have come, and those closed have gone.
+    motions: Motions,
     /// A click ran a row, and the menus stay a while
     /// ([`MenuLook::linger`]).
     linger: Linger,
@@ -3339,6 +3523,7 @@ impl Wait {
             others: self.others,
             alt: self.alt,
             press: self.press.clone(),
+            motions: self.motions.closed(),
             ..Self::default()
         }
     }
@@ -3741,7 +3926,9 @@ where
 
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for Titles<'_, Message, Renderer>
 where
-    Renderer: iced_core::Renderer,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>,
 {
     fn tag(&self) -> tree::Tag {
         if self.enabled {
@@ -4113,13 +4300,12 @@ where
                 .as_widget_mut()
                 .overlay(child, layout, renderer, viewport, translation)
         else {
-            if let tree::State::Some(state) = state
-                && let Some(wait) = state.downcast_mut::<Wait>()
-            {
-                wait.unrolls.clear();
-                wait.linger = Linger::default();
-            }
-            return None;
+            let tree::State::Some(state) = state else {
+                return None;
+            };
+            let wait = state.downcast_mut::<Wait>()?;
+            wait.linger = Linger::default();
+            return leave::leaving(&wait.motions, self.look.as_deref()?);
         };
         match (state, &self.look) {
             (tree::State::Some(state), Some(look)) => match state.downcast_mut::<Wait>() {
@@ -5099,7 +5285,9 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
 impl<Message, Renderer> overlay::Overlay<Message, Theme, Renderer>
     for Delayed<'_, Message, Renderer>
 where
-    Renderer: iced_core::Renderer,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>,
 {
     fn layout(&mut self, renderer: &Renderer, bounds: Size) -> layout::Node {
         self.inner.as_overlay_mut().layout(renderer, bounds)
@@ -5113,18 +5301,26 @@ where
         layout: Layout<'_>,
         cursor: mouse::Cursor,
     ) {
-        let cuts = (self.wait.unrolls).cuts(&self.openings(layout), &self.look.comings);
+        if leave::is_no_menus(layout) {
+            return;
+        }
+        let comings = &self.look.comings;
+        let (cuts, opacities) = (self.wait.motions).drawn(&self.openings(layout), comings);
         {
             let mut record = self.spots.borrow_mut();
             record.rows.clear();
             record.items.clear();
             record.lay(open_menus(layout), &self.look);
             record.cuts = cuts;
+            record.opacities = opacities;
+            record.drawings = self.wait.motions.drawings(comings);
         }
         self.tell(layout, cursor);
+        (self.wait.motions).paint(renderer, theme, style.text_color, comings);
         self.inner
             .as_overlay()
             .draw(renderer, theme, style, layout, cursor);
+        self.spots.borrow_mut().drawings = None;
     }
 
     fn operate(
@@ -5133,6 +5329,9 @@ where
         renderer: &Renderer,
         operation: &mut dyn iced_core::widget::Operation,
     ) {
+        if leave::is_no_menus(layout) {
+            return;
+        }
         crate::scale::guarded(operation, |operation| {
             self.inner
                 .as_overlay_mut()
@@ -5149,9 +5348,10 @@ where
         clipboard: &mut dyn Clipboard,
         shell: &mut Shell<'_, Message>,
     ) {
+        self.wait.motions.see(event);
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             let openings = self.openings(layout);
-            if (self.wait.unrolls).frame(&openings, &self.look.comings, *now) {
+            if (self.wait.motions).frame(&openings, &self.look.comings, *now) {
                 shell.request_redraw();
             }
         }
@@ -5171,6 +5371,7 @@ where
             }
             Lingers::Ends => {
                 self.shut(layout, cursor, renderer, clipboard, shell);
+                shell.invalidate_layout();
                 return;
             }
         }
@@ -5493,7 +5694,10 @@ impl<'a, Message, Renderer> From<Context<'a, Message, Renderer>>
     for Element<'a, Message, Theme, Renderer>
 where
     Message: 'a,
-    Renderer: iced_core::Renderer + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
 {
     fn from(context: Context<'a, Message, Renderer>) -> Self {
         Element::new(context)
@@ -5877,8 +6081,9 @@ struct ContextWait {
     focused: winui::Focused,
     /// [`Wait::under`].
     under: Option<Keyed>,
-    /// How far the menu and its open submenus have unrolled.
-    unrolls: Unrolls,
+    /// How far the menu and its open submenus have come, and those closed
+    /// have gone.
+    motions: Motions,
     /// [`Wait::linger`].
     linger: Linger,
 }
@@ -5896,6 +6101,7 @@ impl ContextWait {
             alt: self.alt,
             press: self.press.clone(),
             seen: self.seen,
+            motions: self.motions.closed(),
             ..Self::default()
         }
     }
@@ -5954,7 +6160,9 @@ impl ContextWait {
 
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for Context<'_, Message, Renderer>
 where
-    Renderer: iced_core::Renderer,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>,
 {
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<ContextWait>()
@@ -6170,9 +6378,13 @@ where
         let inner =
             self.inner
                 .as_widget_mut()
-                .overlay(child, layout, renderer, viewport, translation)?;
+                .overlay(child, layout, renderer, viewport, translation);
         let tree::State::Some(state) = state else {
-            return Some(inner);
+            return inner;
+        };
+        let Some(inner) = inner else {
+            let wait = state.downcast_mut::<ContextWait>()?;
+            return leave::leaving(&wait.motions, &self.look);
         };
         match state.downcast_mut::<ContextWait>() {
             Some(wait) if wait.open => {
@@ -6215,7 +6427,12 @@ where
                     wait,
                 })))
             }
-            _ => Some(inner),
+            // An overlay of the underlay's own, over the menu on its way out.
+            Some(wait) => match leave::leaving(&wait.motions, &self.look) {
+                Some(left) => Some(overlay::Group::with_children(vec![left, inner]).overlay()),
+                None => Some(inner),
+            },
+            None => Some(inner),
         }
     }
 }
@@ -7055,7 +7272,9 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
 impl<Message, Renderer> overlay::Overlay<Message, Theme, Renderer>
     for ContextLed<'_, '_, Message, Renderer>
 where
-    Renderer: iced_core::Renderer,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>,
 {
     /// `iced_aw`'s layout; under KDE's placement its menu put where KDE
     /// puts a context menu ([`context_place`]) in place of `iced_aw`'s,
@@ -7115,7 +7334,11 @@ where
         layout: Layout<'_>,
         cursor: mouse::Cursor,
     ) {
-        let cuts = (self.wait.unrolls).cuts(&self.openings(layout), &self.look.comings);
+        if leave::is_no_menus(layout) {
+            return;
+        }
+        let comings = &self.look.comings;
+        let (cuts, opacities) = (self.wait.motions).drawn(&self.openings(layout), comings);
         {
             let mut record = self.spots.borrow_mut();
             record.rows.clear();
@@ -7123,8 +7346,11 @@ where
             record.alt = self.wait.alt.counts();
             record.lay(self.items(layout), &self.look);
             record.cuts = cuts;
+            record.opacities = opacities;
+            record.drawings = self.wait.motions.drawings(comings);
         }
         self.tell(layout, cursor);
+        (self.wait.motions).paint(renderer, theme, style.text_color, comings);
         self.inner
             .as_overlay()
             .draw(renderer, theme, style, layout, cursor);
@@ -7143,6 +7369,7 @@ where
                 &viewport,
             );
         }
+        self.spots.borrow_mut().drawings = None;
     }
 
     fn operate(
@@ -7151,6 +7378,9 @@ where
         renderer: &Renderer,
         operation: &mut dyn iced_core::widget::Operation,
     ) {
+        if leave::is_no_menus(layout) {
+            return;
+        }
         if let Some(items) = self.items(layout).into_iter().next().flatten() {
             let (_, window) = panel_of(items, self.look.pads(0).0, self.look.popup_placement);
             operation.container(self.id.as_ref(), window);
@@ -7176,9 +7406,10 @@ where
         clipboard: &mut dyn Clipboard,
         shell: &mut Shell<'_, Message>,
     ) {
+        self.wait.motions.see(event);
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             let openings = self.openings(layout);
-            if (self.wait.unrolls).frame(&openings, &self.look.comings, *now) {
+            if (self.wait.motions).frame(&openings, &self.look.comings, *now) {
                 shell.request_redraw();
             }
         }
@@ -7198,6 +7429,7 @@ where
             }
             Lingers::Ends => {
                 self.shut(layout, cursor, renderer, clipboard, shell);
+                shell.invalidate_layout();
                 return;
             }
         }

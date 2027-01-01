@@ -141,8 +141,10 @@ fn a_submenu_row_has_the_menus_own_arrow() -> TestResult {
         Entry::new(r, "More").submenu(vec![inner])
     };
     for (direction, turn) in [(Direction::Ltr, Turn::Right), (Direction::Rtl, Turn::Left)] {
-        let mut r = native_theme::Theme::preset(Preset::KdeBreeze)
-            .resolve(&ThemeContext::light().with_direction(direction));
+        let mut r = still(
+            native_theme::Theme::preset(Preset::KdeBreeze)
+                .resolve(&ThemeContext::light().with_direction(direction)),
+        );
         let pen = r.menu.submenu_arrow(WidgetState::NONE);
         let general = r.marks.arrow.clone().ok_or("no marks.arrow")?;
         let general = Written::of(&general, &pen, turn).ok();

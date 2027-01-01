@@ -5,7 +5,7 @@
 
 use iced_core::time::Instant;
 use iced_core::{Point, Rectangle, Renderer, Vector};
-use native_theme::{PanelUnroll, ResolvedTheme};
+use native_theme::{PanelUnroll, ResolvedTheme, WidgetState};
 
 use super::{Appear, Comings};
 use crate::fade::Motion;
@@ -42,10 +42,15 @@ impl Unroll {
 }
 
 impl Comings {
-    /// Those of a bar's or a context menu, then of a submenu, which is the
-    /// first's where the theme states none: it unrolls and is gone at once.
+    /// Those of a bar's or a context menu, then of a submenu: both come by
+    /// the panel's transition ([`Motion::of_part`]) and go by
+    /// `menu.exit_transition`, and each unrolls by its own, a submenu by the
+    /// first's where the theme states none.
     pub(crate) fn menus(r: &ResolvedTheme) -> [Self; 2] {
         let m = &r.menu;
+        let homes = ("menu.panel(NONE).transition", "menu.panel(NONE).fades");
+        let enter = Motion::of_part(r, &m.panel(WidgetState::NONE), homes);
+        let exit = Motion::of(r, m.exit_transition, "menu.exit_transition");
         let menu = Unroll::of(r, m.unroll, "menu.unroll.transition");
         let submenu = match m.submenu_unroll {
             Some(stated) => Unroll::of(r, Some(stated), "menu.submenu_unroll.transition"),
@@ -53,7 +58,7 @@ impl Comings {
         };
         [menu, submenu].map(|unroll| Self {
             unrolls: [unroll, None],
-            ..Self::default()
+            ..Self::new(enter, exit)
         })
     }
 
@@ -182,7 +187,7 @@ pub(crate) fn opens_down(menu: Rectangle, rows: impl Iterator<Item = Rectangle>)
     tops <= feet
 }
 
-/// How far each open menu has unrolled, by its depth.
+/// How far each open menu has come and unrolled, by its depth.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Unrolls(Vec<Option<(Opening, Appear)>>);
 
@@ -223,25 +228,56 @@ impl Unrolls {
             .map(|(depth, opening)| {
                 let opening = (*opening)?;
                 let comings = of_depth(comings, depth);
-                let hidden = match self.0.get(depth) {
-                    Some(Some((was, appear))) if was.of == opening.of => {
-                        appear.hidden(true, comings)
-                    }
-                    _ => Appear::default().hidden(true, comings),
+                let hidden = match self.at(depth, opening) {
+                    Some(appear) => appear.hidden(true, comings),
+                    None => Appear::default().hidden(true, comings),
                 };
                 comings.cut(true, hidden, opening.down)
             })
             .collect()
     }
 
-    /// Forgets the menus, which are closed.
-    pub(crate) fn clear(&mut self) {
-        self.0.clear();
+    /// The opacity of each of the menus open at the last frame; one that no
+    /// frame has shown yet is where it begins.
+    pub(crate) fn opacities(
+        &self,
+        openings: &[Option<Opening>],
+        comings: &[Comings; 2],
+    ) -> Vec<Option<f32>> {
+        (openings.iter().enumerate())
+            .map(|(depth, opening)| {
+                let comings = of_depth(comings, depth);
+                Some(match self.at(depth, (*opening)?) {
+                    Some(appear) => appear.opacity(true, comings),
+                    None => Appear::default().opacity(true, comings),
+                })
+            })
+            .collect()
+    }
+
+    /// How far the menu open at `depth` has come, where it is `opening`.
+    fn at(&self, depth: usize, opening: Opening) -> Option<&Appear> {
+        match self.0.get(depth) {
+            Some(Some((was, appear))) if was.of == opening.of => Some(appear),
+            _ => None,
+        }
+    }
+
+    /// Forgets the menus that are open no more, `openings` those that are:
+    /// each by its depth and how far it had come.
+    pub(crate) fn closed(&mut self, openings: &[Option<Opening>]) -> Vec<(usize, Appear)> {
+        let mut closed = Vec::new();
+        for (depth, slot) in self.0.iter_mut().enumerate() {
+            let now = openings.get(depth).copied().flatten();
+            let left = slot.take_if(|(was, _)| now.is_none_or(|now| now.of != was.of));
+            closed.extend(left.map(|(_, appear)| (depth, appear)));
+        }
+        closed
     }
 }
 
-/// What a menu `depth` menus below the first comes by.
-fn of_depth([menu, submenu]: &[Comings; 2], depth: usize) -> &Comings {
+/// What a menu `depth` menus below the first comes and goes by.
+pub(crate) fn of_depth([menu, submenu]: &[Comings; 2], depth: usize) -> &Comings {
     if depth == 0 { menu } else { submenu }
 }
 
