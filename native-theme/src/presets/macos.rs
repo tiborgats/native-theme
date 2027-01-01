@@ -254,7 +254,9 @@ use std::sync::Arc;
 use crate::IconSet;
 use crate::color::Color;
 use crate::fonts::{is_macos_system_mono_family, is_macos_system_ui_family};
-use crate::geometry::{Corners, Edges, ShadowLayer, Stroke, StrokeAlign, StrokeSide};
+use crate::geometry::{
+    CornerCurve, CornerRadius, Corners, Edges, ShadowLayer, Stroke, StrokeAlign, StrokeSide,
+};
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{
     ArrowSide, ContextMenuDismissal, DialogButtonOrder, DialogButtonShares, DialogPlacement,
@@ -689,6 +691,7 @@ struct FieldEdge {
 
 impl FieldEdge {
     /// No line that shows.
+    // No platform value: a zero, which states no line.
     const NONE: Self = Self::all(srgb8(0x0000_0000));
 
     /// One colour on all four sides.
@@ -912,6 +915,7 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // a disabled checked toggle's label: the disabled button's (measured, os-probe run
     // 41006842699, macOS 15, the captures MAC-50.9 names)
     button_checked_disabled_foreground: None,
+    // `button.label` `variant=Flat`: measured/macos-rows.md MAC-60.1:
     // the borderless button's labels: #00000080 at rest, labelColor pressed, its #000000d8 drawn as
     // #000000d9 (measured, os-probe run 41006842699, `os-probe-macos-15/layers-key-styles_b.toml`,
     // `key.styles_b.aqua.{normal,pressed}.*-flat.label`; `docs/facts/macos/button.toml` on
@@ -938,18 +942,19 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
         side: srgb8(0xc7c7_c7ff),
         bottom: srgb8(0xc7c7_c7ff),
     }),
-    // `radio.indicator(PRESSED).stroke`: the pressed circle's left edge #c5c5c5f8 (top #b2b2b2f8),
+    // `radio.indicator` PRESSED stroke: the pressed circle's left edge #c5c5c5f8 (top #b2b2b2f8),
     // at rest #cfcfcff8 (#bbbbbbf8), the side read as the box's is (measured, os-probe run
     // 45345116763, macOS 15, `*.pressed.radio_off` against `*.normal.radio_off` `edge_*`)
     radio_pressed_border: Some(srgb8(0xc5c5_c5f8)),
-    // `checkbox.indicator(PRESSED).fill`: #f2f2f2, at rest #ffffff (measured, os-probe run
+    // `checkbox.indicator` PRESSED fill: #f2f2f2, at rest #ffffff (measured, os-probe run
     // 45198750893, macOS 15, `*.pressed.checkbox_off` `fill`)
     checkbox_pressed: srgb8(0xf2f2_f2ff),
-    // `checkbox.indicator(DISABLED).fill`: white at alpha 128/255, the box's and the circle's
+    // `checkbox.indicator`, `radio.indicator` DISABLED fill: measured/macos-rows.md MAC-CTL-2.1:
+    // white at alpha 128/255, the box's and the circle's
     // (measured, os-probe run 45345116763, macOS 15, `*.normal.checkbox_disabled_off`,
     // `*.normal.radio_disabled_off` `fill`)
     checkbox_disabled: srgb8(0xffff_ff80),
-    // `checkbox.indicator(DISABLED).stroke`: #d1d1d180 on the sides and the bottom (top #bbbbbb80),
+    // `checkbox.indicator` DISABLED stroke: #d1d1d180 on the sides and the bottom (top #bbbbbb80),
     // checked or not; the circle's #d0d0d07c (top #bbbbbb7c) (measured, the same run,
     // `*.normal.checkbox_disabled_{off,on}`, `*.normal.radio_disabled_off` `edge_*`)
     checkbox_disabled_border: FieldEdge {
@@ -964,7 +969,8 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // are not taken: they are the colours in the window's image, over its background, beside the
     // layer's alpha
     checkbox_checked_disabled: Some(srgb8(0xffff_ff80)),
-    // `checkbox.checkmark(DISABLED|CHECKED).color`, `radio.dot(DISABLED|CHECKED).fill`: #01010140
+    // `checkbox.checkmark`, `radio.dot` DISABLED and CHECKED: measured/macos-rows.md MAC-CTL-2.2:
+    // #01010140
     // (measured, the same run, `*.normal.checkbox_disabled_on`, `*.normal.radio_disabled_on`
     // `label`)
     checkbox_disabled_mark: Some(srgb8(0x0101_0140)),
@@ -1003,11 +1009,13 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     list_header_background: srgb8(0xffff_ffff),
     // `list.header_font.color`: platform-facts.md (§2.15): headerTextColor, probe
     list_header_foreground: srgb8(0x0000_00d8),
-    // `scrollbar.thumb(NONE).fill`, legacy style: #c2c2c2, opaque over the opaque track #fafafa,
-    // so the knob's own alpha is not seen (measured, os-probe run 45252258079, macOS 15, Reduce
-    // Transparency off, `*.normal.scroller_knob_legacy` `fill`)
+    // `scrollbar.thumb` fill, legacy style: measured/macos-rows.md MAC-CTL-10.4:
+    // #c2c2c2, opaque over the opaque track #fafafa, so the knob's own alpha is not seen
+    // (measured, os-probe run 45252258079, macOS 15, Reduce Transparency off,
+    // `*.normal.scroller_knob_legacy` `fill`)
     scrollbar_thumb_legacy: srgb8(0xc2c2_c2ff),
-    // `scrollbar.thumb(HOVER).fill`, `(PRESSED).fill`, legacy style: #7d7d7d, hovered and held
+    // `scrollbar.thumb` HOVER and PRESSED fill, legacy style: measured/macos-rows.md MAC-34.4:
+    // #7d7d7d, hovered and held
     // alike (measured, the same run, `*.hovered.scroller_knob_legacy`,
     // `*.pressed.scroller_knob_legacy` `fill`)
     scrollbar_thumb_legacy_active: srgb8(0x7d7d_7dff),
@@ -1025,7 +1033,8 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     scrollbar_track_overlay_active: srgb8(0xfafa_fabf),
     scrollbar_track_legacy_lines: Some([srgb8(0xe8e8_e8ff), srgb8(0xeded_edff)]),
     scrollbar_track_overlay_lines: Some([srgb8(0xd9d9_d9c7), srgb8(0xf3f3_f3c0)]),
-    // `scrollbar.track(NONE).fill`, legacy style: #fafafa, the opaque track round the knob (measured,
+    // `scrollbar.track` fill, legacy style: measured/macos-rows.md MAC-CTL-10.4:
+    // #fafafa, the opaque track round the knob (measured,
     // os-probe run 45252258079, macOS 15, Reduce Transparency off, `*.normal.scroller_knob_legacy`
     // `common`, the commonest colour after the knob's)
     scrollbar_track_legacy: srgb8(0xfafa_faff),
@@ -1055,7 +1064,7 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `slider.tick.fill` (measured, measured/macos-rows.md MAC-60.16)
     slider_tick: srgb8(0x0000_0026),
     slider_thumb: None,
-    // `slider.thumb(PRESSED).fill`: #f0f0f0, at rest #ffffff (measured, os-probe runs 45198750893
+    // `slider.thumb` PRESSED fill: #f0f0f0, at rest #ffffff (measured, os-probe runs 45198750893
     // and 45208260830, macOS 15, `*.pressed.slider_knob` `fill`)
     slider_thumb_pressed: Some(srgb8(0xf0f0_f0ff)),
     // `slider.disabled_fill_color`: platform-facts.md (§2.9): no value fill when disabled, the bar
@@ -1082,11 +1091,13 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `tab.tab.fill`: an unselected tab at rest, black at alpha 13/255 (measured, os-probe run
     // 45252258079, macOS 15, Reduce Transparency off, `*.normal.tab` `fill`)
     tab_fill: srgb8(0x0000_000d),
-    // `tab.tab(PRESSED).fill`: an unselected tab pressed, #f0f0f0 (measured, os-probe run
+    // `tab.tab` PRESSED fill: measured/macos-rows.md MAC-60.2:
+    // an unselected tab pressed, #f0f0f0 (measured, os-probe run
     // 45198750893, macOS 15, `*.pressed.tab` `fill`)
     tab_pressed: srgb8(0xf0f0_f0ff),
     tab_selected: None,
-    // `tab.tab(SELECTED).fill`, `tab.label(SELECTED).color`: the selected tab white, lettered
+    // `tab.active_background`, `tab.label` SELECTED: platform-facts.md (§2.11): the selected tab
+    // white, lettered
     // #262626, a composite over the opaque fill (measured, os-probe run 45252258079, macOS 15,
     // Reduce Transparency off, `aqua.normal.tab_One` `fill`, `label`)
     tab_selected_off_accent: Some((srgb8(0xffff_ffff), srgb8(0x2626_26ff))),
@@ -1102,7 +1113,8 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // #f6f6f6, `label`, `ink`)
     sidebar_background: srgb8(0xf6f6_f6ff),
     sidebar_foreground: srgb8(0x4949_49ff),
-    // `sidebar.item(PRESSED).fill`: #0064e1, on the default accent, over the material's Reduce
+    // `sidebar.item` PRESSED fill: measured/macos-rows.md MAC-60.3:
+    // #0064e1, on the default accent, over the material's Reduce
     // Transparency rendering, as the sidebar's fill (measured, os-probe run 45231684209, macOS 15,
     // Reduce Transparency on, `aqua.pressed.source_list_row` `fill`)
     sidebar_pressed: Some(srgb8(0x0064_e1ff)),
@@ -1113,7 +1125,7 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     switch_thumb: srgb8(0xffff_ffff),
     // `switch.thumb(PRESSED).fill` (measured, measured/macos-rows.md MAC-60.30)
     switch_pressed_thumb: Some(srgb8(0xf0f0_f0ff)),
-    // `switch.track(PRESSED).fill`: the off track pressed, black at alpha 41/255, at rest 26/255
+    // `switch.track` PRESSED fill: the off track pressed, black at alpha 41/255, at rest 26/255
     // (measured, os-probe run 45208260830, macOS 15, `*.pressed.switch_off` `common`)
     switch_pressed_unchecked: srgb8(0x0000_0029),
     // `switch.disabled_unchecked_background`: platform-facts.md (§2.21): black at alpha 7/255
@@ -1129,7 +1141,7 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `combo_box.font.color`: platform-facts.md (§2.24): controlTextColor, probe; over the fill
     // #272727
     combo_foreground: srgb8(0x0000_00d8),
-    // `combo_box.field(PRESSED).fill`: #f0f0f0, at rest #ffffff, read on the highlighted cell, as
+    // `combo_box.field` PRESSED fill: #f0f0f0, at rest #ffffff, read on the highlighted cell, as
     // the mouse-down opens the menu over the button (measured, os-probe run 45208260830, macOS 15,
     // `*.highlighted.popup` `fill`)
     combo_pressed: srgb8(0xf0f0_f0ff),
@@ -1145,7 +1157,8 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // window's selected label measures within one level of it over the segment on macOS 14 and 15
     // (os-probe run 40320895749, os-probe-macos-14/renders/key_window/aqua.png)
     segmented_active_foreground: Some(srgb8(0x0000_00d8)),
-    // `segmented_control.segment(PRESSED).fill`: an unselected segment pressed, #f0f0f0
+    // `segmented_control.segment` PRESSED fill: measured/macos-rows.md MAC-51.2:
+    // an unselected segment pressed, #f0f0f0
     // (measured, os-probe run 45198750893, macOS 15, `*.pressed.segment` `fill`)
     segment_pressed: srgb8(0xf0f0_f0ff),
     // `expander.arrow.color`: a DisclosureGroup's chevron, tertiaryLabelColor: #b6b6b6 over
@@ -1164,7 +1177,8 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `*.hovered.toolbar_button` `label`)
     toolbar_label_hover: None,
     toolbar_label_pressed: srgb8(0x3434_34ff),
-    // `toolbar.button(HOVER).fill`, `toolbar.button(PRESSED).fill`: #dfdfdf hovered, #d2d2d2
+    // `toolbar.button` HOVER and PRESSED fill: measured/macos-rows.md MAC-34.1:
+    // #dfdfdf hovered, #d2d2d2
     // pressed, over the title bar's #ececec, opaque over the opaque title bar (measured, os-probe
     // run 45252258079, macOS 15, Reduce Transparency off, `aqua.hovered.toolbar_button`,
     // `aqua.pressed.toolbar_button`, `aqua.normal.toolbar_button` `fill`)
@@ -1180,10 +1194,12 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `toolbar.button.stroke` with the shapes of toolbar buttons shown: #dfdfdf over #ececec, the
     // outline the image-only button then has (measured, measured/macos-rows.md MAC-54.2)
     toolbar_button_shape: Some(srgb8(0xdfdf_dfff)),
-    // `toolbar.button_label(DISABLED).color`: #acacac, opaque (measured, the same run's
+    // `toolbar.button_label` DISABLED: measured/macos-rows.md MAC-CTL-14.1:
+    // #acacac, opaque (measured, the same run's
     // `controls-toolbar_states_sheet.toml`, `aqua.normal.toolbar_button_disabled` `label`)
     toolbar_label_disabled: srgb8(0xacac_acff),
-    // `toolbar.button(CHECKED).fill`, `(CHECKED|HOVER)`, `(CHECKED|PRESSED)`: the toolbar-bezel
+    // `toolbar.button` CHECKED fill, at rest, HOVER and PRESSED: measured/macos-rows.md
+    // MAC-CTL-14.1 at rest, the other two by the run alone: the toolbar-bezel
     // button as an on `NSButtonTypePushOnPushOff` toggle, #dfdfdf at rest (the hover fill's
     // colour), #c6c6c6 hovered, #b9b9b9 pressed, opaque over the opaque title bar (measured, the
     // same run's `controls-toolbar_states_sheet.toml`,
@@ -1193,21 +1209,21 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // equal to the default accent's)
     toolbar_checked_off_accent: Some((srgb8(0xdfdf_dfff), srgb8(0xc6c6_c6ff), srgb8(0xb9b9_b9ff))),
     toolbar_checked_hover: None,
-    // `toolbar.button_label(CHECKED).color`, `(CHECKED|HOVER)`, `(CHECKED|PRESSED)`: #424242 at
+    // `toolbar.button_label` CHECKED, at rest, HOVER and PRESSED: #424242 at
     // rest, #343434 hovered and pressed (the same keys, `label`)
     toolbar_checked_label: (srgb8(0x4242_42ff), srgb8(0x3434_34ff), srgb8(0x3434_34ff)),
     // `toolbar.button_icon.color`, `(HOVER)`: the image-only button's glyph, #676767 at rest,
     // #666666 hovered, its pixel farthest from the fill (measured, the same run's
     // `controls-toolbar_states_sheet.toml`, `aqua.{normal,hovered}.toolbar_image` `ink`)
     toolbar_icon: (srgb8(0x6767_67ff), srgb8(0x6666_66ff)),
-    // `toolbar.button_icon(CHECKED).color`, `(CHECKED|HOVER)`, `(CHECKED|PRESSED)`: the glyph of
+    // `toolbar.button_icon` CHECKED, at rest, HOVER and PRESSED: the glyph of
     // the image-only and the titled button as an on `NSButtonTypePushOnPushOff` toggle, #4b4b4b at
     // rest, #3b3b3b hovered and pressed, alike on both, not the checked label's colour; unchanged
     // under the red accent (measured, os-probe run 45663039135, macOS 15, toolbar states sheet,
     // `os-probe-macos-15-controls{,-accent}/controls-toolbar_states_sheet.toml`,
     // `aqua.{normal,hovered,pressed}.toolbar_{image_on,titled_image_on}` `icon`)
     toolbar_checked_icon: (srgb8(0x4b4b_4bff), srgb8(0x3b3b_3bff), srgb8(0x3b3b_3bff)),
-    // `toolbar.button_icon(DISABLED).color`: #afafaf on the image-only and the titled button, not
+    // `toolbar.button_icon` DISABLED: #afafaf on the image-only and the titled button, not
     // the disabled label's colour (measured, the same run's
     // `controls-toolbar_states_sheet.toml`,
     // `aqua.normal.toolbar_{image_disabled,titled_image_disabled}` `icon`)
@@ -1426,6 +1442,7 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     button_pressed_foreground: None,
     // a disabled checked toggle's label: the disabled button's, as in the light scheme
     button_checked_disabled_foreground: None,
+    // `button.label` `variant=Flat`: measured/macos-rows.md MAC-60.1:
     // the borderless button's labels: #ffffff8c at rest, labelColor pressed, its #ffffffd8 drawn as
     // #ffffffd9 (measured, os-probe run 41006842699, `os-probe-macos-15/layers-key-styles_b.toml`,
     // `key.styles_b.darkAqua.{normal,pressed}.*-flat.label`; `docs/facts/macos/button.toml` on
@@ -1449,10 +1466,11 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // (top #fcfcfc62), is the pressed fill #ffffff5c within 6 levels, no line of its own
     // (measured, os-probe run 45345116763, macOS 15, `*.pressed.radio_off` `fill`, `edge_*`)
     radio_pressed_border: None,
-    // `checkbox.indicator(PRESSED).fill`: white at alpha 92/255, at rest 41/255 (measured, the
+    // `checkbox.indicator` PRESSED fill: white at alpha 92/255, at rest 41/255 (measured, the
     // same run, `*.pressed.checkbox_off` `fill`)
     checkbox_pressed: srgb8(0xffff_ff5c),
-    // `checkbox.indicator(DISABLED).fill`: white at alpha 21/255, the box's and the circle's
+    // `checkbox.indicator`, `radio.indicator` DISABLED fill: measured/macos-rows.md MAC-CTL-2.1:
+    // white at alpha 21/255, the box's and the circle's
     // (measured, os-probe run 45345116763, macOS 15, `*.normal.checkbox_disabled_off`,
     // `*.normal.radio_disabled_off` `fill`)
     checkbox_disabled: srgb8(0xffff_ff15),
@@ -1504,7 +1522,7 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `scrollbar.thumb(NONE).fill`, legacy style: white at 0.30, which over the translucent track
     // #c9c9c913 gives the #f7f7f75a read (measured, measured/macos-rows.md MAC-60.45, MAC-CTL-10.4)
     scrollbar_thumb_legacy: srgb8(0xffff_ff4d),
-    // `scrollbar.thumb(HOVER).fill`, `(PRESSED).fill`, legacy style, hovered and held alike: white
+    // `scrollbar.thumb` HOVER and PRESSED fill, legacy style, hovered and held alike: white
     // at 0.50, which over the track gives the #fbfbfb89 read (derived, os-probe run 45252258079,
     // macOS 15, Reduce Transparency off, `*.hovered.scroller_knob_legacy`,
     // `*.pressed.scroller_knob_legacy` `fill`)
@@ -1523,7 +1541,8 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     scrollbar_track_overlay_active: srgb8(0xc9c9_c926),
     scrollbar_track_legacy_lines: Some([srgb8(0xdbdb_db2b), srgb8(0xc5c5_c516)]),
     scrollbar_track_overlay_lines: Some([srgb8(0xe6e6_e633), srgb8(0xc9c9_c926)]),
-    // `scrollbar.track(NONE).fill`, legacy style: #c9c9c913, the translucent track round the knob
+    // `scrollbar.track` fill, legacy style: measured/macos-rows.md MAC-CTL-10.4:
+    // #c9c9c913, the translucent track round the knob
     // (measured, os-probe run 45252258079, macOS 15, Reduce Transparency off,
     // `*.normal.scroller_knob_legacy` `common`, the commonest colour after the knob's)
     scrollbar_track_legacy: srgb8(0xc9c9_c913),
@@ -1555,7 +1574,7 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `slider.thumb_color`: platform-facts.md (§2.9): the knob is white at alpha 128/255
     // (measured, renders/darkAqua/slider-regular@2x.png); over background_color #999999
     slider_thumb: Some(srgb8(0xffff_ff80)),
-    // `slider.thumb(PRESSED).fill`: white at alpha 158/255, at rest 128/255 (measured, os-probe
+    // `slider.thumb` PRESSED fill: white at alpha 158/255, at rest 128/255 (measured, os-probe
     // runs 45198750893 and 45208260830, macOS 15, `*.pressed.slider_knob` `fill`)
     slider_thumb_pressed: Some(srgb8(0xffff_ff9e)),
     // `slider.disabled_fill_color`: soft_option interactive state colors (platform-facts.md
@@ -1583,11 +1602,13 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `tab.tab.fill`: an unselected tab at rest, white at alpha 13/255 (measured, os-probe run
     // 45252258079, macOS 15, Reduce Transparency off, `*.normal.tab` `fill`)
     tab_fill: srgb8(0xffff_ff0d),
-    // `tab.tab(PRESSED).fill`: an unselected tab pressed, white at alpha 100/255 (measured,
+    // `tab.tab` PRESSED fill: measured/macos-rows.md MAC-60.2:
+    // an unselected tab pressed, white at alpha 100/255 (measured,
     // os-probe run 45198750893, macOS 15, `*.pressed.tab` `fill`)
     tab_pressed: srgb8(0xffff_ff64),
     tab_selected: None,
-    // `tab.tab(SELECTED).fill`, `tab.label(SELECTED).color`: the selected tab white at alpha
+    // `tab.active_background`, `tab.label` SELECTED: platform-facts.md (§2.11): the selected tab
+    // white at alpha
     // 73/255, lettered in labelColor, white at alpha 216/255, drawn as 217 (measured, os-probe run
     // 45252258079, macOS 15, Reduce Transparency off, `darkAqua.normal.tab_One` `fill`, `label`)
     tab_selected_off_accent: Some((srgb8(0xffff_ff49), srgb8(0xffff_ffd8))),
@@ -1602,7 +1623,8 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `label`, `ink`)
     sidebar_background: srgb8(0x3838_38ff),
     sidebar_foreground: srgb8(0xebeb_ebff),
-    // `sidebar.item(PRESSED).fill`: #0059d1, on the default accent, over the material's Reduce
+    // `sidebar.item` PRESSED fill: measured/macos-rows.md MAC-60.3:
+    // #0059d1, on the default accent, over the material's Reduce
     // Transparency rendering, as the sidebar's fill (measured, os-probe run 45231684209, macOS 15,
     // Reduce Transparency on, `darkAqua.pressed.source_list_row` `fill`)
     sidebar_pressed: Some(srgb8(0x0059_d1ff)),
@@ -1616,7 +1638,7 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `switch.thumb(PRESSED).fill`: white at alpha 222/255 (measured), over the window's #323232
     // #e4e4e4 (derived, measured/macos-rows.md MAC-60.30)
     switch_pressed_thumb: Some(srgb8(0xe4e4_e4ff)),
-    // `switch.track(PRESSED).fill`: the off track pressed, white at alpha 41/255, at rest 26/255
+    // `switch.track` PRESSED fill: the off track pressed, white at alpha 41/255, at rest 26/255
     // (measured, os-probe run 45208260830, macOS 15, `*.pressed.switch_off` `common`)
     switch_pressed_unchecked: srgb8(0xffff_ff29),
     // `switch.disabled_unchecked_background`: platform-facts.md (§2.21): white at alpha 7/255
@@ -1633,7 +1655,7 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `combo_box.font.color`: platform-facts.md (§2.24): controlTextColor, probe; over the fill
     // #e7e7e7
     combo_foreground: srgb8(0xffff_ffd8),
-    // `combo_box.field(PRESSED).fill`: white at alpha 92/255, at rest 64/255, read on the
+    // `combo_box.field` PRESSED fill: white at alpha 92/255, at rest 64/255, read on the
     // highlighted cell (measured, os-probe run 45208260830, macOS 15, `*.highlighted.popup`
     // `fill`)
     combo_pressed: srgb8(0xffff_ff5c),
@@ -1670,7 +1692,8 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `*.hovered.toolbar_button` `label`)
     toolbar_label_hover: None,
     toolbar_label_pressed: srgb8(0xeeee_eeff),
-    // `toolbar.button(HOVER).fill`, `toolbar.button(PRESSED).fill`: #414141 hovered, #4e4e4e
+    // `toolbar.button` HOVER and PRESSED fill: measured/macos-rows.md MAC-34.1:
+    // #414141 hovered, #4e4e4e
     // pressed, over the title bar's #343434, opaque over the opaque title bar (measured, os-probe
     // run 45252258079, macOS 15, Reduce Transparency off, `darkAqua.hovered.toolbar_button`,
     // `darkAqua.pressed.toolbar_button`, `darkAqua.normal.toolbar_button` `fill`)
@@ -1687,10 +1710,11 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `toolbar.button.stroke` with the shapes of toolbar buttons shown: #414141 over #343434
     // (measured, measured/macos-rows.md MAC-54.2)
     toolbar_button_shape: Some(srgb8(0x4141_41ff)),
-    // `toolbar.button_label(DISABLED).color`: #585858, opaque (measured, the same run's
+    // `toolbar.button_label` DISABLED: #585858, opaque (measured, the same run's
     // `controls-toolbar_states_sheet.toml`, `darkAqua.normal.toolbar_button_disabled` `label`)
     toolbar_label_disabled: srgb8(0x5858_58ff),
-    // `toolbar.button(CHECKED).fill`, `(CHECKED|HOVER)`, `(CHECKED|PRESSED)`: the toolbar-bezel
+    // `toolbar.button` CHECKED fill, at rest, HOVER and PRESSED: measured/macos-rows.md
+    // MAC-CTL-14.1 at rest, the other two by the run alone: the toolbar-bezel
     // button as an on `NSButtonTypePushOnPushOff` toggle, #414141 at rest (the hover fill's
     // colour), #5a5a5a hovered, #676767 pressed, opaque over the opaque title bar (measured, the
     // same run's `controls-toolbar_states_sheet.toml`,
@@ -1700,21 +1724,21 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // equal to the default accent's)
     toolbar_checked_off_accent: Some((srgb8(0x4141_41ff), srgb8(0x5a5a_5aff), srgb8(0x6767_67ff))),
     toolbar_checked_hover: None,
-    // `toolbar.button_label(CHECKED).color`, `(CHECKED|HOVER)`, `(CHECKED|PRESSED)`: #ececec at
+    // `toolbar.button_label` CHECKED, at rest, HOVER and PRESSED: #ececec at
     // rest, #efefef hovered, #f0f0f0 pressed (the same keys, `label`)
     toolbar_checked_label: (srgb8(0xecec_ecff), srgb8(0xefef_efff), srgb8(0xf0f0_f0ff)),
     // `toolbar.button_icon.color`, `(HOVER)`: the image-only button's glyph, #aeaeae at rest and
     // hovered, its pixel farthest from the fill (measured, the same run's
     // `controls-toolbar_states_sheet.toml`, `darkAqua.{normal,hovered}.toolbar_image` `ink`)
     toolbar_icon: (srgb8(0xaeae_aeff), srgb8(0xaeae_aeff)),
-    // `toolbar.button_icon(CHECKED).color`, `(CHECKED|HOVER)`, `(CHECKED|PRESSED)`: the glyph of
+    // `toolbar.button_icon` CHECKED, at rest, HOVER and PRESSED: the glyph of
     // the image-only and the titled button as an on `NSButtonTypePushOnPushOff` toggle, #e3e3e3 at
     // rest, #e7e7e7 hovered, #e9e9e9 pressed, alike on both, not the checked label's colour;
     // unchanged under the red accent (measured, os-probe run 45663039135, macOS 15, toolbar states
     // sheet, `os-probe-macos-15-controls{,-accent}/controls-toolbar_states_sheet.toml`,
     // `darkAqua.{normal,hovered,pressed}.toolbar_{image_on,titled_image_on}` `icon`)
     toolbar_checked_icon: (srgb8(0xe3e3_e3ff), srgb8(0xe7e7_e7ff), srgb8(0xe9e9_e9ff)),
-    // `toolbar.button_icon(DISABLED).color`: #565656 on the image-only and the titled button, not
+    // `toolbar.button_icon` DISABLED: #565656 on the image-only and the titled button, not
     // the disabled label's colour (measured, the same run's
     // `controls-toolbar_states_sheet.toml`,
     // `darkAqua.normal.toolbar_{image_disabled,titled_image_disabled}` `icon`)
@@ -1946,11 +1970,12 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // `78ee0efd` states one `button.label.text.fill` per scheme for every state but the disabled
     // and default ones (the pressed capture reads #000000d7; os-probe run 41006842699, macOS 26)
     button_pressed_foreground: None,
-    // a disabled checked toggle's label: #ffffff20 (measured, os-probe run 41006842699, macOS
+    // `button.label` CHECKED and DISABLED: #ffffff20 (measured, os-probe run 41006842699, macOS
     // 26.6.2, `os-probe-macos-26/layers-key-push.toml`, `key.push.aqua.disabled.*-toggle_on.label`;
     // under the red accent too, `tiebreak-derivations.toml`,
     // `derivation.checked_disabled_label_light_*`)
     button_checked_disabled_foreground: Some(srgb8(0xffff_ff20)),
+    // `button.label` `variant=Flat`: measured/macos-rows.md MAC-60.1:
     // the borderless button's labels: #00000080 at rest, labelColor pressed, its #000000d8 drawn as
     // #000000d9, #00000040 disabled (measured, os-probe run 41006842699, `os-probe-macos-26/layers-key-styles_b.toml`,
     // `key.styles_b.aqua.{normal,pressed,disabled}.*-flat.label`; `docs/facts/macos/button.toml`
@@ -1975,10 +2000,11 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // `radio.indicator(PRESSED).stroke`: as at rest: every pressed edge pixel is the fill
     // (measured, os-probe run 45345116763, macOS 26, `*.pressed.radio_*` `fill`, `edge_*`)
     radio_pressed_border: None,
-    // `checkbox.indicator(PRESSED).fill`: black at alpha 48/255, at rest 25/255 (measured, os-probe
+    // `checkbox.indicator` PRESSED fill: black at alpha 48/255, at rest 25/255 (measured, os-probe
     // run 45198750893, macOS 26, `*.pressed.checkbox_off` `fill`)
     checkbox_pressed: srgb8(0x0000_0030),
-    // `checkbox.indicator(DISABLED).fill`: black at alpha 13/255, the box's and the circle's
+    // `checkbox.indicator`, `radio.indicator` DISABLED fill: measured/macos-rows.md MAC-CTL-2.3:
+    // black at alpha 13/255, the box's and the circle's
     // (measured, os-probe run 45345116763, macOS 26, `*.normal.checkbox_disabled_off`,
     // `*.normal.radio_disabled_off` `fill`)
     checkbox_disabled: srgb8(0x0000_000d),
@@ -1986,7 +2012,8 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // (measured, the same run, `*.normal.{checkbox,radio}_disabled_{off,on}` `edge_*`)
     checkbox_disabled_border: FieldEdge::NONE,
     checkbox_checked_disabled: None,
-    // `checkbox.checkmark(DISABLED|CHECKED).color`, `radio.dot(DISABLED|CHECKED).fill`: #fefefe80
+    // `checkbox.checkmark`, `radio.dot` DISABLED and CHECKED: measured/macos-rows.md MAC-CTL-2.4:
+    // #fefefe80
     // (measured, the same run, `*.normal.checkbox_disabled_on`, `*.normal.radio_disabled_on`
     // `label`)
     checkbox_disabled_mark: Some(srgb8(0xfefe_fe80)),
@@ -2040,7 +2067,8 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // `scrollbar.track(HOVER_WITHIN).fill`: the legacy track's (measured, measured/macos-rows.md
     // MAC-CTL-10.5, MAC-60.47, MAC-60.52)
     scrollbar_track_overlay_active: srgb8(0x0000_000c),
-    // `scrollbar.track(NONE).fill`, legacy style: #0000000c, the translucent track round the knob
+    // `scrollbar.track` fill, legacy style: measured/macos-rows.md MAC-CTL-10.5:
+    // #0000000c, the translucent track round the knob
     // (measured, os-probe run 45252258079, macOS 26, Reduce Transparency off,
     // `*.normal.scroller_knob_legacy` `common`, the commonest colour after the knob's)
     scrollbar_track_legacy: srgb8(0x0000_000c),
@@ -2092,10 +2120,12 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // `tab.tab.fill`: an unselected tab at rest, black at alpha 19/255 (measured, os-probe run
     // 45252258079, macOS 26, Reduce Transparency off, `*.normal.tab` `fill`)
     tab_fill: srgb8(0x0000_0013),
-    // `tab.tab(PRESSED).fill`: an unselected tab pressed, black at alpha 63/255 (measured, os-probe
+    // `tab.tab` PRESSED fill: measured/macos-rows.md MAC-60.2:
+    // an unselected tab pressed, black at alpha 63/255 (measured, os-probe
     // run 45198750893, macOS 26, `*.pressed.tab` `fill`)
     tab_pressed: srgb8(0x0000_003f),
-    // `tab.tab(SELECTED).fill`: #0077f9, on the default accent, lettered white (measured, os-probe
+    // `tab.active_background`: platform-facts.md (§2.11): measured/macos-rows.md MAC-57.9:
+    // #0077f9, on the default accent, lettered white (measured, os-probe
     // run 45252258079, macOS 26, Reduce Transparency off, `aqua.normal.tab_One` `fill`, `label`)
     tab_selected: Some(srgb8(0x0077_f9ff)),
     tab_selected_off_accent: None,
@@ -2110,7 +2140,8 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // #f6f6f6, `label`, `ink`)
     sidebar_background: srgb8(0xf6f6_f6ff),
     sidebar_foreground: srgb8(0x0000_00ff),
-    // `sidebar.item(PRESSED).fill`: #0076fb, on the default accent, over the material's Reduce
+    // `sidebar.item` PRESSED fill: measured/macos-rows.md MAC-60.3:
+    // #0076fb, on the default accent, over the material's Reduce
     // Transparency rendering, as the sidebar's fill (measured, os-probe run 45231684209, macOS 26,
     // Reduce Transparency on, `aqua.pressed.source_list_row` `fill`)
     sidebar_pressed: Some(srgb8(0x0076_fbff)),
@@ -2120,7 +2151,7 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // `switch.thumb_background`: platform-facts.md (§2.21): white (measured)
     switch_thumb: srgb8(0xffff_ffff),
     switch_pressed_thumb: None,
-    // `switch.track(PRESSED).fill`: the off track pressed, black at alpha 50/255, at rest 26/255
+    // `switch.track` PRESSED fill: the off track pressed, black at alpha 50/255, at rest 26/255
     // (measured, os-probe run 45217592058, macOS 26, `*.pressed.switch_off` `common`; a near tie
     // with alpha 49/255)
     switch_pressed_unchecked: srgb8(0x0000_0032),
@@ -2135,7 +2166,7 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // `combo_box.font.color`: platform-facts.md (§2.24): labelColor = controlTextColor, probe; over
     // the fill #242424
     combo_foreground: srgb8(0x0000_00d8),
-    // `combo_box.field(PRESSED).fill`: black at alpha 42/255, at rest 19/255 (measured, os-probe
+    // `combo_box.field` PRESSED fill: black at alpha 42/255, at rest 19/255 (measured, os-probe
     // run 45198750893, macOS 26, `*.pressed.popup` `common`, on the part the open menu leaves
     // uncovered; run 45217592058's `*.highlighted.popup` `fill` the same)
     combo_pressed: srgb8(0x0000_002a),
@@ -2144,7 +2175,8 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     combo_disabled: srgb8(0x0000_000a),
     segmented_active: None,
     segmented_active_foreground: None,
-    // `segmented_control.segment(PRESSED).fill`: an unselected segment pressed, black at alpha
+    // `segmented_control.segment` PRESSED fill: measured/macos-rows.md MAC-57.7:
+    // an unselected segment pressed, black at alpha
     // 63/255 with the track's 19/255 under it (measured, os-probe run 45198750893, macOS 26,
     // `*.pressed.segment` `fill`)
     segment_pressed: layer_above(srgb8(0x0000_003f), srgb8(0x0000_0013)),
@@ -2161,12 +2193,14 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // Transparency off, `*.normal.toolbar_button`, `*.hovered.toolbar_button`,
     // `*.pressed.toolbar_button` `label`)
     toolbar_label: srgb8(0x4d4d_4dff),
-    // `toolbar.button_label(HOVER)`: the real toolbar's above; over the probe's backdrops not
+    // `toolbar.button_label` HOVER: measured/macos-rows.md MAC-57.19:
+    // the real toolbar's above; over the probe's backdrops not
     // settled, a material that adapts to what lies behind it (os-probe run 45242497701, toolbar
     // sheet, `*.toolbar_button` `label`, `fill`)
     toolbar_label_hover: Some(srgb8(0x4949_49ff)),
     toolbar_label_pressed: srgb8(0x4545_45ff),
-    // `toolbar.button(HOVER).fill`, `toolbar.button(PRESSED).fill`: #f2f2f2 hovered, #e6e6e6
+    // `toolbar.button` HOVER and PRESSED fill: measured/macos-rows.md MAC-34.1:
+    // #f2f2f2 hovered, #e6e6e6
     // pressed, over the title bar's #ffffff, opaque over the opaque title bar of the real toolbar
     // (measured, os-probe run 45252258079, macOS 26, Reduce Transparency off,
     // `aqua.hovered.toolbar_button`, `aqua.pressed.toolbar_button`, `aqua.normal.toolbar_button`
@@ -2183,30 +2217,34 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // showing the shapes of toolbar buttons changes nothing (measured, measured/macos-rows.md
     // MAC-54.3)
     toolbar_button_shape: None,
-    // `toolbar.button_label(DISABLED).color`: #bfbfbf, opaque (measured, the same run's
+    // `toolbar.button_label` DISABLED: measured/macos-rows.md MAC-57.19:
+    // #bfbfbf, opaque (measured, the same run's
     // `controls-toolbar_states_sheet.toml`, `aqua.normal.toolbar_button_disabled` `label`)
     toolbar_label_disabled: srgb8(0xbfbf_bfff),
     toolbar_checked_off_accent: None,
-    // `toolbar.button(CHECKED|HOVER).fill`: the toolbar-bezel button as an on
+    // `toolbar.button` CHECKED and HOVER fill: measured/macos-rows.md MAC-57.20:
+    // the toolbar-bezel button as an on
     // `NSButtonTypePushOnPushOff` toggle, #006df2 hovered, at rest the accent #007aff, on the
     // default accent (measured, the same run's `controls-toolbar_states_sheet.toml`,
     // `aqua.{normal,hovered}.toolbar_toggle_on` `fill`)
     toolbar_checked_hover: Some(srgb8(0x006d_f2ff)),
-    // `toolbar.button_label(CHECKED).color`, `(CHECKED|HOVER)`, `(CHECKED|PRESSED)`: #ffffff in
+    // `toolbar.button_label` CHECKED, at rest, HOVER and PRESSED: measured/macos-rows.md MAC-57.20:
+    // #ffffff in
     // each (the same keys, `label`)
     toolbar_checked_label: (srgb8(0xffff_ffff), srgb8(0xffff_ffff), srgb8(0xffff_ffff)),
     // `toolbar.button_icon.color`, `(HOVER)`: the image-only button's glyph, #4d4d4d at rest,
     // #494949 hovered, its pixel farthest from the fill, the label's colours (measured, the same
     // run's `controls-toolbar_states_sheet.toml`, `aqua.{normal,hovered}.toolbar_image` `ink`)
     toolbar_icon: (srgb8(0x4d4d_4dff), srgb8(0x4949_49ff)),
-    // `toolbar.button_icon(CHECKED).color`, `(CHECKED|HOVER)`, `(CHECKED|PRESSED)`: the glyph of
+    // `toolbar.button_icon` CHECKED, at rest, HOVER and PRESSED: the glyph of
     // the image-only and the titled button as an on `NSButtonTypePushOnPushOff` toggle, #ffffff in
     // each, on the accent as the checked label, under the default and the red accent alike
     // (measured, os-probe run 45663039135, macOS 26, toolbar states sheet,
     // `os-probe-macos-26-controls{,-accent}/controls-toolbar_states_sheet.toml`,
     // `aqua.{normal,hovered,pressed}.toolbar_{image_on,titled_image_on}` `icon`)
     toolbar_checked_icon: (srgb8(0xffff_ffff), srgb8(0xffff_ffff), srgb8(0xffff_ffff)),
-    // `toolbar.button_icon(DISABLED).color`: #bfbfbf, the disabled label's colour, read on the
+    // `toolbar.button_icon` DISABLED: measured/macos-rows.md MAC-57.19:
+    // #bfbfbf, the disabled label's colour, read on the
     // image-only button (the same run's `controls-toolbar_states_sheet.toml`,
     // `aqua.normal.toolbar_image_disabled` `icon`); the titled button's disabled icon was not
     // read, as it overflowed the toolbar into its overflow menu (`button-pass-controls/probe.toml`,
@@ -2406,12 +2444,13 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // `78ee0efd` states one `button.label.text.fill` per scheme for every state but the disabled
     // and default ones (the pressed capture reads #ffffffd9; os-probe run 41006842699, macOS 26)
     button_pressed_foreground: None,
-    // a disabled checked toggle's label: #ffffff20, the parked facts' value for both schemes
+    // `button.label` CHECKED and DISABLED: #ffffff20, the parked facts' value for both schemes
     // (measured, os-probe run 41006842699, macOS 26.6.2, `os-probe-macos-26/layers-key-push.toml`,
     // `key.push.darkAqua.disabled.*-toggle_on.label`, read #fefffe20 or #fdfffe20, within the
     // facts' tolerance of 2 levels; under the red accent too, `tiebreak-derivations.toml`,
     // `derivation.checked_disabled_label_dark_*`)
     button_checked_disabled_foreground: Some(srgb8(0xffff_ff20)),
+    // `button.label` `variant=Flat`: measured/macos-rows.md MAC-60.1:
     // the borderless button's labels: #ffffff8c at rest, labelColor pressed, its #ffffffd8 drawn as
     // #ffffffd9, #ffffff40 disabled (measured, os-probe run 41006842699, `os-probe-macos-26/layers-key-styles_b.toml`,
     // `key.styles_b.darkAqua.{normal,pressed,disabled}.*-flat.label`;
@@ -2436,10 +2475,11 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // `radio.indicator(PRESSED).stroke`: as at rest: every pressed edge pixel is the fill
     // (measured, os-probe run 45345116763, macOS 26, `*.pressed.radio_*` `fill`, `edge_*`)
     radio_pressed_border: None,
-    // `checkbox.indicator(PRESSED).fill`: white at alpha 48/255, at rest 25/255 (measured, os-probe
+    // `checkbox.indicator` PRESSED fill: white at alpha 48/255, at rest 25/255 (measured, os-probe
     // run 45198750893, macOS 26, `*.pressed.checkbox_off` `fill`)
     checkbox_pressed: srgb8(0xffff_ff30),
-    // `checkbox.indicator(DISABLED).fill`: white at alpha 13/255, the box's and the circle's
+    // `checkbox.indicator`, `radio.indicator` DISABLED fill: measured/macos-rows.md MAC-CTL-2.3:
+    // white at alpha 13/255, the box's and the circle's
     // (measured, os-probe run 45345116763, macOS 26, `*.normal.checkbox_disabled_off`,
     // `*.normal.radio_disabled_off` `fill`)
     checkbox_disabled: srgb8(0xffff_ff0d),
@@ -2447,7 +2487,8 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // (measured, the same run, `*.normal.{checkbox,radio}_disabled_{off,on}` `edge_*`)
     checkbox_disabled_border: FieldEdge::NONE,
     checkbox_checked_disabled: None,
-    // `checkbox.checkmark(DISABLED|CHECKED).color`, `radio.dot(DISABLED|CHECKED).fill`: #fdffff80
+    // `checkbox.checkmark`, `radio.dot` DISABLED and CHECKED: measured/macos-rows.md MAC-CTL-2.4:
+    // #fdffff80
     // (measured, the same run, `*.normal.checkbox_disabled_on`, `*.normal.radio_disabled_on`
     // `label`)
     checkbox_disabled_mark: Some(srgb8(0xfdff_ff80)),
@@ -2499,7 +2540,8 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // `scrollbar.track(HOVER_WITHIN).fill`: the legacy track's (measured, measured/macos-rows.md
     // MAC-CTL-10.5, MAC-60.47, MAC-60.52)
     scrollbar_track_overlay_active: srgb8(0xffff_ff0c),
-    // `scrollbar.track(NONE).fill`, legacy style: #ffffff0c, the translucent track round the knob
+    // `scrollbar.track` fill, legacy style: measured/macos-rows.md MAC-CTL-10.5:
+    // #ffffff0c, the translucent track round the knob
     // (measured, os-probe run 45252258079, macOS 26, Reduce Transparency off,
     // `*.normal.scroller_knob_legacy` `common`, the commonest colour after the knob's)
     scrollbar_track_legacy: srgb8(0xffff_ff0c),
@@ -2553,10 +2595,12 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // `tab.tab.fill`: an unselected tab at rest, white at alpha 19/255 (measured, os-probe run
     // 45252258079, macOS 26, Reduce Transparency off, `*.normal.tab` `fill`)
     tab_fill: srgb8(0xffff_ff13),
-    // `tab.tab(PRESSED).fill`: an unselected tab pressed, white at alpha 63/255 (measured, os-probe
+    // `tab.tab` PRESSED fill: measured/macos-rows.md MAC-60.2:
+    // an unselected tab pressed, white at alpha 63/255 (measured, os-probe
     // run 45198750893, macOS 26, `*.pressed.tab` `fill`)
     tab_pressed: srgb8(0xffff_ff3f),
-    // `tab.tab(SELECTED).fill`: #077dff, on the default accent, lettered white (measured, os-probe
+    // `tab.active_background`: platform-facts.md (§2.11): measured/macos-rows.md MAC-57.9:
+    // #077dff, on the default accent, lettered white (measured, os-probe
     // run 45252258079, macOS 26, Reduce Transparency off, `darkAqua.normal.tab_One` `fill`,
     // `label`)
     tab_selected: Some(srgb8(0x077d_ffff)),
@@ -2572,7 +2616,8 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // #383838, `label`, `ink`)
     sidebar_background: srgb8(0x3838_38ff),
     sidebar_foreground: srgb8(0xffff_ffff),
-    // `sidebar.item(PRESSED).fill`: #1c96ff, on the default accent, over the material's Reduce
+    // `sidebar.item` PRESSED fill: measured/macos-rows.md MAC-60.3:
+    // #1c96ff, on the default accent, over the material's Reduce
     // Transparency rendering, as the sidebar's fill (measured, os-probe run 45231684209, macOS 26,
     // Reduce Transparency on, `darkAqua.pressed.source_list_row` `fill`)
     sidebar_pressed: Some(srgb8(0x1c96_ffff)),
@@ -2585,7 +2630,7 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // measured/macos-rows.md MAC-60.29)
     switch_thumb: srgb8(0xffff_ffd9),
     switch_pressed_thumb: None,
-    // `switch.track(PRESSED).fill`: the off track pressed, #fafafa at alpha 49/255, at rest #f5f5f5
+    // `switch.track` PRESSED fill: the off track pressed, #fafafa at alpha 49/255, at rest #f5f5f5
     // at 26/255 (measured, os-probe run 45217592058, macOS 26, `*.pressed.switch_off` `common`)
     switch_pressed_unchecked: srgb8(0xfafa_fa31),
     // `switch.disabled_unchecked_background`: platform-facts.md (§2.21): white at alpha 13/255
@@ -2602,7 +2647,7 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // `combo_box.font.color`: platform-facts.md (§2.24): labelColor = controlTextColor, probe; over
     // the fill #dfdfdf
     combo_foreground: srgb8(0xffff_ffd8),
-    // `combo_box.field(PRESSED).fill`: white at alpha 42/255, at rest 19/255 (measured, os-probe
+    // `combo_box.field` PRESSED fill: white at alpha 42/255, at rest 19/255 (measured, os-probe
     // run 45198750893, macOS 26, `*.pressed.popup` `common`, on the part the open menu leaves
     // uncovered; run 45217592058's `*.highlighted.popup` `fill` the same)
     combo_pressed: srgb8(0xffff_ff2a),
@@ -2611,7 +2656,8 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     combo_disabled: srgb8(0xffff_ff0a),
     segmented_active: None,
     segmented_active_foreground: None,
-    // `segmented_control.segment(PRESSED).fill`: an unselected segment pressed, white at alpha
+    // `segmented_control.segment` PRESSED fill: measured/macos-rows.md MAC-57.7:
+    // an unselected segment pressed, white at alpha
     // 63/255 with the track's 19/255 under it (measured, os-probe run 45198750893, macOS 26,
     // `*.pressed.segment` `fill`)
     segment_pressed: layer_above(srgb8(0xffff_ff3f), srgb8(0xffff_ff13)),
@@ -2626,12 +2672,14 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // Transparency off, `*.normal.toolbar_button`, `*.hovered.toolbar_button`,
     // `*.pressed.toolbar_button` `label`)
     toolbar_label: srgb8(0xe9e9_e9ff),
-    // `toolbar.button_label(HOVER)`: the real toolbar's above; over the probe's backdrops not
+    // `toolbar.button_label` HOVER: measured/macos-rows.md MAC-57.19:
+    // the real toolbar's above; over the probe's backdrops not
     // settled, a material that adapts to what lies behind it (os-probe run 45242497701, toolbar
     // sheet, `*.toolbar_button` `label`, `fill`)
     toolbar_label_hover: Some(srgb8(0xebeb_ebff)),
     toolbar_label_pressed: srgb8(0xecec_ecff),
-    // `toolbar.button(HOVER).fill`, `toolbar.button(PRESSED).fill`: #393939 hovered, #484848
+    // `toolbar.button` HOVER and PRESSED fill: measured/macos-rows.md MAC-34.1:
+    // #393939 hovered, #484848
     // pressed, over the title bar's #252525, opaque over the opaque title bar of the real toolbar
     // (measured, os-probe run 45252258079, macOS 26, Reduce Transparency off,
     // `darkAqua.hovered.toolbar_button`, `darkAqua.pressed.toolbar_button`,
@@ -2649,16 +2697,19 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     toolbar_button_edge: None,
     // as in light
     toolbar_button_shape: None,
-    // `toolbar.button_label(DISABLED).color`: #666666, opaque (measured, the same run's
+    // `toolbar.button_label` DISABLED: measured/macos-rows.md MAC-57.19:
+    // #666666, opaque (measured, the same run's
     // `controls-toolbar_states_sheet.toml`, `darkAqua.normal.toolbar_button_disabled` `label`)
     toolbar_label_disabled: srgb8(0x6666_66ff),
     toolbar_checked_off_accent: None,
-    // `toolbar.button(CHECKED|HOVER).fill`: the toolbar-bezel button as an on
+    // `toolbar.button` CHECKED and HOVER fill: measured/macos-rows.md MAC-57.20:
+    // the toolbar-bezel button as an on
     // `NSButtonTypePushOnPushOff` toggle, #148eff hovered, at rest the accent #007aff, on the
     // default accent (measured, the same run's `controls-toolbar_states_sheet.toml`,
     // `darkAqua.{normal,hovered}.toolbar_toggle_on` `fill`)
     toolbar_checked_hover: Some(srgb8(0x148e_ffff)),
-    // `toolbar.button_label(CHECKED).color`, `(CHECKED|HOVER)`, `(CHECKED|PRESSED)`: #ffffff in
+    // `toolbar.button_label` CHECKED, at rest, HOVER and PRESSED: measured/macos-rows.md MAC-57.20:
+    // #ffffff in
     // each (the same keys, `label`)
     toolbar_checked_label: (srgb8(0xffff_ffff), srgb8(0xffff_ffff), srgb8(0xffff_ffff)),
     // `toolbar.button_icon.color`, `(HOVER)`: the image-only button's glyph, #e9e9e9 at rest,
@@ -2666,14 +2717,15 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // run's `controls-toolbar_states_sheet.toml`, `darkAqua.{normal,hovered}.toolbar_image`
     // `ink`)
     toolbar_icon: (srgb8(0xe9e9_e9ff), srgb8(0xebeb_ebff)),
-    // `toolbar.button_icon(CHECKED).color`, `(CHECKED|HOVER)`, `(CHECKED|PRESSED)`: the glyph of
+    // `toolbar.button_icon` CHECKED, at rest, HOVER and PRESSED: the glyph of
     // the image-only and the titled button as an on `NSButtonTypePushOnPushOff` toggle, #ffffff in
     // each, on the accent as the checked label, under the default and the red accent alike
     // (measured, os-probe run 45663039135, macOS 26, toolbar states sheet,
     // `os-probe-macos-26-controls{,-accent}/controls-toolbar_states_sheet.toml`,
     // `darkAqua.{normal,hovered,pressed}.toolbar_{image_on,titled_image_on}` `icon`)
     toolbar_checked_icon: (srgb8(0xffff_ffff), srgb8(0xffff_ffff), srgb8(0xffff_ffff)),
-    // `toolbar.button_icon(DISABLED).color`: #666666, the disabled label's colour, read on the
+    // `toolbar.button_icon` DISABLED: measured/macos-rows.md MAC-57.19:
+    // #666666, the disabled label's colour, read on the
     // image-only button (the same run's `controls-toolbar_states_sheet.toml`,
     // `darkAqua.normal.toolbar_image_disabled` `icon`); the titled button's disabled icon was not
     // read, as it overflowed the toolbar into its overflow menu (`button-pass-controls/probe.toml`,
@@ -3057,6 +3109,11 @@ struct Generation {
     corner_radius: f32,
     /// The plain window's corners.
     corner_radius_lg: f32,
+    /// The curve of the corners fitted both as circles and as the continuous
+    /// curve: the push button's and the pop-up button's, the check box's, the
+    /// plain window's, the menu's, the alert's with its buttons' and the
+    /// popover's ([`fitted_corners`]). Every other part's are circles.
+    fitted_curve: CornerCurve,
     border_width: f32,
     border_opacity: f32,
     shadow_enabled: bool,
@@ -3339,6 +3396,10 @@ const MONTEREY: Generation = Generation {
     // `defaults.border.corner_radius_lg`: the plain window's corners, 10 (measured, macos.md 48,
     // measured/macos-rows.md F2W-6.1)
     corner_radius_lg: 10.0,
+    // `button.body.corners`, `checkbox.indicator.corners`, `window.frame.corners`,
+    // `dialog.button.corners`: circles (measured, macos.md 1, 44, 48, measured/macos-rows.md
+    // MAC-43.2, MAC-60.49)
+    fitted_curve: CornerCurve::Circular,
     // `defaults.border.line_width`: one pixel (measured, macos.md 41)
     border_width: 1.0,
     // `defaults.border.opacity`: platform-facts.md (§2.1.6): separatorColor's alpha, 25/255
@@ -3485,7 +3546,8 @@ const MONTEREY: Generation = Generation {
     arrow_mark: [[0.108, 0.301], [0.501, 0.699], [0.892, 0.301]],
     // `input.field.corners`: square (measured, macos.md 45)
     input_corner_radius: 0.0,
-    // The text field's own focus ring, which its mouse-down brings: 4 px wide, from 2 px inside
+    // `input.field` focus ring width: measured/macos-rows.md F2F-3.1, its outer edge:
+    // the text field's own focus ring, which its mouse-down brings: 4 px wide, from 2 px inside
     // the field's frame to 2 px outside it (offsets -2 … 1), on every side (measured, os-probe run
     // 45231684209, macOS 15, `*.pressed.text_field` `around_*`)
     input_focus_ring_width: 4.0,
@@ -3864,11 +3926,18 @@ const TAHOE: Generation = Generation {
     // `defaults.mono_font.weight`: weight trait 0, regular (the same read; macos.md 52)
     mono_weight: 400,
     // `defaults.border.corner_radius`: platform-facts.md (§2.1.6): 6, the push button's and
-    // pop-up's (WebKit's vector drawing; macos.md 44)
+    // pop-up's (WebKit's vector drawing; macos.md 44; fits.md C2)
     corner_radius: 6.0,
     // `defaults.border.corner_radius_lg`: the plain window's corners, 16 (fitted to the capture,
     // fits.md C4)
     corner_radius_lg: 16.0,
+    // `button.body.corners`, `combo_box.field.corners`, `checkbox.indicator.corners`,
+    // `window.frame.corners`, `menu.panel.corners`, `dialog.panel.corners`,
+    // `popover.panel.corners`: the continuous curve, which fits each of them better than a circle
+    // (fits.md C1, C2, C4, C5, C6, C7). macOS 27's are the same shapes: the window's contour line
+    // by line (measured/macos-rows.md MAC-58.24), the others' within their fits (there, "What
+    // stayed the same")
+    fitted_curve: CornerCurve::Continuous,
     // `defaults.border.line_width`: one pixel (measured, macos.md 42)
     border_width: 1.0,
     // `defaults.border.opacity`: platform-facts.md (§2.1.6): separatorColor's alpha, 25/255
@@ -3962,7 +4031,7 @@ const TAHOE: Generation = Generation {
     checked_shadow_unfitted: false,
     // `checkbox.indicator_width`: platform-facts.md (§2.5): imageRectForBounds 16 x 16 (probe)
     checkbox_indicator_width: 16.0,
-    // `checkbox.indicator.corners`: 5.5, the box's edge fitted (measured, macos.md 2)
+    // `checkbox.indicator.corners`: 5.5, the box's edge fitted (measured, macos.md 2, fits.md C2)
     checkbox_corner_radius: 5.5,
     // `checkbox.label_gap`: platform-facts.md (§2.5): the title rect starts 6 after the image rect
     // (probe)
@@ -4010,7 +4079,8 @@ const TAHOE: Generation = Generation {
     arrow_mark: [[0.102, 0.298], [0.501, 0.702], [0.898, 0.298]],
     // `input.field.corners`: 6 (measured, macos.md 106)
     input_corner_radius: 6.0,
-    // The text field's own focus ring, which its mouse-down brings: 4 px wide, from 1 px inside
+    // `input.field` focus ring width: measured/macos-rows.md F2F-3.2, its outer edge:
+    // the text field's own focus ring, which its mouse-down brings: 4 px wide, from 1 px inside
     // the field's frame to 3 px outside it (offsets -1 … 2), on every side (measured, os-probe runs
     // 45231684209 and 45252258079, macOS 26, `*.pressed.text_field` `around_*`)
     input_focus_ring_width: 4.0,
@@ -4154,7 +4224,8 @@ const TAHOE: Generation = Generation {
     menu_icon_text_gap: 4.0,
     // `menu.icon_size`: 14 (measured, macos.md E22, measured/macos-rows.md MAC-46.1)
     menu_icon_size: 14.0,
-    // `menu.panel.corners`: 12 (measured, measured/macos.md R1, measured/macos-rows.md MENUS-1.3)
+    // `menu.panel.corners`: 12 (measured, measured/macos.md R1, measured/macos-rows.md MENUS-1.3;
+    // fits.md C6)
     menu_corner_radius: 12.0,
     // `menu.item.corners`: 7 (measured, measured/macos.md A28, measured/macos-rows.md MENUS-3.1)
     menu_item_radius: 7.0,
@@ -4248,9 +4319,11 @@ const TAHOE: Generation = Generation {
             timing: DEFAULT_CURVE,
         },
     ],
-    // `dialog.panel.corners`: 26 (measured, measured/macos.md R1, measured/macos-rows.md MAC-18.8)
+    // `dialog.panel.corners`: 26 (measured, measured/macos.md R1, measured/macos-rows.md MAC-18.8;
+    // fits.md C5)
     dialog_corner_radius: 26.0,
-    // `popover.panel.corners`: 21 (measured, measured/macos.md R1, measured/macos-rows.md MAC-18.9)
+    // `popover.panel.corners`: 21 (measured, measured/macos.md R1, measured/macos-rows.md MAC-18.9;
+    // fits.md C7)
     popover_corner_radius: 21.0,
     // `popover.arrow.min_size`: base 24 along one edge and 25 along the other, depth 10 (measured,
     // measured/macos.md A30, measured/macos-rows.md MAC-18.10)
@@ -4396,11 +4469,13 @@ const GOLDEN_GATE: Generation = Generation {
 /// The font DPI a point size converts at: 72, "where a point is a pixel"
 /// (0.7.2's `ResolutionContext::from_system` on macOS, `src/resolve/context.rs`;
 /// spec §4, `Typography::font_dpi`: "72.0 Apple").
+// No platform value: the unit's own definition, 72 points to an inch and a point to a pixel.
 const FONT_DPI: f32 = 72.0;
 
 /// The least contrast ratio of white text on an accent the application gives
 /// ([`text_on_accent`]), the one Windows' preset asks of its text there
 /// (spec §5, "Accent and gradients"; WCAG 2.2, SC 1.4.3, large text).
+// No platform value: the crate's own least contrast, WCAG 2.2's 3:1.
 const MIN_TEXT_ON_ACCENT_CONTRAST: f32 = 3.0;
 
 /// The space between a switch's label and its track, on macOS 15 and 26: 8
@@ -4408,6 +4483,7 @@ const MIN_TEXT_ON_ACCENT_CONTRAST: f32 = 3.0;
 /// `.toggleStyle(.switch)`, `switch-label.toml` `[[item]] toggle_off`: the
 /// item's fitting width 33 + 8 + the switch's; `measure.toml`
 /// `layout_gap_host_pt` 8.0 on macOS 15).
+// `switch.label_gap`: 8 (measured, os-probe run 45210835145, `switch-label.toml`, macOS 15 and 26)
 const SWITCH_LABEL_GAP: f32 = 8.0;
 
 /// The line height of the system font: 13 pt text stands in a line of 16
@@ -4488,9 +4564,11 @@ const AT_ONCE: Transition = Transition {
 
 /// Core Animation's default function, which `CAMediaTimingFunctionName.default`
 /// gives.
+// `motion` timing: measured/macos-rows.md MAC-4.2: default (0.25, 0.1, 0.25, 1)
 const DEFAULT_CURVE: Timing = Timing::CubicBezier(0.25, 0.1, 0.25, 1.0);
 
 /// `CAMediaTimingFunctionName.easeInEaseOut`.
+// `motion` timing: measured/macos-rows.md MAC-4.2: easeInEaseOut (0.42, 0, 0.58, 1)
 const EASE_IN_EASE_OUT: Timing = Timing::CubicBezier(0.42, 0.0, 0.58, 1.0);
 
 /// The focus ring as it comes, the curve through the three states AppKit
@@ -4718,6 +4796,7 @@ const BREADCRUMB_ARROW_ROOM: f32 = 16.0;
 const BREADCRUMB_HEIGHT: f32 = 22.0;
 
 /// The room a titled box leaves round its content.
+// `group_box.container` padding: macos.md 96: NSBox.contentViewMargins, "both 5.0"
 const GROUP_BOX_PADDING: f32 = 5.0;
 
 /// The colour of `rgba`, 8-bit sRGB `0xRRGGBBAA`, each channel over 255 as
@@ -5901,6 +5980,15 @@ fn corners(layout: &LayoutMetrics) -> PartProp {
     PartProp::Corners(Corners::uniform(layout.corner_radius))
 }
 
+/// Corners of `radius` in the curve fitted to the part's own
+/// ([`Generation::fitted_curve`]).
+fn fitted_corners(g: &Generation, radius: f32) -> PartProp {
+    PartProp::Corners(Corners {
+        radius: CornerRadius::Uniform(radius),
+        curve: g.fitted_curve,
+    })
+}
+
 /// No shadow where the TOML states `shadow_enabled = false`; nothing where
 /// it states `true`, as 0.7.2 gives a shadow no geometry (spec §5, notes to
 /// the table).
@@ -6056,7 +6144,7 @@ fn button(
         fill(c.button_background),
         stroke.clone(),
         // `button.border.corner_radius`: platform-facts.md (§2.3, §2.1.6)
-        corners(layout),
+        fitted_corners(g, layout.corner_radius),
         PartProp::Padding(Edges::new(
             g.button_padding_top,
             g.button_padding_horizontal,
@@ -6095,7 +6183,7 @@ fn button(
             body.rule(
                 RuleSelector::on(WidgetState::NONE).size(size),
                 radius
-                    .map(|r| PartProp::Corners(Corners::uniform(r)))
+                    .map(|r| fitted_corners(g, r))
                     .into_iter()
                     .chain([PartProp::MinSize([Some(g.button_min_width), Some(height)])]),
             )
@@ -6461,7 +6549,7 @@ fn checkbox(
         disabled: c.checkbox_disabled_border,
     };
     let indicator = indicator(c, g, paints, layout, edges).base([
-        PartProp::Corners(Corners::uniform(g.checkbox_corner_radius)),
+        fitted_corners(g, g.checkbox_corner_radius),
         // `checkbox.indicator.focus` (measured, measured/macos-rows.md F2F-3.1, F2F-3.2)
         part_ring(g, roles, motion),
     ]);
@@ -6472,7 +6560,7 @@ fn checkbox(
         .fold(indicator, |rules, (size, radius)| {
             rules.rule(
                 RuleSelector::on(WidgetState::NONE).size(size),
-                [PartProp::Corners(Corners::uniform(radius))],
+                [fitted_corners(g, radius)],
             )
         })
         .build();
@@ -7051,7 +7139,7 @@ fn window(
         fill(c.background),
         shadows(Some(shadow)),
         // `window.border.corner_radius`: platform-facts.md (§2.2, §2.1.6)
-        PartProp::Corners(Corners::uniform(layout.corner_radius_lg)),
+        fitted_corners(g, layout.corner_radius_lg),
     ]
     .into_iter()
     .chain(rim.stroke())
@@ -7625,7 +7713,7 @@ fn menu(
         .base([
             fill(c.menu_background),
             shadows(Some(c.menu_shadow)),
-            PartProp::Corners(Corners::uniform(g.menu_corner_radius)),
+            fitted_corners(g, g.menu_corner_radius),
             PartProp::Padding(Edges::symmetric(MENU_PANEL_PADDING, 0.0)),
         ])
         .base(c.menu_rim.stroke())
@@ -8258,7 +8346,7 @@ fn popover(
         // `popover.background_color`: platform-facts.md (§2.16)
         fill(roles.popover.background.unwrap_or(c.popover_background)),
         shadows(Some(c.popover_shadow)),
-        PartProp::Corners(Corners::uniform(g.popover_corner_radius)),
+        fitted_corners(g, g.popover_corner_radius),
         // `popover.panel.padding`: none, the content fills the panel (measured,
         // measured/macos-rows.md MAC-60.18)
         PartProp::Padding(Edges::all(0.0)),
@@ -8522,7 +8610,7 @@ fn dialog(
         // `dialog.background_color`: platform-facts.md (§2.22)
         fill(roles.dialog.background.unwrap_or(c.dialog_background)),
         shadows(Some(c.dialog_shadow.unwrap_or(c.window_shadow))),
-        PartProp::Corners(Corners::uniform(g.dialog_corner_radius)),
+        fitted_corners(g, g.dialog_corner_radius),
         PartProp::MinSize([Some(DIALOG_MIN_WIDTH), None]),
         // none below: the footer's own padding is the whole room from the last text to the buttons
         PartProp::Padding(Edges::new(
@@ -8574,7 +8662,7 @@ fn dialog(
     dialog.button_row_max = Some(DIALOG_BUTTONS_IN_A_ROW);
     dialog.button_stack_gap = Some(DIALOG_BUTTON_STACK_GAP);
     // `dialog.button`: 28 high (measured, measured/macos-rows.md F2D-2.1, F2D-2.2), which is the
-    // large push button, on 26 a capsule (MAC-RDS-2.1)
+    // large push button, on 26 a capsule (MAC-RDS-2.1) in that button's curve (fits.md C2)
     for (_, height, radius) in g
         .button_sizes
         .into_iter()
@@ -8584,9 +8672,7 @@ fn dialog(
             .button
             .apply(&PartProp::MinSize([None, Some(height)]));
         if let Some(radius) = g.dialog_button_radius.or(radius) {
-            dialog
-                .button
-                .apply(&PartProp::Corners(Corners::uniform(radius)));
+            dialog.button.apply(&fitted_corners(g, radius));
         }
     }
     dialog.text_align = Some(g.dialog_text_align);
@@ -8646,7 +8732,7 @@ fn combo_box(
         fill(c.combo_background),
         stroke.clone(),
         // `combo_box.border.corner_radius`: platform-facts.md (§2.24, §2.1.6)
-        corners(layout),
+        fitted_corners(g, layout.corner_radius),
         PartProp::PaddingSides(
             physical_edges(
                 Edges::new(
@@ -8672,7 +8758,7 @@ fn combo_box(
             field.rule(
                 RuleSelector::on(WidgetState::NONE).size(size),
                 radius
-                    .map(|r| PartProp::Corners(Corners::uniform(r)))
+                    .map(|r| fitted_corners(g, r))
                     .into_iter()
                     .chain([PartProp::MinSize([None, Some(height)])]),
             )

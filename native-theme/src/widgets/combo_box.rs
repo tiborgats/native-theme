@@ -241,6 +241,26 @@ pub enum ComboBoxInteraction {
     ///   Escape brings back the row chosen at the opening. Tab closes it and
     ///   goes on. Left and Right are taken and do nothing. Ctrl with Enter
     ///   or Space on the chosen row clears the choice.
+    /// * **What the closing keys take, plain** (E103): F4, Alt+Up, Alt+Down
+    ///   and Tab leave the focused row and keep the one chosen before; only
+    ///   Enter and Space choose the focused one. F4 with a modifier does
+    ///   nothing.
+    /// * **Typed letters on the open list, plain** (E105), choose at once the
+    ///   next row that begins with them, searched from the chosen row and not
+    ///   from the focused one, by the rules of E57; the list stays open, and
+    ///   the focus goes to that row, which is scrolled into view. Escape then
+    ///   brings back the row chosen at the opening, or keeps the letters'
+    ///   row where none was; F4, Alt+Up, Alt+Down and Tab keep it. Until the
+    ///   word ends Space is a letter of it, and Enter chooses the focused
+    ///   row and closes the list, where on the closed box it does nothing.
+    /// * **Open and editable** (E104, E106): a key that moves writes its row
+    ///   into the text. Letters go into the text, which is completed as on
+    ///   the closed box; the row that matches is marked and scrolled into
+    ///   view, and chosen only as the list closes. F4, Tab and Enter close
+    ///   the list and take the row moved to or typed, a text that is no row
+    ///   going to the application. Escape brings back the row and the text
+    ///   of the opening. With the focus in the text Alt+Up and Alt+Down do
+    ///   not close the list: they move as Up and Down do.
     /// * **The pointer** (E60) opens the list at the button's release, over
     ///   the box alone (W-91), an editable box's only from its arrow, which
     ///   closes it too. As it opens the chosen row is focused, the first
@@ -258,11 +278,9 @@ pub enum ComboBoxInteraction {
     ///   next or the previous row; over one without the focus it scrolls
     ///   what is round it. On the open list it scrolls nothing outside.
     ///
-    /// Not read: typed letters on the open list, the page keys in an
-    /// editable box, whether F4, Alt+Up, Alt+Down and Tab choose the focused
-    /// row as they close the list, and whether after Escape and after a click
-    /// on a row the focus is in an editable box's text at once or first on
-    /// the box.
+    /// Not read: the page keys in an editable box, and whether after Escape
+    /// and after a click on a row the focus is in an editable box's text at
+    /// once or first on the box.
     WinUiComboBox,
 }
 
