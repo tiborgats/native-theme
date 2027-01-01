@@ -15,19 +15,19 @@ use iced_core::{
 use iced_widget::Space;
 use native_theme::icons::IconSet;
 use native_theme::{
-    DialogButtonAlign, DialogButtonRole, DialogButtonShares, DialogDefaultButton,
-    DialogInteraction, DialogTextAlign, Direction, Edges, OverlayDialogPlacement, PartStated,
-    PartStyle, ResolvedTheme, Stroke, WidgetState,
+    DialogAreaLinePlacement, DialogButtonAlign, DialogButtonRole, DialogButtonShares,
+    DialogDefaultButton, DialogInteraction, DialogTextAlign, Direction, Edges,
+    OverlayDialogPlacement, PartStated, PartStyle, ResolvedTheme, Stroke, WidgetState,
 };
 
 use super::appear::{Appear, Comings};
 use super::baseline::NOISE;
 use super::boxes::close_icon_button;
 use super::button::{Button, ButtonKind, Icon};
-use super::scroll::{Scroll, scroll};
+use super::scroll::{Scroll, offset_of, scroll};
 use super::text_field::state_of;
 use super::text_line::TextLine;
-use crate::mapping::{line_width, padding_inside};
+use crate::mapping::{dialog_content_padding, line_width};
 use crate::opacity::{ink, with_opacity};
 use crate::paint::pixels::{whole_box, whole_length};
 use crate::paint::{Look, paint_part};
@@ -60,6 +60,9 @@ pub(crate) struct DialogLook {
     scrim: Option<Color>,
     /// `dialog.area_line`: its width and colour.
     area_line: Option<(f32, Color)>,
+    /// Which lines that is and when they are drawn,
+    /// `dialog.area_line_placement`.
+    area_lines: Option<DialogAreaLinePlacement>,
     paddings: Paddings,
     /// The panel's least and greatest size, where stated.
     min: [Option<f32>; 2],
@@ -188,8 +191,12 @@ impl DialogLook {
 /// The paddings of the header, the content and the footer.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Paddings {
-    /// The panel's own with its line, and the line.
+    /// The content's with the panel's line between a header and a footer, or
+    /// the whole dialog's where one goes round all; the content's in a dialog
+    /// with neither, each end of which stands where that end's area is
+    /// missing; and the line.
     panel: Padding,
+    alone: Padding,
     line: f32,
     /// The header's and the footer's, where the theme states both, each
     /// from the panel's outer edge. Where the theme counts them from there
@@ -206,6 +213,9 @@ struct Paddings {
     /// `dialog.title_close_gap` (kde-breeze 4, K255, K833), else
     /// `layout.widget_gap`.
     title_close: f32,
+    /// The height of `dialog.area_line` where it always stands, in a row of
+    /// its own over the footer (`DialogAreaLinePlacement::FooterAlways`).
+    line_row: Option<f32>,
 }
 
 impl Paddings {
@@ -233,7 +243,8 @@ impl Paddings {
             }
         };
         Self {
-            panel: padding_inside(&d.panel, Padding::ZERO),
+            panel: dialog_content_padding(d, [true, true], Padding::ZERO),
+            alone: dialog_content_padding(d, [false, false], Padding::ZERO),
             line,
             ends: (d.header_padding.as_ref())
                 .zip(d.footer_padding.as_ref())
@@ -243,6 +254,14 @@ impl Paddings {
                 .title_close_gap
                 .or(r.layout.widget_gap)
                 .unwrap_or_default(),
+            line_row: match d.area_line.as_ref().map(Stroke::prevailing) {
+                Some(Stroke::Uniform { width, .. })
+                    if d.area_line_placement == Some(DialogAreaLinePlacement::FooterAlways) =>
+                {
+                    Some(width.max(0.0))
+                }
+                _ => None,
+            },
         }
     }
 
@@ -250,16 +269,20 @@ impl Paddings {
     /// without a header and a footer.
     fn laid(&self, header: bool, footer: bool) -> [Padding; 3] {
         let panel = self.panel;
-        match self.ends {
+        let [head, around, mut below] = match self.ends {
             Some((above, below)) => [
                 above,
                 Padding {
                     top: if header {
                         (panel.top - self.line).max(0.0)
                     } else {
-                        panel.top
+                        self.alone.top
                     },
-                    bottom: if footer { 0.0 } else { panel.bottom },
+                    bottom: if footer {
+                        (panel.bottom - self.line).max(0.0)
+                    } else {
+                        self.alone.bottom
+                    },
                     ..panel
                 },
                 below,
@@ -276,7 +299,11 @@ impl Paddings {
                 },
                 Padding { top: 0.0, ..panel },
             ],
+        };
+        if let Some(row) = self.line_row {
+            below.top += row;
         }
+        [head, around, below]
     }
 }
 
@@ -325,6 +352,7 @@ pub(crate) fn dialog_look(r: &ResolvedTheme) -> Mapped<DialogLook> {
         button_row,
         scrim: r.colors.scrim.map(to_color),
         area_line,
+        area_lines: d.area_line_placement,
         paddings: Paddings::of(r),
         min: d.panel.min_size,
         max: d.panel.max_size,
@@ -1004,12 +1032,13 @@ pub(super) fn title_down(spare: f32, odd_above: bool, half_up: bool) -> f32 {
     }
 }
 
-/// Whether the content laid out at `body` is higher than its view.
-fn scrolls(body: Layout<'_>) -> bool {
-    body.children().next().is_some_and(|view| {
-        let height = view.bounds().height;
-        (view.children().next()).is_some_and(|content| content.bounds().height > height)
-    })
+/// How much higher than its view the content laid out at `body` is; `None`
+/// where it is no higher.
+fn beyond(body: Layout<'_>) -> Option<f32> {
+    let view = body.children().next()?;
+    let content = view.children().next()?;
+    let beyond = content.bounds().height - view.bounds().height;
+    (beyond > 0.0).then_some(beyond)
 }
 
 impl<'a, Message, Renderer> Dialog<'a, Message, Renderer>
@@ -1273,16 +1302,27 @@ where
         }
     }
 
-    /// The lines under the header and above the footer of `panel` while its
-    /// content scrolls.
-    fn area_lines(&self, panel: Layout<'_>) -> Vec<(Rectangle, Color)> {
+    /// The lines of `panel`, whose content's tree is `body_tree`: under the
+    /// header and in the footer's first rows while the content scrolls, on
+    /// the last rows above the footer alone while more of it lies below, or
+    /// in the footer's first rows alone always ([`DialogLook::area_lines`]).
+    fn area_lines(&self, panel: Layout<'_>, body_tree: Option<&Tree>) -> Vec<(Rectangle, Color)> {
         let mut parts = panel.children();
         let (Some((width, color)), Some(body), Some(footer)) =
             (self.look.area_line, parts.next(), parts.nth(1))
         else {
             return Vec::new();
         };
-        if !scrolls(body) {
+        let always = self.look.area_lines == Some(DialogAreaLinePlacement::FooterAlways);
+        let over_more = self.look.area_lines == Some(DialogAreaLinePlacement::FooterOverMore);
+        let is_drawn = always
+            || beyond(body).is_some_and(|beyond| {
+                // iced moves the content by whole pixels: up to half a one is
+                // left below its end.
+                let more = |scrolled: Vector| beyond - scrolled.y > 0.5;
+                !over_more || body_tree.and_then(offset_of).is_some_and(more)
+            });
+        if !is_drawn {
             return Vec::new();
         }
         let has_header = self.has_title || self.has_close;
@@ -1295,8 +1335,10 @@ where
             height: width,
             ..within
         };
-        let under = has_header.then(|| line(body.y - around.top - width));
-        let over = (self.has_footer).then(|| line(footer.bounds().y - below.top));
+        let under =
+            (has_header && !over_more && !always).then(|| line(body.y - around.top - width));
+        let rise = if over_more { width } else { 0.0 };
+        let over = (self.has_footer).then(|| line(footer.bounds().y - below.top - rise));
         (under.into_iter().chain(over))
             .map(|line| (line, color))
             .collect()
@@ -1810,7 +1852,7 @@ where
                         part.as_widget()
                             .draw(tree, renderer, theme, &style, layout, cursor, &view);
                     }
-                    for (line, color) in self.area_lines(panel) {
+                    for (line, color) in self.area_lines(panel, trees.first()) {
                         fill(renderer, line, color);
                     }
                 });

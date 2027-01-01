@@ -1767,11 +1767,11 @@ fn the_check_mark_is_drawn_along_while_it_fades_in() -> TestResult {
 }
 
 /// A theme that states no `checkbox.check_reveal` (kde-breeze's other data
-/// kept): from unchecked the check mark is whole while it fades in, its
-/// right end off the fill 30 ms on as its left arm is; towards partially
-/// checked the squares fade in from the start, one off the fill 50 ms on.
+/// kept): from unchecked the check mark is whole in its own colour from the
+/// first frame on, while the box still changes (gnome-rows.md GN-92.9), and
+/// so are the squares towards partially checked.
 #[test]
-fn the_check_mark_is_whole_while_it_fades_in_where_no_reveal_is_stated() -> TestResult {
+fn the_check_mark_is_whole_at_once_where_no_reveal_is_stated() -> TestResult {
     let mut r = kde();
     r.checkbox.check_reveal = None;
     let none = mouse::Cursor::Unavailable;
@@ -1783,22 +1783,27 @@ fn the_check_mark_is_whole_while_it_fades_in_where_no_reveal_is_stated() -> Test
     let y0 = (centre.y - size.round() / 2.0).round() as u32;
     let left = (x0 + 5, y0 + 9);
     let end = (x0 + 11, y0 + 6);
-    let fill = (b.x as u32 + 8, b.y as u32 + 3);
+    let mark = to_color(r.checkbox.checkmark(WidgetState::CHECKED).color);
     let _ = t.at(0, none);
     t.window.rebuild(checked_box(&r, Checked::On)?);
-    let _ = t.at(100, none);
-    let early = t.at(130, none);
-    assert_ne!(early.px(left), early.px(fill), "the left arm at 30 ms");
-    assert_ne!(early.px(end), early.px(fill), "the right end at 30 ms");
+    for ms in [100, 130] {
+        let shot = t.at(ms, none);
+        assert!(t.redraw, "the box still changes at {ms} ms");
+        assert!(near(Some(shot.px(left)), mark), "the left arm at {ms} ms");
+        assert!(near(Some(shot.px(end)), mark), "the right end at {ms} ms");
+    }
 
     let mut t = Timed::new(checked_box(&r, Checked::Off)?, SIZE)?;
     let square = (b.x as u32 + 8, b.y as u32 + 8);
     let between = (b.x as u32 + 8, b.y as u32 + 4);
     let _ = t.at(0, none);
     t.window.rebuild(checked_box(&r, Checked::Mixed)?);
-    let _ = t.at(100, none);
-    let half = t.at(150, none);
-    assert_ne!(half.px(square), half.px(between), "a square at 50 ms");
+    let first = t.at(100, none);
+    assert_ne!(
+        first.px(square),
+        first.px(between),
+        "a square in the first frame"
+    );
     Ok(())
 }
 

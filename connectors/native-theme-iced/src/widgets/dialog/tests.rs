@@ -757,9 +757,8 @@ fn the_widest_part_sets_the_width() -> TestResult {
 }
 
 /// kde-breeze's header 8, 8, 9, 8 (from the panel's outer edge, K255) and
-/// footer 8 stand apart from the content's 8, whose lower one a footer
-/// takes away; where the theme states
-/// only one of the two, the panel's 8 goes round everything.
+/// footer 8 stand apart from the content's 8, 8, 0, 8; where the theme states
+/// only one of the two, the panel's, 8 here, goes round everything.
 #[test]
 fn dialog_three_paddings() -> TestResult {
     if let Some(ran) = in_close_icons_child("widgets::dialog::tests::dialog_three_paddings") {
@@ -780,6 +779,7 @@ fn dialog_three_paddings() -> TestResult {
     assert!(close >= line, "the header holds the title's line: {close}");
 
     r.dialog.footer_padding = None;
+    r.dialog.panel.padding.bottom = 8.0;
     r.layout.widget_gap = Some(5.0);
     let mut stage = Stage::new(App::new(r, Content::Form))?;
     let (at, field) = (panel(&mut stage)?, stage.bounds("field")?);
@@ -820,6 +820,74 @@ fn area_line_only_while_the_content_scrolls() -> TestResult {
             .filter(|&y| stage.px(x, y as f32) == line)
             .count();
         assert_eq!(lines, usize::from(scrolls), "under the header at {height}");
+    }
+    Ok(())
+}
+
+/// Where `dialog.area_line_placement` is `FooterOverMore` (gnome-rows.md
+/// GN-92.11) the line stands on the last row above the footer while more of
+/// the content lies below, at its top and in its middle, and is gone at its
+/// end; there is none under the header.
+#[test]
+fn the_line_above_the_footer_goes_at_the_contents_end() -> TestResult {
+    let mut r = kde();
+    r.dialog.area_line_placement = Some(DialogAreaLinePlacement::FooterOverMore);
+    let Some(native_theme::Stroke::Uniform { color, .. }) = r.dialog.area_line else {
+        return Err("no area line".into());
+    };
+    let line = bytes(to_color(color));
+    let mut stage = Stage::settled(App::new(r, Content::Box(200.0, 600.0)))?;
+    let (at, ok) = (panel(&mut stage)?, stage.bounds("ok")?);
+    // The footer begins 8 above the buttons.
+    let (x, foot) = (at.x + 60.0, ok.y - 8.0);
+    stage.move_to(at.center())?;
+    for (ms, by, more) in [
+        (1100, 0.0, true),
+        (1200, -60.0, true),
+        (1300, -5000.0, false),
+    ] {
+        let wheel = mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels { x: 0.0, y: by },
+        };
+        stage.send(&[Event::Mouse(wheel)])?;
+        stage.frame(ms)?;
+        let rows: Vec<usize> = (at.y as usize + 4..ok.y as usize)
+            .filter(|&y| stage.px(x, y as f32) == line)
+            .collect();
+        let want = if more {
+            vec![foot as usize - 1]
+        } else {
+            Vec::new()
+        };
+        assert_eq!(rows, want, "after {by}");
+    }
+    Ok(())
+}
+
+/// Under windows-11 the line stands above the command area alone, in a
+/// dialog whose content scrolls and in one whose content does not
+/// (windows-rows.md W-16, W-39), in a row of its own 24 above the buttons;
+/// drawn while the content scrolls alone, the second had none.
+#[test]
+fn windows_line_stands_over_the_command_area_always() -> TestResult {
+    let r = Model::preset(Preset::Windows11).resolve(&ThemeContext::light());
+    let pad = r.dialog.footer_padding.as_ref().ok_or("no padding")?.top;
+    let row = crate::fill_of(&r.dialog.button_row, "dialog.button_row")?.ok_or("no row")?;
+    let fills = [panel_fill(&r)?, bytes(row)];
+    for height in [60.0, 600.0] {
+        let mut stage = Stage::settled(App::new(r.clone(), Content::Box(200.0, height)))?;
+        let (at, ok) = (panel(&mut stage)?, stage.bounds("ok")?);
+        // Beside the title and the content's scroll bar.
+        let x = at.x + at.width - 60.0;
+        let want = ok.y - pad - 1.0;
+        let rows: Vec<f32> = (at.y as usize + 4..ok.y as usize)
+            .map(|y| y as f32)
+            .filter(|&y| !fills.contains(&stage.px(x, y)))
+            .collect();
+        assert!(!rows.is_empty(), "no line at {height}");
+        // A line between two pixels is on both.
+        let near = rows.iter().all(|y| (y - want).abs() < 1.0);
+        assert!(near, "at {height}: {rows:?}, not {want}");
     }
     Ok(())
 }

@@ -1103,8 +1103,9 @@ pub(crate) fn padding_inside(part: &PartStyle, default: iced_core::Padding) -> i
 /// The padding inside a dialog's border as an iced
 /// [`Padding`](iced_core::Padding), for the `container` a consumer draws a
 /// dialog in (`styles::dialog`, feature `widgets`): each side the stated
-/// side of `dialog.panel`'s padding plus its stroke width, and `default`'s
-/// side where the theme states none. iced has no dialog widget, so it has
+/// side of `dialog.panel`'s padding, as it goes round content with neither
+/// header nor footer (`native_theme::DialogWidget::content_padding`), plus
+/// its stroke width, and `default`'s side where the theme states none. iced has no dialog widget, so it has
 /// no default padding of its own; `default` is the caller's, measured from
 /// the bounds as iced measures a padding.
 ///
@@ -1116,7 +1117,28 @@ pub fn dialog_padding(
     r: &ResolvedTheme,
     default: iced_core::Padding,
 ) -> Mapped<iced_core::Padding> {
-    Ok(padding_inside(&r.dialog.panel, default))
+    Ok(dialog_content_padding(&r.dialog, [false, false], default))
+}
+
+/// The padding of `dialog`'s content inside its panel's border, with or
+/// without a header and a footer (`areas`, in that order): each stated side
+/// (`native_theme::DialogWidget::content_padding`) plus the panel's stroke
+/// width, and `default`'s side where the theme states none.
+pub(crate) fn dialog_content_padding(
+    dialog: &native_theme::DialogWidget,
+    areas: [bool; 2],
+    default: iced_core::Padding,
+) -> iced_core::Padding {
+    let line = line_width(&dialog.panel);
+    let [header, footer] = areas;
+    let [top, right, bottom, left] = dialog.content_padding(header, footer);
+    let side = |stated: Option<f32>, own: f32| stated.map_or(own, |v| v + line);
+    iced_core::Padding {
+        top: side(top, default.top),
+        right: side(right, default.right),
+        bottom: side(bottom, default.bottom),
+        left: side(left, default.left),
+    }
 }
 
 /// The padding of a toolbar's bar as an iced

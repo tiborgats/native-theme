@@ -266,7 +266,9 @@ let controls: Column<'_, Message> = column![
   while checked), pressed, held by the pointer or by a key, focused and
   disabled; the mark is `marks.check`
   or `marks.mixed` in `checkbox.checkmark`'s size, stroke and colour, else
-  iced's own check glyph and, for a mixed box, Lucide's `minus`. Where the
+  iced's own check glyph and, for a mixed box, Lucide's `minus`, drawn along
+  its line where `checkbox.check_reveal` states it and whole at once
+  elsewhere. Where the
   theme states `button.interaction`
   `QAbstractButton` (kde-breeze, K177) they take the keyboard focus by Tab
   and by a press, and a click, Space and Select toggle once per press,
@@ -1504,7 +1506,8 @@ let controls: Column<'_, Message> = column![
   `tooltip.panel`'s box and `tooltip.text`, wrapped inside the panel's
   greatest width, on the side `iced`'s `tooltip::Position` names. It keeps the
   theme's times: shown after `timings.tooltip_show_ms` at rest (sooner where
-  another was shown less than `tooltip_reshow_ms` before), gone
+  another was shown less than `tooltip_reshow_ms` before, or hidden less than
+  that before where `tooltip_reshow_from` is `Closed`), gone
   `tooltip_linger_ms` after the pointer has left or `tooltip_hide_ms` after it
   was shown (later by `tooltip_hide_per_char` for a long text), and at once at
   a press, a key, the wheel or when the window loses the focus; where the
@@ -1528,7 +1531,10 @@ let controls: Column<'_, Message> = column![
   size and `dialog.window_margin` from the window's edges; each area has its
   own padding, counted from the panel's outer edge where
   `dialog.header_footer_from_outer_edge` says so and else from its line's
-  inner edge, and `dialog.area_line` parts them while the content scrolls;
+  inner edge, and `dialog.area_line` parts them while the content scrolls,
+  or, where `dialog.area_line_placement` is `FooterOverMore`, stands on the
+  last row above the buttons' alone while more of the content lies below,
+  or, where it is `FooterAlways`, always in a row of its own above them;
   `dialog.button_row`'s fill, where stated, lies under the buttons' area.
   It comes in by `dialog.entrance`, a `ScaleFade` growing from
   `dialog.entrance_scale` by its curve, and leaves the same way back over
