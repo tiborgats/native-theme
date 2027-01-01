@@ -10,6 +10,9 @@ use crate::{
     NativeThemeUiExt as _, Role, RoleVariant, stroke_color_of, stroke_width_of, text_color_of,
 };
 
+mod progress;
+mod slider;
+
 fn light(preset: Preset) -> ResolvedTheme {
     Theme::preset(preset).resolve(&ThemeContext::light())
 }
@@ -501,7 +504,9 @@ fn a_sliders_number_box_is_the_push_buttons() -> TestResult {
 }
 
 /// A press on the lower part of a slider's handle moves it, where the handle is drawn under the
-/// place egui laid it (material-3, whose number is higher than its slider).
+/// place egui laid it (material-3, whose number is higher than its slider): the press is off that
+/// place and within `interaction.interact_radius` of it, by which egui finds the slider. The test
+/// guards that; the scope does nothing for it.
 #[test]
 fn a_sliders_handle_is_held_where_it_is_drawn() -> TestResult {
     let mut stage = Stage::of(&Theme::preset(Preset::Material3))?;
@@ -610,13 +615,14 @@ fn the_caret_of_a_text_edit_answers_the_keys() -> TestResult {
                     if top.x == bottom.x)
             })
         };
-        let end = |pressed: bool| Event::Key {
-            key: egui::Key::End,
+        let key = |key: egui::Key, pressed: bool| Event::Key {
+            key,
             physical_key: None,
             pressed,
             repeat: false,
             modifiers: egui::Modifiers::NONE,
         };
+        let end = |pressed: bool| key(egui::Key::End, pressed);
         for time in [10.0, 10.01, 10.02] {
             lay(&mut stage, time, Vec::new(), true);
         }
@@ -626,6 +632,11 @@ fn the_caret_of_a_text_edit_answers_the_keys() -> TestResult {
         assert!(
             !lay(&mut stage, 10.04 + on + 0.5 * off, Vec::new(), false),
             "area {area}: the blink's hidden half"
+        );
+        let shift = vec![key(egui::Key::ShiftLeft, true)];
+        assert!(
+            !lay(&mut stage, 10.04 + on + 0.55 * off, shift, false),
+            "area {area}: a modifier's press leaves the blink alone (K955)"
         );
         let pressed = 10.04 + on + 0.6 * off;
         assert!(

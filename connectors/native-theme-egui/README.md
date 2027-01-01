@@ -1098,12 +1098,17 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   text's colour. `native_scope(Role::Slider, ..)` lays the theme's fill and
   outline over it once its contents are added, and puts the rail in the middle
   of the number beside it; `native_set_style(Role::Slider, ..)` has no such end
-  and leaves egui's. What egui has no widget for, or paints otherwise,
+  and leaves egui's. The pointer finds the lowered handle as egui finds a
+  widget near it, within `interaction.interact_radius`; in a popup, a modal
+  dialog or a window that does not move, whose background takes a press that is
+  on no widget, a press on the few points of it below egui's own place for the
+  slider is the background's. What egui has no widget for, or paints otherwise,
   `native-theme-egui-widgets`' `Slider`, `Switch` and `SegmentedControl` draw.
 - **Progress bar:** egui's `ProgressBar::animate(true)` draws a small turning
-  arc at the end of its filled part, which in a thin bar is a dot; give it a
-  `corner_radius`, with which egui draws none, or take
-  `native-theme-egui-widgets`' `ProgressBar`.
+  arc at the end of its filled part, which in a thin bar is a dot.
+  `native_scope(Role::ProgressBar, ..)` takes it away once its contents are
+  added, and the fill pulses alone; outside that scope give the bar a
+  `corner_radius`, with which egui draws none.
 - **Drop-down lists:** in egui's own `ComboBox` given
   `role_modifier(ui, Role::ComboBoxList, …)` for its `popup_style`, the chosen
   row is filled and lettered as the list states (`combo_box.item(HOVER)`,

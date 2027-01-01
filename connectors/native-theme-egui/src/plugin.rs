@@ -122,7 +122,8 @@ enum Indicator {
 pub(crate) struct ScopeLook {
     radius: CornerRadius,
     /// The corners round egui's own `Slider`, not round the box of its number, in a slider's
-    /// scope, whose style holds the rail's and the box's.
+    /// scope, whose style holds the rail's; the box's own are told where the scope gives it a push
+    /// button's corners (`OwnSliders`).
     slider: Option<CornerRadius>,
     rings: PartRings,
     indicator: Option<(Indicator, f32)>,
@@ -809,6 +810,25 @@ pub(crate) fn cap_at_install(ctx: &Context, atlas: &ThemeAtlas) {
     }
 }
 
+/// Whether `key`, pressed alone, is a modifier or a lock and no key of its own
+/// ([`FocusOrigin::read`] has the list's source).
+pub(crate) fn is_modifier(key: egui::Key) -> bool {
+    use egui::Key;
+    matches!(
+        key,
+        Key::ShiftLeft
+            | Key::ShiftRight
+            | Key::ControlLeft
+            | Key::ControlRight
+            | Key::AltLeft
+            | Key::AltRight
+            | Key::SuperLeft
+            | Key::SuperRight
+            | Key::CapsLock
+            | Key::NumLock
+    )
+}
+
 /// What one viewport's focus followed (D4): its inputs' kinds and its focused widget.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct FocusOrigin {
@@ -848,7 +868,6 @@ impl FocusOrigin {
     /// other event changes nothing. A pass after the first of a frame gets no events (egui 0.37.0
     /// `src/data/input/raw_input.rs:124-143`), so its previous pass is the one that had them.
     fn read(&mut self, events: &[egui::Event]) {
-        use egui::Key;
         self.key_before = self.key_now;
         self.key_now = false;
         self.pointer_now = false;
@@ -857,19 +876,7 @@ impl FocusOrigin {
                 egui::Event::Key {
                     key, pressed: true, ..
                 } => {
-                    if !matches!(
-                        key,
-                        Key::ShiftLeft
-                            | Key::ShiftRight
-                            | Key::ControlLeft
-                            | Key::ControlRight
-                            | Key::AltLeft
-                            | Key::AltRight
-                            | Key::SuperLeft
-                            | Key::SuperRight
-                            | Key::CapsLock
-                            | Key::NumLock
-                    ) {
+                    if !is_modifier(*key) {
                         self.key_last = true;
                         self.key_now = true;
                     }
@@ -1122,6 +1129,9 @@ impl NativeThemePlugin {
         ctx.data_mut(|data| {
             for viewport in closed {
                 data.remove::<FocusEntry>(focus_key_of(viewport));
+                data.remove::<crate::caret_typing::Clock>(crate::caret_typing::clock_key_of(
+                    viewport,
+                ));
                 data.remove::<Id>(field_key_of(viewport));
                 data.remove::<bool>(crate::caret::held_key_of(viewport));
             }

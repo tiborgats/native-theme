@@ -10,6 +10,7 @@ use egui::{Id, Shape, Ui};
 use native_theme::{CaretTyping, ResolvedTheme};
 
 use crate::caret::CaretBlink;
+use crate::plugin::is_modifier;
 
 /// The times a caret's blink counts from, in egui's seconds (`InputState::time`).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -22,7 +23,7 @@ pub(crate) struct BlinkTimes {
 
 /// The clock of the focused field's caret, kept from one pass to the next.
 #[derive(Clone, Copy, Debug)]
-struct Clock {
+pub(crate) struct Clock {
     field: Id,
     /// The pass it was last read in: a field not laid, or not focused, in the next one starts a
     /// clock of its own.
@@ -37,7 +38,8 @@ struct Clock {
 /// What happened to the focused field in a pass.
 #[derive(Clone, Copy, Debug, Default)]
 struct Happened {
-    /// A key's press, a repeat a press too.
+    /// A key's press, a repeat a press too; a modifier's alone is none, and leaves the blink as it
+    /// is (kde-more.md K955).
     pressed: bool,
     /// A key's release, a modifier's among them.
     released: bool,
@@ -88,15 +90,16 @@ impl BlinkTimes {
     }
 }
 
-/// The `Context` data key of the [`Clock`] of the viewport in hand.
-fn clock_key(ctx: &egui::Context) -> Id {
-    Id::unique(("native-theme-egui/caret clock", ctx.viewport_id()))
+/// The `Context` data key of the [`Clock`] of `viewport`, which the install plugin drops with the
+/// viewport's other entries once egui has closed it.
+pub(crate) fn clock_key_of(viewport: egui::ViewportId) -> Id {
+    Id::unique(("native-theme-egui/caret clock", viewport))
 }
 
 /// The blink's times an input's scope kept for the caret of `field` in this pass; `None` for a
 /// field in no scope whose theme states how typing acts on its caret.
 pub(crate) fn kept_now(ctx: &egui::Context, field: Id) -> Option<BlinkTimes> {
-    let (key, pass) = (clock_key(ctx), ctx.cumulative_pass_nr());
+    let (key, pass) = (clock_key_of(ctx.viewport_id()), ctx.cumulative_pass_nr());
     ctx.data(|d| d.get_temp::<Clock>(key))
         .filter(|clock| clock.field == field && clock.pass == pass)
         .map(|clock| clock.times)
@@ -186,14 +189,15 @@ pub(crate) fn keep_clock(
     typing: Option<CaretTyping>,
     blink: &CaretBlink,
 ) -> BlinkTimes {
-    let (key, pass) = (clock_key(ctx), ctx.cumulative_pass_nr());
+    let (key, pass) = (clock_key_of(ctx.viewport_id()), ctx.cumulative_pass_nr());
     let range = egui::TextEdit::load_state(ctx, field).and_then(|s| s.cursor.char_range());
     let rect = ctx.viewport(|v| v.this_pass.widgets.get(field).map(|w| w.interact_rect));
     let (now, modifiers, pressed, released, pointer, deleted) = ctx.input(|i| {
         let key = |down: bool| {
-            i.events
-                .iter()
-                .any(|event| matches!(event, egui::Event::Key { pressed, .. } if *pressed == down))
+            i.events.iter().any(|event| {
+                matches!(event, egui::Event::Key { key, pressed, .. }
+                    if *pressed == down && !(down && is_modifier(*key)))
+            })
         };
         let held = i.pointer.any_down()
             && i.pointer
