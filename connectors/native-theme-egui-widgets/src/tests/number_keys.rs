@@ -23,6 +23,7 @@ struct Number {
     /// Of a spin box that may have no value, its value in place of `value`.
     optional: Option<Option<f64>>,
     out: egui::FullOutput,
+    low: f64,
     top: f64,
     step: f64,
     large: Option<f64>,
@@ -38,6 +39,7 @@ impl Number {
             value: 50.0,
             optional: None,
             out: egui::FullOutput::default(),
+            low: 0.0,
             top: 100.0,
             step: 1.0,
             large: None,
@@ -62,12 +64,13 @@ impl Number {
             events,
             ..at(self.time)
         };
-        let (top, step, large) = (self.top, self.step, self.large);
+        let (range, step, large) = (self.low..=self.top, self.step, self.large);
         let (value, optional) = (&mut self.value, &mut self.optional);
         let (out, response) = response(&self.ctx, input, |ui| {
+            let range = range.clone();
             let spin = match optional {
-                Some(value) => SpinBox::optional(value, 0.0..=top),
-                None => SpinBox::new(value, 0.0..=top),
+                Some(value) => SpinBox::optional(value, range),
+                None => SpinBox::new(value, range),
             };
             let spin = spin.step(step).width(140.0);
             ui.add(match large {

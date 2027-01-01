@@ -24,6 +24,10 @@ use steps::{After, Amount, Steps};
 /// `NumberBox.LargeChange`'s default (windows.md E62).
 const LARGE: f64 = 10.0;
 
+/// What a text that begins with no number is to a `GtkSpinButton`, before it is put into the
+/// range (gnome-rows.md GN-89.30).
+const NO_NUMBER: f64 = 0.0;
+
 type Words<'a> = Box<dyn Fn(f64) -> String + 'a>;
 type Parse<'a> = Box<dyn Fn(&str) -> Option<f64> + 'a>;
 
@@ -46,15 +50,16 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<f64> + 'a>;
 /// Page Up and Page Down go ten steps, with Ctrl a step of a key, an arrow or a notch is ten, a
 /// press on an arrow gives the field the focus, and every step selects the number, the wheel's
 /// at each turn, a part of a notch too. Where it states `GtkEntry` (GN-23, GN-83.21, GN-89.27 to
-/// GN-89.29), Page Up and Page Down go ten steps too, Ctrl with them goes to the range's greatest
+/// GN-89.30), Page Up and Page Down go ten steps too, Ctrl with them goes to the range's greatest
 /// and smallest number, no key steps it with Alt, Shift, the Windows key or Ctrl held, a notch is
 /// one step with them as without, a press on an arrow gives the field the focus, a middle
 /// button's press on it goes ten steps and a secondary one's release to the range's end, Escape
 /// passes on and leaves the focus, a step leaves nothing selected and the caret before the
 /// number, and the steps of a held arrow or a held Up or Down grow from 1 to 10 (GN-84.11,
 /// GN-84.12). Typed text there is read by a step, which steps from it, by Enter, which leaves the
-/// focus, and as the focus leaves; one that is no number of the range gives way to the value's,
-/// and Tab into the field selects all of it. `NsTextField` leaves the focus at Escape (F2I-1.7)
+/// focus, the caret then before the number, and as the focus leaves: the number the text begins
+/// with, blanks before it skipped, or 0 where it begins with none, put into the range (GN-89.30).
+/// Tab into the field selects all of it. `NsTextField` leaves the focus at Escape (F2I-1.7)
 /// and has no key of its own for a number field, none being measured. Where it states
 /// `WinUiTextBox` (windows.md E62 to E66), Page Up and Page Down go a [`Self::large_step`],
 /// no modifier changes a key, a step leaves the caret at the text's end, each event of the wheel
@@ -168,8 +173,9 @@ impl<'a> SpinBox<'a> {
     /// [`Self::new`] of a value that may be none, which the field shows as an empty text. Where
     /// the theme states `input.interaction` `WinUiTextBox`, an emptied text read by Enter's
     /// release, a step or the focus leaving makes it none, and with none no step steps and both
-    /// arrows are disabled (windows.md E64). Under the other models an emptied field has its last
-    /// number back, as [`Self::new`]'s, and a step from none goes from the range's start.
+    /// arrows are disabled (windows.md E64). Under `GtkEntry` an emptied field is read as 0, put
+    /// into the range (gnome-rows.md GN-89.30), and under the other models it has its last number
+    /// back, each as [`Self::new`]'s; a step from none goes from the range's start.
     ///
     /// ```rust,no_run
     /// use native_theme_egui_widgets::connector::egui;
@@ -376,20 +382,31 @@ impl<'a> SpinBox<'a> {
         number.filter(|value| value.is_finite())
     }
 
-    /// Takes the number `typed` is, and leaves the value where it is none. In WinUI's number box
-    /// one past the range is the range's end and an empty text no value where there may be none
-    /// (windows.md E62, E64); under GTK's model, where no source reads either, both leave the
-    /// value.
+    /// The number `text` begins with, blanks before it skipped: the longest beginning of it that
+    /// is a number ([`Self::parsed`]).
+    fn begun(&self, text: &str) -> Option<f64> {
+        let text = text.trim_start();
+        text.char_indices()
+            .rev()
+            .filter_map(|(at, last)| text.get(..at.saturating_add(last.len_utf8())))
+            .find_map(|start| self.parsed(start))
+    }
+
+    /// Takes the number `typed` is, the range's end where it lies past it. In WinUI's number box an
+    /// empty text is no value where there may be none, and another that is no number leaves the
+    /// value (windows.md E62, E64); under GTK's model the number the text begins with counts, and
+    /// [`NO_NUMBER`] where it begins with none.
     fn take(&mut self, typed: Option<String>) {
         let Some(text) = typed else {
             return;
         };
-        let number_box = self.steps.is_number_box();
-        let read = self.parsed(&text);
-        if let Some(value) = read.filter(|value| number_box || self.range.contains(value)) {
+        let mut read = self.parsed(&text);
+        if self.steps.is_spin_button() {
+            read = read.or_else(|| self.begun(&text)).or(Some(NO_NUMBER));
+        }
+        if let Some(value) = read {
             self.value = self.fit(value);
-        } else if number_box && text.trim().is_empty() && matches!(self.target, Target::Optional(_))
-        {
+        } else if text.trim().is_empty() && matches!(self.target, Target::Optional(_)) {
             self.value = f64::NAN;
         }
     }
@@ -636,13 +653,12 @@ impl SpinBox<'_> {
         if steps || asked.stepped {
             self.select(ui.ctx(), id);
         }
-        let mut rewritten = false;
-        if typed.is_some() && !response.has_focus() {
+        let done = typed.is_some() && !response.has_focus();
+        if done {
             // the field was drawn with the text
             let left = typed.take();
             if self.steps.reads_when_done() {
-                self.take(left.clone());
-                rewritten = left.is_some_and(|left| left != self.shown());
+                self.take(left);
             }
             ui.ctx().request_repaint();
         }
@@ -659,10 +675,10 @@ impl SpinBox<'_> {
                 field::select_text(ui.ctx(), id, &self.shown());
                 ui.ctx().request_repaint();
             }
-            // egui's field lets go of the focus at Return, which GTK's keeps, its caret before a
-            // text put in place of the typed one (GN-89.29)
+            // egui's field lets go of the focus at Return, which GTK's keeps, its caret before the
+            // number read from a typed text (GN-89.29, GN-89.30)
             if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                if rewritten {
+                if done {
                     field::cursor_at_start(ui.ctx(), id);
                 }
                 ui.memory_mut(|m| m.request_focus(id));

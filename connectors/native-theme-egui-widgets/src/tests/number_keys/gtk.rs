@@ -1,4 +1,4 @@
-//! What a `GtkSpinButton` does (GN-89.27 to GN-89.29), each beside KDE's field.
+//! What a `GtkSpinButton` does (GN-89.27 to GN-89.30), each beside KDE's field.
 
 use super::*;
 
@@ -36,7 +36,7 @@ impl Number {
     /// The field focused with all of its text selected.
     fn all(&mut self) {
         self.focus();
-        crate::field::select_text(&self.ctx, self.id, "50");
+        crate::field::select_text(&self.ctx, self.id, &self.value.to_string());
     }
 
     fn step(&mut self, how: How) -> TestResult {
@@ -151,8 +151,8 @@ fn the_windows_key_holds_gtks_steps_back() {
 }
 
 /// What was typed is read by a step, which steps from it, by Enter at its press, which leaves the
-/// focus, and as the focus leaves, not before; a text that is no number gives way to the old
-/// value, the caret before it (GN-89.29). Under KDE's model the number counts as it is typed.
+/// focus, and as the focus leaves, not before, the caret then before the number (GN-89.29).
+/// Under KDE's model the number counts as it is typed.
 #[test]
 fn a_gtk_field_reads_typed_text_when_it_is_done() -> TestResult {
     use egui::PointerButton::Primary;
@@ -161,13 +161,10 @@ fn a_gtk_field_reads_typed_text_when_it_is_done() -> TestResult {
     let arrow = Some(How::Arrow(Primary, Modifiers::NONE));
     for (typed, by, value, caret) in [
         ("7", up, 8.0, Some(0)),
-        ("x", up, 51.0, Some(0)),
         ("7", arrow, 8.0, Some(0)),
-        ("7", enter, 7.0, Some(1)),
-        ("x", enter, 50.0, Some(0)),
+        ("7", enter, 7.0, Some(0)),
         // the focus leaves it
         ("7", None, 7.0, None),
-        ("x", None, 50.0, None),
     ] {
         let case = format!("{typed:?}, {by:?}");
         let mut number = gnome();
@@ -192,5 +189,60 @@ fn a_gtk_field_reads_typed_text_when_it_is_done() -> TestResult {
     kde.all();
     kde.pass(vec![Event::Text("7".to_owned())]);
     assert_eq!(kde.value, 7.0, "KDE: typed");
+    Ok(())
+}
+
+/// The number the text begins with counts, blanks before it skipped, and 0 where it begins with
+/// none, put into the range: at Enter, as the focus leaves and before a step, which steps from it
+/// (GN-89.30). Were it the old value, 42 would stay; were it the range's smallest, an emptied
+/// field of -50 to 50 would be -50. Under KDE's model an emptied field has its old value back.
+#[test]
+fn a_gtk_field_reads_the_number_its_text_begins_with() -> TestResult {
+    let enter = Some(How::Key(Key::Enter, Modifiers::NONE));
+    let up = Some(How::Key(Key::ArrowUp, Modifiers::NONE));
+    let down = Some(How::Key(Key::ArrowDown, Modifiers::NONE));
+    let gtk = patched_theme(Preset::Adwaita, GTK);
+    let kde = NtTheme::preset(Preset::KdeBreeze);
+    for (theme, typed, [low, top], value, read, [after_up, after_down]) in [
+        (&gtk, "", [-50.0, 50.0], 42.0, 0.0, [1.0, -1.0]),
+        (&gtk, "", [10.0, 50.0], 42.0, 10.0, [11.0, 10.0]),
+        (&gtk, "", [-50.0, -10.0], -42.0, -10.0, [-10.0, -11.0]),
+        (&gtk, "", [0.0, 100.0], 42.0, 0.0, [1.0, 0.0]),
+        (&gtk, "x", [-50.0, 50.0], 42.0, 0.0, [1.0, -1.0]),
+        (&gtk, "x", [10.0, 50.0], 42.0, 10.0, [11.0, 10.0]),
+        (&gtk, "427x", [-50.0, 1000.0], 42.0, 427.0, [428.0, 426.0]),
+        (&gtk, "427x9", [-50.0, 1000.0], 42.0, 427.0, [428.0, 426.0]),
+        (&gtk, "x7", [-50.0, 1000.0], 42.0, 0.0, [1.0, -1.0]),
+        (&gtk, "-", [-50.0, 1000.0], 42.0, 0.0, [1.0, -1.0]),
+        (&gtk, " 7", [-50.0, 1000.0], 42.0, 7.0, [8.0, 6.0]),
+        (&kde, "", [-50.0, 50.0], 42.0, 42.0, [42.0, 42.0]),
+    ] {
+        for (by, want) in [
+            (enter, read),
+            (None, read),
+            (up, after_up),
+            (down, after_down),
+        ] {
+            let case = format!("{typed:?} in {low} to {top}, {by:?}");
+            let mut number = Number::of(theme);
+            (number.low, number.top, number.value) = (low, top, value);
+            number.pass(Vec::new());
+            number.all();
+            number.pass(vec![match typed {
+                "" => key(Key::Backspace, Modifiers::NONE),
+                typed => Event::Text(typed.to_owned()),
+            }]);
+            assert_eq!(number.value, value, "{case}: typed");
+            match by {
+                Some(how) => number.step(how)?,
+                None => {
+                    number.ctx.memory_mut(|m| m.surrender_focus(number.id));
+                    number.pass(Vec::new());
+                    number.pass(Vec::new());
+                }
+            }
+            assert_eq!(number.value, want, "{case}");
+        }
+    }
     Ok(())
 }
