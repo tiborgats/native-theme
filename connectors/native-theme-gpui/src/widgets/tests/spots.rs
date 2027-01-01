@@ -331,6 +331,39 @@ fn a_separator_is_stated_by_its_neighbours(cx: &mut TestAppContext) {
     assert!(ink_boxes(cx).is_empty(), "none in a disabled control");
 }
 
+/// A separator hidden beside a pressed segment alone stands while the
+/// pointer is over the segment and goes while it is pressed, the one that
+/// touches no pressed segment staying (GN-83.7). Asked without the press,
+/// both lines would stand throughout.
+#[gpui::test]
+fn a_separator_is_hidden_beside_a_pressed_segment(cx: &mut TestAppContext) {
+    let rule = |states, part| {
+        let rule = SegmentedControlRule::new().states(states).separator(part);
+        ThemePatch::new().segmented_control(rule)
+    };
+    let mut r = patched(
+        windows(),
+        [
+            rule(WidgetState::NONE, inked(None, None)),
+            rule(WidgetState::PRESSED, clear()),
+        ],
+    );
+    r.segmented_control.separator_width = 1.0;
+    for (pressed, left) in [("two", 0), ("three", 1)] {
+        let mut app = cx.clone();
+        let cx = three_segments(&mut app, &r, (0, false), 1.0);
+        let at = bounds(cx, pressed).center();
+        cx.simulate_mouse_move(at, None, Modifiers::default());
+        settle(cx);
+        repaint(cx);
+        assert_eq!(ink_boxes(cx).len(), 2, "{pressed} hovered");
+        cx.simulate_mouse_down(at, gpui::MouseButton::Left, Modifiers::default());
+        settle(cx);
+        repaint(cx);
+        assert_eq!(ink_boxes(cx).len(), left, "{pressed} pressed");
+    }
+}
+
 /// In a stated gap the separator stands in the middle of it, the segments
 /// the gap apart and no more (GN-83.7: 1 px in 3).
 #[gpui::test]
