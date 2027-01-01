@@ -1285,7 +1285,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   it, K217, K275 (1); elsewhere what a click selects: the whole row, past
   the last column too, and in a table that selects cells, which a
   `TablePlace` tells, the cell), the grid
-  (`list.grid_shown`) and a selected row's or cell's text (`TableCell`).
+  (`list.grid_shown`) and a selected row's or cell's text (`TableCell`), and
+  lays a cell's content in the middle of a row higher than it, where
+  gpui-component's own cell lays it at the top.
   Hand it the table's `header_row_height` and a column's own paddings
   (`HeadCell::paddings`, `TableCell::paddings`), so its parts fill the cells
   gpui-component lays. The application sorts in `HeadCell::on_sort`, which a
