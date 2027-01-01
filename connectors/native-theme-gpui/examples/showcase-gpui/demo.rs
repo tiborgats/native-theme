@@ -5886,8 +5886,9 @@ pub(crate) fn dropdown_button(
 /// A `Toggle` showing `icon`, of the chosen icon theme, `checked` or not,
 /// named by its tooltip, `icon_name`; a click hands `on_click` the state it
 /// asks for. Where the icon theme has no such icon the Toggle shows
-/// `icon_name` as its label instead. `id` is its info's id and its debug
-/// selector.
+/// `icon_name` as its label instead. It is refined by `geometry::toggle`, a
+/// checked one by `geometry::toggle_checked` after it. `id` is its info's id
+/// and its debug selector.
 pub(crate) fn toggle(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -5905,6 +5906,7 @@ pub(crate) fn toggle(
         icon.note("the Toggle shows the icon's name as its label instead"),
         icon_name,
         checked,
+        resolved(cx),
     );
     let toggle = match icon.icon() {
         Some(drawn) => Toggle::new(id).icon(drawn).tooltip(icon_name),
@@ -5919,7 +5921,17 @@ pub(crate) fn toggle(
     if style.is_some() {
         toggle_info = info::buttons::styled_toggle(toggle_info);
     }
-    refined(toggle, style.as_ref())
+    let on = if checked {
+        info::native_value(
+            cx,
+            |r| native_theme_gpui::geometry::toggle_checked(r, false),
+            "toggle_checked",
+            &mut toggle_info,
+        )
+    } else {
+        None
+    };
+    refined(refined(toggle, style.as_ref()), on.as_ref())
         .checked(checked)
         .on_click(on_click)
         .info(ui, id, toggle_info)
@@ -5956,8 +5968,9 @@ pub(crate) fn toggle_group(
 }
 
 /// A segmented `ToggleGroup` of outlined Toggles reading `labels`, each
-/// refined by `geometry::toggle`, at most one checked: the one at `checked`;
-/// the last is disabled. A click hands `on_click` the checks it asks for.
+/// refined by `geometry::toggle`, at most one checked: the one at `checked`,
+/// by `geometry::toggle_segment_checked` after it; the last is disabled. A
+/// click hands `on_click` the checks it asks for.
 pub(crate) fn segmented_toggle_group(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -5966,7 +5979,8 @@ pub(crate) fn segmented_toggle_group(
     checked: Option<usize>,
     on_click: impl Fn(&Vec<bool>, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let mut group_info = info::buttons::segmented_toggle_group(cx.theme(), labels, checked);
+    let mut group_info =
+        info::buttons::segmented_toggle_group(cx.theme(), labels, checked, resolved(cx));
     let style = info::native_value(
         cx,
         native_theme_gpui::geometry::toggle,
@@ -5977,12 +5991,29 @@ pub(crate) fn segmented_toggle_group(
         group_info = info::buttons::styled_toggle(group_info);
     }
     let last = labels.len().saturating_sub(1);
+    let on = checked.and_then(|ix| {
+        let state = if ix == last {
+            WidgetState::DISABLED
+        } else {
+            WidgetState::NONE
+        };
+        let at = native_theme::StyleQuery::new(state)
+            .position(native_theme_gpui::segment_position(ix, labels.len()));
+        info::native_value(
+            cx,
+            |r| native_theme_gpui::geometry::toggle_segment_checked(r, at),
+            "toggle_segment_checked",
+            &mut group_info,
+        )
+    });
     ToggleGroup::new(id)
         .outline()
         .segmented()
         .single()
         .children(labels.iter().enumerate().map(|(ix, &label)| {
-            refined(Toggle::new(label).label(label), style.as_ref())
+            let toggle = refined(Toggle::new(label).label(label), style.as_ref());
+            let on = on.as_ref().filter(|_| Some(ix) == checked);
+            refined(toggle, on)
                 .checked(Some(ix) == checked)
                 .disabled(ix == last)
         }))
