@@ -15,7 +15,7 @@ use gpui::{
 use gpui_base::input::{DiagnosticColors, InputEditorStyle, TextDecoration};
 use gpui_base::{LayoutDirection, Placement, TimeFieldState, TimeSegment};
 use gpui_component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
-use gpui_component::{ActiveTheme as _, Disableable as _, IconName, Sizable as _, Size};
+use gpui_component::{ActiveTheme as _, Disableable as _, IconName, Sizable as _};
 use native_theme::{IconStated, IconStyle, PartStyle, ResolvedTheme, WidgetState};
 
 use super::NumberFieldState;
@@ -27,6 +27,8 @@ use super::{
     at_opacity, caret, colour_at, focus_seen, focus_state,
 };
 use crate::icons::OwnColours;
+
+mod area_edge;
 
 /// A text field of gpui-component drawn by the installed theme: a single
 /// line ([`TextField::input`]), several ([`TextField::area`]), a number
@@ -88,7 +90,8 @@ use crate::icons::OwnColours;
 ///   twice their alpha, so exactly these are drawn. The `Input`'s prefix,
 ///   suffix and buttons are faded by component, by half in their own boxes.
 /// * **Text area:** at `Size::XSmall`, which pads the editor by 4 across
-///   and 0 down; `geometry::text_area_xsmall` adds the rest outside.
+///   and 0 down; `geometry::text_area_xsmall` adds the rest outside, and a
+///   side `text_area.field` states nearer than 4 is laid there.
 /// * **Number:** gpui-base's `NumberInput` with its step buttons in a column
 ///   at the trailing end (the left in a right-to-left layout,
 ///   `LayoutDirection::global`), the increment above, each lettered with
@@ -1162,17 +1165,23 @@ impl RenderOnce for TextField {
                 })
             }
             Field::Area(state, area) => {
-                let area = (*area)
-                    .with_size(Size::XSmall)
+                let mut area = (*area)
+                    .with_size(area_edge::SIZE)
                     .bordered(false)
                     .disabled(disabled);
+                let nearer = ThemeSource::of(cx)
+                    .and_then(|ThemeSource::Next(r)| area_edge::Nearer::of(r, &mut area));
                 layered(&state, Kind::Area, own, false, window, cx, |letters| {
-                    area.bg(gpui::transparent_black())
+                    let area = area
+                        .bg(gpui::transparent_black())
                         .border_color(gpui::transparent_black())
                         .when_some(letters.and_then(|l| l.text), |area, colour| {
                             area.text_color(colour)
-                        })
-                        .into_any_element()
+                        });
+                    match nearer.filter(|_| letters.is_some()) {
+                        Some(nearer) => nearer.lay(&state, area),
+                        None => area.into_any_element(),
+                    }
                 })
             }
             Field::Number(state, label) => number_field(&state, label, None, own, window, cx),

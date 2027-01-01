@@ -357,7 +357,8 @@ stated side once the editor's own padding at `Size::Medium`, the
 `Textarea`'s default, is taken off (10 across, 8 down); a stated side below it
 stays the editor's. For a `Textarea` sized `with_size(Size::XSmall)`, as
 `widgets::TextField::area` sizes it, use `text_area_xsmall`, which takes off
-that size's 4 across and 0 down instead. To fix its height, call
+that size's 4 across and 0 down instead; `TextField::area` also draws a side
+stated below 4 where it is stated. To fix its height, call
 `Styled::h(area, height)` after the builder, fully qualified (`area.h(..)` is
 `Textarea::h`, which upstream applies before the refinement).
 
@@ -1577,10 +1578,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   application without `widgets`, they keep upstream's look whatever the
   theme states. A `Textarea` pads its text by its `Size`'s editor padding
   inside the root (`Size::Medium`, upstream's default, 10 across and 8 down);
-  sized `Size::XSmall`, as `widgets::TextField::area` sizes it, that is 4
-  across and 0 down, and a stated side below it (adwaita's 0 across) stays
-  the editor's there as well (`geometry::text_area`, at `Size::Medium`, and
-  `geometry::text_area_xsmall`). An `Input` halves the
+  sized `Size::XSmall` that is 4 across and 0 down, and a stated side below
+  it (adwaita's 0 across) stays the editor's there as well
+  (`geometry::text_area`, at `Size::Medium`, and
+  `geometry::text_area_xsmall`); `widgets::TextField::area` draws it as
+  stated. An `Input` halves the
   alpha of a disabled field's text and placeholder (gpui-base 1.2.0
   `input/base/element.rs`), and rings a focused field in `ring` as *Focus
   look* says; `widgets::TextField` hands that text at twice its alpha and

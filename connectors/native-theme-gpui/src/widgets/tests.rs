@@ -24,6 +24,7 @@ use super::*;
 mod scene_read;
 use scene_read::{part_quads, scene_quads};
 
+mod area_edge;
 mod button;
 mod caret;
 mod code_editor;
