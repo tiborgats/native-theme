@@ -2521,8 +2521,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   draws its own title bar and frame.
   `styles::dialog` and `styles::toolbar` style app-built containers with
   iced's one border and one shadow.
-- **Parts not drawn:** four parts the theme states have no widget here that
-  shows them: `list.drop_indicator` (no list takes a drag and drop),
+- **Parts not drawn:** a tree view (`tree`: its rows' levels, its arrow and
+  its branch lines) has no widget in iced, `iced_aw` or this crate, whose
+  lists and tables have rows of one level. Four more parts the theme states
+  have no widget here that shows them:
+  `list.drop_indicator` (no list takes a drag and drop),
   `toolbar.handle` (no tool bar is movable), and
   `toolbar.extension_button` and `toolbar.extension_arrow` (no tool bar
   moves the tools it has no room for into an overflow menu). No other kit

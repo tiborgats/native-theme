@@ -5,6 +5,7 @@ use native_theme::{Preset, TextStyle, ThemeContext};
 use super::*;
 use crate::scale::with_scale;
 use crate::toolkit::styles::composite_over;
+use crate::widgets::baseline::line_top;
 use crate::widgets::baseline::tests::{FIRA, Metrics, baseline_row, theme};
 use crate::widgets::drop_down::tests::{framed, send, send_told};
 use crate::widgets::text_field::tests::{self as shared, El, Swatch, TestResult, Window};

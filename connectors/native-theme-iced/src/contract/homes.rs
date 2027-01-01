@@ -108,6 +108,12 @@ const UNREAD_HOMES: &[UnreadHomes] = &[
              widget of either",
     },
     UnreadHomes {
+        homes: &["tree.*"],
+        kind: "no widget",
+        why: "iced and `iced_aw` have no tree view, and the connector has none: its lists and \
+             tables have rows of one level",
+    },
+    UnreadHomes {
         homes: &["input.helper_text*", "text_area.helper_text*"],
         kind: "no widget",
         why: "`widgets::TextField` and `TextArea` are the field alone; a line under it is the \

@@ -1274,31 +1274,31 @@ moves = [
 named = "UNREAD_HOMES"
 entry = "calendar.container*"
 kind = "no receiver"
-why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
+why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, draws the weekdays' names in a day's own text, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
 
 [homes."calendar.container.stroke.color"]
 named = "UNREAD_HOMES"
 entry = "calendar.container*"
 kind = "no receiver"
-why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
+why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, draws the weekdays' names in a day's own text, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
 
 [homes."calendar.day(DISABLED; variant=Today).fill"]
 named = "UNREAD_HOMES"
 entry = "calendar.day(DISABLED).fill*"
 kind = "no receiver"
-why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
+why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, draws the weekdays' names in a day's own text, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
 
 [homes."calendar.day(DISABLED; variant=Today).stroke.color"]
 named = "UNREAD_HOMES"
 entry = "calendar.day(NONE).stroke*"
 kind = "no receiver"
-why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
+why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, draws the weekdays' names in a day's own text, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
 
 [homes."calendar.day(DISABLED|SELECTED).stroke.color"]
 named = "UNREAD_HOMES"
 entry = "calendar.day(NONE).stroke*"
 kind = "no receiver"
-why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
+why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, draws the weekdays' names in a day's own text, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
 
 [homes."calendar.day(HOVER).fill"]
 moves = [
@@ -1309,55 +1309,55 @@ moves = [
 named = "UNREAD_HOMES"
 entry = "calendar.day(NONE).stroke*"
 kind = "no receiver"
-why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
+why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, draws the weekdays' names in a day's own text, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
 
 [homes."calendar.day(HOVER; variant=Today).fill"]
 named = "UNREAD_HOMES"
 entry = "calendar.day(NONE; variant=Today).fill*"
 kind = "no receiver"
-why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
+why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, draws the weekdays' names in a day's own text, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
 
 [homes."calendar.day(HOVER|SELECTED).stroke.color"]
 named = "UNREAD_HOMES"
 entry = "calendar.day(NONE).stroke*"
 kind = "no receiver"
-why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
+why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, draws the weekdays' names in a day's own text, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
 
 [homes."calendar.day(NONE; variant=Today).fill"]
 named = "UNREAD_HOMES"
 entry = "calendar.day(NONE; variant=Today).fill*"
 kind = "no receiver"
-why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
+why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, draws the weekdays' names in a day's own text, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
 
 [homes."calendar.day(NONE; variant=Today).stroke.color"]
 named = "UNREAD_HOMES"
 entry = "calendar.day(NONE).stroke*"
 kind = "no receiver"
-why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
+why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, draws the weekdays' names in a day's own text, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
 
 [homes."calendar.day(PRESSED).fill"]
 named = "UNREAD_HOMES"
 entry = "calendar.day(PRESSED).fill*"
 kind = "no receiver"
-why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
+why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, draws the weekdays' names in a day's own text, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
 
 [homes."calendar.day(PRESSED).stroke.color"]
 named = "UNREAD_HOMES"
 entry = "calendar.day(NONE).stroke*"
 kind = "no receiver"
-why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
+why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, draws the weekdays' names in a day's own text, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
 
 [homes."calendar.day(PRESSED; variant=Today).fill"]
 named = "UNREAD_HOMES"
 entry = "calendar.day(PRESSED).fill*"
 kind = "no receiver"
-why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
+why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, draws the weekdays' names in a day's own text, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
 
 [homes."calendar.day(PRESSED|SELECTED).stroke.color"]
 named = "UNREAD_HOMES"
 entry = "calendar.day(NONE).stroke*"
 kind = "no receiver"
-why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
+why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, draws the weekdays' names in a day's own text, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
 
 [homes."calendar.day(SELECTED).fill"]
 moves = [
@@ -1368,31 +1368,31 @@ moves = [
 named = "UNREAD_HOMES"
 entry = "calendar.day(NONE).stroke*"
 kind = "no receiver"
-why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
+why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, draws the weekdays' names in a day's own text, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
 
 [homes."calendar.day(SELECTED; variant=Today).stroke.color"]
 named = "UNREAD_HOMES"
 entry = "calendar.day(NONE).stroke*"
 kind = "no receiver"
-why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
+why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, draws the weekdays' names in a day's own text, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
 
 [homes."calendar.day_label(DISABLED).color"]
 named = "UNREAD_HOMES"
 entry = "calendar.day_label(DISABLED).*"
 kind = "no receiver"
-why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
+why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, draws the weekdays' names in a day's own text, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
 
 [homes."calendar.day_label(DISABLED|SELECTED).color"]
 named = "UNREAD_HOMES"
 entry = "calendar.day_label(DISABLED).*"
 kind = "no receiver"
-why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
+why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, draws the weekdays' names in a day's own text, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
 
 [homes."calendar.day_label(HOVER; variant=OtherMonth).color"]
 named = "UNREAD_HOMES"
 entry = "calendar.day_label(HOVER; variant=OtherMonth).*"
 kind = "no receiver"
-why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
+why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, draws the weekdays' names in a day's own text, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
 
 [homes."calendar.day_label(NONE).color"]
 moves = [
@@ -1410,25 +1410,25 @@ moves = [
 named = "UNREAD_HOMES"
 entry = "calendar.day_label(NONE; variant=Today).*"
 kind = "no receiver"
-why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
+why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, draws the weekdays' names in a day's own text, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
 
 [homes."calendar.day_label(PRESSED).color"]
 named = "UNREAD_HOMES"
 entry = "calendar.day_label(PRESSED).*"
 kind = "no receiver"
-why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
+why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, draws the weekdays' names in a day's own text, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
 
 [homes."calendar.day_label(PRESSED; variant=OtherMonth).color"]
 named = "UNREAD_HOMES"
 entry = "calendar.day_label(PRESSED).*"
 kind = "no receiver"
-why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
+why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, draws the weekdays' names in a day's own text, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
 
 [homes."calendar.day_label(PRESSED|SELECTED).color"]
 named = "UNREAD_HOMES"
 entry = "calendar.day_label(PRESSED).*"
 kind = "no receiver"
-why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
+why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, draws the weekdays' names in a day's own text, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
 
 [homes."calendar.day_label(SELECTED).color"]
 moves = [
@@ -1439,7 +1439,7 @@ moves = [
 named = "UNREAD_HOMES"
 entry = "calendar.holiday"
 kind = "no receiver"
-why = "`iced_aw`'s date picker draws no shadow and knows no holiday, no day it refuses and no year's own field (`iced_aw-0.14.1/src/style/date_picker.rs`, `Style`)"
+why = "`iced_aw`'s date picker draws no shadow and knows no holiday, no day it refuses, whose fill and line (`refused_day_strike`) have no day to lie on, and no year's own field (`iced_aw-0.14.1/src/style/date_picker.rs`, `Style`)"
 
 [homes."calendar.popup.fill"]
 moves = [
@@ -1451,7 +1451,7 @@ moves = [
 named = "UNREAD_HOMES"
 entry = "calendar.popup.shadows.color"
 kind = "no receiver"
-why = "`iced_aw`'s date picker draws no shadow and knows no holiday, no day it refuses and no year's own field (`iced_aw-0.14.1/src/style/date_picker.rs`, `Style`)"
+why = "`iced_aw`'s date picker draws no shadow and knows no holiday, no day it refuses, whose fill and line (`refused_day_strike`) have no day to lie on, and no year's own field (`iced_aw-0.14.1/src/style/date_picker.rs`, `Style`)"
 
 [homes."calendar.popup.stroke.color"]
 moves = [
@@ -1462,13 +1462,19 @@ moves = [
 named = "UNREAD_HOMES"
 entry = "calendar.refused_day*"
 kind = "no receiver"
-why = "`iced_aw`'s date picker draws no shadow and knows no holiday, no day it refuses and no year's own field (`iced_aw-0.14.1/src/style/date_picker.rs`, `Style`)"
+why = "`iced_aw`'s date picker draws no shadow and knows no holiday, no day it refuses, whose fill and line (`refused_day_strike`) have no day to lie on, and no year's own field (`iced_aw-0.14.1/src/style/date_picker.rs`, `Style`)"
 
 [homes."calendar.refused_day_hover_fill"]
 named = "UNREAD_HOMES"
 entry = "calendar.refused_day*"
 kind = "no receiver"
-why = "`iced_aw`'s date picker draws no shadow and knows no holiday, no day it refuses and no year's own field (`iced_aw-0.14.1/src/style/date_picker.rs`, `Style`)"
+why = "`iced_aw`'s date picker draws no shadow and knows no holiday, no day it refuses, whose fill and line (`refused_day_strike`) have no day to lie on, and no year's own field (`iced_aw-0.14.1/src/style/date_picker.rs`, `Style`)"
+
+[homes."calendar.refused_day_strike.color"]
+named = "UNREAD_HOMES"
+entry = "calendar.refused_day*"
+kind = "no receiver"
+why = "`iced_aw`'s date picker draws no shadow and knows no holiday, no day it refuses, whose fill and line (`refused_day_strike`) have no day to lie on, and no year's own field (`iced_aw-0.14.1/src/style/date_picker.rs`, `Style`)"
 
 [homes."calendar.title.color"]
 named = "equal to"
@@ -1476,17 +1482,23 @@ entry = "colors.window.foreground"
 kind = "inherited"
 why = "`colors.window.foreground`, which moves a row, states the same colour in every preset that states this one"
 
+[homes."calendar.weekday_label.color"]
+named = "UNREAD_HOMES"
+entry = "calendar.weekday_label*"
+kind = "no receiver"
+why = "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and with no line, and tells none as today's, pressed or disabled, nor another month's under the pointer, draws the weekdays' names in a day's own text, and shows no calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)"
+
 [homes."calendar.year_bevel"]
 named = "UNREAD_HOMES"
 entry = "calendar.year_bevel"
 kind = "no receiver"
-why = "`iced_aw`'s date picker draws no shadow and knows no holiday, no day it refuses and no year's own field (`iced_aw-0.14.1/src/style/date_picker.rs`, `Style`)"
+why = "`iced_aw`'s date picker draws no shadow and knows no holiday, no day it refuses, whose fill and line (`refused_day_strike`) have no day to lie on, and no year's own field (`iced_aw-0.14.1/src/style/date_picker.rs`, `Style`)"
 
 [homes."calendar.year_popup.fill"]
 named = "UNREAD_HOMES"
 entry = "calendar.year_popup*"
 kind = "no receiver"
-why = "`iced_aw`'s date picker draws no shadow and knows no holiday, no day it refuses and no year's own field (`iced_aw-0.14.1/src/style/date_picker.rs`, `Style`)"
+why = "`iced_aw`'s date picker draws no shadow and knows no holiday, no day it refuses, whose fill and line (`refused_day_strike`) have no day to lie on, and no year's own field (`iced_aw-0.14.1/src/style/date_picker.rs`, `Style`)"
 
 [homes."card.container(DISABLED).fill"]
 named = "UNREAD_HOMES"
@@ -2601,6 +2613,7 @@ moves = [
   { row = "crate::icons (style sheet's colours)" },
   { row = "crate::switch (disabled, under the pointer).background", statuses = ["Disabled { is_toggled: false }", "Disabled { is_toggled: true }"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "macos-golden-gate/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "crate::switch (disabled, under the pointer).foreground", statuses = ["Disabled { is_toggled: false }", "Disabled { is_toggled: true }"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "macos-golden-gate/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
+  { row = "crate::switch (marks)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "macos-golden-gate/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "crate::widgets::DropDown (field, disabled)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "macos-golden-gate/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "crate::widgets::DropDown (placeholder, disabled)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "macos-golden-gate/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
   { row = "crate::widgets::List (disabled)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "macos-golden-gate/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
@@ -2781,6 +2794,11 @@ moves = [
   { row = "crate::widgets::ComboBox (arrow's own part)" },
 ]
 
+[homes."combo_box.edit_arrow_button(NONE).stroke.color"]
+moves = [
+  { row = "crate::widgets::ComboBox (arrow's own part)" },
+]
+
 [homes."combo_box.edit_arrow_button(OPEN).fill"]
 moves = [
   { row = "crate::widgets::ComboBox (arrow's own part)" },
@@ -2812,11 +2830,6 @@ moves = [
 ]
 
 [homes."combo_box.edit_chevron(NONE).color"]
-moves = [
-  { row = "crate::widgets::ComboBox (arrow)" },
-]
-
-[homes."combo_box.edit_chevron(PRESSED|FOCUS_VISIBLE).color"]
 moves = [
   { row = "crate::widgets::ComboBox (arrow)" },
 ]
@@ -3270,6 +3283,12 @@ moves = [
   { row = "styles::expander_frame.border" },
 ]
 
+[homes."expander.content(NONE).fill"]
+named = "UNREAD_HOMES"
+entry = "expander.content*"
+kind = "no widget"
+why = "the connector has an expander's header and frame (`widgets::Button::expander_header`, `styles::expander_frame`) and no expander: what stands open under the header is the application's own"
+
 [homes."expander.header(HOVER).fill"]
 moves = [
   { row = "styles::expander.background", statuses = ["Hovered"] },
@@ -3652,6 +3671,17 @@ moves = [
 moves = [
   { row = "crate::widgets::Table (header's row beyond the last section)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Table (header, plain, rest)" },
+]
+
+[homes."list.header(NONE).shadows.color"]
+moves = [
+  { row = "crate::widgets::Table (disabled)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Table (header, over a selected cell, hovered)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Table (header, over a selected cell, pressed)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Table (header, over a selected cell, rest)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Table (header, plain, hovered)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Table (header, plain, pressed)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Table (header, plain, rest)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
 
 [homes."list.header(NONE).stroke.color"]
@@ -4849,55 +4879,55 @@ moves = [
 named = "UNREAD_HOMES"
 entry = "message.container(NONE).fill*"
 kind = "no widget"
-why = "a message is the application's `widgets::part_box` of `message.container` with its own icon and text; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
+why = "a message is the application's `widgets::part_box` of `message.container` with its own text and `widgets::message_icon`; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
 
 [homes."message.container(DISABLED; variant=Error).stroke.color"]
 named = "UNREAD_HOMES"
 entry = "message.container(DISABLED).stroke*"
 kind = "no widget"
-why = "a message is the application's `widgets::part_box` of `message.container` with its own icon and text; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
+why = "a message is the application's `widgets::part_box` of `message.container` with its own text and `widgets::message_icon`; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
 
 [homes."message.container(DISABLED; variant=Information).fill"]
 named = "UNREAD_HOMES"
 entry = "message.container(NONE).fill*"
 kind = "no widget"
-why = "a message is the application's `widgets::part_box` of `message.container` with its own icon and text; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
+why = "a message is the application's `widgets::part_box` of `message.container` with its own text and `widgets::message_icon`; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
 
 [homes."message.container(DISABLED; variant=Information).stroke.color"]
 named = "UNREAD_HOMES"
 entry = "message.container(DISABLED).stroke*"
 kind = "no widget"
-why = "a message is the application's `widgets::part_box` of `message.container` with its own icon and text; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
+why = "a message is the application's `widgets::part_box` of `message.container` with its own text and `widgets::message_icon`; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
 
 [homes."message.container(DISABLED; variant=Success).fill"]
 named = "UNREAD_HOMES"
 entry = "message.container(NONE).fill*"
 kind = "no widget"
-why = "a message is the application's `widgets::part_box` of `message.container` with its own icon and text; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
+why = "a message is the application's `widgets::part_box` of `message.container` with its own text and `widgets::message_icon`; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
 
 [homes."message.container(DISABLED; variant=Success).stroke.color"]
 named = "UNREAD_HOMES"
 entry = "message.container(DISABLED).stroke*"
 kind = "no widget"
-why = "a message is the application's `widgets::part_box` of `message.container` with its own icon and text; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
+why = "a message is the application's `widgets::part_box` of `message.container` with its own text and `widgets::message_icon`; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
 
 [homes."message.container(DISABLED; variant=Warning).fill"]
 named = "UNREAD_HOMES"
 entry = "message.container(NONE).fill*"
 kind = "no widget"
-why = "a message is the application's `widgets::part_box` of `message.container` with its own icon and text; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
+why = "a message is the application's `widgets::part_box` of `message.container` with its own text and `widgets::message_icon`; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
 
 [homes."message.container(DISABLED; variant=Warning).stroke.color"]
 named = "UNREAD_HOMES"
 entry = "message.container(DISABLED).stroke*"
 kind = "no widget"
-why = "a message is the application's `widgets::part_box` of `message.container` with its own icon and text; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
+why = "a message is the application's `widgets::part_box` of `message.container` with its own text and `widgets::message_icon`; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
 
 [homes."message.container(NONE).fill"]
 named = "UNREAD_HOMES"
 entry = "message.container(NONE).fill*"
 kind = "no widget"
-why = "a message is the application's `widgets::part_box` of `message.container` with its own icon and text; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
+why = "a message is the application's `widgets::part_box` of `message.container` with its own text and `widgets::message_icon`; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
 
 [homes."message.container(NONE).stroke.color"]
 moves = [
@@ -4910,7 +4940,7 @@ moves = [
 named = "UNREAD_HOMES"
 entry = "message.container(NONE).fill*"
 kind = "no widget"
-why = "a message is the application's `widgets::part_box` of `message.container` with its own icon and text; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
+why = "a message is the application's `widgets::part_box` of `message.container` with its own text and `widgets::message_icon`; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
 
 [homes."message.container(NONE; variant=Error).stroke.color"]
 moves = [
@@ -4921,19 +4951,19 @@ moves = [
 named = "UNREAD_HOMES"
 entry = "message.container(NONE).fill*"
 kind = "no widget"
-why = "a message is the application's `widgets::part_box` of `message.container` with its own icon and text; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
+why = "a message is the application's `widgets::part_box` of `message.container` with its own text and `widgets::message_icon`; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
 
 [homes."message.container(NONE; variant=Information).stroke.color"]
 named = "UNREAD_HOMES"
 entry = "message.container(NONE; variant=Information).stroke.color"
 kind = "no widget"
-why = "a message is the application's `widgets::part_box` of `message.container` with its own icon and text; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
+why = "a message is the application's `widgets::part_box` of `message.container` with its own text and `widgets::message_icon`; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
 
 [homes."message.container(NONE; variant=Success).fill"]
 named = "UNREAD_HOMES"
 entry = "message.container(NONE).fill*"
 kind = "no widget"
-why = "a message is the application's `widgets::part_box` of `message.container` with its own icon and text; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
+why = "a message is the application's `widgets::part_box` of `message.container` with its own text and `widgets::message_icon`; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
 
 [homes."message.container(NONE; variant=Success).stroke.color"]
 moves = [
@@ -4944,7 +4974,7 @@ moves = [
 named = "UNREAD_HOMES"
 entry = "message.container(NONE).fill*"
 kind = "no widget"
-why = "a message is the application's `widgets::part_box` of `message.container` with its own icon and text; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
+why = "a message is the application's `widgets::part_box` of `message.container` with its own text and `widgets::message_icon`; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
 
 [homes."message.container(NONE; variant=Warning).stroke.color"]
 moves = [
@@ -4952,40 +4982,56 @@ moves = [
 ]
 
 [homes."message.icon(NONE; variant=Error).color"]
-named = "UNREAD_HOMES"
-entry = "message.icon*"
-kind = "no widget"
-why = "a message is the application's `widgets::part_box` of `message.container` with its own icon and text; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
+moves = [
+  { row = "crate::widgets::message_icon (Error, WidgetState(0))" },
+]
 
 [homes."message.icon(NONE; variant=Information).color"]
-named = "UNREAD_HOMES"
-entry = "message.icon*"
-kind = "no widget"
-why = "a message is the application's `widgets::part_box` of `message.container` with its own icon and text; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
+moves = [
+  { row = "crate::widgets::message_icon (Information, WidgetState(0))" },
+]
 
 [homes."message.icon(NONE; variant=Success).color"]
-named = "UNREAD_HOMES"
-entry = "message.icon*"
-kind = "no widget"
-why = "a message is the application's `widgets::part_box` of `message.container` with its own icon and text; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
+moves = [
+  { row = "crate::widgets::message_icon (Success, WidgetState(0))" },
+]
 
 [homes."message.icon(NONE; variant=Warning).color"]
-named = "UNREAD_HOMES"
-entry = "message.icon*"
-kind = "no widget"
-why = "a message is the application's `widgets::part_box` of `message.container` with its own icon and text; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
+moves = [
+  { row = "crate::widgets::message_icon (Warning, WidgetState(0))" },
+]
 
 [homes."message.label(DISABLED).color"]
 named = "UNREAD_HOMES"
 entry = "message.label*"
 kind = "no widget"
-why = "a message is the application's `widgets::part_box` of `message.container` with its own icon and text; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
+why = "a message is the application's `widgets::part_box` of `message.container` with its own text and `widgets::message_icon`; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
 
 [homes."message.label(NONE).color"]
 named = "UNREAD_HOMES"
 entry = "message.label*"
 kind = "no widget"
-why = "a message is the application's `widgets::part_box` of `message.container` with its own icon and text; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
+why = "a message is the application's `widgets::part_box` of `message.container` with its own text and `widgets::message_icon`; `styles::container_status` takes the line and the corners of the error, success and warning kinds alone and fills with the status role"
+
+[homes."message.symbol(NONE; variant=Error).color"]
+moves = [
+  { row = "crate::widgets::message_icon (Error, WidgetState(0))" },
+]
+
+[homes."message.symbol(NONE; variant=Information).color"]
+moves = [
+  { row = "crate::widgets::message_icon (Information, WidgetState(0))" },
+]
+
+[homes."message.symbol(NONE; variant=Success).color"]
+moves = [
+  { row = "crate::widgets::message_icon (Success, WidgetState(0))" },
+]
+
+[homes."message.symbol(NONE; variant=Warning).color"]
+moves = [
+  { row = "crate::widgets::message_icon (Warning, WidgetState(0))" },
+]
 
 [homes."popover.arrow.fill"]
 moves = [
@@ -7579,6 +7625,11 @@ moves = [
   { row = "crate::widgets::status_bar" },
 ]
 
+[homes."switch.container(NONE).focus.stroke.color"]
+moves = [
+  { row = "crate::switch (ring)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "macos-golden-gate/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+]
+
 [homes."switch.label(CHECKED).color"]
 named = "UNREAD_HOMES"
 entry = "switch.label*"
@@ -7614,6 +7665,26 @@ named = "UNREAD_HOMES"
 entry = "switch.label*"
 kind = "ruled"
 why = "the showcase colours the switch's label, the text it lays beside iced's `Toggler`; no connector style reads it (`styles::toggler` keeps iced's own `text_color`, src/toolkit/styles.rs, `toggler_from`)"
+
+[homes."switch.off_mark(CHECKED).stroke.color"]
+moves = [
+  { row = "crate::switch (marks)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "macos-golden-gate/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+]
+
+[homes."switch.off_mark(NONE).stroke.color"]
+moves = [
+  { row = "crate::switch (marks)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "macos-golden-gate/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+]
+
+[homes."switch.on_mark(CHECKED).fill"]
+moves = [
+  { row = "crate::switch (marks)", except = ["kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+]
+
+[homes."switch.on_mark(NONE).fill"]
+moves = [
+  { row = "crate::switch (marks)", except = ["kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+]
 
 [homes."switch.thumb(CHECKED).fill"]
 moves = [
@@ -7771,7 +7842,7 @@ moves = [
 
 [homes."switch.track(NONE).focus.stroke.color"]
 moves = [
-  { row = "crate::switch (ring)", except = ["kde-breeze/light", "kde-breeze/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::switch (ring)", except = ["kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
 
 [homes."switch.track(NONE).stroke.color"]
@@ -8395,7 +8466,8 @@ moves = [
 [homes."toolbar.button(NONE).stroke.color"]
 moves = [
   { row = "styles::toolbar_button.border", statuses = ["(false, Active)"] },
-  { row = "styles::toolbar_button.border", statuses = ["(false, Disabled)", "(false, Hovered)", "(false, Pressed)"], except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "styles::toolbar_button.border", statuses = ["(false, Disabled)"], except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "styles::toolbar_button.border", statuses = ["(false, Hovered)", "(false, Pressed)"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark"] },
   { row = "styles::toolbar_button.border", statuses = ["(true, Active)", "(true, Disabled)", "(true, Hovered)", "(true, Pressed)"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "macos-golden-gate/dark", "windows-11/light", "windows-11/dark"] },
 ]
 
@@ -8570,6 +8642,8 @@ moves = [
   { row = "crate::widgets::tool_separator (rest)" },
 ]
 
+[homes."toolbar.text_button_stroke.color"]
+
 [homes."tooltip.panel.fill"]
 moves = [
   { row = "crate::widgets::Tooltip" },
@@ -8593,6 +8667,114 @@ moves = [
   { row = "crate::widgets::Tooltip" },
   { row = "styles::tooltip.text_color" },
 ]
+
+[homes."tree.arrow(DISABLED).color"]
+named = "UNREAD_HOMES"
+entry = "tree.*"
+kind = "no widget"
+why = "iced and `iced_aw` have no tree view, and the connector has none: its lists and tables have rows of one level"
+
+[homes."tree.arrow(HOVER).color"]
+named = "UNREAD_HOMES"
+entry = "tree.*"
+kind = "no widget"
+why = "iced and `iced_aw` have no tree view, and the connector has none: its lists and tables have rows of one level"
+
+[homes."tree.arrow(HOVER|SELECTED).color"]
+named = "UNREAD_HOMES"
+entry = "tree.*"
+kind = "no widget"
+why = "iced and `iced_aw` have no tree view, and the connector has none: its lists and tables have rows of one level"
+
+[homes."tree.arrow(NONE).color"]
+named = "UNREAD_HOMES"
+entry = "tree.*"
+kind = "no widget"
+why = "iced and `iced_aw` have no tree view, and the connector has none: its lists and tables have rows of one level"
+
+[homes."tree.arrow(PRESSED).color"]
+named = "UNREAD_HOMES"
+entry = "tree.*"
+kind = "no widget"
+why = "iced and `iced_aw` have no tree view, and the connector has none: its lists and tables have rows of one level"
+
+[homes."tree.arrow(PRESSED|SELECTED).color"]
+named = "UNREAD_HOMES"
+entry = "tree.*"
+kind = "no widget"
+why = "iced and `iced_aw` have no tree view, and the connector has none: its lists and tables have rows of one level"
+
+[homes."tree.arrow(SELECTED).color"]
+named = "UNREAD_HOMES"
+entry = "tree.*"
+kind = "no widget"
+why = "iced and `iced_aw` have no tree view, and the connector has none: its lists and tables have rows of one level"
+
+[homes."tree.branch_line.color"]
+named = "UNREAD_HOMES"
+entry = "tree.*"
+kind = "no widget"
+why = "iced and `iced_aw` have no tree view, and the connector has none: its lists and tables have rows of one level"
+
+[homes."tree.branch_line_disabled.color"]
+named = "UNREAD_HOMES"
+entry = "tree.*"
+kind = "no widget"
+why = "iced and `iced_aw` have no tree view, and the connector has none: its lists and tables have rows of one level"
+
+[homes."tree.item_label(DISABLED).color"]
+named = "UNREAD_HOMES"
+entry = "tree.*"
+kind = "no widget"
+why = "iced and `iced_aw` have no tree view, and the connector has none: its lists and tables have rows of one level"
+
+[homes."tree.item_label(HOVER).color"]
+named = "UNREAD_HOMES"
+entry = "tree.*"
+kind = "no widget"
+why = "iced and `iced_aw` have no tree view, and the connector has none: its lists and tables have rows of one level"
+
+[homes."tree.item_label(HOVER|SELECTED).color"]
+named = "UNREAD_HOMES"
+entry = "tree.*"
+kind = "no widget"
+why = "iced and `iced_aw` have no tree view, and the connector has none: its lists and tables have rows of one level"
+
+[homes."tree.item_label(NONE).color"]
+named = "UNREAD_HOMES"
+entry = "tree.*"
+kind = "no widget"
+why = "iced and `iced_aw` have no tree view, and the connector has none: its lists and tables have rows of one level"
+
+[homes."tree.item_label(PRESSED).color"]
+named = "UNREAD_HOMES"
+entry = "tree.*"
+kind = "no widget"
+why = "iced and `iced_aw` have no tree view, and the connector has none: its lists and tables have rows of one level"
+
+[homes."tree.item_label(PRESSED|SELECTED).color"]
+named = "UNREAD_HOMES"
+entry = "tree.*"
+kind = "no widget"
+why = "iced and `iced_aw` have no tree view, and the connector has none: its lists and tables have rows of one level"
+
+[homes."tree.item_label(SELECTED).color"]
+named = "UNREAD_HOMES"
+entry = "tree.*"
+kind = "no widget"
+why = "iced and `iced_aw` have no tree view, and the connector has none: its lists and tables have rows of one level"
+
+[homes."tree.selection_indicator(DISABLED|SELECTED).fill"]
+named = "UNREAD_HOMES"
+entry = "tree.*"
+kind = "no widget"
+why = "iced and `iced_aw` have no tree view, and the connector has none: its lists and tables have rows of one level"
+
+[homes."tree.selection_indicator(SELECTED).fill"]
+named = "UNREAD_HOMES"
+entry = "tree.*"
+kind = "no widget"
+why = "iced and `iced_aw` have no tree view, and the connector has none: its lists and tables have rows of one level"
 
 [homes."typography.body.color"]
 named = "equal to"
@@ -8930,6 +9112,9 @@ homes = ["colors.window.background", "switch.thumb(CHECKED).fill", "switch.thumb
 [rows."crate::switch (disabled, under the pointer).foreground_border_color"]
 homes = ["switch.thumb(CHECKED).stroke.color", "switch.thumb(DISABLED).stroke.color", "switch.thumb(HOVER).stroke.color", "switch.thumb(HOVER|DISABLED).stroke.color"]
 
+[rows."crate::switch (marks)"]
+homes = ["colors.window.background", "switch.off_mark(CHECKED).stroke.color", "switch.off_mark(NONE).stroke.color", "switch.on_mark(CHECKED).fill", "switch.on_mark(NONE).fill"]
+
 [rows."crate::switch (pressed by a key).background"]
 homes = ["switch.track(CHECKED).fill", "switch.track(PRESSED).fill", "switch.track(PRESSED|CHECKED).fill"]
 
@@ -8943,7 +9128,7 @@ homes = ["switch.thumb(CHECKED).fill", "switch.thumb(PRESSED).fill"]
 homes = ["switch.thumb(CHECKED).stroke.color", "switch.thumb(FOCUS_VISIBLE).stroke.color"]
 
 [rows."crate::switch (ring)"]
-homes = ["focus_ring.stroke.color", "switch.track(NONE).focus.stroke.color"]
+homes = ["focus_ring.stroke.color", "switch.container(NONE).focus.stroke.color", "switch.track(NONE).focus.stroke.color"]
 
 [rows."crate::switch (thumb's shadows)"]
 homes = ["switch.thumb(NONE).shadows.color"]
@@ -9531,13 +9716,13 @@ homes = ["checkbox.container(NONE).focus.stroke.color"]
 homes = ["combo_box.arrow_button(NONE).fill"]
 
 [rows."crate::widgets::ComboBox (arrow's own part)"]
-homes = ["combo_box.edit_arrow_button(HOVER).fill", "combo_box.edit_arrow_button(OPEN).fill", "combo_box.edit_arrow_button(PRESSED).fill", "combo_box.edit_arrow_button(PRESSED|FOCUSED).fill"]
+homes = ["combo_box.edit_arrow_button(HOVER).fill", "combo_box.edit_arrow_button(NONE).stroke.color", "combo_box.edit_arrow_button(OPEN).fill", "combo_box.edit_arrow_button(PRESSED).fill", "combo_box.edit_arrow_button(PRESSED|FOCUSED).fill"]
 
 [rows."crate::widgets::ComboBox (arrow's ring)"]
 homes = ["combo_box.edit_arrow_focus.stroke.color"]
 
 [rows."crate::widgets::ComboBox (arrow)"]
-homes = ["combo_box.edit_chevron(DISABLED).color", "combo_box.edit_chevron(HOVER).color", "combo_box.edit_chevron(NONE).color", "combo_box.edit_chevron(PRESSED|FOCUS_VISIBLE).color"]
+homes = ["combo_box.edit_chevron(DISABLED).color", "combo_box.edit_chevron(HOVER).color", "combo_box.edit_chevron(NONE).color"]
 
 [rows."crate::widgets::ComboBox (ring)"]
 homes = ["combo_box.edit_focus.stroke.color"]
@@ -10603,7 +10788,7 @@ homes = ["list.item_label(NONE).color", "list.row(NONE; alternate=true).fill"]
 homes = ["list.item_focus(FOCUSED).stroke.color"]
 
 [rows."crate::widgets::Table (disabled)"]
-homes = ["colors.disabled_text", "colors.window.background", "focus_ring.stroke.color", "list.container(DISABLED).fill", "list.container(DISABLED).stroke.color", "list.container(FOCUSED).stroke.color", "list.container(NONE).fill", "list.grid_color", "list.grid_color_disabled", "list.header(DISABLED).fill", "list.header(DISABLED).stroke.color", "list.header(HOVER).fill", "list.header(PRESSED).fill", "list.header(SELECTED).fill", "list.header_label(DISABLED).color", "list.header_label(HOVER).color", "list.header_label(PRESSED).color", "list.header_rest(DISABLED).fill", "list.header_rest(DISABLED).stroke.color", "list.header_separator(DISABLED).fill", "list.highlight(DISABLED|SELECTED).fill", "list.highlight(DISABLED|SELECTED).stroke.color", "list.highlight(DISABLED|SELECTED; variant=Table).stroke.color", "list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.highlight(HOVER; variant=Table).stroke.color", "list.highlight(HOVER|DISABLED).fill", "list.highlight(HOVER|DISABLED).stroke.color", "list.highlight(HOVER|DISABLED; variant=Table).stroke.color", "list.highlight(HOVER|DISABLED|SELECTED).fill", "list.highlight(HOVER|DISABLED|SELECTED).stroke.color", "list.highlight(HOVER|DISABLED|SELECTED; variant=Table).stroke.color", "list.highlight(HOVER|SELECTED).fill", "list.highlight(HOVER|SELECTED).stroke.color", "list.highlight(HOVER|SELECTED; variant=Table).stroke.color", "list.highlight(HOVER|UNFOCUSED_VIEW).fill", "list.highlight(HOVER|UNFOCUSED_VIEW).stroke.color", "list.highlight(HOVER|UNFOCUSED_VIEW; variant=Table).stroke.color", "list.highlight(HOVER|UNFOCUSED_VIEW|SELECTED).fill", "list.highlight(HOVER|UNFOCUSED_VIEW|SELECTED).stroke.color", "list.highlight(HOVER|UNFOCUSED_VIEW|SELECTED; variant=Table).stroke.color", "list.highlight(PRESSED).fill", "list.highlight(PRESSED).stroke.color", "list.highlight(PRESSED; variant=Table).stroke.color", "list.highlight(PRESSED|DISABLED).fill", "list.highlight(PRESSED|DISABLED).stroke.color", "list.highlight(PRESSED|DISABLED; variant=Table).stroke.color", "list.highlight(PRESSED|DISABLED|SELECTED).fill", "list.highlight(PRESSED|DISABLED|SELECTED).stroke.color", "list.highlight(PRESSED|DISABLED|SELECTED; variant=Table).stroke.color", "list.highlight(PRESSED|SELECTED).fill", "list.highlight(PRESSED|SELECTED).stroke.color", "list.highlight(PRESSED|SELECTED; variant=Table).stroke.color", "list.highlight(PRESSED|UNFOCUSED_VIEW).fill", "list.highlight(PRESSED|UNFOCUSED_VIEW).stroke.color", "list.highlight(PRESSED|UNFOCUSED_VIEW; variant=Table).stroke.color", "list.highlight(PRESSED|UNFOCUSED_VIEW|SELECTED).fill", "list.highlight(PRESSED|UNFOCUSED_VIEW|SELECTED).stroke.color", "list.highlight(PRESSED|UNFOCUSED_VIEW|SELECTED; variant=Table).stroke.color", "list.highlight(SELECTED).fill", "list.highlight(SELECTED).stroke.color", "list.highlight(SELECTED; variant=Table).stroke.color", "list.highlight(UNFOCUSED_VIEW|SELECTED).fill", "list.highlight(UNFOCUSED_VIEW|SELECTED).stroke.color", "list.highlight(UNFOCUSED_VIEW|SELECTED; variant=Table).stroke.color", "list.item_focus(FOCUSED).stroke.color", "list.item_focus(FOCUSED|DISABLED).stroke.color", "list.item_label(DISABLED).color", "list.item_label(DISABLED|SELECTED).color", "list.item_label(HOVER).color", "list.item_label(HOVER|DISABLED).color", "list.item_label(PRESSED).color", "list.item_label(SELECTED).color", "list.item_label(UNFOCUSED_VIEW|SELECTED).color", "list.row(DISABLED; alternate=true).fill", "list.row(NONE).focus.stroke.color", "list.selection_indicator(DISABLED|SELECTED).fill", "list.selection_indicator(SELECTED).fill", "list.sort_arrow(DISABLED).color"]
+homes = ["colors.disabled_text", "colors.window.background", "focus_ring.stroke.color", "list.container(DISABLED).fill", "list.container(DISABLED).stroke.color", "list.container(FOCUSED).stroke.color", "list.container(NONE).fill", "list.grid_color", "list.grid_color_disabled", "list.header(DISABLED).fill", "list.header(DISABLED).stroke.color", "list.header(HOVER).fill", "list.header(NONE).shadows.color", "list.header(PRESSED).fill", "list.header(SELECTED).fill", "list.header_label(DISABLED).color", "list.header_label(HOVER).color", "list.header_label(PRESSED).color", "list.header_rest(DISABLED).fill", "list.header_rest(DISABLED).stroke.color", "list.header_separator(DISABLED).fill", "list.highlight(DISABLED|SELECTED).fill", "list.highlight(DISABLED|SELECTED).stroke.color", "list.highlight(DISABLED|SELECTED; variant=Table).stroke.color", "list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.highlight(HOVER; variant=Table).stroke.color", "list.highlight(HOVER|DISABLED).fill", "list.highlight(HOVER|DISABLED).stroke.color", "list.highlight(HOVER|DISABLED; variant=Table).stroke.color", "list.highlight(HOVER|DISABLED|SELECTED).fill", "list.highlight(HOVER|DISABLED|SELECTED).stroke.color", "list.highlight(HOVER|DISABLED|SELECTED; variant=Table).stroke.color", "list.highlight(HOVER|SELECTED).fill", "list.highlight(HOVER|SELECTED).stroke.color", "list.highlight(HOVER|SELECTED; variant=Table).stroke.color", "list.highlight(HOVER|UNFOCUSED_VIEW).fill", "list.highlight(HOVER|UNFOCUSED_VIEW).stroke.color", "list.highlight(HOVER|UNFOCUSED_VIEW; variant=Table).stroke.color", "list.highlight(HOVER|UNFOCUSED_VIEW|SELECTED).fill", "list.highlight(HOVER|UNFOCUSED_VIEW|SELECTED).stroke.color", "list.highlight(HOVER|UNFOCUSED_VIEW|SELECTED; variant=Table).stroke.color", "list.highlight(PRESSED).fill", "list.highlight(PRESSED).stroke.color", "list.highlight(PRESSED; variant=Table).stroke.color", "list.highlight(PRESSED|DISABLED).fill", "list.highlight(PRESSED|DISABLED).stroke.color", "list.highlight(PRESSED|DISABLED; variant=Table).stroke.color", "list.highlight(PRESSED|DISABLED|SELECTED).fill", "list.highlight(PRESSED|DISABLED|SELECTED).stroke.color", "list.highlight(PRESSED|DISABLED|SELECTED; variant=Table).stroke.color", "list.highlight(PRESSED|SELECTED).fill", "list.highlight(PRESSED|SELECTED).stroke.color", "list.highlight(PRESSED|SELECTED; variant=Table).stroke.color", "list.highlight(PRESSED|UNFOCUSED_VIEW).fill", "list.highlight(PRESSED|UNFOCUSED_VIEW).stroke.color", "list.highlight(PRESSED|UNFOCUSED_VIEW; variant=Table).stroke.color", "list.highlight(PRESSED|UNFOCUSED_VIEW|SELECTED).fill", "list.highlight(PRESSED|UNFOCUSED_VIEW|SELECTED).stroke.color", "list.highlight(PRESSED|UNFOCUSED_VIEW|SELECTED; variant=Table).stroke.color", "list.highlight(SELECTED).fill", "list.highlight(SELECTED).stroke.color", "list.highlight(SELECTED; variant=Table).stroke.color", "list.highlight(UNFOCUSED_VIEW|SELECTED).fill", "list.highlight(UNFOCUSED_VIEW|SELECTED).stroke.color", "list.highlight(UNFOCUSED_VIEW|SELECTED; variant=Table).stroke.color", "list.item_focus(FOCUSED).stroke.color", "list.item_focus(FOCUSED|DISABLED).stroke.color", "list.item_label(DISABLED).color", "list.item_label(DISABLED|SELECTED).color", "list.item_label(HOVER).color", "list.item_label(HOVER|DISABLED).color", "list.item_label(PRESSED).color", "list.item_label(SELECTED).color", "list.item_label(UNFOCUSED_VIEW|SELECTED).color", "list.row(DISABLED; alternate=true).fill", "list.row(NONE).focus.stroke.color", "list.selection_indicator(DISABLED|SELECTED).fill", "list.selection_indicator(SELECTED).fill", "list.sort_arrow(DISABLED).color"]
 
 [rows."crate::widgets::Table (frame)"]
 homes = ["list.container(FOCUSED).stroke.color", "list.container(HOVER).stroke.color", "list.container(NONE).fill", "list.container(NONE).stroke.color"]
@@ -10615,22 +10800,22 @@ homes = ["list.grid_color"]
 homes = ["list.header(NONE).fill", "list.header(NONE).stroke.color", "list.header_rest(NONE).fill", "list.header_rest(NONE).stroke.color"]
 
 [rows."crate::widgets::Table (header, over a selected cell, hovered)"]
-homes = ["list.grid_color", "list.header(HOVER).fill", "list.header(SELECTED).fill", "list.header_label(HOVER).color"]
+homes = ["list.grid_color", "list.header(HOVER).fill", "list.header(NONE).shadows.color", "list.header(SELECTED).fill", "list.header_label(HOVER).color"]
 
 [rows."crate::widgets::Table (header, over a selected cell, pressed)"]
-homes = ["list.grid_color", "list.header(HOVER).fill", "list.header(PRESSED).fill", "list.header(SELECTED).fill", "list.header_label(HOVER).color", "list.header_label(PRESSED).color"]
+homes = ["list.grid_color", "list.header(HOVER).fill", "list.header(NONE).shadows.color", "list.header(PRESSED).fill", "list.header(SELECTED).fill", "list.header_label(HOVER).color", "list.header_label(PRESSED).color"]
 
 [rows."crate::widgets::Table (header, over a selected cell, rest)"]
-homes = ["list.grid_color", "list.header(SELECTED).fill"]
+homes = ["list.grid_color", "list.header(NONE).shadows.color", "list.header(SELECTED).fill"]
 
 [rows."crate::widgets::Table (header, plain, hovered)"]
-homes = ["list.grid_color", "list.header(HOVER).fill", "list.header_label(HOVER).color"]
+homes = ["list.grid_color", "list.header(HOVER).fill", "list.header(NONE).shadows.color", "list.header_label(HOVER).color"]
 
 [rows."crate::widgets::Table (header, plain, pressed)"]
-homes = ["list.grid_color", "list.header(HOVER).fill", "list.header(PRESSED).fill", "list.header_label(HOVER).color", "list.header_label(PRESSED).color"]
+homes = ["list.grid_color", "list.header(HOVER).fill", "list.header(NONE).shadows.color", "list.header(PRESSED).fill", "list.header_label(HOVER).color", "list.header_label(PRESSED).color"]
 
 [rows."crate::widgets::Table (header, plain, rest)"]
-homes = ["list.grid_color", "list.header(NONE).fill", "list.header(NONE).stroke.color", "list.header_label(NONE).color", "list.header_separator(NONE).fill", "list.sort_arrow(NONE).color"]
+homes = ["list.grid_color", "list.header(NONE).fill", "list.header(NONE).shadows.color", "list.header(NONE).stroke.color", "list.header_label(NONE).color", "list.header_separator(NONE).fill", "list.sort_arrow(NONE).color"]
 
 [rows."crate::widgets::Table (ring)"]
 homes = ["focus_ring.stroke.color"]
@@ -10796,6 +10981,18 @@ homes = ["menu.item_label(NONE).color", "menu_bar.item_label(NONE).color"]
 
 [rows."crate::widgets::menu (title, rest, its menu open)"]
 homes = ["menu.item(HOVER).fill", "menu.item(OPEN).fill", "menu.item_label(HOVER).color", "menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(HOVER).color", "menu_bar.item_label(NONE).color", "menu_bar.item_label(OPEN).color"]
+
+[rows."crate::widgets::message_icon (Error, WidgetState(0))"]
+homes = ["message.icon(NONE; variant=Error).color", "message.symbol(NONE; variant=Error).color"]
+
+[rows."crate::widgets::message_icon (Information, WidgetState(0))"]
+homes = ["message.icon(NONE; variant=Information).color", "message.symbol(NONE; variant=Information).color"]
+
+[rows."crate::widgets::message_icon (Success, WidgetState(0))"]
+homes = ["message.icon(NONE; variant=Success).color", "message.symbol(NONE; variant=Success).color"]
+
+[rows."crate::widgets::message_icon (Warning, WidgetState(0))"]
+homes = ["message.icon(NONE; variant=Warning).color", "message.symbol(NONE; variant=Warning).color"]
 
 [rows."crate::widgets::pane_grid_splits (disabled)"]
 homes = ["splitter.grip(DISABLED).fill"]
