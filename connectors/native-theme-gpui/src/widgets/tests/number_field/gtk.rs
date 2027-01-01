@@ -158,7 +158,7 @@ fn gnomes_typed_text_is_read_when_it_is_taken(cx: &mut TestAppContext) {
         (100.0, "100".into()),
         "the focus leaves"
     );
-    assert_eq!(*f.told.borrow(), [42.0, 27.0, 28.0, 42.0, 100.0]);
+    assert_eq!(*f.told.borrow(), [42.0, 27.0, 28.0, 42.0, 100.0].map(Some));
 }
 
 /// The focus taken away. gpui tells of a focus lost in an active window alone.

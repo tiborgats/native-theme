@@ -18,11 +18,11 @@ const FIELD: &str = "number-field";
 
 type Make = fn(&mut Window, &mut Context<NumberFieldState>) -> NumberFieldState;
 
-/// A field drawn by `make`, disabled where `disabled`; the numbers it told;
-/// the Escapes that reached the window.
+/// A field drawn by `make`, disabled where `disabled`; the numbers it told,
+/// `None` where it told of none; the Escapes that reached the window.
 struct Drawn {
     state: Entity<NumberFieldState>,
-    told: Rc<RefCell<Vec<f64>>>,
+    told: Rc<RefCell<Vec<Option<f64>>>>,
     escapes: Rc<Cell<usize>>,
 }
 
@@ -41,7 +41,12 @@ impl Drawn {
         cx.update(|_, cx| input.read(cx).selected_range())
     }
 
+    /// The number of a field that holds one.
     fn value(&self, cx: &mut VisualTestContext) -> f64 {
+        self.held(cx).expect("the field holds a number")
+    }
+
+    fn held(&self, cx: &mut VisualTestContext) -> Option<f64> {
         cx.update(|_, cx| self.state.read(cx).value())
     }
 
@@ -196,7 +201,7 @@ fn refused_text_keeps_the_text_and_the_caret(cx: &mut TestAppContext) {
     assert_eq!((f.text(cx), f.selected(cx)), ("5".into(), 0..0));
     f.typed(cx, "9");
     assert_eq!((f.text(cx), f.value(cx)), ("95".into(), 95.0));
-    assert_eq!(*f.told.borrow(), vec![95.0]);
+    assert_eq!(*f.told.borrow(), vec![Some(95.0)]);
     f.caret(cx, 2);
     f.typed(cx, "9");
     assert_eq!(
@@ -243,7 +248,7 @@ fn unfinished_text_gives_way_to_the_number(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("up");
     redraw(cx);
     assert_eq!((f.text(cx), f.selected(cx)), ("51".into(), 0..2));
-    assert!(f.told.borrow().contains(&51.0));
+    assert!(f.told.borrow().contains(&Some(51.0)));
 }
 
 /// White space typed at either end is dropped, the caret moved back by
@@ -423,7 +428,11 @@ fn escape_after_a_change_leaves_the_field_as_the_change_left_it(base: &mut TestA
         let state = |cx: &mut VisualTestContext| (f.text(cx), f.value(cx), f.selected(cx));
         assert_eq!(state(cx), left, "{change:?}: the change");
         let told = f.told.borrow().clone();
-        assert_eq!(told.last(), Some(&left.1), "{change:?}: the change told");
+        assert_eq!(
+            told.last(),
+            Some(&Some(left.1)),
+            "{change:?}: the change told"
+        );
         for presses in 1..=2 {
             cx.simulate_keystrokes("escape");
             redraw(cx);
@@ -705,9 +714,60 @@ fn windowss_number_box_reads_its_text_when_it_is_taken(cx: &mut TestAppContext) 
     cx.update(|window, cx| window.blur(cx));
     cx.run_until_parked();
     redraw(cx);
-    assert!(f.value(cx).is_nan(), "empty: no number");
+    assert_eq!(f.held(cx), None, "empty: no number");
     assert_eq!(f.text(cx), "");
-    assert!(f.told.borrow().last().is_some_and(|last| last.is_nan()));
+    assert_eq!(f.told.borrow().last(), Some(&None), "and it is told");
+    // The focus comes before the typing: it selects the text.
+    f.caret(cx, 0);
+    redraw(cx);
+    f.retyped(cx, "60");
+    down(cx, "enter", false);
+    let_go(cx, "enter");
+    assert_eq!(f.held(cx), Some(60.0), "a number again");
+    assert_eq!(f.told.borrow().last(), Some(&Some(60.0)));
+}
+
+/// windows.md E62: Page Up and Page Down move Windows' number by an amount of
+/// its own, whatever the step is: 10 unless [`NumberFieldState::large_step`]
+/// sets another, which one that is not finite leaves as it was. Without it
+/// each row would read 60 and 50. Under Qt's rules they are ten steps with it
+/// too.
+#[gpui::test]
+fn windowss_page_keys_move_by_the_large_step(base: &mut TestAppContext) {
+    let unset: Make = |w, cx| NumberFieldState::new(50.0, 0.0..=100.0, w, cx).step(2.0);
+    let set: Make = |w, cx| {
+        NumberFieldState::new(50.0, 0.0..=100.0, w, cx)
+            .step(2.0)
+            .large_step(25.0)
+    };
+    let refused: Make = |w, cx| {
+        NumberFieldState::new(50.0, 0.0..=100.0, w, cx)
+            .large_step(25.0)
+            .large_step(f64::INFINITY)
+    };
+    let none: Make = |w, cx| NumberFieldState::new(50.0, 0.0..=100.0, w, cx).large_step(0.0);
+    for (what, make, [up, back]) in [
+        ("unset", unset, [60.0, 50.0]),
+        ("set", set, [75.0, 50.0]),
+        ("refused", refused, [75.0, 50.0]),
+        ("none", none, [50.0, 50.0]),
+    ] {
+        let mut base = base.clone();
+        let (cx, f) = draw_edited(&mut base, make, false, windowss);
+        f.caret(cx, 0);
+        down(cx, "pageup", false);
+        assert_eq!(f.value(cx), up, "{what}: Page Up");
+        down(cx, "pagedown", false);
+        assert_eq!(f.value(cx), back, "{what}: Page Down");
+        let fault = cx.update(|_, cx| f.state.read(cx).fault());
+        let want = (what == "refused").then_some(NumberFieldFault::Step(f64::INFINITY));
+        assert_eq!(fault, want, "{what}");
+    }
+    let (cx, f) = draw(base, set, false);
+    f.caret(cx, 0);
+    activate_key(cx, "pageup");
+    cx.run_until_parked();
+    assert_eq!(f.value(cx), 70.0, "Qt's ten steps of 2");
 }
 
 /// windows.md E64: a press in the text, as a key's focus, selects it all.
@@ -830,7 +890,7 @@ fn a_page_key_is_one_move(cx: &mut TestAppContext) {
         assert!(f.told.borrow().is_empty(), "no change, Qt's {qt}");
         pressed(cx, "pageup");
         pressed(cx, "pagedown");
-        assert_eq!(*f.told.borrow(), [60.0, 50.0], "Qt's {qt}");
+        assert_eq!(*f.told.borrow(), [Some(60.0), Some(50.0)], "Qt's {qt}");
     }
 }
 
@@ -1124,14 +1184,14 @@ fn a_hold_ends_where_the_field_is_disabled_or_gone(cx: &mut TestAppContext) {
         cx.simulate_mouse_move(up, None, Modifiers::default());
         cx.simulate_mouse_down(up, gpui::MouseButton::Left, Modifiers::default());
         cx.run_until_parked();
-        assert_eq!(value(cx), 51.0);
+        assert_eq!(value(cx), Some(51.0));
         shown.set(if gone { 2 } else { 1 });
         redraw(cx);
         redraw(cx);
         cx.executor()
             .advance_clock(std::time::Duration::from_millis(u64::from(delay) * 3));
         cx.run_until_parked();
-        assert_eq!(value(cx), 51.0, "gone: {gone}: the hold ended");
+        assert_eq!(value(cx), Some(51.0), "gone: {gone}: the hold ended");
     }
 }
 
@@ -1143,7 +1203,7 @@ fn what_cannot_be_a_number_is_refused_and_reported(cx: &mut TestAppContext) {
         NumberFieldState::new(f64::NAN, 0.0..=10.0, window, cx)
     }
     let (cx, f) = draw(cx, nan, false);
-    assert_eq!(f.text(cx), "", "no NaN shown");
+    assert_eq!((f.text(cx), f.held(cx)), (String::new(), None), "no NaN");
     let fault = cx.update(|_, cx| f.state.read(cx).fault());
     assert!(matches!(fault, Some(NumberFieldFault::Value(v)) if v.is_nan()));
     f.retyped(cx, "4");
