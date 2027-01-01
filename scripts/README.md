@@ -231,10 +231,12 @@ colours); a difference `docs/showcase-exceptions.toml` lists no reason for
 fails the script, which keeps the directory for the comparator's `--merge`;
 a screenshot step that fails removes it, naming it.
 
-Its last part (`generate_assets_finish.sh`) runs `update_compatibility.sh run` (below), which needs the network,
-runs every connector's tests, clippy and documentation on the newest upstream
+Its last part (`generate_assets_finish.sh`) runs `update_compatibility.sh run
+--stale` (below): nothing where every connector's claim is fresh, as after a
+run made beside CI on the same sources. For a stale one it needs the network,
+runs the connector's tests, clippy and documentation on the newest upstream
 releases, runs `check_widget_coverage.py` (Python 3.11+), and rewrites
-`docs/COMPATIBILITY.toml` and the Verified line in the connector READMEs. A
+`docs/COMPATIBILITY.toml` and the Verified line in the connector's README. A
 connector that fails on the newest set fails the script.
 
 Requires: gh CLI (authenticated), spectacle, kscreen-doctor, qdbus6,
@@ -246,9 +248,9 @@ dbus-monitor, dbus-send, Python 3.11+, Pillow, ImageMagick 7, network access
 
 ## generate_assets_finish.sh
 
-The last part of `generate_assets_release.sh`, which calls it: waits for the
-CI screenshots run, downloads its captures, writes the provenance stamp and
-runs `update_compatibility.sh run`. By hand it finishes a pipeline that stopped
+The last part of `generate_assets_release.sh`, which calls it: runs
+`update_compatibility.sh run --stale` beside the CI screenshots run, then waits
+for that run, downloads its captures and writes the provenance stamp. By hand it finishes a pipeline that stopped
 there, without capturing again: where a CI job failed for no fault of the commit
 (no macOS runner took it, say), rerun that job and give this script the run's
 id. It refuses a run that built another commit than HEAD, and Linux captures
@@ -266,9 +268,11 @@ gh run rerun <run id> --failed
 Provenance stamp for the visual assets. `write` records the workspace
 version, the commit, and a SHA-256 over the git object ids of every path
 that feeds the showcases (crate manifests and sources, presets, icon
-bundles, the egui connector's `mapping.toml`, the egui widgets crate,
-the showcases' shared crate `tools/showcase-support`, `Cargo.lock`, the
-capture scripts, the screenshots workflow) into
+bundles, the egui connector's `mapping.toml`, the iced connector's
+`contract-homes.toml`, the egui widgets crate, the showcases' shared crate
+`tools/showcase-support` and the element list it embeds,
+`docs/showcase-elements.toml`, `Cargo.lock`, the capture scripts, the
+screenshots workflow) into
 `docs/assets/PROVENANCE.toml`; `write DIR` also records, as `macos_version`
 and `windows_version`, every distinct OS version in DIR's sidecars
 (`<toolkit>-macos.txt`, `<toolkit>-windows.txt`: `sw_vers -productVersion`
@@ -278,7 +282,9 @@ non-zero with a message when the stamp is missing or the sources differ;
 `scripts/check_release.sh` and the crates.io workflow's release gate call it, so a
 release whose assets were captured from other sources is refused. Docs-only
 changes do not alter the hash. `verify-clean` fails when a stamped path has
-uncommitted changes; `hash` prints the current value.
+uncommitted changes; `hash` prints the current value, `paths` the stamped
+paths. The self-test of `update_compatibility.sh` fails where a file that a
+showcase is built from is among that script's sources and not among these.
 
 ```sh
 ./scripts/update_provenance.sh check
@@ -321,21 +327,35 @@ The upstream versions each connector has been verified against, recorded in
   `<!-- compat:begin -->` / `<!-- compat:end -->` markers. `Cargo.lock` is
   restored on exit, pass or fail. Needs the network, and Python 3.11+ for the
   coverage script.
+- `run --stale [gpui|iced|egui]` does the same for those connectors alone whose
+  claim `check` finds stale, and nothing where none is. A release starts it on
+  the pushed commit beside CI, not after it: the two test different lockfiles.
+  Not beside another build in the same tree, as it swaps `Cargo.lock`.
 - `check` exits 0 when the stamp exists and each connector's sources hash at
   HEAD matches the recorded one, and 1 with a message otherwise. It reads git
   and the stamp only, no network. `scripts/check_release.sh` runs it: a warning
   while the CHANGELOG entry says "Unreleased", a failure once it is dated. The
   crates.io workflow's release gate runs it on the pushed tag, so a tag whose
-  connector changed since it was verified is refused before anything is
+  connector, or what it is built with, changed since it was verified is refused
+  before anything is
   uploaded.
 - `hash <gpui|iced|egui>` prints a connector's sources hash at HEAD: a SHA-256
   over the git object ids of its `Cargo.toml`, `src`, `examples` and `tests`
   — for egui also `mapping.toml` and the egui widgets crate's `Cargo.toml` and
-  `src`.
+  `src`, for iced also `contract-homes.toml` and the files of the other two
+  showcases that its showcase embeds — and of what every connector is built
+  with: `native-theme` (its `Cargo.toml`, `build.rs`, `icons`, `src` and
+  `tests`), `tools/showcase-support`, `tools/test-fixtures`,
+  `docs/showcase-elements.toml`, the workspace's `Cargo.toml` and `Cargo.lock`.
+  A change of one of those makes all three claims stale. The self-test fails
+  where the sources compile in a file that the hash leaves out.
 
-There is no verb that writes the stamp without the run.
+There is no verb that writes the stamp without the run. `--self-test` runs all
+of them in a synthetic repository with a stub for cargo; `check_release.sh`
+(every mode but `--beside-ci`) and `ci.yml`'s parity job run it.
 
 ```sh
+./scripts/update_compatibility.sh run --stale
 ./scripts/update_compatibility.sh run iced
 ./scripts/update_compatibility.sh run egui
 ./scripts/update_compatibility.sh check
@@ -357,7 +377,7 @@ showcases with the default features, of `native-theme-gpui` and its showcase
 on GPUI Fast, and of the iced showcase with `iced_aw`; not in `--quick`),
 widget coverage, connector parity, the README versions, the showcase-parity comparator's static modes, the
 data documents' five checks, docs and the archive index, then the docs.rs emulation,
-packaging, `cargo semver-checks` with `check_api_compat.py` after each crate's run (below), `cargo audit`, `cargo outdated`, and the
+packaging, `cargo audit`, `cargo outdated`, and the
 visual-asset and compatibility stamp checks, all release-only but `cargo audit`. Prints one line per check and a summary;
 exits 1 on a hard failure. With `--keep-going` (in any mode) a hard failure does
 not end the run: every step runs, each failure is printed where it happens and
@@ -367,6 +387,22 @@ failures (no `Cargo.toml`, no `jq`, no `cargo metadata`, no Python 3.11, a step
 the gate names wrongly) still end it at once. Without it the first hard failure
 ends the run, as the release needs. A test leg that passes no test fails: a filter or a
 cfg that matches nothing still exits 0. `CONTRIBUTING.md` lists every check.
+
+With `--beside-ci` it runs only the steps CI does not run, so that nothing CI
+passes is run here again. Started on the pushed commit together with CI, it is
+the release's other half: a release needs both green on its commit, and no full
+run. It refuses a tree with tracked changes and a commit no branch of origin
+holds, as CI has seen neither, and where it passes it writes the commit's id to
+`target/check-release-beside-ci`, which `publish_release.sh` compares with the
+commit it releases. `check_ci_split.py` (below) decides which steps those are and ends the run
+before its first step where one is in neither. It adds ten steps only it has,
+on this host: the tests of each connector's library and showcase, the gpui
+ones on both cores, and the egui connector's `every_theme_maps`, since on CI's
+runner a test that needs a GPU adapter, an icon theme or a font skips itself or
+checks less. The summary
+counts CI's steps without running them. The full run, with no argument, has
+every step, for a tree CI cannot run on. `--list-steps` runs nothing and prints
+every step of every mode, its description, a tab and its command.
 
 With `--commit` it runs the per-commit subset: the release-tag check, the gpui
 connector's tests on GPUI Fast, native-theme's ignored stem-index test and the
@@ -379,9 +415,9 @@ per-commit subset audits against the cached database (`cargo audit
 where no cached database loads, warns that the audit did not run.
 `--commit` runs every third code task (unit), counted from the last
 `--commit`, on a release's last code task, after a lock or toolchain change
-and where a plan names a task structural; `--quick` at a task's end; the full
-run on the last commit of every fix phase and before the release commit.
-`--commit` and `--quick` exclude each other. An unknown argument exits 2;
+and where a plan names a task structural; `--quick` at a task's end;
+`--beside-ci` beside CI before a release.
+The modes exclude each other. An unknown argument exits 2;
 `--help` prints the usage.
 
 With `--quick` it runs the per-task gate: every step of `--commit` but the
@@ -427,15 +463,85 @@ removes the step's `--quick` record (without `--commit` or `--quick` it exits
 ./scripts/check_release.sh --quick
 ./scripts/check_release.sh --commit
 ./scripts/check_release.sh --commit --no-cache
+./scripts/check_release.sh --beside-ci
 ./scripts/check_release.sh
 ./scripts/check_release.sh --keep-going
+```
+
+## check_ci_split.py
+
+Checks that every step of `check_release.sh` runs before a release, in CI or in
+`check_release.sh --beside-ci`. It reads the steps from `check_release.sh
+--list-steps` and CI's commands from `.github/workflows/ci.yml` itself (every
+`run:` line, for each matrix entry whose `if:` holds, `for` loops unrolled) and
+compares the two, options and features in any order, a step that denies warnings
+only with a command that does. A step whose command CI does not run as it stands
+needs an entry in `ci_split.toml`, with its reason: `[[covered]]` names the CI
+commands that do its work in another form, and the steps that do what those
+leave out (such an entry may also name a step CI runs as it stands, whose tests
+find less on the runner); `[[local]]` leaves it to `--beside-ci`. It fails on a step in
+neither, on a CI command an entry names and `ci.yml` no longer runs, and on a
+stale entry. So a new step of `check_release.sh` fails here until it has its
+place. It fails too on a step that denies warnings through `RUSTFLAGS` or
+`RUSTDOCFLAGS` without unsetting the `CARGO_ENCODED_` variable that Cargo reads
+in its place. `ci.yml` is read by a reader of the shapes it uses: a line of another
+shape is an error (exit 2), never skipped. It reads no shell: a `run:` line must
+be a plain command, a `for` over literal words or one of three known
+preparations, so an `if`, an `exit`, a function, a heredoc, `set` or a pipe is
+such an error, and so are a `shell:` key, an unknown variable in an `env:`, an
+unknown action, and a workflow that no longer runs on every push to `main` and
+every pull request. A command on another toolchain than the stable one is not a
+step's.
+
+`--local-steps` prints the steps CI does not run, which `--beside-ci` reads;
+`--self-test` runs the reading and the comparison on synthetic input.
+`check_release.sh` (every mode but `--beside-ci`) and `ci.yml` run the check and
+the self-test.
+
+Requires Python 3.11+, and for the list of steps bash, jq and cargo; it builds
+nothing.
+
+```sh
+python3 -I scripts/check_ci_split.py
+python3 -I scripts/check_ci_split.py --local-steps
+```
+
+## check_tests_listed.sh
+
+Fails where `cargo test <args>` has no test to run, as cargo leaves out a target
+whose required features are off without a word. Prints the number of tests
+listed, and cargo's output where it failed or named none (exit 1).
+`check_release.sh` (every mode but `--beside-ci`) and `ci.yml` hold the iced
+showcase, which requires `iced_aw`, to it.
+
+```sh
+./scripts/check_tests_listed.sh -p native-theme-iced --features iced_aw --example showcase-iced
+```
+
+## check_release_self_test.py
+
+Runs `check_release.sh` whole, the full run and `--beside-ci`, without building
+anything: in a synthetic repository of this tree's scripts, `ci.yml` and
+manifest, whose `cargo`, `rustup`, `python3` and `bash` only record their
+arguments (`cargo metadata` answers as the workspace does, a test command with
+as many passed tests as it names). It fails where a step of `--list-steps` is
+not made in its mode, where a step's command was not run, and where
+`--beside-ci` records a commit it did not pass on: after a failing step, a step
+not made, a tracked change, or on a commit no branch of origin holds. Takes
+some seconds; exits 0, 1 with each difference, or 2 on an input it cannot read.
+`check_release.sh` (every mode but `--beside-ci`) and `ci.yml`'s doc job run it.
+
+Requires Python 3.11+, bash, git, jq and cargo.
+
+```sh
+python3 -I scripts/check_release_self_test.py
 ```
 
 ## publish_release.sh
 
 Releases the workspace version from its release commit (titled
-`chore(release): vX.Y.Z`, after the full `check_release.sh` run and CI passed
-on it). The version comes from `Cargo.toml`; each release passes only the
+`chore(release): vX.Y.Z`, after CI and, started beside it, `check_release.sh
+--beside-ci` passed on it). The version comes from `Cargo.toml`; each release passes only the
 GitHub release's title and notes. In order:
 
 1. Fast-forwards `main` to the commit, locally and on origin.
@@ -456,7 +562,8 @@ and more:
 - the CHANGELOG entry, dated today, and its compare link, ending in `...vX.Y.Z`;
 - the commit on origin, with `main` able to fast-forward to it;
 - both stamps;
-- a successful CI run on the commit.
+- a successful CI run on the commit;
+- a pass of `check_release.sh --beside-ci` on the commit, in the same clone.
 
 It then asks for the tag to be typed. Each step skips itself once it is done,
 so after a failure the same command resumes. `--dry-run` runs the checks only.
@@ -871,70 +978,6 @@ Requires Python 3 and the nightly toolchain with the crates' docs.rs targets
 python3 scripts/check_docsrs.py native-theme
 ```
 
-## check_api_compat.py
-
-Compares a crate's public API with its last release by type, after
-`cargo semver-checks check-release -p <crate>` ran on the same tree:
-`cargo-semver-checks` 0.51 does not compare a parameter's or a public field's
-type (it passed `native_theme_iced::at_least` taking `[Option<f32>; 2]` where
-0.8.2 took `iced::Size`, and `native_theme_gpui::widgets::TabLook`'s
-`padding_left` turning `Option<Pixels>`; this check reports both). It reads the
-two rustdoc JSON files that run left under `target/semver-checks/`: the cached
-release (`cache/<crate>-<version>-…json`, the newest not above the working
-tree's version whose feature request, read from its `.metadata.json`, is the
-working tree's for the features the release has) and the working tree's (the
-newest `local-<crate>-<version>-…/target/doc/<crate>.json`). It builds and
-fetches nothing. Of every item a user can name through public modules and
-public re-exports, under that path (not `#[doc(hidden)]`), it compares a
-function's and a method's parameter types (not their names), return type and
-generics, a public field's type, an enum variant's kind and fields, a
-constant's, a static's and a type alias's type, a trait's generics, bounds and
-items and the traits a type implements, with their arguments. A type counts
-by its canonical path, read by the reference's id through the document's own
-`paths` table: one of the crate by the first of its public paths that the other
-document also has, else the first of its own, another crate's by that table's
-path (`iced::Size` and `iced_core::Size` one, `native_theme::Color` and
-`iced::Color` two), the last segment only where the table has no entry, and,
-where one document alone names a reference so, every reference of that segment
-in both documents by it alone; it prints the segments compared alone, and on a
-line of its own, as a warning, those one document alone names a reference by:
-every type of such a segment counts as one there, so a move between two of
-them (`mix` taking `iced_core::Color` where it took `native_theme::Color`, beside
-a new function taking an unlisted `palette::Color`) is not seen. A `GONE` and a
-`CHANGED` line whose old and new forms differ only in a type named by its last
-segment in one and by its path in the other can be no change at all: that type
-gained (or lost) its `paths` entry while another type of the same segment has
-none in both documents. The check fails safe there; read the two forms. A module already on the way to the one walked (`pub use
-super::*`) is not walked again. It prints `GONE` or `CHANGED` with the old and the
-new form for each item of the release that differs; an addition is never
-reported. What `cargo-semver-checks` checks itself (a struct's private fields,
-`#[non_exhaustive]`, `const`, `unsafe`, the auto traits) it does not.
-
-`check_release.sh`'s full run runs it after each crate's semver step, with
-that step's rule: it fails a patch version and warns otherwise; its
-`--self-test` (a changed parameter type, a changed field type, a removed
-variant and another crate's type of the same name swapped in, in a parameter
-and in a trait implementation, and a type losing one of its two public paths,
-reported; a type's path spelt otherwise, under another id too, a renamed
-parameter, a type moved into a private module and re-exported, a type in a
-public module gaining a root `pub use`, another crate's type with no `paths`
-entry in one document, a `#[doc(hidden)]` item gone, an added variant and a
-module holding `pub use super::*` not; another crate's type of the same name
-swapped in beside a third crate's unlisted type of that name in the working tree
-alone, not reported and warned of; a type gaining its `paths` entry beside an
-unlisted one of its name in both, the false `GONE` and `CHANGED` pair; each
-case's lines and warning matched whole, and its segments compared alone where
-the case names them) runs in
-every mode. Exits 0 when nothing is gone or
-changed, 1 when anything is, 2 when an input is missing or unreadable or the
-two files are of different rustdoc JSON format versions. Requires Python 3.11
-(`tomllib`).
-
-```sh
-python3 -I scripts/check_api_compat.py native-theme 0.8.3
-python3 -I scripts/check_api_compat.py --self-test
-```
-
 ## check_widget_coverage.py
 
 Checks that every widget the toolkits offer is rendered by the matching
@@ -945,7 +988,9 @@ dependency is in the graph; gpui-component's widgets by their `RenderOnce` /
 deriving `IntoPlot`, and the gpui-base widgets gpui-component makes public by
 a `pub use gpui_base::…`, followed through gpui-base's own modules), then
 requires each one to be either shown in the showcase or listed with a reason
-in `docs/showcase-exceptions.toml`. Exits 0 when clean, 1 on a missing widget
+in `docs/showcase-exceptions.toml`. Shown means built: naming or importing a
+widget is no proof, and in the iced showcase neither is code only some builds
+compile (a test's, or a feature's the example does not require). Exits 0 when clean, 1 on a missing widget
 or a stale exception, 2 when a toolkit's package is absent from the metadata,
 the discovery finds no widget in it, a file the rules read has moved upstream,
 or the re-export rule no longer matches gpui-base's layout. `--self-test` runs

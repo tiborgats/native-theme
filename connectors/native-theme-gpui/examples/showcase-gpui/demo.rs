@@ -22,7 +22,8 @@ use crate::support::demo_border_width;
 use gpui_base::{ResizeHandleContext, ResizeHandleRenderer};
 use gpui_component::{
     ActiveTheme, ChildElement, Collapsible, Disableable as _, Icon, IconName, IndexPath,
-    Selectable, Side, Sizable, Size, StyledExt as _, TitleBar, WindowExt as _,
+    ResizablePanelGroup, ResizableState, Selectable, Side, Sizable, Size, StyledExt as _, TitleBar,
+    WindowExt as _,
     accordion::Accordion,
     alert::Alert,
     attachment::{
@@ -86,6 +87,7 @@ use gpui_component::{
     progress::{Progress, ProgressCircle},
     radio::{Radio, RadioGroup},
     rating::Rating,
+    resizable_panel,
     select::SearchableVec,
     separator::Separator,
     setting::{
@@ -119,6 +121,7 @@ use gpui_component::{
 use gpui_component::{
     ThemeStyled as _,
     dialog::{DialogClose, DialogFooter},
+    h_resizable,
     menu::ContextMenuExt as _,
     notification::Notification,
 };
@@ -129,7 +132,7 @@ use native_theme_gpui::icons::with_spin_animation;
 #[cfg(feature = "widgets")]
 use native_theme_gpui::widgets;
 #[cfg(feature = "widgets")]
-use native_theme_gpui::widgets::ContextMenuExt as _;
+use native_theme_gpui::widgets::{ContextMenuExt as _, h_resizable};
 use native_theme_gpui::{AccessibilityPreferences, ActiveNativeTheme as _};
 
 use crate::app::{ChoiceState, Quit, ShowPage};
@@ -4328,7 +4331,7 @@ pub(crate) fn splitter_reserve(cx: &App) -> Option<Pixels> {
 /// to its padding (compute/oof.rs:515-516) does not bite: 9px over 8. The
 /// target is the handle's child, so a press on it is still the handle's
 /// and starts its drag.
-pub(crate) fn splitter_handle(
+fn splitter_handle(
     ui: &Entity<InfoRegistry>,
     id: &'static str,
     between: &'static str,
@@ -4377,6 +4380,60 @@ pub(crate) fn splitter_handle(
             )
         },
     )
+}
+
+/// The window's body, one resizable group (showcase-layout S1): the side
+/// panel, `side_panel` with the width its content takes, and `content`. A
+/// hidden side panel, `None`, leaves the group, the content taking its room.
+///
+/// The group reports itself through its handle ([`splitter_handle`]), all
+/// it draws of its own. An info target over the group or a panel would be
+/// under the pointer all over the window, the inspector included, and would
+/// take the place of what the inspector shows as the pointer moves to it
+/// (showcase-app spec §4.4).
+pub(crate) fn window_body(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    state: &Entity<ResizableState>,
+    side_panel: Option<(Pixels, AnyElement)>,
+    content: AnyElement,
+) -> ResizablePanelGroup {
+    // The splitter's line is painted back from the boundary over the strip
+    // the side panel keeps clear for it, and the content starts after the
+    // pixel of it that lies over the content panel's leading edge, where the
+    // handle is (gpui-base resizable/panel.rs, `ResizablePanel::render`).
+    let reserve = splitter_reserve(cx);
+    let after_line = side_panel.is_some();
+    let side_panel = side_panel.map(|(width, panel)| {
+        // As wide as its content and the strip, so the content keeps its
+        // width whatever the line's; fixed, so a window resize goes to the
+        // content panel, as the iced and egui showcases' do (gpui-base
+        // resizable/panel.rs, `ResizablePanel::fixed`).
+        resizable_panel()
+            .size(px(width.as_f32() + reserve.unwrap_or_default().as_f32()))
+            .fixed()
+            .flex_none()
+            .child(
+                div()
+                    .size_full()
+                    .when_some(reserve, |side, reserve| side.pr(reserve))
+                    .child(panel),
+            )
+    });
+    let content = resizable_panel().child(
+        div()
+            .size_full()
+            .when(after_line, |panel| panel.pl(HANDLE_SIZE))
+            .child(content),
+    );
+    h_resizable("body")
+        .with_state(state)
+        .with_handle_appearance(splitter_handle(
+            ui,
+            crate::CHROME_HANDLE,
+            "side panel | content",
+        ))
+        .children(side_panel.into_iter().chain([content]))
 }
 
 // ---------------------------------------------------------------------------

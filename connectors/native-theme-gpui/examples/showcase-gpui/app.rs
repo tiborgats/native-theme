@@ -5,8 +5,6 @@ use gpui::{
     KeyBinding, ParentElement, Pixels, Render, SharedString, Styled, Subscription, Task, Window,
     actions, div, prelude::*,
 };
-#[cfg(not(feature = "widgets"))]
-use gpui_component::h_resizable;
 use gpui_component::{
     ActiveTheme, IconName, IconNamed as _, ResizableState,
     attachment::AttachmentStatus,
@@ -21,7 +19,6 @@ use gpui_component::{
     },
     list::ListState,
     message_scroller::MessageScrollerState,
-    resizable_panel,
     searchable_list::{SearchableListDelegate, SearchableListItem, SearchableVec},
     setting::SettingsState,
     slider::{SliderEvent, SliderState},
@@ -32,8 +29,6 @@ use gpui_component::{
     tree::{TreeItem, TreeState},
     v_flex,
 };
-#[cfg(feature = "widgets")]
-use native_theme_gpui::widgets::h_resizable;
 use std::num::NonZeroU32;
 use std::rc::Rc;
 use std::time::Duration;
@@ -64,8 +59,8 @@ use crate::support::{
     role_for_gpui_icon,
 };
 use crate::{
-    CHROME_CLIENT_AREA, CHROME_HANDLE, CONTENT_ALERT, CONTENT_PANEL, CONTENT_SCROLL,
-    LEFT_PANEL_WIDTH, PAGE_ROOT, POINTER_SHIELD, Page, demo,
+    CHROME_CLIENT_AREA, CONTENT_ALERT, CONTENT_PANEL, CONTENT_SCROLL, LEFT_PANEL_WIDTH, PAGE_ROOT,
+    POINTER_SHIELD, Page, demo,
 };
 
 /// gpui-component's mode for the showcase's light/dark flag.
@@ -3200,55 +3195,20 @@ impl Render for Showcase {
                 .flex_1(),
             );
 
-        // The body: the side panel | content, one resizable group (showcase-layout S1).
-        // A hidden side panel leaves the group, the content taking its room.
+        // The body: the side panel | content.
         let side_panel = self.side_panel_visible.then(|| {
-            // The splitter's line is painted back from the boundary over the
-            // strip the panel keeps clear for it (`demo::splitter_reserve`).
-            // As wide as the side panel and the strip it keeps clear for the
-            // splitter's line, so the side panel keeps its width whatever
-            // the line's; fixed, so a window resize goes to the content
-            // panel, as the iced and egui showcases' do (gpui-base
-            // resizable/panel.rs, `ResizablePanel::fixed`).
-            let reserve = demo::splitter_reserve(cx).unwrap_or_default();
-            resizable_panel()
-                .size(gpui::px(
-                    f32::from(self.side_panel_width) + f32::from(reserve),
-                ))
-                .fixed()
-                .flex_none()
-                .child(
-                    div()
-                        .size_full()
-                        .when_some(demo::splitter_reserve(cx), |panel, reserve| {
-                            panel.pr(reserve)
-                        })
-                        .child(chrome::side_panel(self, cx)),
-                )
+            (
+                self.side_panel_width,
+                chrome::side_panel(self, cx).into_any_element(),
+            )
         });
-        // The content panel carries the handle on its left edge (gpui-base
-        // resizable/panel.rs, `ResizablePanel::render`).
-        // The content starts after the splitter's line, which the handle
-        // draws over the content panel's leading edge (`demo::HANDLE_SIZE`
-        // wide; gpui-base resizable/panel.rs, `ResizablePanel::render`).
-        let after_line = side_panel.is_some();
-        let panels: Vec<_> = side_panel
-            .into_iter()
-            .chain([resizable_panel().child(
-                div()
-                    .size_full()
-                    .when(after_line, |panel| panel.pl(demo::HANDLE_SIZE))
-                    .child(content),
-            )])
-            .collect();
-        let body = h_resizable("body")
-            .with_state(&self.body_layout)
-            .with_handle_appearance(demo::splitter_handle(
-                &self.info_ui,
-                CHROME_HANDLE,
-                "side panel | content",
-            ))
-            .children(panels);
+        let body = demo::window_body(
+            &self.info_ui,
+            cx,
+            &self.body_layout,
+            side_panel,
+            content.into_any_element(),
+        );
 
         let shown = self
             .inspector

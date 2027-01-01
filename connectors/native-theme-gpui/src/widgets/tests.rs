@@ -63,6 +63,8 @@ mod ring_timeout;
 mod root_text;
 mod rounding;
 mod scroll_bars;
+#[cfg(feature = "gpui-fast")]
+mod scroll_layers;
 mod second_homes;
 mod segmented;
 mod silent;
