@@ -419,7 +419,11 @@ impl ComboBox {
                     Some(swatch) if colors => {
                         rows_height(swatch.max_rows, color::row_height(ui, list, &swatch))
                     }
-                    _ => shown_height(ui, list, atlas.resolved(ui.ctx())?, side),
+                    // rows the drop-down knows are texts alone ([`Item`])
+                    _ => {
+                        let icon = side.filter(|_| rows.is_empty());
+                        shown_height(ui, list, atlas.resolved(ui.ctx())?, icon)
+                    }
                 });
                 let cap = height.unwrap_or(ui.spacing().combo_height);
                 if qt_sized.is_some() {

@@ -121,6 +121,59 @@ fn breezes_row_with_an_icon_is_two_higher() -> TestResult {
     Ok(())
 }
 
+/// The height of the open list of a drop-down of twelve rows that shows an icon itself where
+/// `icon` is: rows with an icon the application lays (`show_ui`), or the drop-down's own, texts
+/// alone (`show_index`).
+fn list_height(shown: bool, icons: bool) -> Result<f32, String> {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ctx = installed_atlas(&atlas_of(&theme, |c| {
+        c.with_motion(MotionPreference::Reduced)
+    }));
+    let frame = |input: egui::RawInput| {
+        response(&ctx, input, |ui| {
+            let mut combo = ComboBox::from_id_salt("list").selected_text("Row 0");
+            if shown {
+                combo = combo.selected_image(icon(), 16.0);
+            }
+            if icons {
+                let rows = |ui: &mut egui::Ui| {
+                    for i in 0..12 {
+                        let _ = combo_box::row(ui, i == 0, (icon(), format!("Row {i}")));
+                    }
+                };
+                combo.show_ui(ui, rows).response
+            } else {
+                combo.show_index(ui, &mut 0, 12, |i| format!("Row {i}"))
+            }
+        })
+        .1
+    };
+    let centre = frame(idle()).rect.center();
+    let _ = frame(pointer(centre, true));
+    let _ = frame(pointer(centre, false));
+    let _ = frame(idle());
+    let _ = frame(idle());
+    let popup = ctx.memory(|m| {
+        let layers = m.areas().visible_layer_ids();
+        let mut lists = layers
+            .into_iter()
+            .filter(|layer| layer.order == egui::Order::Foreground);
+        lists.find_map(|layer| m.area_rect(layer.id))
+    });
+    popup.map(|list| list.height()).ok_or("no list".to_owned())
+}
+
+/// The list of a drop-down that knows its rows, which have no icon, is as high beside an icon in
+/// the drop-down as without one; one of rows with icons, each 2 higher (K1282), ten times that.
+/// Counted with the icon's room for both, the first would show a part of an eleventh row.
+#[test]
+fn a_list_is_as_high_as_ten_of_its_own_rows() -> TestResult {
+    let plain = list_height(false, false)?;
+    assert!(near(list_height(true, false)?, plain), "{plain}");
+    assert!(near(list_height(true, true)?, plain + 20.0), "{plain}");
+    Ok(())
+}
+
 /// A disabled row's icon is at the opacity the drop-down states for it, not at the list view's;
 /// and at the list view's where the drop-down states none.
 #[test]
