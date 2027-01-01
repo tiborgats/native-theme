@@ -171,6 +171,37 @@ fn a_sliders_handle_has_its_dot() -> Result<(), String> {
     Ok(())
 }
 
+/// A dot with a linear gradient and no corners is drawn with it, red above and blue below, not in
+/// the one colour halfway along it; a dialog's button row is drawn in that colour, which is
+/// reported. Without the code both had it and nothing was said.
+#[test]
+fn a_gradient_is_drawn_or_reported() -> Result<(), String> {
+    use native_theme_egui::Note;
+    let gradient = "{ kind = \"linear_gradient\", angle_deg = 180.0, stops = [\
+                    { offset = 0.0, color = \"#ff0000\" }, { offset = 1.0, color = \"#0000ff\" }] }";
+    let patch = format!(
+        "[[widgets.slider.rules]]\nstates = []\nthumb_dot.fill = {gradient}\n\
+         thumb_dot.min_size = [12.0, 12.0]\n"
+    );
+    let add = |ui: &mut egui::Ui| ui.add(Slider::new(&mut 0.5, 0.0..=1.0));
+    let (ctx, out, response) = third(&patch, Direction::Ltr, add)?;
+    let thumb = Parts::of(&response).and_then(|parts| parts.get("thumb"));
+    let centre = thumb.ok_or("no thumb")?.center();
+    let picture = Picture::of(&ctx, out.shapes);
+    let at = |down: f32| picture.at(egui::Color32::WHITE, centre + egui::vec2(0.0, down));
+    let (above, below) = (at(-4.0), at(4.0));
+    assert!(above.r() > 180 && above.b() < 80, "{above:?}");
+    assert!(below.b() > 180 && below.r() < 80, "{below:?}");
+    let note = Note::unmapped("dialog.button_row.fill");
+    for (fill, noted) in [(gradient, true), ("\"#ff0000\"", false)] {
+        let patch = format!("[widgets.dialog]\nbutton_row.fill = {fill}\n");
+        let theme = patched_theme(Preset::MacosTahoe, &patch);
+        let notes = crate::fills_unmapped(&light(&theme));
+        assert_eq!(notes.contains(&note), noted, "{fill}: {notes:?}");
+    }
+    Ok(())
+}
+
 /// A translucent dot in the handle of a disabled slider lies on the handle, and the two are faded
 /// over the ground as one: half of a black dot on a white handle at half opacity over a green
 /// ground. Laid over the ground it showed green in the handle, 127 more of it than of red.

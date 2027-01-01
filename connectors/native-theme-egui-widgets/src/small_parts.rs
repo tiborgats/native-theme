@@ -247,9 +247,24 @@ pub(crate) fn arrow_area(
     place.is_positive().then_some(place)
 }
 
+/// Whether `part`'s fill is a linear gradient.
+fn graded(part: &PartStyle) -> bool {
+    let filled = PartStyle {
+        fill: part.fill.clone(),
+        stated: PartStated::FILL,
+        ..PartStyle::default()
+    };
+    part.stated.contains(PartStated::FILL) && native_theme_egui::states_more(&filled)
+}
+
 /// A [`Note::Unmapped`] in `unmapped` at the home of each of the theme `r`'s small parts whose
-/// fill egui cannot draw, as layers that are all gradients: at rest, and a selected row's bar.
+/// fill egui cannot draw, as layers that are all gradients: at rest, and a selected row's bar;
+/// and of a linear gradient in a dialog's button row, which is filled in the colour halfway along
+/// it.
 pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
+    if graded(&r.dialog.button_row) {
+        unmapped.push(Note::unmapped("dialog.button_row.fill"));
+    }
     let (rest, chosen) = (WidgetState::NONE, WidgetState::SELECTED);
     for (part, home) in [
         (

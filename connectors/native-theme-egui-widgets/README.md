@@ -161,9 +161,10 @@ fn fruit(ui: &mut egui::Ui, choice: &mut usize) {
 - **Gradients, sides and corners:** a part whose theme states a linear
   gradient, a side with a line of its own or a continuous corner is drawn so,
   in the state it is in; on the way from one state to another its box is filled
-  in one colour, a gradient's the one halfway along it. A radial gradient is
-  not drawn: a fill composed of it alone falls back to egui's default and is
-  reported via `fills_unmapped` (`Note::Unmapped`).
+  in one colour, a gradient's the one halfway along it, and so is a dialog's
+  button row, which `fills_unmapped` reports (`Note::Unmapped`). A radial
+  gradient is not drawn: a fill composed of it alone falls back to egui's
+  default and is reported there too.
 - **A dialog that grows in:** `dialog.entrance = "scale_fade"` with a stated
   transition is drawn as a fade: the model states no scale to start from.
 - **Switch state glyphs:** `switch.show_state_glyphs` is not drawn (the model

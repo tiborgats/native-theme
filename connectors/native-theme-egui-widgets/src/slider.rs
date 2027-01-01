@@ -2048,15 +2048,19 @@ fn paint_dot(
         return;
     };
     let painter = ui.painter();
+    // its fill alone is its look
+    dot.stated = dot.stated.difference(PartStated::STROKE);
     if dot.stated.contains(PartStated::CORNERS) {
-        // its fill alone is its look
-        dot.stated = dot.stated.difference(PartStated::STROKE);
         let size = egui::vec2(width, height.unwrap_or(width));
         let rect = egui::Rect::from_center_size(centre, size);
         painter.extend(small_parts::shapes_shown(painter, rect, &dot, own, shown));
     } else {
         let fill = if own.fill { fill } else { shown(fill) };
-        painter.circle_filled(centre, 0.5 * width, fill);
+        let disc = Outline::Circle(centre, 0.5 * width);
+        match disc.part_shape(painter, &dot, Some(fill), egui::Stroke::NONE) {
+            Some(graded) => painter.add(graded),
+            None => painter.circle_filled(centre, 0.5 * width, fill),
+        };
     }
 }
 
