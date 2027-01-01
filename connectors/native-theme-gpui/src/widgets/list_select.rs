@@ -532,8 +532,9 @@ impl RowSelection {
 
     /// The row of `held` chosen by that press: as [`RowSelection::pressed`]
     /// says, but where WinUI 3's list of several rows selects the range by
-    /// Shift ([`ItemSelection::ranged`]; windows.md E40, E43) and where
-    /// GNOME's view selects ([`RowSelection::view_pressed`]).
+    /// Shift ([`ItemSelection::ranged`]; windows.md E40, E43), where GNOME's
+    /// view selects ([`RowSelection::view_pressed`]) and where its list of
+    /// one row takes no modifier (gnome-rows.md GN-89.8).
     fn chosen_by(
         &mut self,
         toolkit: Toolkit,
@@ -548,6 +549,14 @@ impl RowSelection {
         } else if toolkit == Toolkit::Gtk && !self.boxed(toolkit) {
             self.view_pressed(held, disabled);
         } else {
+            let press = match toolkit {
+                Toolkit::Gtk => SelectPress {
+                    shift: false,
+                    control: false,
+                    ..press
+                },
+                _ => press,
+            };
             self.pressed(row, press, first, disabled);
         }
     }

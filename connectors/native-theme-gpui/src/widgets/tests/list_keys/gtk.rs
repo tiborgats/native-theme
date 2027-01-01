@@ -340,6 +340,39 @@ fn gnomes_clicks_of_several_rows(base: &mut TestAppContext) {
     assert_eq!(rows_of(cx, &list).1, [6], "a click alone");
 }
 
+/// GN-89.8: in a list of one a click with Control, Shift or both selects the
+/// row as one without does, and leaves the selected row selected. With the
+/// modifiers passed on, Control would take the selected row out at the
+/// release, as in KDE's list.
+#[gpui::test]
+fn gnomes_modified_click_in_a_list_of_one(base: &mut TestAppContext) {
+    let control = base.update(|cx| Modifiers::secondary_key(cx));
+    let both = Modifiers {
+        shift: true,
+        ..control
+    };
+    for modifiers in [control, Modifiers::shift(), both] {
+        for at_press in [false, true] {
+            for row in [3, 5] {
+                let mut base = base.clone();
+                let (cx, list) = list_window(&mut base, SelectionMode::Single, |r| {
+                    r.list.interaction = Some(GTK);
+                    r.list.selects_at_press = Some(at_press);
+                });
+                click(cx, 2, Modifiers::none(), true);
+                press(cx, "down");
+                assert_eq!(rows_of(cx, &list).1, [3], "precondition: a key chose it");
+                click(cx, row, modifiers, true);
+                assert_eq!(
+                    rows_of(cx, &list),
+                    (Some(row), vec![row]),
+                    "{modifiers:?} on {row}, at the press: {at_press}"
+                );
+            }
+        }
+    }
+}
+
 /// A press held past the double-click time still selects at its release, not
 /// as GTK's `GtkListBox` (GN-89.9).
 #[gpui::test]
