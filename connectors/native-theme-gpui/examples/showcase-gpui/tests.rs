@@ -10384,7 +10384,9 @@ fn the_basic_icons_drop_down_and_list_frame_follow_the_installed_theme(cx: &mut 
     );
 }
 
-/// Ruling R-5 (review 34's M1): under adwaita on official GPUI, which clips
+/// Ruling R-5 (review 34's M1): under adwaita, its list frame given the line
+/// of 1 and the corners of 9 it does not state (gnome.md 1.24), on official
+/// GPUI, which clips
 /// to rectangles alone, nothing the Basic List paints shows past its
 /// frame's round inner edge, scrolled to its top, a row and a half down and
 /// to its end, a row under the pointer each time (`widgets::ViewFrame`'s
