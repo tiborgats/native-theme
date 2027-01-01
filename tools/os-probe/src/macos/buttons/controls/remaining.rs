@@ -674,10 +674,11 @@ fn build_size(pass: &Pass<'_>, name: &'static str, size: NSControlSize) -> Resul
         (c4, 1.0),
         None,
     );
+    let segments = segmented(pass)?;
     s.add(
         "segmented",
         "NSSegmentedControl, three segments, the first selected",
-        &segmented(pass)?,
+        &segments,
         None,
         size,
         (c0, 2.0),

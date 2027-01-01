@@ -311,7 +311,7 @@ fn after(open: &[Step], steps: &[Step]) -> Vec<Step> {
 fn one_key_trials(open: &[Step], keys: &[(&'static str, u16, CGEventFlags)]) -> Vec<Trial> {
     keys.iter()
         .map(|(name, code, flags)| {
-            let step = key_with(*name, *code, *flags).wait(CLOSE_MS);
+            let step = key_with(name, *code, *flags).wait(CLOSE_MS);
             trial(name, &[], after(open, &[step]))
         })
         .collect()
@@ -375,7 +375,7 @@ fn list_trials(several: bool) -> Vec<Trial> {
     let mut all: Vec<Trial> = LIST_KEYS
         .iter()
         .map(|(name, start, code, flags)| {
-            let step = key_with(*name, *code, *flags);
+            let step = key_with(name, *code, *flags);
             let steps = if *flags == SHIFT || *flags == SHIFT_CMD {
                 after(&click_on_12(), &[step])
             } else {
@@ -2566,7 +2566,7 @@ mod tests {
         assert_eq!(asked.get(7..9), Some([1250, 1125].as_slice()));
         let bound = |key: &str| t.get(key).and_then(Value::as_float);
         assert!(bound("longest_held_ms").is_some_and(|ms| ms > 1180.0 && ms < 1200.0));
-        assert!(bound("shortest_new_word_ms").is_some_and(|ms| ms >= 1200.0 && ms < 1220.0));
+        assert!(bound("shortest_new_word_ms").is_some_and(|ms| (1200.0..1220.0).contains(&ms)));
 
         let mut asked = Vec::new();
         let t = letters_table(|_, ms| {
