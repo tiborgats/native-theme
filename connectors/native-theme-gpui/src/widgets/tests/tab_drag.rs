@@ -16,7 +16,7 @@ use super::*;
 /// The two tabs of [`drag_window`]'s bar, each its own debug selector.
 const DRAG_NAMES: [&str; 2] = ["drag0", "drag1"];
 
-/// The application's side of a movable bar: its tabs' order, the selected
+/// The application's side of a bar: its tabs' order, the selected
 /// index, the clicks and the moves it was handed, whether it makes the
 /// moves, and the part of each tab the strip shows, as last told.
 #[derive(Clone)]
@@ -26,6 +26,8 @@ struct Tabs {
     clicks: Rc<RefCell<Vec<usize>>>,
     moves: Rc<RefCell<Vec<(usize, usize)>>>,
     follows: bool,
+    /// Whether the bar is given an `on_reorder`.
+    movable: bool,
     /// The bar's width, room for its tabs of kde-breeze's least width, 80
     /// (kde-more.md K257), and more; as wide as the harness's column of 200
     /// where `None`.
@@ -53,6 +55,7 @@ impl Tabs {
             clicks: Rc::default(),
             moves: Rc::default(),
             follows: true,
+            movable: true,
             wide: Some(360.0),
             inset: Rc::default(),
             seen: Rc::new(RefCell::new(vec![None; names.len()])),
@@ -61,8 +64,8 @@ impl Tabs {
 }
 
 /// A window drawing a bar of `tabs` in their order under `preset`'s light
-/// theme, movable, a click and a move told to `tabs` as an application
-/// keeps them.
+/// theme, a click and, where it is movable, a move told to `tabs` as an
+/// application keeps them.
 fn drag_window<'a>(
     cx: &'a mut TestAppContext,
     preset: Preset,
@@ -91,17 +94,19 @@ fn drag_window<'a>(
                     clicked.clicks.borrow_mut().push(*ix);
                     clicked.selected.set(*ix);
                 })
-                .on_reorder(move |from, to, _, _| {
-                    moved.moves.borrow_mut().push((from, to));
-                    if !moved.follows {
-                        return;
-                    }
-                    let mut order = moved.order.borrow_mut();
-                    let tab = order.remove(from);
-                    order.insert(to, tab);
-                    if moved.selected.get() == from {
-                        moved.selected.set(to);
-                    }
+                .when(tabs.movable, |bar| {
+                    bar.on_reorder(move |from, to, _, _| {
+                        moved.moves.borrow_mut().push((from, to));
+                        if !moved.follows {
+                            return;
+                        }
+                        let mut order = moved.order.borrow_mut();
+                        let tab = order.remove(from);
+                        order.insert(to, tab);
+                        if moved.selected.get() == from {
+                            moved.selected.set(to);
+                        }
+                    })
                 })
                 .on_part_bounds(Rc::new(move |part, bounds, _, _| {
                     if let Part::TabSeen(ix) = part
@@ -459,6 +464,58 @@ fn a_dragged_tab_is_cut_at_the_strips_end(cx: &mut TestAppContext) {
     );
     let seen = tabs.seen.borrow()[1].expect("the bar told what the strip shows");
     assert_eq!(seen.size.width, px(0.0), "none of it shows: {seen:?}");
+}
+
+/// K976: under `QTabBar`'s rules a left press makes its tab current before
+/// the release on a bar no drag moves too, a move onto another tab before
+/// the release keeps it, the release hands no click of its own, and a
+/// middle or a right press chooses none. Chosen by the click, the tab would
+/// become current at a release on it alone, and here not at all.
+#[gpui::test]
+fn under_qtabbar_a_press_makes_the_tab_current_on_every_bar(cx: &mut TestAppContext) {
+    let tabs = Tabs {
+        movable: false,
+        ..Tabs::new(true)
+    };
+    let cx = drag_window(cx, Preset::KdeBreeze, &tabs);
+    let (first, second) = (bounds(cx, "drag0").center(), bounds(cx, "drag1").center());
+    for button in [MouseButton::Middle, MouseButton::Right] {
+        cx.simulate_mouse_down(second, button, Modifiers::default());
+        cx.simulate_mouse_up(second, button, Modifiers::default());
+        repaint(cx);
+        assert!(tabs.clicks.borrow().is_empty(), "{button:?}");
+    }
+    press(cx, second);
+    assert_eq!(*tabs.clicks.borrow(), vec![1], "at the press");
+    drag_to(cx, first);
+    release(cx, first);
+    assert_eq!(*tabs.clicks.borrow(), vec![1], "moved off and released");
+    press(cx, first);
+    release(cx, first);
+    assert_eq!(*tabs.clicks.borrow(), vec![1, 0], "one click a press");
+}
+
+/// A theme that states no `QTabBar` interaction keeps the click: the tab
+/// becomes current at the release on it, and not where the pointer left it
+/// before.
+#[gpui::test]
+fn without_qtabbars_rules_the_release_makes_the_tab_current(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Material3, &ThemeContext::light());
+    assert_eq!(r.tab.interaction, None, "precondition");
+    let tabs = Tabs {
+        movable: false,
+        ..Tabs::new(true)
+    };
+    let cx = drag_window(cx, Preset::Material3, &tabs);
+    let (first, second) = (bounds(cx, "drag0").center(), bounds(cx, "drag1").center());
+    press(cx, second);
+    drag_to(cx, first);
+    release(cx, first);
+    assert!(tabs.clicks.borrow().is_empty(), "released on another tab");
+    press(cx, second);
+    assert!(tabs.clicks.borrow().is_empty(), "not at the press");
+    release(cx, second);
+    assert_eq!(*tabs.clicks.borrow(), vec![1], "at the release");
 }
 
 /// Under a theme whose tabs state no `QTabBar` interaction a drag moves
