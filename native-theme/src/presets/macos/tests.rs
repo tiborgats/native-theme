@@ -51,12 +51,16 @@ fn the_status_bar_states_no_line() {
 }
 
 #[test]
-fn the_presets_define_the_normal_contrast_alone() {
-    assert_eq!(CONTRAST_LEVELS, &[Contrast::Normal]);
+fn the_presets_define_the_normal_and_the_increased_contrast() {
+    assert_eq!(CONTRAST_LEVELS, &[Contrast::Normal, Contrast::Increased]);
     for preset in PRESETS {
-        let ctx = ThemeContext::light().with_contrast(Contrast::High);
-        let high = Theme::preset(preset).resolve(&ctx);
-        assert_eq!(high.context.contrast, Contrast::Normal, "{preset:?}");
+        let at = |contrast| {
+            Theme::preset(preset).resolve(&ThemeContext::light().with_contrast(contrast))
+        };
+        let high = at(Contrast::High);
+        assert_eq!(high.context.contrast, Contrast::Increased, "{preset:?}");
+        assert_eq!(high, at(Contrast::Increased), "{preset:?}");
+        assert_ne!(high.colors, at(Contrast::Normal).colors, "{preset:?}");
     }
 }
 
@@ -404,7 +408,8 @@ fn the_segments_and_the_switch_follow_the_control_size() {
 fn a_primary_button_keeps_the_accent_s_paint_until_disabled() {
     for (preset, scheme) in every_scheme() {
         let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
-        let paints = (generation(preset).accents)(theme.colors.accent.fill, scheme);
+        let paints =
+            (generation(preset).accents)(theme.colors.accent.fill, scheme, Contrast::Normal);
         for (state, want) in [
             (WidgetState::NONE, &paints.button),
             (WidgetState::HOVER, &paints.button),
@@ -1446,7 +1451,8 @@ fn a_selected_item_wins_over_the_pointer() {
 fn the_switch_s_disabled_look_wins_and_no_track_has_an_outline() {
     for (preset, scheme) in every_scheme() {
         let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
-        let paints = (generation(preset).accents)(theme.colors.accent.fill, scheme);
+        let paints =
+            (generation(preset).accents)(theme.colors.accent.fill, scheme, Contrast::Normal);
         let on = WidgetState::CHECKED;
         let off_disabled = WidgetState::DISABLED;
         let on_disabled = off_disabled | on;
@@ -2150,12 +2156,19 @@ fn generation(preset: Preset) -> Generation {
     }
 }
 
-/// The constants of `preset` for `scheme`.
+/// The constants of `preset` for `scheme` at the normal contrast level.
 fn constants(preset: Preset, scheme: Scheme) -> SchemeColors {
+    constants_at(preset, scheme, Contrast::Normal)
+}
+
+/// The constants of `preset` for `scheme` at `contrast`.
+fn constants_at(preset: Preset, scheme: Scheme, contrast: Contrast) -> SchemeColors {
     let g = generation(preset);
-    match scheme {
-        Scheme::Light => g.light,
-        Scheme::Dark => g.dark,
+    match (contrast, scheme) {
+        (Contrast::Normal, Scheme::Light) => g.light,
+        (Contrast::Normal, Scheme::Dark) => g.dark,
+        (_, Scheme::Light) => g.light_increased,
+        (_, Scheme::Dark) => g.dark_increased,
     }
 }
 
@@ -2214,8 +2227,9 @@ fn accent_fills(
     theme: &ResolvedTheme,
     accent: Color,
 ) -> Vec<(&'static str, Paint, Paint)> {
-    let paints = (generation(preset).accents)(accent, scheme);
-    let c = constants(preset, scheme);
+    let contrast = theme.context.contrast;
+    let paints = (generation(preset).accents)(accent, scheme, contrast);
+    let c = constants_at(preset, scheme, contrast);
     let (rest, pressed) = (WidgetState::NONE, WidgetState::PRESSED);
     let (checked, disabled) = (WidgetState::CHECKED, WidgetState::DISABLED);
     let button = |query| theme.button.body(query).fill;
@@ -3968,6 +3982,340 @@ fn the_panels_and_the_title_bar_have_two_looks() {
         rest.dialog = theme.dialog.clone();
         rest.window = theme.window.clone();
         assert_eq!(rest, theme, "{at}");
+    }
+}
+
+/// The context of `scheme` under Increase Contrast.
+fn increased(scheme: Scheme) -> ThemeContext {
+    ThemeContext::default()
+        .with_scheme(scheme)
+        .with_contrast(Contrast::Increased)
+}
+
+/// The colours of a line at its top, its left side and its bottom.
+fn line_colours(stroke: &Stroke) -> [Option<Color>; 3] {
+    match stroke {
+        Stroke::None => [None; 3],
+        Stroke::Uniform { color, .. } => [Some(*color); 3],
+        Stroke::Complex(line) => {
+            [&line.top, &line.left, &line.bottom].map(|side| solid(&side.paint))
+        }
+    }
+}
+
+/// Under Increase Contrast the roles are the colours AppKit then reports
+/// (the OS probe's `increase-contrast-on/probe.toml`), an accent, a selection
+/// and a focus ring of their own among them, and the two fits worked out from
+/// the accent give what was read of it. Before, the presets had the one
+/// level, and the setting changed nothing.
+#[test]
+fn increase_contrast_gives_app_kit_s_colours() {
+    for (preset, scheme) in every_scheme() {
+        let at = format!("{preset:?} {scheme:?}");
+        let ctx = increased(scheme);
+        let theme = Theme::preset(preset).resolve(&ctx);
+        let c = &theme.colors;
+        let got = [
+            c.accent.fill,
+            c.selection.background,
+            c.caret,
+            c.text_selection.background,
+            c.focus_ring,
+            c.disabled_text,
+        ]
+        .map(Color::to_srgb8);
+        let want = match scheme {
+            Scheme::Light => [
+                0x0040_ddff,
+                0x0040_ddff,
+                0x0040_ddff,
+                0xb3c6_f5ff,
+                0x0022_afff,
+                0x0000_00c1,
+            ],
+            Scheme::Dark => [
+                0x1774_daff,
+                0x1774_daff,
+                0x1774_daff,
+                0x4662_80ff,
+                0x469a_f5ff,
+                0xffff_ff7f,
+            ],
+        };
+        assert_eq!(got, want.map(u32::to_be_bytes), "{at}");
+        // The same accent given by the application: the fits give the colours read, and the
+        // theme is the one the constants give.
+        let given = Theme::preset(preset)
+            .with_accent(c.accent.fill)
+            .resolve(&ctx);
+        for (got, want) in [
+            (given.colors.selection.background, want[1]),
+            (given.colors.text_selection.background, want[3]),
+            (given.colors.focus_ring, want[4]),
+        ] {
+            assert!(within(Some(got), want, 1), "{at}: {got:?}");
+        }
+        assert_eq!(given.menu, theme.menu, "{at}");
+        assert_eq!(given.tab, theme.tab, "{at}");
+    }
+}
+
+/// Under Increase Contrast macOS 15 and 26 draw a line round each control,
+/// macOS 27 none (MAC-CTC-2.1, MAC-CTC-2.3, MAC-CTC-3.4, MAC-57.27,
+/// MAC-58.53), and at the normal level no generation does. Without the lines
+/// a push button, whose fill is a faint grey, would have no edge.
+#[test]
+fn increase_contrast_draws_a_line_round_the_controls() {
+    let same = |line: u32| [line; 3];
+    for ((preset, scheme), want) in every_scheme().into_iter().zip([
+        // The push button and the pop-up button, the push button disabled, the switch off and the
+        // slider's knob, each at its top, its side and its bottom.
+        Some([
+            [0x0000_007e, 0x0000_00a8, 0x0000_00a8],
+            [0x0000_007e, 0x0000_00a8, 0x0000_00a8],
+            [0x0000_00af, 0x0000_00df, 0x0000_00df],
+            [0x0000_009f, 0x0000_0073, 0x0000_0073],
+        ]),
+        Some([
+            same(0xffff_ffa6),
+            same(0xffff_ffa6),
+            same(0xffff_ff8d),
+            [0xffff_ff9e, 0xffff_ff6f, 0xffff_ff6f],
+        ]),
+        Some([
+            same(0x0000_00d2),
+            same(0x0000_006a),
+            [0x0000_00ff, 0x0000_00ee, 0x0000_00ee],
+            same(0x0000_00f4),
+        ]),
+        Some([
+            same(0xffff_ffd3),
+            same(0xffff_ff6a),
+            same(0xf3f3_f3e2),
+            same(0xffff_fff2),
+        ]),
+        None,
+        None,
+    ]) {
+        let at = format!("{preset:?} {scheme:?}");
+        let lines = |theme: &ResolvedTheme| {
+            [
+                theme.button.body(ButtonQuery::new(WidgetState::NONE)),
+                theme.button.body(ButtonQuery::new(WidgetState::DISABLED)),
+                theme.switch.track(WidgetState::NONE),
+                theme.slider.thumb(WidgetState::NONE),
+            ]
+            .map(|part| line_colours(&part.stroke))
+        };
+        let normal = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
+        assert_eq!(lines(&normal), [[None; 3]; 4], "{at}");
+        let theme = Theme::preset(preset).resolve(&increased(scheme));
+        let want = want.map_or([[None; 3]; 4], |want| {
+            want.map(|line| line.map(|color| Some(srgb8(color))))
+        });
+        assert_eq!(lines(&theme), want, "{at}");
+        for state in [WidgetState::NONE, WidgetState::DISABLED] {
+            assert_eq!(
+                theme.combo_box.field(state).stroke,
+                theme.button.body(ButtonQuery::new(state)).stroke,
+                "{at} {state:?}"
+            );
+            let flat = ButtonQuery::new(state).variant(ButtonVariant::Flat);
+            assert_eq!(theme.button.body(flat).stroke, Stroke::None, "{at}");
+        }
+        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+            assert_eq!(
+                theme.button.body(ButtonQuery::new(state)).stroke,
+                theme
+                    .button
+                    .body(ButtonQuery::new(WidgetState::NONE))
+                    .stroke,
+                "{at} {state:?}"
+            );
+        }
+        let off = theme.switch.track(WidgetState::DISABLED);
+        assert_eq!(off.stroke, Stroke::None, "{at}");
+    }
+}
+
+/// What macOS 26 and 27 paint from the accent under Increase Contrast, the
+/// accent read there and its own shades (MAC-CTC-3.5, MAC-57.27, MAC-57.28);
+/// on 26 each part that holds it has a line of its own. At the normal
+/// level's weights the checked fill would be #003ed7 and #1d77db.
+#[test]
+fn increase_contrast_mixes_the_accent_by_its_own_weights() {
+    for (preset, scheme, [checked, slider, disabled], edge) in [
+        (
+            Preset::MacosTahoe,
+            Scheme::Light,
+            [0x003b_caff, 0x0039_c6ff, 0x0036_bd7a],
+            Some(0x0000_24ff),
+        ),
+        (
+            Preset::MacosTahoe,
+            Scheme::Dark,
+            [0x297f_ddff, 0x287b_d7ff, 0x3586_df78],
+            Some(0xcfff_ffff),
+        ),
+        (
+            Preset::MacosGoldenGate,
+            Scheme::Light,
+            [0x003a_caff, 0x0039_c6ff, 0x0036_bebe],
+            None,
+        ),
+        (
+            Preset::MacosGoldenGate,
+            Scheme::Dark,
+            [0x287f_ddff, 0x287b_d7ff, 0x3585_debc],
+            None,
+        ),
+    ] {
+        let at = format!("{preset:?} {scheme:?}");
+        let theme = Theme::preset(preset).resolve(&increased(scheme));
+        let on = WidgetState::CHECKED;
+        let toggle = theme.button.body(ButtonQuery::new(on));
+        let held = [
+            &toggle,
+            &theme.checkbox.indicator(on),
+            &theme.radio.indicator(on),
+            &theme.segmented_control.segment(WidgetState::SELECTED),
+        ];
+        for (part, style) in held.into_iter().enumerate() {
+            let got = solid(&style.fill);
+            assert!(within(got, checked, 1), "{at}, part {part}: {got:?}");
+            let line = stroke_color(&style.stroke);
+            match edge {
+                Some(edge) => assert!(within(line, edge, 1), "{at}, part {part}: {line:?}"),
+                None => assert_eq!(line, None, "{at}, part {part}"),
+            }
+        }
+        let filled = solid(&theme.slider.active_track(WidgetState::NONE).fill);
+        assert!(within(filled, slider, 1), "{at}: {filled:?}");
+        let off = on | WidgetState::DISABLED;
+        for fill in [
+            theme.button.body(ButtonQuery::new(off)).fill,
+            theme.switch.track(off).fill,
+        ] {
+            let got = solid(&fill);
+            assert!(within(got, disabled, 1), "{at}: {got:?}");
+        }
+    }
+}
+
+/// An accent the application gives is used at every level, its parts painted
+/// by the level's own weights, and nothing measured on the default accent
+/// stands beside it, nor the system's reads of its own accent filed under
+/// that level (spec §5, "The contrast level").
+#[test]
+fn increase_contrast_keeps_an_accent_of_the_application_s() {
+    let accent = hex(RED);
+    for (preset, scheme) in every_scheme() {
+        let at = format!("{preset:?} {scheme:?}");
+        let ctx = increased(scheme);
+        let (colors, reads) = blue_reads(preset, scheme);
+        let system = SystemOverrides {
+            color_schemes: vec![((scheme, Contrast::Increased), colors)],
+            ..SystemOverrides::default()
+        };
+        let theme = Theme::preset(preset)
+            .with_system_overrides(system)
+            .with_accent(accent)
+            .resolve(&ctx);
+        assert_eq!(theme.context.contrast, Contrast::Increased, "{at}");
+        assert_eq!(theme.colors.accent.fill, accent, "{at}");
+        assert_eq!(theme.colors.selection.background, accent, "{at}");
+        assert_eq!(theme.colors.caret, accent, "{at}");
+        assert!(!reads.contains(&theme.colors.focus_ring), "{at}");
+        for (name, got, want) in accent_fills(preset, scheme, &theme, accent) {
+            assert_eq!(got, want, "{at} {name}");
+        }
+        assert_eq!(
+            theme.tag.container(WidgetState::NONE).fill,
+            Theme::preset(preset)
+                .with_accent(accent)
+                .resolve(&ThemeContext::default().with_scheme(scheme))
+                .tag
+                .container(WidgetState::NONE)
+                .fill,
+            "{at}"
+        );
+    }
+}
+
+/// Under Increase Contrast macOS 26's panels are nearly opaque and, as macOS
+/// 15's, have a stronger line inside their edge and a darker one outside it;
+/// macOS 27's line stays the glass's (RUNA-1.1 to RUNA-1.13, MAC-58.6,
+/// MAC-58.7, MAC-58.15). With Reduce Transparency on too the fills are the
+/// opaque ones.
+#[test]
+fn increase_contrast_strengthens_the_panels_edges() {
+    for ((preset, scheme), (fills, lines)) in every_scheme().into_iter().zip([
+        // The menu's, the popover's and the alert's fills, and their lines at the left.
+        (
+            [0xd8d8_d8c6, 0xd7d7_d7a7, 0xd7d7_d7a7],
+            [0xf6f6_f6ed, 0xf5f5_f5e5, 0xf6f6_f6e4],
+        ),
+        (
+            [0x2929_29ba, 0x2b2b_2ba2, 0x2b2b_2ba2],
+            [0xcccc_ccea, 0xd1d1_d1e3, 0xd2d2_d2e2],
+        ),
+        (
+            [0xf8f8_f8f1, 0xf8f8_f8ef, 0xf7f7_f7ed],
+            [0xb6b6_b6ff, 0xb9b9_b9ff, 0xb6b6_b6ff],
+        ),
+        (
+            [0x1515_15f6, 0x1111_11db, 0x0b0b_0bbd],
+            [0xf8f8_f8ff, 0xf6f6_f6fe, 0xfafa_fafd],
+        ),
+        (
+            [0xffff_ffb9, 0xffff_ffbc, 0xffff_ffbf],
+            [0xfdfd_fdeb, 0xfdfd_fded, 0xfdfd_fded],
+        ),
+        (
+            [0x1e1e_1eec, 0x2020_20e4, 0x2424_24d3],
+            [0x4e4e_4ef0, 0x5656_56dc, 0x5656_56dc],
+        ),
+    ]) {
+        let at = format!("{preset:?} {scheme:?}");
+        let panels = |ctx: &ThemeContext| {
+            let theme = Theme::preset(preset).resolve(ctx);
+            [
+                theme.menu.panel(WidgetState::NONE),
+                theme.popover.panel.clone(),
+                theme.dialog.panel.clone(),
+            ]
+        };
+        let ctx = increased(scheme);
+        let normal = ThemeContext::default().with_scheme(scheme);
+        let both = panels(&ctx.clone().with_reduced_transparency(true));
+        let opaque = panels(&normal.clone().with_reduced_transparency(true));
+        let panels = [panels(&ctx), both, opaque, panels(&normal)];
+        let [got, both, opaque, normal] = &panels;
+        for (part, (got, (fill, line))) in got.iter().zip(fills.into_iter().zip(lines)).enumerate()
+        {
+            let [_, side, _] = line_colours(&got.stroke);
+            assert!(within(solid(&got.fill), fill, 0), "{at}, part {part}");
+            assert!(within(side, line, 0), "{at}, part {part}: {side:?}");
+        }
+        for (part, (both, opaque)) in both.iter().zip(opaque).enumerate() {
+            assert_eq!(both.fill, opaque.fill, "{at}, part {part}");
+        }
+        if preset != Preset::MacosGoldenGate {
+            for (part, (got, both)) in got.iter().zip(both).enumerate() {
+                assert_eq!(got.stroke, both.stroke, "{at}, part {part}");
+            }
+        }
+        // The line outside the edge is the first layer of the shadow.
+        let outside = |panel: &PartStyle| layers(panel).first().map(|[.., alpha]| *alpha);
+        for (part, (got, normal)) in got.iter().zip(normal).enumerate() {
+            let same = preset == Preset::MacosGoldenGate && scheme == Scheme::Light;
+            assert_eq!(
+                outside(got) == outside(normal),
+                same,
+                "{at}, part {part}: {:?}",
+                outside(got)
+            );
+        }
     }
 }
 

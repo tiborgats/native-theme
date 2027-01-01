@@ -62841,3 +62841,3446 @@ reason = "a sheet's fill and line, which are not an alert's (MAC-18.3, MAC-18.8,
 [[not_taken]]
 row = "macOS 50"
 reason = "the line inside the window's edge, the tool bar's and the list header's fill and the tooltip with Reduce Transparency off, where they are read: the presets pick the look of the menu, the popover, the dialog and the title bar by the setting, and the rest keeps the look with it on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "colors.accent.fill"
+context = { contrast = "increased" }
+value = "#0040dd"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, controlAccentColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "colors.accent.fill"
+context = { contrast = "increased" }
+value = "#1774da"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, controlAccentColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "colors.accent.fill"
+context = { contrast = "increased" }
+value = "#0040dd"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, controlAccentColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "colors.accent.fill"
+context = { contrast = "increased" }
+value = "#1774da"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, controlAccentColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "colors.accent.fill"
+context = { contrast = "increased" }
+value = "#0040dd"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, controlAccentColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "colors.accent.fill"
+context = { contrast = "increased" }
+value = "#1774da"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, controlAccentColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "colors.selection.background"
+context = { contrast = "increased" }
+value = "#0040dd"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, selectedContentBackgroundColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "colors.selection.background"
+context = { contrast = "increased" }
+value = "#1774da"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, selectedContentBackgroundColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "colors.selection.background"
+context = { contrast = "increased" }
+value = "#0040dd"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, selectedContentBackgroundColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "colors.selection.background"
+context = { contrast = "increased" }
+value = "#1774da"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, selectedContentBackgroundColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "colors.selection.background"
+context = { contrast = "increased" }
+value = "#0040dd"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, selectedContentBackgroundColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "colors.selection.background"
+context = { contrast = "increased" }
+value = "#1774da"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, selectedContentBackgroundColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "colors.caret"
+context = { contrast = "increased" }
+value = "#0040dd"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, textInsertionPointColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "colors.caret"
+context = { contrast = "increased" }
+value = "#1774da"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, textInsertionPointColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "colors.caret"
+context = { contrast = "increased" }
+value = "#0040dd"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, textInsertionPointColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "colors.caret"
+context = { contrast = "increased" }
+value = "#1774da"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, textInsertionPointColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "colors.caret"
+context = { contrast = "increased" }
+value = "#0040dd"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, textInsertionPointColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "colors.caret"
+context = { contrast = "increased" }
+value = "#1774da"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, textInsertionPointColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "colors.text_selection.background"
+context = { contrast = "increased" }
+value = "#b3c6f5"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, selectedTextBackgroundColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "colors.text_selection.background"
+context = { contrast = "increased" }
+value = "#466280"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, selectedTextBackgroundColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "colors.text_selection.background"
+context = { contrast = "increased" }
+value = "#b3c6f5"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, selectedTextBackgroundColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "colors.text_selection.background"
+context = { contrast = "increased" }
+value = "#466280"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, selectedTextBackgroundColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "colors.text_selection.background"
+context = { contrast = "increased" }
+value = "#b3c6f5"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, selectedTextBackgroundColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "colors.text_selection.background"
+context = { contrast = "increased" }
+value = "#466280"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, selectedTextBackgroundColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "colors.focus_ring"
+context = { contrast = "increased" }
+value = "#0022af"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, keyboardFocusIndicatorColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "colors.focus_ring"
+context = { contrast = "increased" }
+value = "#469af5"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, keyboardFocusIndicatorColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "colors.focus_ring"
+context = { contrast = "increased" }
+value = "#0022af"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, keyboardFocusIndicatorColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "colors.focus_ring"
+context = { contrast = "increased" }
+value = "#469af5"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, keyboardFocusIndicatorColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "colors.focus_ring"
+context = { contrast = "increased" }
+value = "#0022af"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, keyboardFocusIndicatorColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "colors.focus_ring"
+context = { contrast = "increased" }
+value = "#469af5"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, keyboardFocusIndicatorColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "colors.disabled_text"
+context = { contrast = "increased" }
+value = "#000000c1"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, disabledControlTextColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "colors.disabled_text"
+context = { contrast = "increased" }
+value = "#ffffff7f"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, disabledControlTextColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "colors.disabled_text"
+context = { contrast = "increased" }
+value = "#000000c1"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, disabledControlTextColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "colors.disabled_text"
+context = { contrast = "increased" }
+value = "#ffffff7f"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, disabledControlTextColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "colors.disabled_text"
+context = { contrast = "increased" }
+value = "#000000c1"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, disabledControlTextColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "colors.disabled_text"
+context = { contrast = "increased" }
+value = "#ffffff7f"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, disabledControlTextColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "colors.window.foreground"
+context = { contrast = "increased" }
+value = "#000000"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, labelColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "colors.window.foreground"
+context = { contrast = "increased" }
+value = "#ffffff"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, labelColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "colors.window.foreground"
+context = { contrast = "increased" }
+value = "#000000"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, labelColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "colors.window.foreground"
+context = { contrast = "increased" }
+value = "#ffffff"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, labelColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "colors.window.foreground"
+context = { contrast = "increased" }
+value = "#000000"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, labelColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "colors.window.foreground"
+context = { contrast = "increased" }
+value = "#ffffff"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, labelColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "colors.window.foreground_muted"
+context = { contrast = "increased" }
+value = "#000000c1"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, secondaryLabelColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "colors.window.foreground_muted"
+context = { contrast = "increased" }
+value = "#ffffffb2"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, secondaryLabelColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "colors.window.foreground_muted"
+context = { contrast = "increased" }
+value = "#000000c1"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, secondaryLabelColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "colors.window.foreground_muted"
+context = { contrast = "increased" }
+value = "#ffffffb2"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, secondaryLabelColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "colors.window.foreground_muted"
+context = { contrast = "increased" }
+value = "#000000c1"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, secondaryLabelColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "colors.window.foreground_muted"
+context = { contrast = "increased" }
+value = "#ffffffb2"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, secondaryLabelColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "colors.window.border"
+context = { contrast = "increased" }
+value = "#00000059"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, separatorColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "colors.window.border"
+context = { contrast = "increased" }
+value = "#ffffff4c"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, separatorColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "colors.window.border"
+context = { contrast = "increased" }
+value = "#00000059"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, separatorColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "colors.window.border"
+context = { contrast = "increased" }
+value = "#ffffff4c"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, separatorColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "colors.window.border"
+context = { contrast = "increased" }
+value = "#00000059"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, separatorColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "colors.window.border"
+context = { contrast = "increased" }
+value = "#ffffff4c"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, separatorColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "colors.view.background"
+context = { contrast = "increased" }
+value = "#ffffff"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, controlBackgroundColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "colors.view.background"
+context = { contrast = "increased" }
+value = "#202020"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, controlBackgroundColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "colors.view.background"
+context = { contrast = "increased" }
+value = "#ffffff"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, controlBackgroundColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "colors.view.background"
+context = { contrast = "increased" }
+value = "#202020"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, controlBackgroundColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "colors.view.background"
+context = { contrast = "increased" }
+value = "#ffffff"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, controlBackgroundColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "colors.view.background"
+context = { contrast = "increased" }
+value = "#202020"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, controlBackgroundColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "colors.window.background"
+context = { contrast = "increased" }
+value = "#f6f6f6"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, windowBackgroundColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "colors.window.background"
+context = { contrast = "increased" }
+value = "#323232"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, windowBackgroundColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "colors.window.background"
+context = { contrast = "increased" }
+value = "#ffffff"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, windowBackgroundColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "colors.window.background"
+context = { contrast = "increased" }
+value = "#202020"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, windowBackgroundColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "colors.window.background"
+context = { contrast = "increased" }
+value = "#ffffff"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, windowBackgroundColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "colors.window.background"
+context = { contrast = "increased" }
+value = "#202020"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, windowBackgroundColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "input.placeholder(NONE).color"
+context = { contrast = "increased" }
+value = "#0000007f"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, placeholderTextColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "input.placeholder(NONE).color"
+context = { contrast = "increased" }
+value = "#ffffff7f"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, placeholderTextColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "input.placeholder(NONE).color"
+context = { contrast = "increased" }
+value = "#000000c1"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, placeholderTextColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "input.placeholder(NONE).color"
+context = { contrast = "increased" }
+value = "#ffffffb2"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, placeholderTextColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "input.placeholder(NONE).color"
+context = { contrast = "increased" }
+value = "#000000c1"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, placeholderTextColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "input.placeholder(NONE).color"
+context = { contrast = "increased" }
+value = "#ffffffb2"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, placeholderTextColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "colors.error.fill"
+context = { contrast = "increased" }
+value = "#d70015"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, systemRedColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "colors.error.fill"
+context = { contrast = "increased" }
+value = "#ff6961"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, systemRedColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "colors.error.fill"
+context = { contrast = "increased" }
+value = "#e9152d"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, systemRedColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "colors.error.fill"
+context = { contrast = "increased" }
+value = "#ff6165"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, systemRedColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "colors.error.fill"
+context = { contrast = "increased" }
+value = "#e9152d"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, systemRedColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "colors.error.fill"
+context = { contrast = "increased" }
+value = "#ff6165"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, systemRedColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "colors.warning.fill"
+context = { contrast = "increased" }
+value = "#c93400"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, systemOrangeColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "colors.warning.fill"
+context = { contrast = "increased" }
+value = "#ffb340"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, systemOrangeColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "colors.warning.fill"
+context = { contrast = "increased" }
+value = "#c55300"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, systemOrangeColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "colors.warning.fill"
+context = { contrast = "increased" }
+value = "#ffa056"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, systemOrangeColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "colors.warning.fill"
+context = { contrast = "increased" }
+value = "#c55300"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, systemOrangeColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "colors.warning.fill"
+context = { contrast = "increased" }
+value = "#ffa056"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, systemOrangeColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "colors.success.fill"
+context = { contrast = "increased" }
+value = "#007d1b"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, systemGreenColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "colors.success.fill"
+context = { contrast = "increased" }
+value = "#31de4b"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, systemGreenColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "colors.success.fill"
+context = { contrast = "increased" }
+value = "#008932"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, systemGreenColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "colors.success.fill"
+context = { contrast = "increased" }
+value = "#4ad968"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, systemGreenColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "colors.success.fill"
+context = { contrast = "increased" }
+value = "#008932"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, systemGreenColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "colors.success.fill"
+context = { contrast = "increased" }
+value = "#4ad968"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, systemGreenColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "colors.info.fill"
+context = { contrast = "increased" }
+value = "#0040dd"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, systemBlueColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "colors.info.fill"
+context = { contrast = "increased" }
+value = "#409cff"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, systemBlueColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "colors.info.fill"
+context = { contrast = "increased" }
+value = "#1e6ef4"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, systemBlueColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "colors.info.fill"
+context = { contrast = "increased" }
+value = "#5cb8ff"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, systemBlueColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "colors.info.fill"
+context = { contrast = "increased" }
+value = "#1e6ef4"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, systemBlueColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "colors.info.fill"
+context = { contrast = "increased" }
+value = "#5cb8ff"
+source = "os-probe run 40348854007, increase-contrast-on/probe.toml, systemBlueColor"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.grid_color"
+context = { contrast = "increased" }
+value = "#00000059"
+source = "measured/macos-rows.md MAC-CTC-4.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.grid_color"
+context = { contrast = "increased" }
+value = "#ffffff4c"
+source = "measured/macos-rows.md MAC-CTC-4.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.grid_color"
+context = { contrast = "increased" }
+value = "#00000059"
+source = "measured/macos-rows.md MAC-CTC-4.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.grid_color"
+context = { contrast = "increased" }
+value = "#ffffff4c"
+source = "measured/macos-rows.md MAC-CTC-4.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.grid_color"
+context = { contrast = "increased" }
+value = "#00000059"
+source = "measured/macos-rows.md MAC-CTC-4.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.grid_color"
+context = { contrast = "increased" }
+value = "#ffffff4c"
+source = "measured/macos-rows.md MAC-CTC-4.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.row(NONE; alternate=true).fill"
+context = { contrast = "increased" }
+value = "#ebebeb"
+source = "measured/macos-rows.md MAC-CTC-4.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.row(NONE; alternate=true).fill"
+context = { contrast = "increased" }
+value = "#ffffff19"
+source = "measured/macos-rows.md MAC-CTC-4.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.row(NONE; alternate=true).fill"
+context = { contrast = "increased" }
+value = "#ebebeb"
+source = "measured/macos-rows.md MAC-CTC-4.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.row(NONE; alternate=true).fill"
+context = { contrast = "increased" }
+value = "#ffffff19"
+source = "measured/macos-rows.md MAC-CTC-4.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.row(NONE; alternate=true).fill"
+context = { contrast = "increased" }
+value = "#ebebeb"
+source = "measured/macos-rows.md MAC-CTC-4.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.row(NONE; alternate=true).fill"
+context = { contrast = "increased" }
+value = "#ffffff19"
+source = "measured/macos-rows.md MAC-CTC-4.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.header(NONE).stroke.bottom.paint"
+context = { contrast = "increased" }
+value = "#595959"
+source = "measured/macos-rows.md MAC-CTC-4.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.header(NONE).stroke.bottom.paint"
+context = { contrast = "increased" }
+value = "#828282"
+source = "measured/macos-rows.md MAC-CTC-4.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.header(NONE).stroke.bottom.paint"
+context = { contrast = "increased" }
+value = "#595959"
+source = "measured/macos-rows.md MAC-CTC-4.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.header(NONE).stroke.bottom.paint"
+context = { contrast = "increased" }
+value = "#828282"
+source = "measured/macos-rows.md MAC-CTC-4.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.header(NONE).stroke.bottom.paint"
+context = { contrast = "increased" }
+value = "#595959"
+source = "measured/macos-rows.md MAC-57.31, the first of its two rows: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.header(NONE).stroke.bottom.paint"
+context = { contrast = "increased" }
+value = "#868686"
+source = "measured/macos-rows.md MAC-57.31, the first of its two rows: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.header_separator(NONE).fill"
+context = { contrast = "increased" }
+value = "#595959"
+source = "measured/macos-rows.md MAC-CTC-4.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.header_separator(NONE).fill"
+context = { contrast = "increased" }
+value = "#606060"
+source = "measured/macos-rows.md MAC-CTC-4.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.header_separator(NONE).fill"
+context = { contrast = "increased" }
+value = "#595959"
+source = "measured/macos-rows.md MAC-CTC-4.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.header_separator(NONE).fill"
+context = { contrast = "increased" }
+value = "#606060"
+source = "measured/macos-rows.md MAC-CTC-4.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.header_separator(NONE).fill"
+context = { contrast = "increased" }
+value = "#595959"
+source = "measured/macos-rows.md MAC-CTC-4.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.header_separator(NONE).fill"
+context = { contrast = "increased" }
+value = "#606060"
+source = "measured/macos-rows.md MAC-CTC-4.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "button.body(NONE).fill"
+context = { contrast = "increased" }
+value = "#0000002c"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "button.body(NONE).fill"
+context = { contrast = "increased" }
+value = "#ffffff2d"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "button.body(NONE).fill"
+context = { contrast = "increased" }
+value = "#0000002c"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "button.body(NONE).fill"
+context = { contrast = "increased" }
+value = "#ffffff2d"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "button.body(PRESSED).fill"
+context = { contrast = "increased" }
+value = "#00000076"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "button.body(PRESSED).fill"
+context = { contrast = "increased" }
+value = "#ffffff6c"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "button.body(PRESSED).fill"
+context = { contrast = "increased" }
+value = "#00000076"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "button.body(PRESSED).fill"
+context = { contrast = "increased" }
+value = "#ffffff6c"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "button.body(DISABLED).fill"
+context = { contrast = "increased" }
+value = "#00000017"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "button.body(DISABLED).fill"
+context = { contrast = "increased" }
+value = "#ffffff17"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "button.body(DISABLED).fill"
+context = { contrast = "increased" }
+value = "#00000017"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "button.body(DISABLED).fill"
+context = { contrast = "increased" }
+value = "#ffffff17"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.field(NONE).fill"
+context = { contrast = "increased" }
+value = "#0000002c"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.field(NONE).fill"
+context = { contrast = "increased" }
+value = "#ffffff2d"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.field(NONE).fill"
+context = { contrast = "increased" }
+value = "#0000002c"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.field(NONE).fill"
+context = { contrast = "increased" }
+value = "#ffffff2d"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.field(PRESSED).fill"
+context = { contrast = "increased" }
+value = "#00000076"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.field(PRESSED).fill"
+context = { contrast = "increased" }
+value = "#ffffff6c"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.field(PRESSED).fill"
+context = { contrast = "increased" }
+value = "#00000076"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.field(PRESSED).fill"
+context = { contrast = "increased" }
+value = "#ffffff6c"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.field(DISABLED).fill"
+context = { contrast = "increased" }
+value = "#00000017"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.field(DISABLED).fill"
+context = { contrast = "increased" }
+value = "#ffffff17"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.field(DISABLED).fill"
+context = { contrast = "increased" }
+value = "#00000017"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.field(DISABLED).fill"
+context = { contrast = "increased" }
+value = "#ffffff17"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "segmented_control.track(NONE).fill"
+context = { contrast = "increased" }
+value = "#0000002c"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "segmented_control.track(NONE).fill"
+context = { contrast = "increased" }
+value = "#ffffff2d"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "segmented_control.track(NONE).fill"
+context = { contrast = "increased" }
+value = "#0000002c"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "segmented_control.track(NONE).fill"
+context = { contrast = "increased" }
+value = "#ffffff2d"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "checkbox.indicator(NONE).fill"
+context = { contrast = "increased" }
+value = "#00000059"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "checkbox.indicator(NONE).fill"
+context = { contrast = "increased" }
+value = "#ffffff4c"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "checkbox.indicator(NONE).fill"
+context = { contrast = "increased" }
+value = "#00000059"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "checkbox.indicator(NONE).fill"
+context = { contrast = "increased" }
+value = "#ffffff4c"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "checkbox.indicator(DISABLED).fill"
+context = { contrast = "increased" }
+value = "#0000002d"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "checkbox.indicator(DISABLED).fill"
+context = { contrast = "increased" }
+value = "#ffffff26"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "checkbox.indicator(DISABLED).fill"
+context = { contrast = "increased" }
+value = "#0000002d"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "checkbox.indicator(DISABLED).fill"
+context = { contrast = "increased" }
+value = "#ffffff26"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "radio.indicator(NONE).fill"
+context = { contrast = "increased" }
+value = "#00000059"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "radio.indicator(NONE).fill"
+context = { contrast = "increased" }
+value = "#ffffff4c"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "radio.indicator(NONE).fill"
+context = { contrast = "increased" }
+value = "#00000059"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "radio.indicator(NONE).fill"
+context = { contrast = "increased" }
+value = "#ffffff4c"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "radio.indicator(DISABLED).fill"
+context = { contrast = "increased" }
+value = "#0000002d"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "radio.indicator(DISABLED).fill"
+context = { contrast = "increased" }
+value = "#ffffff26"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "radio.indicator(DISABLED).fill"
+context = { contrast = "increased" }
+value = "#0000002d"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "radio.indicator(DISABLED).fill"
+context = { contrast = "increased" }
+value = "#ffffff26"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.body(NONE).stroke.top.paint"
+context = { contrast = "increased" }
+value = "#0000007e"
+source = "measured/macos-rows.md MAC-CTC-2.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.body(NONE).stroke.left.paint"
+context = { contrast = "increased" }
+value = "#000000a8"
+source = "measured/macos-rows.md MAC-CTC-2.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.body(NONE).stroke.bottom.paint"
+context = { contrast = "increased" }
+value = "#000000a8"
+source = "measured/macos-rows.md MAC-CTC-2.1, the lower line, not read, as the sides: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.body(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#ffffffa6"
+source = "measured/macos-rows.md MAC-CTC-2.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "button.body(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#000000d2"
+source = "measured/macos-rows.md MAC-57.27: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "button.body(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#ffffffd3"
+source = "measured/macos-rows.md MAC-57.27: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "button.body(DISABLED).stroke.color"
+context = { contrast = "increased" }
+value = "#0000006a"
+source = "measured/macos-rows.md MAC-57.27: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "button.body(DISABLED).stroke.color"
+context = { contrast = "increased" }
+value = "#ffffff6a"
+source = "measured/macos-rows.md MAC-57.27: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "button.body(NONE).stroke"
+context = { contrast = "increased" }
+value = "none"
+source = "measured/macos-rows.md MAC-57.27, MAC-58.53: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "button.body(NONE).stroke"
+context = { contrast = "increased" }
+value = "none"
+source = "measured/macos-rows.md MAC-57.27, MAC-58.53: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.field(NONE).stroke.top.paint"
+context = { contrast = "increased" }
+value = "#0000007e"
+source = "measured/macos-rows.md MAC-CTC-2.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.field(NONE).stroke.left.paint"
+context = { contrast = "increased" }
+value = "#000000a8"
+source = "measured/macos-rows.md MAC-CTC-2.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.field(NONE).stroke.bottom.paint"
+context = { contrast = "increased" }
+value = "#000000a8"
+source = "measured/macos-rows.md MAC-CTC-2.1, the lower line, not read, as the sides: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.field(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#ffffffa6"
+source = "measured/macos-rows.md MAC-CTC-2.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.field(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#000000d2"
+source = "measured/macos-rows.md MAC-57.27: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.field(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#ffffffd3"
+source = "measured/macos-rows.md MAC-57.27: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.field(DISABLED).stroke.color"
+context = { contrast = "increased" }
+value = "#0000006a"
+source = "measured/macos-rows.md MAC-57.27: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.field(DISABLED).stroke.color"
+context = { contrast = "increased" }
+value = "#ffffff6a"
+source = "measured/macos-rows.md MAC-57.27: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.field(NONE).stroke"
+context = { contrast = "increased" }
+value = "none"
+source = "measured/macos-rows.md MAC-57.27, MAC-58.53: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.field(NONE).stroke"
+context = { contrast = "increased" }
+value = "none"
+source = "measured/macos-rows.md MAC-57.27, MAC-58.53: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.track(NONE).stroke.top.paint"
+context = { contrast = "increased" }
+value = "#000000af"
+source = "measured/macos-rows.md MAC-CTC-2.3: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.track(NONE).stroke.left.paint"
+context = { contrast = "increased" }
+value = "#000000df"
+source = "measured/macos-rows.md MAC-CTC-2.3: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.track(NONE).stroke.bottom.paint"
+context = { contrast = "increased" }
+value = "#000000df"
+source = "measured/macos-rows.md MAC-CTC-2.3, the lower line, not read, as the sides: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.track(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#ffffff8d"
+source = "measured/macos-rows.md MAC-CTC-2.3: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.track(NONE).stroke.top.paint"
+context = { contrast = "increased" }
+value = "#000000ff"
+source = "measured/macos-rows.md MAC-CTC-3.4: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.track(NONE).stroke.left.paint"
+context = { contrast = "increased" }
+value = "#000000ee"
+source = "measured/macos-rows.md MAC-CTC-3.4: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.track(NONE).stroke.bottom.paint"
+context = { contrast = "increased" }
+value = "#000000ee"
+source = "measured/macos-rows.md MAC-CTC-3.4, the lower line, not read, as the sides: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.track(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#f3f3f3e2"
+source = "measured/macos-rows.md MAC-CTC-3.4: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "slider.thumb(NONE).stroke.top.paint"
+context = { contrast = "increased" }
+value = "#0000009f"
+source = "measured/macos-rows.md MAC-CTC-2.3: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "slider.thumb(NONE).stroke.left.paint"
+context = { contrast = "increased" }
+value = "#00000073"
+source = "measured/macos-rows.md MAC-CTC-2.3: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "slider.thumb(NONE).stroke.bottom.paint"
+context = { contrast = "increased" }
+value = "#00000073"
+source = "measured/macos-rows.md MAC-CTC-2.3, the lower line, not read, as the sides: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "slider.thumb(NONE).stroke.top.paint"
+context = { contrast = "increased" }
+value = "#ffffff9e"
+source = "measured/macos-rows.md MAC-CTC-2.3: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "slider.thumb(NONE).stroke.left.paint"
+context = { contrast = "increased" }
+value = "#ffffff6f"
+source = "measured/macos-rows.md MAC-CTC-2.3: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "slider.thumb(NONE).stroke.bottom.paint"
+context = { contrast = "increased" }
+value = "#ffffff6f"
+source = "measured/macos-rows.md MAC-CTC-2.3, the lower line, not read, as the sides: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "slider.thumb(NONE).fill"
+context = { contrast = "increased" }
+value = "#ffffff40"
+source = "measured/macos-rows.md MAC-CTC-2.3: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "slider.thumb(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#000000f4"
+source = "measured/macos-rows.md MAC-58.53: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "slider.thumb(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#fffffff2"
+source = "measured/macos-rows.md MAC-58.53: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "slider.active_track(DISABLED).fill"
+context = { contrast = "increased" }
+value = "#00000068"
+source = "measured/macos-rows.md MAC-58.51, #979797 over #ffffff and #6c6c6c over #1b1b1b: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "slider.active_track(DISABLED).fill"
+context = { contrast = "increased" }
+value = "#ffffff5b"
+source = "measured/macos-rows.md MAC-58.51, #979797 over #ffffff and #6c6c6c over #1b1b1b: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "slider.active_track(DISABLED).fill"
+context = { contrast = "increased" }
+value = "#00000078"
+source = "measured/macos-rows.md MAC-58.51, #878787 over #ffffff and #767676 over #1b1b1b: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "slider.active_track(DISABLED).fill"
+context = { contrast = "increased" }
+value = "#ffffff66"
+source = "measured/macos-rows.md MAC-58.51, #878787 over #ffffff and #767676 over #1b1b1b: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "progress_bar.track(NONE).fill"
+context = { contrast = "increased" }
+value = "#00000026"
+source = "measured/macos-rows.md MAC-CTC-4.3: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "progress_bar.track(NONE).fill"
+context = { contrast = "increased" }
+value = "#ffffff26"
+source = "measured/macos-rows.md MAC-CTC-4.3: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "progress_bar.track(NONE).stroke.top.paint"
+context = { contrast = "increased" }
+value = "#00000046"
+source = "measured/macos-rows.md MAC-CTC-4.3: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "progress_bar.track(NONE).stroke.top.paint"
+context = { contrast = "increased" }
+value = "#ffffff46"
+source = "measured/macos-rows.md MAC-CTC-4.3: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "progress_bar.track(NONE).stroke.bottom.paint"
+context = { contrast = "increased" }
+value = "#00000046"
+source = "measured/macos-rows.md MAC-CTC-4.3: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "progress_bar.track(NONE).stroke.bottom.paint"
+context = { contrast = "increased" }
+value = "#ffffff46"
+source = "measured/macos-rows.md MAC-CTC-4.3: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#000000a6"
+source = "measured/macos-rows.md MAC-CTC-2.2, the box's, the circle's within 5 of it: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "checkbox.indicator(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#ffffffbc"
+source = "measured/macos-rows.md MAC-CTC-2.2, the box's, the circle's within 5 of it: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "checkbox.indicator(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#000000f9"
+source = "measured/macos-rows.md MAC-57.27: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "checkbox.indicator(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#ffffffec"
+source = "measured/macos-rows.md MAC-57.27: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "radio.indicator(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#000000a6"
+source = "measured/macos-rows.md MAC-CTC-2.2, the box's, the circle's within 5 of it: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "radio.indicator(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#ffffffbc"
+source = "measured/macos-rows.md MAC-CTC-2.2, the box's, the circle's within 5 of it: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "radio.indicator(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#000000f9"
+source = "measured/macos-rows.md MAC-57.27: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "radio.indicator(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#ffffffec"
+source = "measured/macos-rows.md MAC-57.27: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "checkbox.indicator(NONE).fill"
+context = { contrast = "increased" }
+value = "#ffffff40"
+source = "measured/macos-rows.md MAC-CTC-2.2: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "checkbox.indicator(DISABLED|CHECKED).fill"
+context = { contrast = "increased" }
+value = "#0000003d"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "checkbox.indicator(DISABLED|CHECKED).fill"
+context = { contrast = "increased" }
+value = "#ffffff36"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "input.field(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#000000a6"
+source = "measured/macos-rows.md MAC-CTC-2.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "input.field(NONE).stroke.top.paint"
+context = { contrast = "increased" }
+value = "#eeeeeed2"
+source = "measured/macos-rows.md MAC-CTC-2.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "input.field(NONE).stroke.left.paint"
+context = { contrast = "increased" }
+value = "#ffffffcf"
+source = "measured/macos-rows.md MAC-CTC-2.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "input.field(NONE).stroke.bottom.paint"
+context = { contrast = "increased" }
+value = "#ffffffcf"
+source = "measured/macos-rows.md MAC-CTC-2.1, the lower line, not read, as the sides: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "input.field(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#000000a7"
+source = "measured/macos-rows.md MAC-57.29: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "input.field(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#f2f2f2af"
+source = "measured/macos-rows.md MAC-57.29: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "input.field(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#00000026"
+source = "measured/macos-rows.md MAC-57.29: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "input.field(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#ffffff19"
+source = "measured/macos-rows.md MAC-57.29: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "input.field(NONE).fill"
+context = { contrast = "increased" }
+value = "#fffffff9"
+source = "measured/macos-rows.md MAC-58.42: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "input.field(NONE).fill"
+context = { contrast = "increased" }
+value = "#0d0d0df9"
+source = "measured/macos-rows.md MAC-58.42: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "text_area.field(NONE).fill"
+context = { contrast = "increased" }
+value = "#ffffff"
+source = "measured/macos-rows.md TEXTC-1.2: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "text_area.field(NONE).fill"
+context = { contrast = "increased" }
+value = "#202020"
+source = "measured/macos-rows.md TEXTC-1.2: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "text_area.field(NONE).fill"
+context = { contrast = "increased" }
+value = "#ffffff"
+source = "measured/macos-rows.md TEXTC-1.2: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "text_area.field(NONE).fill"
+context = { contrast = "increased" }
+value = "#202020"
+source = "measured/macos-rows.md TEXTC-1.2: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "segmented_control.track(NONE).fill"
+context = { contrast = "increased" }
+value = "#bfbfbf"
+source = "measured/macos-rows.md MAC-CTC-2.4: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.track(NONE).fill"
+context = { contrast = "increased" }
+value = "#ffffff40"
+source = "measured/macos-rows.md MAC-CTC-2.4: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "segmented_control.track(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#414141"
+source = "measured/macos-rows.md MAC-CTC-2.4: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.segment(SELECTED).fill"
+context = { contrast = "increased" }
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-CTC-2.4: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "tab.tab(SELECTED).fill"
+context = { contrast = "increased" }
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-CTC-2.4: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "segmented_control.track(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#000000d2"
+source = "measured/macos-rows.md MAC-57.27: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "segmented_control.track(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#ffffffd3"
+source = "measured/macos-rows.md MAC-57.27: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "segmented_control.separator(NONE).fill"
+context = { contrast = "increased" }
+value = "#000000b5"
+source = "measured/macos-rows.md MAC-57.30: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "segmented_control.separator(NONE).fill"
+context = { contrast = "increased" }
+value = "#ffffffb6"
+source = "measured/macos-rows.md MAC-57.30: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "segmented_control.separator(NONE).fill"
+context = { contrast = "increased" }
+value = "#000000"
+source = "measured/macos-rows.md MAC-57.30: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "segmented_control.separator(NONE).fill"
+context = { contrast = "increased" }
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-57.30: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "segmented_control.segment(PRESSED).fill"
+context = { contrast = "increased" }
+value = "#0000008d"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "segmented_control.segment(PRESSED).fill"
+context = { contrast = "increased" }
+value = "#ffffff85"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "tab.tab(SELECTED).fill"
+context = { contrast = "increased" }
+value = "#003bca"
+source = "measured/macos-rows.md MAC-CTC-3.5, MAC-57.30: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tab.tab(SELECTED).fill"
+context = { contrast = "increased" }
+value = "#297fdd"
+source = "measured/macos-rows.md MAC-CTC-3.5, MAC-57.30: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tab.tab(SELECTED).fill"
+context = { contrast = "increased" }
+value = "#ffffffeb"
+source = "measured/macos-rows.md MAC-57.30: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tab.tab(SELECTED).fill"
+context = { contrast = "increased" }
+value = "#444444c8"
+source = "measured/macos-rows.md MAC-57.30: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tab.tab(SELECTED).stroke.left.paint"
+context = { contrast = "increased" }
+value = "#00000073"
+source = "measured/macos-rows.md MAC-57.30: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tab.tab(SELECTED).stroke.left.paint"
+context = { contrast = "increased" }
+value = "#111111dc"
+source = "measured/macos-rows.md MAC-57.30: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "segmented_control.segment(SELECTED).fill"
+context = { contrast = "increased" }
+value = "#003bca"
+source = "measured/macos-rows.md MAC-CTC-3.5: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "segmented_control.segment(SELECTED).fill"
+context = { contrast = "increased" }
+value = "#297fdd"
+source = "measured/macos-rows.md MAC-CTC-3.5: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "slider.active_track(NONE).fill"
+context = { contrast = "increased" }
+value = "#0039c6"
+source = "measured/macos-rows.md MAC-CTC-3.5: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "slider.active_track(NONE).fill"
+context = { contrast = "increased" }
+value = "#287bd7"
+source = "measured/macos-rows.md MAC-CTC-3.5: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "segmented_control.segment(SELECTED).stroke.color"
+context = { contrast = "increased" }
+value = "#000024"
+source = "measured/macos-rows.md MAC-CTC-3.5, MAC-57.27: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "segmented_control.segment(SELECTED).stroke.color"
+context = { contrast = "increased" }
+value = "#cfffff"
+source = "measured/macos-rows.md MAC-CTC-3.5, MAC-57.27: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "tab.tab(SELECTED).stroke.color"
+context = { contrast = "increased" }
+value = "#000024"
+source = "measured/macos-rows.md MAC-CTC-3.5, MAC-57.27: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tab.tab(SELECTED).stroke.color"
+context = { contrast = "increased" }
+value = "#cfffff"
+source = "measured/macos-rows.md MAC-CTC-3.5, MAC-57.27: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "button.body(CHECKED).stroke.color"
+context = { contrast = "increased" }
+value = "#000024"
+source = "measured/macos-rows.md MAC-CTC-3.5, MAC-57.27: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "button.body(CHECKED).stroke.color"
+context = { contrast = "increased" }
+value = "#cfffff"
+source = "measured/macos-rows.md MAC-CTC-3.5, MAC-57.27: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "checkbox.indicator(CHECKED).stroke.color"
+context = { contrast = "increased" }
+value = "#000024"
+source = "measured/macos-rows.md MAC-CTC-3.5, MAC-57.27: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "checkbox.indicator(CHECKED).stroke.color"
+context = { contrast = "increased" }
+value = "#cfffff"
+source = "measured/macos-rows.md MAC-CTC-3.5, MAC-57.27: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "group_box.container(NONE).fill"
+context = { contrast = "increased" }
+value = "#00000005"
+source = "measured/macos-rows.md MAC-CTC-4.2: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "group_box.container(NONE).fill"
+context = { contrast = "increased" }
+value = "#ffffff08"
+source = "measured/macos-rows.md MAC-CTC-4.2: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "group_box.container(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#00000069"
+source = "measured/macos-rows.md MAC-CTC-4.2: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "group_box.container(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#ffffff80"
+source = "measured/macos-rows.md MAC-CTC-4.2: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "tag.container(NONE).fill"
+context = { contrast = "increased" }
+value = "#bbd3fb"
+source = "measured/macos-rows.md MAC-57.29: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tag.container(NONE).fill"
+context = { contrast = "increased" }
+value = "#314c62"
+source = "measured/macos-rows.md MAC-57.29: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tag.container(NONE).fill"
+context = { contrast = "increased" }
+value = "#b2cefbe5"
+source = "measured/macos-rows.md MAC-57.29: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tag.container(NONE).fill"
+context = { contrast = "increased" }
+value = "#28465fe5"
+source = "measured/macos-rows.md MAC-57.29: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "toolbar.button(HOVER).fill"
+context = { contrast = "increased" }
+value = "#00000000"
+source = "measured/macos-rows.md MAC-CTC-5.2: hovering draws nothing: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "toolbar.button(HOVER).fill"
+context = { contrast = "increased" }
+value = "#00000000"
+source = "measured/macos-rows.md MAC-CTC-5.2: hovering draws nothing: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "toolbar.button(NONE).fill"
+context = { contrast = "increased" }
+value = "#f8f8f8"
+source = "measured/macos-rows.md MAC-57.32: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "toolbar.button(NONE).fill"
+context = { contrast = "increased" }
+value = "#151515"
+source = "measured/macos-rows.md MAC-57.32: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "toolbar.button(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#0d0d0d"
+source = "measured/macos-rows.md MAC-57.32: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "toolbar.button(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#e8e8e8"
+source = "measured/macos-rows.md MAC-57.32: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.button(NONE).fill"
+context = { contrast = "increased" }
+value = "#fafafa"
+source = "measured/macos-rows.md MAC-57.32: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.button(NONE).fill"
+context = { contrast = "increased" }
+value = "#1f1f1f"
+source = "measured/macos-rows.md MAC-57.32: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.button(NONE).stroke.left.paint"
+context = { contrast = "increased" }
+value = "#c3c3c3"
+source = "measured/macos-rows.md MAC-57.32: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.panel(NONE).fill"
+context = { contrast = "increased" }
+value = "#f8f8f8f1"
+source = "measured/macos-rows.md RUNA-1.5, MAC-58.15: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.panel(NONE).fill"
+context = { contrast = "increased" }
+value = "#151515f6"
+source = "measured/macos-rows.md RUNA-1.5, MAC-58.15: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "menu.panel(NONE).fill"
+context = { contrast = "increased" }
+value = "#ffffffb9"
+source = "measured/macos-rows.md MAC-58.15: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "menu.panel(NONE).fill"
+context = { contrast = "increased" }
+value = "#1e1e1eec"
+source = "measured/macos-rows.md MAC-58.15: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.panel(NONE).fill"
+context = { contrast = "increased" }
+value = "#d8d8d8c6"
+source = "measured/macos-rows.md RUNA-1.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.panel(NONE).fill"
+context = { contrast = "increased" }
+value = "#292929ba"
+source = "measured/macos-rows.md RUNA-1.1: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "popover.panel.fill"
+context = { contrast = "increased" }
+value = "#d7d7d7a7"
+source = "measured/macos-rows.md RUNA-1.11: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "popover.panel.fill"
+context = { contrast = "increased" }
+value = "#2b2b2ba2"
+source = "measured/macos-rows.md RUNA-1.11: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "popover.panel.fill"
+context = { contrast = "increased" }
+value = "#f8f8f8ef"
+source = "measured/macos-rows.md RUNA-1.12, MAC-58.6: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "popover.panel.fill"
+context = { contrast = "increased" }
+value = "#111111db"
+source = "measured/macos-rows.md RUNA-1.12, MAC-58.6: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "popover.panel.fill"
+context = { contrast = "increased" }
+value = "#ffffffbc"
+source = "measured/macos-rows.md MAC-58.6: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "popover.panel.fill"
+context = { contrast = "increased" }
+value = "#202020e4"
+source = "measured/macos-rows.md MAC-58.6: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.panel.fill"
+context = { contrast = "increased" }
+value = "#d7d7d7a7"
+source = "measured/macos-rows.md RUNA-1.9: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.panel.fill"
+context = { contrast = "increased" }
+value = "#2b2b2ba2"
+source = "measured/macos-rows.md RUNA-1.9: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.panel.fill"
+context = { contrast = "increased" }
+value = "#f7f7f7ed"
+source = "measured/macos-rows.md MAC-58.6: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.panel.fill"
+context = { contrast = "increased" }
+value = "#0b0b0bbd"
+source = "measured/macos-rows.md MAC-58.6: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "dialog.panel.fill"
+context = { contrast = "increased" }
+value = "#ffffffbf"
+source = "measured/macos-rows.md MAC-58.6: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "dialog.panel.fill"
+context = { contrast = "increased" }
+value = "#242424d3"
+source = "measured/macos-rows.md MAC-58.6: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.panel(NONE).stroke.top.paint"
+context = { contrast = "increased" }
+value = "#f4f4f4ee"
+source = "measured/macos-rows.md RUNA-1.2: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.panel(NONE).stroke.left.paint"
+context = { contrast = "increased" }
+value = "#f6f6f6ed"
+source = "measured/macos-rows.md RUNA-1.2: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.panel(NONE).stroke.top.paint"
+context = { contrast = "increased" }
+value = "#cbcbcbeb"
+source = "measured/macos-rows.md RUNA-1.2: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.panel(NONE).stroke.left.paint"
+context = { contrast = "increased" }
+value = "#ccccccea"
+source = "measured/macos-rows.md RUNA-1.2: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "popover.panel.stroke.top.paint"
+context = { contrast = "increased" }
+value = "#f8f8f8e4"
+source = "measured/macos-rows.md RUNA-1.11: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "popover.panel.stroke.left.paint"
+context = { contrast = "increased" }
+value = "#f5f5f5e5"
+source = "measured/macos-rows.md RUNA-1.11: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "popover.panel.stroke.top.paint"
+context = { contrast = "increased" }
+value = "#d2d2d2e2"
+source = "measured/macos-rows.md RUNA-1.11: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "popover.panel.stroke.left.paint"
+context = { contrast = "increased" }
+value = "#d1d1d1e3"
+source = "measured/macos-rows.md RUNA-1.11: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.panel.stroke.top.paint"
+context = { contrast = "increased" }
+value = "#f8f8f8eb"
+source = "measured/macos-rows.md RUNA-1.10: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.panel.stroke.left.paint"
+context = { contrast = "increased" }
+value = "#f6f6f6e4"
+source = "measured/macos-rows.md RUNA-1.10: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.panel.stroke.top.paint"
+context = { contrast = "increased" }
+value = "#dcdcdceb"
+source = "measured/macos-rows.md RUNA-1.10: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.panel.stroke.left.paint"
+context = { contrast = "increased" }
+value = "#d2d2d2e2"
+source = "measured/macos-rows.md RUNA-1.10: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.panel(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#b6b6b6"
+source = "measured/macos-rows.md RUNA-1.6: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.panel(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#f8f8f8"
+source = "measured/macos-rows.md RUNA-1.6: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "popover.panel.stroke.color"
+context = { contrast = "increased" }
+value = "#b9b9b9"
+source = "measured/macos-rows.md RUNA-1.13: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "popover.panel.stroke.color"
+context = { contrast = "increased" }
+value = "#f6f6f6fe"
+source = "measured/macos-rows.md RUNA-1.13: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.panel.stroke.color"
+context = { contrast = "increased" }
+value = "#b6b6b6"
+source = "measured/macos-rows.md RUNA-1.13, MAC-58.7: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.panel.stroke.color"
+context = { contrast = "increased" }
+value = "#fafafafd"
+source = "measured/macos-rows.md RUNA-1.13, MAC-58.7: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "menu.panel(NONE).stroke.color"
+context = { contrast = "increased" }
+value = "#fdfdfdeb"
+source = "measured/macos-rows.md MAC-58.15: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "menu.panel(NONE).stroke.top.paint"
+context = { contrast = "increased" }
+value = "#707070f1"
+source = "measured/macos-rows.md MAC-58.15: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "menu.panel(NONE).stroke.left.paint"
+context = { contrast = "increased" }
+value = "#4e4e4ef0"
+source = "measured/macos-rows.md MAC-58.15: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "popover.panel.stroke.top.paint"
+context = { contrast = "increased" }
+value = "#fffffff3"
+source = "measured/macos-rows.md MAC-58.7: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "popover.panel.stroke.left.paint"
+context = { contrast = "increased" }
+value = "#fdfdfded"
+source = "measured/macos-rows.md MAC-58.7: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "popover.panel.stroke.top.paint"
+context = { contrast = "increased" }
+value = "#7b7b7bdf"
+source = "measured/macos-rows.md MAC-58.7: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "popover.panel.stroke.left.paint"
+context = { contrast = "increased" }
+value = "#565656dc"
+source = "measured/macos-rows.md MAC-58.7: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "dialog.panel.stroke.top.paint"
+context = { contrast = "increased" }
+value = "#fffffff3"
+source = "measured/macos-rows.md MAC-58.7: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "dialog.panel.stroke.left.paint"
+context = { contrast = "increased" }
+value = "#fdfdfded"
+source = "measured/macos-rows.md MAC-58.7: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "dialog.panel.stroke.top.paint"
+context = { contrast = "increased" }
+value = "#7b7b7bdf"
+source = "measured/macos-rows.md MAC-58.7: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "dialog.panel.stroke.left.paint"
+context = { contrast = "increased" }
+value = "#565656dc"
+source = "measured/macos-rows.md MAC-58.7: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.item(HOVER).fill"
+context = { contrast = "increased" }
+value = "#0b82ffbf"
+source = "measured/macos-rows.md RUNA-1.3: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.item(HOVER).fill"
+context = { contrast = "increased" }
+value = "#177be4bf"
+source = "measured/macos-rows.md RUNA-1.3: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.item(HOVER).fill"
+context = { contrast = "increased" }
+value = "#0b82ffbf"
+source = "measured/macos-rows.md RUNA-1.7: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.item(HOVER).fill"
+context = { contrast = "increased" }
+value = "#1769e6bf"
+source = "measured/macos-rows.md RUNA-1.7: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.separator(NONE).fill"
+context = { contrast = "increased" }
+value = "#000000a6"
+source = "measured/macos-rows.md RUNA-1.3, RUNA-1.7: derived, over each menu's fill: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.separator(NONE).fill"
+context = { contrast = "increased" }
+value = "#ffffff4c"
+source = "measured/macos-rows.md RUNA-1.3, RUNA-1.7: derived, over each menu's fill: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.separator(NONE).fill"
+context = { contrast = "increased" }
+value = "#000000a6"
+source = "measured/macos-rows.md RUNA-1.3, RUNA-1.7: derived, over each menu's fill: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.separator(NONE).fill"
+context = { contrast = "increased" }
+value = "#ffffff4c"
+source = "measured/macos-rows.md RUNA-1.3, RUNA-1.7: derived, over each menu's fill: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "menu.separator(NONE).fill"
+context = { contrast = "increased" }
+value = "#000000a6"
+source = "measured/macos-rows.md RUNA-1.3, RUNA-1.7: derived, over each menu's fill: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "menu.separator(NONE).fill"
+context = { contrast = "increased" }
+value = "#ffffff4c"
+source = "measured/macos-rows.md RUNA-1.3, RUNA-1.7: derived, over each menu's fill: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+test = "src/presets/macos/tests.rs::increase_contrast_mixes_the_accent_by_its_own_weights"
+
+[[not_taken]]
+row = "limits L216"
+reason = "the disabled and the pressed looks of macos-monterey's controls, its checked box and circle, its selected segment's label in dark (black, as on any white, MAC-CTC-2.4), the filled parts of its slider and its progress bar (MAC-CTC-4.3): the normal level's value stands, as not read under Increase Contrast"
+
+[[not_taken]]
+row = "limits L216"
+reason = "the sidebar's label and fill, the spinner, the slider's groove, an unselected tab, the destructive button, the title bar's buttons and the window's shadow of every macOS preset: the normal level's value stands, as not read under Increase Contrast"
+
+[[not_taken]]
+row = "limits L216"
+reason = "the held segment of macos-tahoe (MAC-57.28: its capture was not kept), its switched-on, disabled and image-only toolbar button (MAC-57.32) and its disclosure triangle: the normal level's value stands, as not read under Increase Contrast"
+
+[[not_taken]]
+row = "limits L216"
+reason = "the line on a tab of macos-monterey, #414141 in light (MAC-CTC-2.4): the row does not say which side it is on"
+
+[[not_taken]]
+row = "limits L216"
+reason = "the line under the title bar (MAC-57.31), the fill of marked text (TEXTC-1.4), the glass button (MAC-57.39) and the second row under macos-golden-gate's table header (MAC-57.31): no field holds them"
+
+[[not_taken]]
+row = "limits L216"
+reason = "the overlay scroller's knob (MAC-CTC-4.5): read over one backdrop alone, so its alpha is not known"
+
+[[not_taken]]
+row = "limits L216"
+reason = "Increase Contrast and Reduce Transparency on together (MAC-58.6: not read): the opaque fills with the contrast line"

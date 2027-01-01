@@ -34,9 +34,15 @@ const PRESETS: &[(Preset, &[Contrast])] = &[
     (Preset::KdeBreeze, &[Contrast::Normal]),
     (Preset::Adwaita, &[Contrast::Normal, Contrast::High]),
     (Preset::Windows11, &[Contrast::Normal]),
-    (Preset::MacosMonterey, &[Contrast::Normal]),
-    (Preset::MacosTahoe, &[Contrast::Normal]),
-    (Preset::MacosGoldenGate, &[Contrast::Normal]),
+    (
+        Preset::MacosMonterey,
+        &[Contrast::Normal, Contrast::Increased],
+    ),
+    (Preset::MacosTahoe, &[Contrast::Normal, Contrast::Increased]),
+    (
+        Preset::MacosGoldenGate,
+        &[Contrast::Normal, Contrast::Increased],
+    ),
     (Preset::Material3, &[Contrast::Normal]),
     (Preset::Ios13, &[Contrast::Normal]),
 ];

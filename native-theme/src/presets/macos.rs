@@ -89,7 +89,7 @@
 //! alternate rows (`ListKind::alternate`), the two orientations of the
 //! scroll bar and of the slider's groove and ticks, the control sizes of the
 //! push button and the text field, and the contrast
-//! level `Normal` only; a query for anything else returns the part's base
+//! levels `Normal` and `Increased`; a query for anything else returns the part's base
 //! style. A maximized or full-screen window has no data of its own: its
 //! frame and title bar are the normal window's.
 //!
@@ -193,9 +193,14 @@
 //! per-side value is the same on the left and on the right. Without Reduce
 //! Transparency (`ThemeContext::reduced_transparency`) the menu, the
 //! popover, the dialog and the title bar have their translucent look
-//! ([`translucent`]), with it the constants'. The contrast and the other
-//! accessibility flags change nothing here: the presets state one contrast
-//! level.
+//! ([`translucent`]), with it the constants'. Under `Contrast::Increased`
+//! (Increase Contrast) the scheme's colours are [`contrast`]'s, with lines of
+//! its own round the controls ([`ContrastEdges`]), and the accent's paints
+//! are mixed by that level's weights ([`accents`]); an accent of the
+//! application's is used as given at both levels. With
+//! `ThemeContext::button_shapes` a toolbar button of `macos-monterey` has its
+//! outline ([`SchemeColors::toolbar_button_shape`]). Bold text changes
+//! nothing: macOS has no such setting.
 //!
 //! Short source names in the citations, from the TOMLs' headers: "probe" in
 //! a `macos-monterey` constant's citation is the OS probe's report on macOS
@@ -272,6 +277,7 @@ use crate::widgets::{
 use crate::window::{CaptionButtonKind, CaptionLayout, EdgeFlags, WindowChrome};
 
 mod accents;
+mod contrast;
 mod translucent;
 
 use accents::{AccentPaints, Stops};
@@ -493,9 +499,13 @@ struct SchemeColors {
     /// title bar; `None` where it draws none at rest and disabled, which the
     /// preset states as no fill.
     toolbar_button_rest: Option<Color>,
-    /// The line outside a toolbar button that is not checked; `None` where
-    /// it is not stated.
-    toolbar_button_edge: Option<FieldEdge>,
+    /// The line of a toolbar button that is not checked; `None` where it is
+    /// not stated.
+    toolbar_button_edge: Option<ControlEdge>,
+    /// The line of a toolbar button that is not checked where the user has
+    /// the shapes of toolbar buttons shown; `None` where the setting changes
+    /// nothing.
+    toolbar_button_shape: Option<Color>,
     /// A toolbar button's label disabled.
     toolbar_label_disabled: Color,
     /// A checked toolbar button's fill at rest, hovered and pressed,
@@ -555,6 +565,11 @@ struct SchemeColors {
     checkbox_shadow: Option<Shadow>,
     /// The selected segment's shadow; `None` where none is stated.
     segment_shadow: Option<Shadow>,
+    /// The alert's shadow where it is not the active window's.
+    dialog_shadow: Option<Shadow>,
+    /// The line between two groups of a menu; `None` where it is the border.
+    menu_separator: Option<Color>,
+    contrast_edges: ContrastEdges,
     /// The panels and the title bar with Reduce Transparency off; the fields
     /// above hold their look with it on.
     translucent: TranslucentLook,
@@ -584,8 +599,7 @@ const fn panel_shadow(line: f32, alpha: f32, blur: f32, down: f32) -> Shadow {
     ]
 }
 
-/// The colours of a text field's, a check box's or a panel's line, side by
-/// side.
+/// The colours of a control's or a panel's line, side by side.
 #[derive(Clone, Copy)]
 struct FieldEdge {
     top: Color,
@@ -635,6 +649,51 @@ impl FieldEdge {
             align,
         ))
     }
+}
+
+/// A control's line, 1 wide.
+#[derive(Clone, Copy)]
+struct ControlEdge {
+    rest: FieldEdge,
+    /// Disabled; `None` where it is the rest one.
+    disabled: Option<FieldEdge>,
+    align: StrokeAlign,
+}
+
+impl ControlEdge {
+    /// The line at rest.
+    fn stroke(self) -> PartProp {
+        self.rest.stroke(1.0, self.align)
+    }
+
+    /// The line of a disabled control.
+    fn disabled_stroke(self) -> PartProp {
+        self.disabled.unwrap_or(self.rest).stroke(1.0, self.align)
+    }
+}
+
+/// The lines AppKit draws round its controls under Increase Contrast alone,
+/// 1 wide.
+#[derive(Clone, Copy)]
+struct ContrastEdges {
+    /// The push button's and the pop-up button's.
+    control: Option<ControlEdge>,
+    /// The switch's while it is off, inside its track; disabled, none.
+    switch: Option<FieldEdge>,
+    /// The slider's knob's, inside it.
+    slider_thumb: Option<FieldEdge>,
+    /// The progress bar's groove's, inside it.
+    progress_bar: Option<FieldEdge>,
+}
+
+impl ContrastEdges {
+    /// There is none.
+    const NONE: Self = Self {
+        control: None,
+        switch: None,
+        slider_thumb: None,
+        progress_bar: None,
+    };
 }
 
 /// The line just inside a panel's edge, 1 wide.
@@ -1002,6 +1061,9 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `aqua.normal.toolbar_button_disabled` `fill`, `edge_*`); the 1 px rest ring is not stated
     toolbar_button_rest: None,
     toolbar_button_edge: None,
+    // `toolbar.button.stroke` with the shapes of toolbar buttons shown: #dfdfdf over #ececec, the
+    // outline the image-only button then has (measured, measured/macos-rows.md MAC-54.2)
+    toolbar_button_shape: Some(srgb8(0xdfdf_dfff)),
     // `toolbar.button_label(DISABLED).color`: #acacac, opaque (measured, the same run's
     // `controls-toolbar_states_sheet.toml`, `aqua.normal.toolbar_button_disabled` `label`)
     toolbar_label_disabled: srgb8(0xacac_acff),
@@ -1133,6 +1195,9 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
         shadow_layer(0.15, 0.0, 1.0, 0.0),
         shadow_layer(1.0, 2.05, -1.46, 1.04),
     ]),
+    dialog_shadow: None,
+    menu_separator: None,
+    contrast_edges: ContrastEdges::NONE,
     translucent: translucent::MONTEREY_LIGHT,
 };
 
@@ -1467,6 +1532,9 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // stated
     toolbar_button_rest: None,
     toolbar_button_edge: None,
+    // `toolbar.button.stroke` with the shapes of toolbar buttons shown: #414141 over #343434
+    // (measured, measured/macos-rows.md MAC-54.2)
+    toolbar_button_shape: Some(srgb8(0x4141_41ff)),
     // `toolbar.button_label(DISABLED).color`: #585858, opaque (measured, the same run's
     // `controls-toolbar_states_sheet.toml`, `darkAqua.normal.toolbar_button_disabled` `label`)
     toolbar_label_disabled: srgb8(0x5858_58ff),
@@ -1613,6 +1681,9 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     ]),
     // the dark segment's light line and shadow were not fitted (fits.md S23)
     segment_shadow: None,
+    dialog_shadow: None,
+    menu_separator: None,
+    contrast_edges: ContrastEdges::NONE,
     translucent: translucent::MONTEREY_DARK,
 };
 
@@ -1932,6 +2003,9 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // is the fill (`toolbar_bezel_fitted-toolbar_states_sheet.toml`, `edge_*`)
     toolbar_button_rest: Some(srgb8(0xffff_ffff)),
     toolbar_button_edge: None,
+    // showing the shapes of toolbar buttons changes nothing (measured, measured/macos-rows.md
+    // MAC-54.3)
+    toolbar_button_shape: None,
     // `toolbar.button_label(DISABLED).color`: #bfbfbf, opaque (measured, the same run's
     // `controls-toolbar_states_sheet.toml`, `aqua.normal.toolbar_button_disabled` `label`)
     toolbar_label_disabled: srgb8(0xbfbf_bfff),
@@ -2045,6 +2119,9 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     button_shadow: None,
     checkbox_shadow: None,
     segment_shadow: None,
+    dialog_shadow: None,
+    menu_separator: None,
+    contrast_edges: ContrastEdges::NONE,
     translucent: translucent::TAHOE_LIGHT,
 };
 
@@ -2368,6 +2445,8 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // (`toolbar_bezel_fitted-toolbar_states_sheet.toml`, `edge_*`)
     toolbar_button_rest: Some(srgb8(0x2525_25ff)),
     toolbar_button_edge: None,
+    // as in light
+    toolbar_button_shape: None,
     // `toolbar.button_label(DISABLED).color`: #666666, opaque (measured, the same run's
     // `controls-toolbar_states_sheet.toml`, `darkAqua.normal.toolbar_button_disabled` `label`)
     toolbar_label_disabled: srgb8(0x6666_66ff),
@@ -2493,6 +2572,9 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     button_shadow: None,
     checkbox_shadow: None,
     segment_shadow: None,
+    dialog_shadow: None,
+    menu_separator: None,
+    contrast_edges: ContrastEdges::NONE,
     translucent: translucent::TAHOE_DARK,
 };
 
@@ -2549,10 +2631,14 @@ const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
     toolbar_button_hover: srgb8(0xefef_efff),
     toolbar_button_pressed: srgb8(0xe5e5_e5ff),
     // `toolbar.button.stroke`: the line outside it (measured, measured/macos-rows.md MAC-57.17)
-    toolbar_button_edge: Some(FieldEdge {
-        top: srgb8(0xeded_edff),
-        side: srgb8(0xc1c1_c1ff),
-        bottom: srgb8(0xeaea_eaff),
+    toolbar_button_edge: Some(ControlEdge {
+        rest: FieldEdge {
+            top: srgb8(0xeded_edff),
+            side: srgb8(0xc1c1_c1ff),
+            bottom: srgb8(0xeaea_eaff),
+        },
+        disabled: None,
+        align: StrokeAlign::Outside,
     }),
     // `toolbar.button_label.color`, `toolbar.button_icon.color` at rest, hovered and pressed:
     // #000000; disabled #aeaeae and #adadad (measured, measured/macos-rows.md MAC-57.19)
@@ -2644,10 +2730,14 @@ const GOLDEN_GATE_DARK: SchemeColors = SchemeColors {
     toolbar_button_pressed: srgb8(0x5454_54ff),
     // `toolbar.button.stroke`: the line outside it at the sides alone (measured,
     // measured/macos-rows.md MAC-57.17)
-    toolbar_button_edge: Some(FieldEdge {
-        top: srgb8(0x0000_0000),
-        side: srgb8(0x0d0d_0dff),
-        bottom: srgb8(0x0000_0000),
+    toolbar_button_edge: Some(ControlEdge {
+        rest: FieldEdge {
+            top: srgb8(0x0000_0000),
+            side: srgb8(0x0d0d_0dff),
+            bottom: srgb8(0x0000_0000),
+        },
+        disabled: None,
+        align: StrokeAlign::Outside,
     }),
     // `toolbar.button_label.color`, `toolbar.button_icon.color` at rest, hovered and pressed:
     // #ffffff; disabled #747474 both (measured, measured/macos-rows.md MAC-57.19)
@@ -2733,8 +2823,11 @@ struct Generation {
     preset: Preset,
     light: SchemeColors,
     dark: SchemeColors,
-    /// What it paints from an accent in a scheme.
-    accents: fn(Color, Scheme) -> AccentPaints,
+    /// The same under Increase Contrast.
+    light_increased: SchemeColors,
+    dark_increased: SchemeColors,
+    /// What it paints from an accent in a scheme, at a contrast level.
+    accents: fn(Color, Scheme, Contrast) -> AccentPaints,
     icon_set: IconSet,
     icon_theme: &'static str,
     icon_toolbar: f32,
@@ -2953,6 +3046,8 @@ const MONTEREY: Generation = Generation {
     preset: Preset::MacosMonterey,
     light: MONTEREY_LIGHT,
     dark: MONTEREY_DARK,
+    light_increased: contrast::MONTEREY_LIGHT,
+    dark_increased: contrast::MONTEREY_DARK,
     accents: accents::monterey,
     // `Resolved.icon_set`: SF Symbols, AppKit's NSImage.h:80 in Xcode 16.4's macOS 15.5 SDK
     // (`xcode@16.4`), whose system images are named from the SF Symbols catalog;
@@ -3419,6 +3514,8 @@ const TAHOE: Generation = Generation {
     preset: Preset::MacosTahoe,
     light: TAHOE_LIGHT,
     dark: TAHOE_DARK,
+    light_increased: contrast::TAHOE_LIGHT,
+    dark_increased: contrast::TAHOE_DARK,
     accents: accents::tahoe,
     // `Resolved.icon_set`: SF Symbols, AppKit's NSImage.h:80 in Xcode 26.6's macOS SDK
     // (`xcode@26.6`), whose system images are named from the SF Symbols catalog;
@@ -3871,6 +3968,8 @@ const GOLDEN_GATE: Generation = Generation {
     preset: Preset::MacosGoldenGate,
     light: GOLDEN_GATE_LIGHT,
     dark: GOLDEN_GATE_DARK,
+    light_increased: contrast::GOLDEN_GATE_LIGHT,
+    dark_increased: contrast::GOLDEN_GATE_DARK,
     accents: accents::golden_gate,
     // `list.header` stroke: two rows, in light both #e5e5e5, in dark #383838 and #2e2e2e, of which
     // the line has the first (measured, measured/macos-rows.md MAC-58.52)
@@ -4105,8 +4204,9 @@ const fn srgb8(rgba: u32) -> Color {
 // ---------------------------------------------------------------------------
 
 /// The contrast levels each preset defines (spec §1, "Axis values without
-/// data"): `Normal` only, as the module documentation says.
-pub(crate) const CONTRAST_LEVELS: &[Contrast] = &[Contrast::Normal];
+/// data"): the normal one and Increase Contrast's ([`contrast`]), which
+/// stands for a higher one too, as macOS has no other.
+pub(crate) const CONTRAST_LEVELS: &[Contrast] = &[Contrast::Normal, Contrast::Increased];
 
 /// The theme of `macos-monterey` for `ctx.scheme` ([`resolve`]).
 pub(crate) fn resolve_monterey(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> ResolvedTheme {
@@ -4135,12 +4235,17 @@ pub(crate) fn resolve_golden_gate(ctx: &ThemeContext, inputs: &ResolveInputs<'_>
 /// painted from the accent in force follows from it ([`AccentPaints`]).
 fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> ResolvedTheme {
     let system = inputs.system;
-    let mut scheme_colors = match ctx.scheme {
-        Scheme::Light => g.light,
-        Scheme::Dark => g.dark,
+    let mut scheme_colors = match (ctx.contrast, ctx.scheme) {
+        (Contrast::Normal, Scheme::Light) => g.light,
+        (Contrast::Normal, Scheme::Dark) => g.dark,
+        (_, Scheme::Light) => g.light_increased,
+        (_, Scheme::Dark) => g.dark_increased,
     };
     if !ctx.reduced_transparency {
         lay_translucent_over(&mut scheme_colors);
+    }
+    if ctx.button_shapes {
+        show_button_shapes(&mut scheme_colors);
     }
     let os = system.and_then(|s| s.colors_for(ctx.scheme, ctx.contrast));
     if let Some(os) = os {
@@ -4148,15 +4253,10 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
     }
     let explicit_accent = inputs.accent.is_some();
     if let Some(p) = inputs.palette {
-        lay_palette_over(&mut scheme_colors, p, ctx.scheme, explicit_accent);
+        lay_palette_over(&mut scheme_colors, p, ctx, explicit_accent);
     }
     if let Some(accent) = inputs.accent {
-        lay_accent_over(
-            &mut scheme_colors,
-            accent,
-            ctx.scheme,
-            inputs.palette.is_none(),
-        );
+        lay_accent_over(&mut scheme_colors, accent, ctx, inputs.palette.is_none());
         lay_accent_text(&mut scheme_colors, text_on_accent(accent));
         scheme_colors.selection_foreground = text_on_accent(scheme_colors.selection_background);
     }
@@ -4168,7 +4268,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         .and_then(|s| s.foreground);
     let c = &scheme_colors;
     let colors = roles(c, g, inputs.palette);
-    let paints = (g.accents)(c.accent, ctx.scheme);
+    let paints = (g.accents)(c.accent, ctx.scheme, ctx.contrast);
     let units = FontUnits {
         dpi: system.and_then(|s| s.font_dpi).unwrap_or(FONT_DPI),
         text_scale: ctx.text_scale,
@@ -4319,7 +4419,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         combo_box,
         menu,
         menu_bar: menu_bar(c),
-        tab: tab(c, g, &colors, &typography),
+        tab: tab(c, g, &paints, &colors, &typography),
         sidebar: sidebar(c, g, &colors, &typography),
         toolbar: toolbar(c, g, &paints, &typography),
         status_bar: status_bar(c, &typography),
@@ -4436,6 +4536,28 @@ fn roles(c: &SchemeColors, g: &Generation, palette: Option<&Palette>) -> ColorRo
     }
 }
 
+/// Whether the two are one colour to 8 bits a channel, as the constants are
+/// stated: what AppKit reports for the same colour may lie a fraction of a
+/// level beside it.
+fn same_srgb8(a: Color, b: Color) -> bool {
+    a.to_srgb8() == b.to_srgb8()
+}
+
+/// Gives a toolbar button that is not checked the line it has while the user
+/// has the shapes of toolbar buttons shown, where the setting brings one
+/// ([`SchemeColors::toolbar_button_shape`]): the outline a button with a title
+/// has without the setting too, which no field tells from a button with an
+/// icon alone (measured/macos-rows.md MAC-54.2).
+fn show_button_shapes(c: &mut SchemeColors) {
+    if let Some(color) = c.toolbar_button_shape {
+        c.toolbar_button_edge = Some(ControlEdge {
+            rest: FieldEdge::all(color),
+            disabled: None,
+            align: StrokeAlign::Inside,
+        });
+    }
+}
+
 /// The colours of the system's entry `os` laid over the preset's colours
 /// `c`, each where `os` states it, as the 0.7.2 reader writes its reads over
 /// the preset (spec §8, "The macOS part"; 0.7.2's `macos::defaults_of` and
@@ -4469,7 +4591,7 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
         set(&mut c.selection_foreground, selection.foreground);
         if selection
             .foreground
-            .is_some_and(|text| text != c.accent_foreground)
+            .is_some_and(|text| !same_srgb8(text, c.accent_foreground))
         {
             c.on_accent = None;
             c.on_accent_pressed = None;
@@ -4488,7 +4610,10 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
         set(&mut c.text_selection_background, text_selection.background);
         set(&mut c.text_selection_foreground, text_selection.foreground);
     }
-    if os.accent.is_some_and(|accent| accent != c.accent) {
+    if os
+        .accent
+        .is_some_and(|accent| !same_srgb8(accent, c.accent))
+    {
         drop_accent_measurements(c);
     }
     set(&mut c.accent, os.accent);
@@ -4523,7 +4648,7 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
 /// keeps its part of the alpha ([`dimmed`]), and the placeholder and the
 /// borderless button's label are the text at the preset's alphas. The slots
 /// that state only their roles are read by [`roles`].
-fn lay_palette_over(c: &mut SchemeColors, p: &Palette, scheme: Scheme, explicit_accent: bool) {
+fn lay_palette_over(c: &mut SchemeColors, p: &Palette, ctx: &ThemeContext, explicit_accent: bool) {
     let text = p.foreground;
     let button_share = c
         .button_pressed
@@ -4582,7 +4707,12 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, scheme: Scheme, explicit_
         }
     }
     c.tab_selected_edge = c.tab_selected_edge.map(|edge| edge.recoloured(p.border));
-    c.toolbar_button_edge = c.toolbar_button_edge.map(|edge| edge.recoloured(p.border));
+    c.toolbar_button_edge = c.toolbar_button_edge.map(|edge| ControlEdge {
+        rest: edge.rest.recoloured(p.border),
+        disabled: edge.disabled.map(|edge| edge.recoloured(p.border)),
+        ..edge
+    });
+    c.menu_separator = None;
     c.surface = p.view_bg;
     c.list_background = p.view_bg;
     c.sidebar_background = p.sidebar_bg;
@@ -4601,7 +4731,7 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, scheme: Scheme, explicit_
     if explicit_accent {
         return;
     }
-    lay_accent_over(c, p.accent, scheme, false);
+    lay_accent_over(c, p.accent, ctx, false);
     lay_accent_text(c, p.accent_fg);
     c.selection_background = p.selection_bg;
     c.selection_foreground = p.selection_fg;
@@ -4629,21 +4759,22 @@ fn dimmed(surface: Color, rest: Color, disabled: Color) -> Color {
     surface.mul_alpha(disabled.a / rest.a)
 }
 
-/// Lays the accent `accent` over `c` in `scheme`: the accent's role as
+/// Lays the accent `accent` over `c`, in `ctx`'s scheme and at its contrast
+/// level: the accent's role as
 /// given, and the colours AppKit reports for it, the selection's background,
 /// the text selection's, whose text stays, and the focus ring, by their fits
 /// ([`accents`]), and, where `caret`, the caret in the accent. An accent
 /// other than the preset's drops the colours measured on the preset's alone
 /// ([`drop_accent_measurements`]). The fills painted from the accent are
 /// [`AccentPaints`].
-fn lay_accent_over(c: &mut SchemeColors, accent: Color, scheme: Scheme, caret: bool) {
-    if accent != c.accent {
+fn lay_accent_over(c: &mut SchemeColors, accent: Color, ctx: &ThemeContext, caret: bool) {
+    if !same_srgb8(accent, c.accent) {
         drop_accent_measurements(c);
     }
     c.accent = accent;
-    c.selection_background = accents::selection(accent, scheme);
-    c.text_selection_background = accents::text_selection(accent, scheme);
-    c.focus_ring = accents::focus_ring(accent, scheme);
+    c.selection_background = accents::selection(accent, ctx.scheme, ctx.contrast);
+    c.text_selection_background = accents::text_selection(accent, ctx.scheme);
+    c.focus_ring = accents::focus_ring(accent, ctx.scheme, ctx.contrast);
     if caret {
         c.caret = accent;
     }
@@ -5080,8 +5211,11 @@ fn button(
     // No stroke, its shadow alone: on macOS 15 the bezel's first pixel is its fill (measured,
     // macos.md 43), on macOS 26 too (`docs/facts/macos/button.toml` on `v0.8.0-rc1` at
     // `78ee0efd`, os-probe run 41006842699, layers-key-push.toml
-    // `key.push.<appearance>.normal.regular-plain.stroke` absent).
-    let stroke = PartProp::Stroke(Stroke::None);
+    // `key.push.<appearance>.normal.regular-plain.stroke` absent). Under Increase Contrast, the
+    // line of [`ContrastEdges::control`]; on the accent's fills, the accent's own.
+    let edge = c.contrast_edges.control;
+    let stroke = edge.map_or(PartProp::Stroke(Stroke::None), ControlEdge::stroke);
+    let on_accent_stroke = edge.map(|_| paints.contrast_stroke());
     // Hovered, the bezel as at rest: hover draws nothing on a push button, every hovered push
     // button differs from its normal capture in 0 pixels (`docs/facts/macos/state-models.toml` on
     // `v0.8.0-rc1`, `hover` not an axis; os-probe runs 41006842699, macOS 15, and 40969040283,
@@ -5169,14 +5303,17 @@ fn button(
         )
         .rule(
             RuleSelector::on(WidgetState::CHECKED),
-            [painted(&paints.toggle)],
+            std::iter::once(painted(&paints.toggle)).chain(on_accent_stroke.clone()),
         )
         .rule(
             RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED)
                 .except(WidgetState::DISABLED),
             [painted(&paints.toggle_pressed)],
         )
-        .rules(primary_at_rest(), [painted(&paints.button)])
+        .rules(
+            primary_at_rest(),
+            std::iter::once(painted(&paints.button)).chain(on_accent_stroke),
+        )
         .rule(
             primary(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [painted(&paints.button_pressed)],
@@ -5189,7 +5326,7 @@ fn button(
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
-            [fill(c.button_disabled)],
+            std::iter::once(fill(c.button_disabled)).chain(edge.map(ControlEdge::disabled_stroke)),
         )
         .rule(flat(WidgetState::DISABLED), [PartProp::Fill(Paint::None)])
         .rule(
@@ -5311,8 +5448,8 @@ fn button(
 /// an exact size, its line in `edges`; hovered as at rest, pressed in the
 /// scheme's pressed fill; checked or half checked, the accent's fills
 /// ([`AccentPaints::check`]) with
-/// no line: the checked box's edge pixels are its fill's (os-probe run
-/// 45198750893, macOS 26, and on macOS 15 shades of it, `*.normal.checkbox_on`
+/// no line but Increase Contrast's ([`AccentPaints::edge`]): the checked
+/// box's edge pixels are its fill's (os-probe run 45198750893, macOS 26, and on macOS 15 shades of it, `*.normal.checkbox_on`
 /// `edge_*`), and the checked circle, whose edge was not read there, shares
 /// the box's look; disabled, the scheme's disabled fills and edge.
 fn indicator(
@@ -5371,7 +5508,7 @@ fn indicator(
         )
         .rules(
             on.map(RuleSelector::on),
-            [painted(&paints.check), PartProp::Stroke(Stroke::None)],
+            [painted(&paints.check), paints.contrast_stroke()],
         )
         .rules(
             on.map(|on| RuleSelector::on(on | WidgetState::PRESSED).except(WidgetState::DISABLED)),
@@ -6194,6 +6331,7 @@ fn square(
 /// where the generation has one, a knob of an exact diameter in its colour where the
 /// scheme states one, else the view's background (0.7.2:
 /// `slider.thumb_color` is `defaults.surface_color` where unstated), with
+/// Increase Contrast's line ([`ContrastEdges::slider_thumb`]) and
 /// `macos-monterey`'s hovered knob; disabled, the value's part in its
 /// colour and `macos-monterey`'s groove and knob; its tick marks of an exact
 /// thickness and length.
@@ -6234,7 +6372,13 @@ fn slider(
     let rest_thumb = c.slider_thumb.or(roles.view.background);
     let pressed_thumb = c.slider_thumb_pressed.or(rest_thumb);
     let thumb = square(
-        RuleBuilder::new(PartStyle::default()).base(rest_thumb.map(fill)),
+        RuleBuilder::new(PartStyle::default())
+            .base(rest_thumb.map(fill))
+            .base(
+                c.contrast_edges
+                    .slider_thumb
+                    .map(|edge| edge.stroke(1.0, StrokeAlign::Inside)),
+            ),
         g.slider_thumb_diameter,
     )
     .rules(
@@ -6274,15 +6418,20 @@ fn slider(
 }
 
 /// The progress bar: a groove of an exact height in its measured fill, with
-/// no line and no shadow, round at its ends, unpadded; the progress in the
-/// accent's fill ([`AccentPaints::progress`]). The
+/// no line but Increase Contrast's ([`ContrastEdges::progress_bar`]) and no
+/// shadow, round at its ends, unpadded; the progress in the accent's fill
+/// ([`AccentPaints::progress`]). The
 /// indeterminate bar's run takes its generation's time, under Reduce Motion
 /// too, as AppKit's keeps running (measured, macos.md E49).
 fn progress_bar(c: &SchemeColors, g: &Generation, paints: &AccentPaints) -> ProgressBarWidget {
     let track = RuleBuilder::new(PartStyle::default())
         .base([
             fill(c.progress_bar_track),
-            PartProp::Stroke(Stroke::None),
+            c.contrast_edges
+                .progress_bar
+                .map_or(PartProp::Stroke(Stroke::None), |edge| {
+                    edge.stroke(1.0, StrokeAlign::Inside)
+                }),
             // `progress_bar.track.corners`: half the height, 3 and 4 (measured,
             // measured/macos-rows.md MAC-CTL-9.1, 9.2)
             PartProp::Corners(Corners::uniform(g.progress_bar_track_height / 2.0)),
@@ -6388,7 +6537,8 @@ fn spinner(c: &SchemeColors, g: &Generation) -> SpinnerWidget {
 /// (`defaults.disabled_text_color`), which a shortcut and a section's heading
 /// take too; icons at their size; marks, and no boxes, for checked items;
 /// separators in the default border colour (`menu.separator_color`:
-/// `defaults.border.color` where unstated); a submenu beside its item, with
+/// `defaults.border.color` where unstated) or their own
+/// ([`SchemeColors::menu_separator`]); a submenu beside its item, with
 /// its arrow. The line outside the panel's edge is the first layer of its
 /// shadow, the one inside it its rim where that was read.
 fn menu(
@@ -6461,7 +6611,7 @@ fn menu(
         .build();
     let separator = RuleBuilder::new(PartStyle::default())
         .base([
-            fill(c.border),
+            fill(c.menu_separator.unwrap_or(c.border)),
             PartProp::MinSize([None, Some(MENU_SEPARATOR_WIDTH)]),
             PartProp::Margin(Edges::symmetric(
                 MENU_SEPARATOR_MARGIN,
@@ -6533,7 +6683,13 @@ fn menu_bar(c: &SchemeColors) -> MenuBarWidget {
 /// `active_text_color` `defaults.text_color` where unstated).
 /// The selected tab's line where it was read ([`SchemeColors::tab_selected_edge`]);
 /// 0.7.2 states no outline, corners, shadow or indicator.
-fn tab(c: &SchemeColors, g: &Generation, roles: &ColorRoles, typography: &Typography) -> TabWidget {
+fn tab(
+    c: &SchemeColors,
+    g: &Generation,
+    paints: &AccentPaints,
+    roles: &ColorRoles,
+    typography: &Typography,
+) -> TabWidget {
     let bar = RuleBuilder::new(PartStyle::default())
         .base([PartProp::Fill(Paint::None)])
         .build();
@@ -6575,6 +6731,14 @@ fn tab(c: &SchemeColors, g: &Generation, roles: &ColorRoles, typography: &Typogr
                 .map(|_| RuleSelector::on(WidgetState::SELECTED)),
             c.tab_selected_edge
                 .map(|edge| edge.stroke(1.0, StrokeAlign::Outside)),
+        )
+        // Under Increase Contrast, the line of what holds the accent.
+        .rules(
+            paints
+                .edge
+                .filter(|_| g.tab_selected_on_accent)
+                .map(|_| RuleSelector::on(WidgetState::SELECTED)),
+            [paints.contrast_stroke()],
         )
         .build();
     // Hovered and pressed, the label as at rest: the hovered tab differs from its normal capture
@@ -6837,10 +7001,7 @@ fn toolbar(
             PartProp::MinSize([None, Some(g.toolbar_button_min_height)]),
             rest_fill.clone(),
         ])
-        .base(
-            c.toolbar_button_edge
-                .map(|edge| edge.stroke(1.0, StrokeAlign::Outside)),
-        )
+        .base(c.toolbar_button_edge.map(ControlEdge::stroke))
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(c.toolbar_button_hover)],
@@ -6935,7 +7096,8 @@ fn popover(
 }
 
 /// The switch: a track of exact sizes and corners with no outline (0.7.2's
-/// track outlines unset: "`None` draws no outline"), off in its fill,
+/// track outlines unset: "`None` draws no outline") but Increase Contrast's
+/// ([`ContrastEdges::switch`]), off in its fill,
 /// `macos-monterey`'s hovered off fill, on in the accent's fill
 /// ([`AccentPaints::switch`]), whether hovered or not, pressed and disabled
 /// in its own; disabled, off in its fill; a knob of an exact diameter, on and off (0.7.2:
@@ -6951,9 +7113,13 @@ fn switch(
     typography: &Typography,
 ) -> SwitchWidget {
     let size = [Some(g.switch_track_width), Some(g.switch_track_height)];
+    let no_stroke = PartProp::Stroke(Stroke::None);
+    let edge = c.contrast_edges.switch;
     let track = RuleBuilder::new(PartStyle::default()).base([
         fill(c.switch_unchecked),
-        PartProp::Stroke(Stroke::None),
+        edge.map_or(no_stroke.clone(), |edge| {
+            edge.stroke(1.0, StrokeAlign::Inside)
+        }),
         PartProp::Corners(Corners::uniform(g.switch_track_radius)),
         PartProp::MinSize(size),
         PartProp::MaxSize(size),
@@ -6986,7 +7152,7 @@ fn switch(
         )
         .rule(
             RuleSelector::on(WidgetState::CHECKED),
-            [painted(&paints.switch)],
+            std::iter::once(painted(&paints.switch)).chain(edge.map(|_| paints.contrast_stroke())),
         )
         .rule(
             RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED)
@@ -6995,7 +7161,7 @@ fn switch(
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
-            [fill(c.switch_disabled_unchecked)],
+            std::iter::once(fill(c.switch_disabled_unchecked)).chain(edge.map(|_| no_stroke)),
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED | WidgetState::CHECKED),
@@ -7097,7 +7263,7 @@ fn dialog(
     let mut panel = PartStyle::default();
     for prop in [
         fill(roles.dialog.background.unwrap_or(c.dialog_background)),
-        shadows(Some(c.window_shadow)),
+        shadows(Some(c.dialog_shadow.unwrap_or(c.window_shadow))),
         PartProp::Corners(Corners::uniform(g.dialog_corner_radius)),
         PartProp::MinSize([Some(DIALOG_MIN_WIDTH), None]),
         PartProp::Padding(Edges::new(
@@ -7199,8 +7365,10 @@ fn combo_box(
     };
     // No stroke, its shadow alone, the push button's: the same pixels lie outside the two bezels
     // on macOS 15 (measured, macos.md 25, 43; os-probe run 45198750893, `*.normal.{popup,push}`
-    // `edge_*`), and on macOS 26 the pop-up's edge pixels are its fill (the same run).
-    let stroke = PartProp::Stroke(Stroke::None);
+    // `edge_*`), and on macOS 26 the pop-up's edge pixels are its fill (the same run). Under
+    // Increase Contrast, the line of [`ContrastEdges::control`].
+    let edge = c.contrast_edges.control;
+    let stroke = edge.map_or(PartProp::Stroke(Stroke::None), ControlEdge::stroke);
     // Hovered and pressed, the edge as at rest: the hovered pop-up differs from its normal
     // capture in 0 pixels, the highlighted one's edge pixels are the rest ones (macOS 15), the
     // pressed one's uncovered edge is its fill (macOS 26) (os-probe runs 45198750893 and
@@ -7248,10 +7416,12 @@ fn combo_box(
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
-            std::iter::once(fill(c.combo_disabled)).chain(
-                c.button_shadow
-                    .map(|layers| shadows(Some(disabled_shadow(layers)))),
-            ),
+            std::iter::once(fill(c.combo_disabled))
+                .chain(
+                    c.button_shadow
+                        .map(|layers| shadows(Some(disabled_shadow(layers)))),
+                )
+                .chain(edge.map(ControlEdge::disabled_stroke)),
         )
         .build();
     // Hovered, the label as at rest (`*.hovered.popup` differs in 0 pixels, the same runs);
@@ -7489,7 +7659,8 @@ fn segmented_control(
             RuleSelector::on(WidgetState::SELECTED),
             selected
                 .into_iter()
-                .chain(c.segment_shadow.map(|layers| shadows(Some(layers)))),
+                .chain(c.segment_shadow.map(|layers| shadows(Some(layers))))
+                .chain(paints.edge.map(|_| paints.contrast_stroke())),
         )
         .rule(
             RuleSelector::on(WidgetState::SELECTED | WidgetState::PRESSED)
