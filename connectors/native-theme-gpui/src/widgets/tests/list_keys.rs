@@ -811,7 +811,7 @@ fn macoss_wait_ends_at_a_scroll(base: &mut TestAppContext) {
     });
     let down = click_half_row(cx, &list);
     let at = centre(bounds(cx, VIEW));
-    cx.simulate_event(gpui::ScrollWheelEvent {
+    cx.simulate_event(gpui::ScrollEvent {
         position: at,
         delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-20.))),
         ..Default::default()

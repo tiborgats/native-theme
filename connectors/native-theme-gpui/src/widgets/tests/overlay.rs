@@ -1455,7 +1455,7 @@ fn a_dialog_is_at_most_as_high_as_stated(cx: &mut TestAppContext) {
 /// shows behind the buttons.
 #[gpui::test]
 fn a_dialogs_buttons_lie_on_their_rows_fill(cx: &mut TestAppContext) {
-    use native_theme::{Color, DialogPatch, Paint, PartPatch, ThemePatch};
+    use native_theme::{Color, DialogPatch, Paint, PartPatch, ThemePatch, WidgetPatchMap};
     let ink = Color::rgb(1.0, 0.0, 1.0);
     let row = PartPatch::new().fill(Paint::Solid(ink));
     for least in [None, Some(400.)] {
@@ -1463,7 +1463,8 @@ fn a_dialogs_buttons_lie_on_their_rows_fill(cx: &mut TestAppContext) {
             let mut r = preset_resolved(Preset::Windows11, &ThemeContext::light());
             if stated {
                 let dialog = DialogPatch::new().button_row(row.clone());
-                r.apply_patch(&ThemePatch::new().dialog(dialog));
+                let rules = WidgetPatchMap::new().dialog(dialog);
+                r.apply_patch(&ThemePatch::new().widget_rules(rules));
                 r.dialog.panel.min_size[1] = least;
             }
             let (mut cx, _) = themed(cx, &r);

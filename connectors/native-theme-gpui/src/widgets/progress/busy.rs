@@ -104,14 +104,11 @@ impl Busy {
         };
         let clear = gpui::transparent_black();
         let frame = || PartFrame::new(track, "progress_bar.track(INDETERMINATE).stroke.color");
-        let under = frame()?.filled([*colour; 3]);
+        let under = frame()?.filled([*colour; 3], |own| own);
         Ok(if self.fill.stated.contains(PartStated::STROKE) {
             [Some(under), None]
         } else {
-            [
-                Some(under.lined(|_| clear)),
-                Some(frame()?.filled([clear; 3])),
-            ]
+            [Some(under.lined(|_| clear)), Some(frame()?.line_only())]
         })
     }
 

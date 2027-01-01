@@ -1155,7 +1155,7 @@ impl Element for PartFrame {
             look.sides = line.sides;
             look.align = line.align;
         }
-        let mut looks = match &self.passes {
+        let looks = match &self.passes {
             Some(passes) => {
                 let pointer = self.pointer(picked, window);
                 let clocks = colours.0.as_ref().map(|(_, clocks)| clocks);
@@ -1165,7 +1165,7 @@ impl Element for PartFrame {
         };
         let mask = sized::mask(bounds, self.size, window);
         let bounds = sized::painted(bounds, self.size, window);
-        let looks: Vec<Look> = looks.into_iter().map(|l| l.sized(self.size)).collect();
+        let mut looks: Vec<Look> = looks.into_iter().map(|l| l.sized(self.size)).collect();
         let (bounds, top) = match self.within.as_ref().and_then(|within| within()) {
             Some((outer, radius)) => RoundTop::of(bounds, outer, radius, window),
             None => (bounds, None),

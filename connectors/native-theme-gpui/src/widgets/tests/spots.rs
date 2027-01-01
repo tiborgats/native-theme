@@ -7,6 +7,7 @@
 
 use std::sync::Arc;
 
+use gpui_component::Selectable as _;
 use gpui_component::searchable_list::SearchableVec;
 use native_theme::{
     Color, ComboBoxRule, Direction, Edges, ExpanderRule, ListRule, MarkShape, Paint, PartPatch,
@@ -321,7 +322,8 @@ fn a_separator_is_stated_by_its_neighbours(cx: &mut TestAppContext) {
         let mut app = cx.clone();
         let cx = three_segments(&mut app, &r, (selected, false), 1.0);
         assert_eq!(ink_boxes(cx).len(), lines, "{selected} chosen");
-        cx.simulate_mouse_move(bounds(cx, "two").center(), None, Modifiers::default());
+        let two = bounds(cx, "two").center();
+        cx.simulate_mouse_move(two, None, Modifiers::default());
         settle(cx);
         repaint(cx);
         assert!(ink_boxes(cx).is_empty(), "none beside a hovered segment");

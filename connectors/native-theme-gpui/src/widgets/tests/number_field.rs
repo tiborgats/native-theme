@@ -600,7 +600,7 @@ fn windowss(r: &mut native_theme::ResolvedTheme) {
 }
 
 /// A key's press, held down already where `held`.
-fn down(cx: &mut VisualTestContext, key: &str, held: bool) {
+fn down(cx: &mut VisualTestContext, key: &'static str, held: bool) {
     let keystroke = gpui::Keystroke::parse(key).expect("a key");
     cx.simulate_event(gpui::KeyDownEvent {
         keystroke,
@@ -609,7 +609,7 @@ fn down(cx: &mut VisualTestContext, key: &str, held: bool) {
     });
 }
 
-fn let_go(cx: &mut VisualTestContext, key: &str) {
+fn let_go(cx: &mut VisualTestContext, key: &'static str) {
     let keystroke = gpui::Keystroke::parse(key).expect("a key");
     cx.simulate_event(gpui::KeyUpEvent { keystroke });
     redraw(cx);

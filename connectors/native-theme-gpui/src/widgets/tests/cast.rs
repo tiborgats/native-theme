@@ -1,6 +1,7 @@
 //! The shadow a surface casts where its theme states none, under a surface
 //! seen through: it lies outside the surface alone.
 
+use gpui::size;
 use native_theme::{Color, Paint, PartStated, ShadowLayer};
 
 use super::*;
