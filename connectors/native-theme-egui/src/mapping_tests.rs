@@ -213,10 +213,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 569, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 577, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1221,
+        1229,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -539,7 +539,7 @@ fn verdict_totals_match_the_specification() {
         [8, 76, 53, 94],
         [15, 150, 46, 94],
         [3, 87, 63, 80],
-        [5, 38, 46, 69],
+        [5, 38, 54, 69],
         [0, 98, 39, 50],
     ];
     assert_eq!(expected.len(), GROUPS.len());
@@ -1680,13 +1680,21 @@ const MODEL_ONLY: &[&str] = &[
     "scrollbar.thumb(NONE).stroke.color",
     "scrollbar.thumb(NONE).stroke.width",
     "scrollbar.thumb(NONE).transition",
+    "scrollbar.thumb(NONE; orientation=Horizontal).margin.left",
+    "scrollbar.thumb(NONE; orientation=Horizontal).margin.right",
+    "scrollbar.thumb(NONE; orientation=Vertical).margin.bottom",
+    "scrollbar.thumb(NONE; orientation=Vertical).margin.top",
     "scrollbar.thumb(UNFOCUSED_VIEW).stroke.color",
     "scrollbar.track(NONE; orientation=Horizontal).margin.left",
     "scrollbar.track(NONE; orientation=Horizontal).margin.right",
+    "scrollbar.track(NONE; orientation=Horizontal).padding.left",
+    "scrollbar.track(NONE; orientation=Horizontal).padding.right",
     "scrollbar.track(NONE; orientation=Horizontal).stroke.color",
     "scrollbar.track(NONE; orientation=Horizontal).stroke.width",
     "scrollbar.track(NONE; orientation=Vertical).margin.bottom",
     "scrollbar.track(NONE; orientation=Vertical).margin.top",
+    "scrollbar.track(NONE; orientation=Vertical).padding.bottom",
+    "scrollbar.track(NONE; orientation=Vertical).padding.top",
     "scrollbar.track(NONE; orientation=Vertical).stroke.color",
     "scrollbar.track(NONE; orientation=Vertical).stroke.width",
     "segmented_control.label(DISABLED).color",

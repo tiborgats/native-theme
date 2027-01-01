@@ -6,7 +6,6 @@ use crate::own_progress::OwnProgress;
 use crate::own_slider::{OwnSliders, number_on_pixels};
 use crate::plugin::{FieldKeys, ScopeLook, capped, record_scope, window_active};
 use crate::popups::{register_entrance, register_popup};
-use crate::scroll::ScrollBars;
 use crate::style::egui_preset;
 use crate::{Role, RoleVariant, Surface, ThemeAtlas};
 
@@ -180,8 +179,13 @@ pub trait NativeThemeUiExt: sealed::Sealed {
     /// `scrollbar.thumb`'s fill and line at the state it is in, `focused` whether the view in
     /// `area` has the focus, whose handle is another on KDE (`UNFOCUSED_VIEW` in a view without
     /// it, and in a window that is not active). The handle's colours fade as the theme states.
-    /// Its place, its length and its input are egui's; a bar laid over the content takes a press
-    /// on all of the width it is drawn in.
+    /// The groove ends `scrollbar.track`'s margin inside the view's ends, the handle runs its
+    /// padding inside the groove's and is drawn `scrollbar.thumb`'s margin shorter at each of its
+    /// own. Its input is egui's, which runs it in the same range from the second pass on, by
+    /// `ScrollArea::scroll_bar_rect`; an `area` that has a rectangle of its own there keeps that,
+    /// where it has had it since it was first shown. A bar laid over the content takes a press on
+    /// all of the width it is drawn in, and a handle with no way to go, in a very short view,
+    /// leaves the offset where it is.
     ///
     /// The contents keep this `Ui`'s own style, and the focus ring round a widget in them its
     /// corners; they fade out at an edge and move on after a drag as this `Ui`'s
@@ -331,13 +335,10 @@ impl NativeThemeUiExt for egui::Ui {
         }
         // not `native_scope`: its record would give the contents' focus ring the bar's corners
         self.scope_builder(egui::UiBuilder::new().style(style), |ui| {
-            let bars = ScrollBars::begin(ui);
-            let out = area.show(ui, |ui| {
+            crate::scroll::along::show(ui, area, focused, |ui| {
                 ui.set_style(caller);
                 add_contents(ui)
-            });
-            bars.of(out.id).paint(ui, out.inner_rect, focused);
-            out
+            })
         })
         .inner
     }

@@ -5,7 +5,7 @@ use super::*;
 
 /// A view of `preset` whose content goes on below it, or beside it where `horizontal`, its bar
 /// shown by egui's own rule.
-fn view_of(preset: Preset, horizontal: bool) -> (ResolvedTheme, View) {
+pub(super) fn view_of(preset: Preset, horizontal: bool) -> (ResolvedTheme, View) {
     let mut r = Theme::preset(preset).resolve(&ThemeContext::light());
     r.scrollbar.reveal = None;
     let view = View {
@@ -55,7 +55,7 @@ fn shown(view: &mut View, horizontal: bool, ms: f64, events: Vec<Event>) -> Show
 }
 
 /// The bar a second after the pointer went to `pos`.
-fn settled(view: &mut View, horizontal: bool, ms: f64, pos: Pos2) -> Shown {
+pub(super) fn settled(view: &mut View, horizontal: bool, ms: f64, pos: Pos2) -> Shown {
     view.pass(ms, to(pos));
     for n in 1..10 {
         view.pass(ms + 100.0 * f64::from(n), vec![]);
@@ -175,7 +175,7 @@ fn a_floating_bar_is_as_wide_as_the_theme_states_at_rest_and_under_the_pointer()
 }
 
 /// `preset` resolved in `direction` with the patch `patch`.
-fn patched(preset: Preset, patch: &str, direction: Direction) -> ResolvedTheme {
+pub(super) fn patched(preset: Preset, patch: &str, direction: Direction) -> ResolvedTheme {
     let patch = native_theme::ThemePatch::from_toml(patch).unwrap();
     let theme = Theme::preset(preset).with_patch(patch);
     theme.resolve(&ThemeContext::light().with_direction(direction))
@@ -218,9 +218,32 @@ fn a_floating_handle_stands_at_its_stated_margin() {
     }
 }
 
+/// What `r` states at the two ends of a bar: the groove's margin, its padding and the handle's
+/// margin.
+pub(super) fn ends_of(r: &ResolvedTheme, horizontal: bool) -> [(f32, f32); 3] {
+    let (orientation, ends): (_, fn(&native_theme::Edges) -> (f32, f32)) = if horizontal {
+        (Orientation::Horizontal, |edges| (edges.left, edges.right))
+    } else {
+        (Orientation::Vertical, |edges| (edges.top, edges.bottom))
+    };
+    let query = StyleQuery::new(S::NONE).orientation(orientation);
+    let (track, thumb) = (r.scrollbar.track(query), r.scrollbar.thumb(query));
+    [
+        ends(&track.margin),
+        ends(&track.padding),
+        ends(&thumb.margin),
+    ]
+}
+
+/// What the handle of a bar runs in, in a view 200 long: from and to, both from its start.
+pub(super) fn run_of(r: &ResolvedTheme, horizontal: bool) -> (f32, f32) {
+    let [groove, run, _] = ends_of(r, horizontal);
+    (groove.0 + run.0, 200.0 - groove.1 - run.1)
+}
+
 /// The groove and the handle of the one bar of `shapes`, along it: from and to, both from the start
 /// of the view.
-fn along(shapes: &[egui::epaint::ClippedShape], horizontal: bool) -> [(f32, f32); 2] {
+pub(super) fn along(shapes: &[egui::epaint::ClippedShape], horizontal: bool) -> [(f32, f32); 2] {
     let ends = |shape: &Shape| {
         let boxes = match shape {
             Shape::Vec(shapes) => shapes.clone(),
@@ -269,26 +292,27 @@ fn a_groove_ends_at_its_stated_margins_and_the_handle_runs_within_it() {
             view.ctx = installed(&r);
             let at = format!("{preset:?}, horizontal {horizontal}, {start}");
             let near = |a: f32, b: f32| (a - b).abs() <= 0.51;
+            let [_, _, own] = ends_of(&r, horizontal);
+            let (first, last) = run_of(&r, horizontal);
             // the view's 200 of 600, or the theme's least length
-            let room = 200.0 - start - end;
-            let long = (room / 3.0).max(r.scrollbar.min_thumb_length);
+            let long = ((last - first) / 3.0).max(r.scrollbar.min_thumb_length);
 
             for n in 0..10 {
                 view.pass(100.0 * f64::from(n), to(VIEW.center()));
             }
             let [groove, handle] = along(&view.pass(1500.0, vec![]), horizontal);
             assert!(close(groove, (start, 200.0 - end)), "{at}: {groove:?}");
-            assert!(near(handle.0, start), "{at}: {handle:?}");
-            assert!(near(handle.1, start + long), "{at}: {handle:?}");
+            assert!(near(handle.0, first + own.0), "{at}: {handle:?}");
+            assert!(near(handle.1, first + long - own.1), "{at}: {handle:?}");
 
-            let last = if horizontal {
-                pos2(VIEW.right() - 1.0, VIEW.bottom() - 2.0)
+            let on = if horizontal {
+                pos2(VIEW.left() + last - 1.0, VIEW.bottom() - 2.0)
             } else {
-                pos2(VIEW.right() - 2.0, VIEW.bottom() - 1.0)
+                pos2(VIEW.right() - 2.0, VIEW.top() + last - 1.0)
             };
-            view.pass(2000.0, to(last));
-            view.pass(2010.0, button(last, true));
-            view.pass(2020.0, button(last, false));
+            view.pass(2000.0, to(on));
+            view.pass(2010.0, button(on, true));
+            view.pass(2020.0, button(on, false));
             view.pass(2030.0, vec![]);
             let most = if horizontal {
                 view.offset.x
@@ -297,8 +321,8 @@ fn a_groove_ends_at_its_stated_margins_and_the_handle_runs_within_it() {
             };
             assert!((most - 400.0).abs() < 0.01, "{at}: {:?}", view.offset);
             let [_, handle] = along(&view.pass(2040.0, vec![]), horizontal);
-            assert!(near(handle.1, 200.0 - end), "{at}, at the end: {handle:?}");
-            assert!(near(handle.0, 200.0 - end - long), "{at}: {handle:?}");
+            assert!(near(handle.1, last - own.1), "{at}, at the end: {handle:?}");
+            assert!(near(handle.0, last - long + own.0), "{at}: {handle:?}");
         }
     }
 }
@@ -455,8 +479,9 @@ fn a_press_at_the_very_edge_drags_a_floating_handle_from_where_it_was_taken() {
             view.pass(2030.0, to(edge + step));
             view.pass(2040.0, vec![]);
             // the view's 200 of 600, or the theme's least length
-            let handle = (200.0_f32 * 200.0 / 600.0).max(r.scrollbar.min_thumb_length);
-            let want = 40.0 * 400.0 / (200.0 - handle);
+            let (first, last) = run_of(&r, horizontal);
+            let handle = ((last - first) / 3.0).max(r.scrollbar.min_thumb_length);
+            let want = 40.0 * 400.0 / (last - first - handle);
             assert!(
                 (along(view.offset) - want).abs() < 0.5,
                 "{at}: {:?}, {want}",
@@ -472,14 +497,15 @@ fn a_press_at_the_very_edge_drags_a_floating_handle_from_where_it_was_taken() {
 /// answer to such a press. Without the code it moves nothing under adwaita.
 #[test]
 fn a_press_on_the_groove_at_the_very_edge_moves_a_floating_handle() {
-    let (_, mut view) = view_of(Preset::Adwaita, false);
+    let (r, mut view) = view_of(Preset::Adwaita, false);
     settled(&mut view, false, 0.0, VIEW.center());
     let groove = pos2(VIEW.right() - 1.0, VIEW.top() + 120.0);
     view.pass(2000.0, to(groove));
     view.pass(2010.0, button(groove, true));
     view.pass(2020.0, vec![]);
-    let handle = 200.0_f32 * 200.0 / 600.0;
-    let want = (120.0 - 0.5 * handle) * 400.0 / (200.0 - handle);
+    let (first, last) = run_of(&r, false);
+    let handle = (last - first) / 3.0;
+    let want = (120.0 - first - 0.5 * handle) * 400.0 / (last - first - handle);
     assert!((view.offset.y - want).abs() < 0.5, "{:?}", view.offset);
 }
 
@@ -534,7 +560,7 @@ fn a_floating_bars_groove_is_filled_as_the_theme_states_under_the_pointer() {
         let rest = groove_fill(&mut view, 2000.0, vec![]);
         assert_eq!(rest.a(), 0, "{preset:?}, at rest");
         // beside the handle, near the bar's far end
-        let on = pos2(VIEW.right() - 5.0, VIEW.bottom() - 5.0);
+        let on = pos2(VIEW.right() - 5.0, VIEW.bottom() - 20.0);
         groove_fill(&mut view, 2010.0, to(on));
         if preset == Preset::Adwaita {
             let half = groove_fill(&mut view, 2110.0, vec![]);

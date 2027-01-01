@@ -380,7 +380,10 @@ still moves the inner one is used up there. A widget that shows its
 `ScrollArea` itself, as `egui_extras`' table does, takes `ScrollBars::begin(ui)`
 before it and `.paint(ui, view, focused)` after it, in the same `Ui`, whose
 `spacing.scroll` is another in between; a popup egui lays such an area in
-itself, as its `ComboBox` does, takes `ScrollBars::popup_style`.
+itself, as its `ComboBox` does, takes `ScrollBars::popup_style`. There
+egui runs the handle along the whole view, and a handle dragged from the one
+end to the other leaves the pointer by as much as the groove's margin and
+padding at both ends are together, 6 points under macos-tahoe.
 
 The handle stands as far from the view's edge as its margin on that side states
 in the bar's state (windows-11's 3, adwaita's 4 at rest and 8 under the
@@ -389,9 +392,15 @@ where egui still keeps the bar at the right, and the bottom one of a horizontal
 bar. Where the theme states none it is in the middle of the bar, or of what the
 groove's lines leave of it (kde-breeze's). The painted groove ends as far inside
 the ends of the view as `scrollbar.track`'s margin there states (macos-tahoe's
-3), the handle running within it; egui still takes the pointer over the view's
-whole length, so a held handle may lie that much off the pointer at most, and a
-press on the last of those points of a handle brings its middle there.
+3), and the handle runs from its one end to the other, or as far inside them as
+the track's padding there states. The handle's own margin at its two ends is
+room it is not drawn in: its length, the view's share of what it runs in and
+`scrollbar.min_thumb_length` at least, has that in it, and a press there takes
+the handle. `native_scroll` has egui run the handle in the same range
+(`ScrollArea::scroll_bar_rect`), so it stays under the pointer that holds it; an
+area that has a rectangle of its own there keeps that, where it has had it since
+it was first shown. In a view so short that the handle has no way to go a press
+or a drag on it leaves the offset where it is.
 
 The shadow layers the handle states in its state lie round it: the line of one
 point outside macOS 15's and adwaita's.
@@ -1063,8 +1072,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   either the strip is the handle's under the pointer, also while the handle is
   narrower: adwaita's, 8 to 16 from the view's edge, begins beside its handle at
   rest. As everywhere, egui gives a press within its `interact_radius` (5) of a
-  bar to the bar where nothing else lies under it. A theme whose wheel stays in
-  a view at its end is reported as a `Note::Unmapped`.
+  bar to the bar where nothing else lies under it. In a view that shows its
+  `ScrollArea` itself (`ScrollBars`, `egui_extras`' table with it) egui runs the
+  handle along the whole view, not within the groove's ends. A theme whose wheel
+  stays in a view at its end is reported as a `Note::Unmapped`.
 - **The mark on a splitter's line:** egui's panel paints its line alone, so
   `splitter.grip` is drawn by a call of its own, `splitter_grip`, after the
   panel and what lies beside it are shown. It follows the pointer at once,

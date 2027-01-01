@@ -6181,6 +6181,26 @@ verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: as scrollbar.thumb(NONE; orientation=Vertical).margin.right, of the horizontal bar, drawn by `native_scroll` and `ScrollBars`; egui has one margin for both, the vertical bar's"
 tested_by = "T18(i)"
 
+["scrollbar.thumb(NONE; orientation=Vertical).margin.top"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: how far below the upper end of its length, which the view's share and scrollbar.min_thumb_length count it in, the handle is drawn, by `native_scroll` and `ScrollBars`; a press there is on the handle; unstated, at its end"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(NONE; orientation=Vertical).margin.bottom"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.thumb(NONE; orientation=Vertical).margin.top, at the handle's lower end"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(NONE; orientation=Horizontal).margin.left"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.thumb(NONE; orientation=Vertical).margin.top, at the left end of the horizontal bar's handle"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(NONE; orientation=Horizontal).margin.right"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.thumb(NONE; orientation=Vertical).margin.top, at the right end of the horizontal bar's handle"
+tested_by = "T18(i)"
+
 ["scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).margin.right"]
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: how far the handle of a bar laid over the content stands from the view's edge with the pointer on it, drawn by `native_scroll` and `ScrollBars` on its way there as the bar widens, and written to spacing.scroll.bar_outer_margin, the rest of its room to bar_inner_margin"
@@ -6343,7 +6363,7 @@ sinks   = [
 
 ["scrollbar.track(NONE; orientation=Vertical).margin.top"]
 verdict   = "derived"
-note      = "a home of the 0.8.0 model alone: how far below the view's upper end the painted groove begins, its handle running within it, drawn by `native_scroll` and `ScrollBars`; unstated, at the view's end, as egui's; egui senses the bar over the whole length of the view"
+note      = "a home of the 0.8.0 model alone: how far below the view's upper end the painted groove begins, its handle running within it, drawn by `native_scroll` and `ScrollBars`; unstated, at the view's end, as egui's; `native_scroll` has egui run the handle there too (ScrollArea::scroll_bar_rect), under `ScrollBars` egui runs it along the whole view"
 tested_by = "T18(i)"
 
 ["scrollbar.track(NONE; orientation=Vertical).margin.bottom"]
@@ -6359,6 +6379,26 @@ tested_by = "T18(i)"
 ["scrollbar.track(NONE; orientation=Horizontal).margin.right"]
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: as scrollbar.track(NONE; orientation=Vertical).margin.top, of the horizontal bar at the view's right end"
+tested_by = "T18(i)"
+
+["scrollbar.track(NONE; orientation=Vertical).padding.top"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: how far below the groove's upper end the handle's way begins, drawn by `native_scroll` and `ScrollBars` and in `native_scroll` run by egui there; a press in it is one on the bar; unstated, at the groove's end"
+tested_by = "T18(i)"
+
+["scrollbar.track(NONE; orientation=Vertical).padding.bottom"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.track(NONE; orientation=Vertical).padding.top, at the groove's lower end"
+tested_by = "T18(i)"
+
+["scrollbar.track(NONE; orientation=Horizontal).padding.left"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.track(NONE; orientation=Vertical).padding.top, of the horizontal bar at the groove's left end"
+tested_by = "T18(i)"
+
+["scrollbar.track(NONE; orientation=Horizontal).padding.right"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.track(NONE; orientation=Vertical).padding.top, of the horizontal bar at the groove's right end"
 tested_by = "T18(i)"
 
 ["scrollbar.track(NONE; orientation=Horizontal).stroke.color"]

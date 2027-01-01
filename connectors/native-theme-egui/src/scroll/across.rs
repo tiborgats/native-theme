@@ -89,8 +89,9 @@ impl Across {
         Some(widest)
     }
 
-    /// `bar`'s state in this pass and how it is drawn across, `handle` egui's rectangle of its
-    /// handle; `None` where the theme states not both widths. The pointer is on the bar where it
+    /// `bar`'s state in this pass and how it is drawn across, `handle` its handle and `strip` the
+    /// bar at its widest, both where they lie along it; `None` where the theme states not both
+    /// widths. The pointer is on the bar where it
     /// is on what the last pass drew of it, where egui takes a press too ([`Bar::sensed_in`]), so
     /// a bar that widens under it stays. The widths
     /// change as the handle does, by its transition, at once where it states its fades, none of
@@ -100,14 +101,14 @@ impl Across {
         bar: &Bar,
         ui: &Ui,
         r: &ResolvedTheme,
-        handle: Rect,
+        (handle, strip): (Rect, Rect),
         focused: bool,
     ) -> Option<(WidgetState, Self)> {
         let rest = Self::of(bar.orientation, r, WidgetState::NONE)?;
         let key = bar.id.with("native_theme_scroll_across");
         let last = ui.data(|data| data.get_temp::<Self>(key)).unwrap_or(rest);
         let on = last.handle_of(bar, ui, handle);
-        let whole = bar.senses(last.groove_of(bar, ui, bar.strip));
+        let whole = bar.senses(last.groove_of(bar, ui, strip));
         let state = bar.state(ui, on, whole, focused);
         let goes = Self::of(bar.orientation, r, state)?;
         let ctx = ui.ctx();

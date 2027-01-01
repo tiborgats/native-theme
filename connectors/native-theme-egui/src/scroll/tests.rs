@@ -19,6 +19,7 @@ use super::{ScrollBars, bar_pressed, scroll_bar_focuses_view};
 use crate::{NativeThemeUiExt as _, Role, RoleVariant};
 
 mod across;
+mod along;
 mod painted;
 mod reveal;
 
@@ -409,8 +410,8 @@ fn a_press_on_the_bar_focuses_the_view() {
     }
 }
 
-/// In a view shorter than the theme's least handle the handle is longer than the bar, and still
-/// the theme's.
+/// In a view shorter than the theme's least handle egui's first one is longer than the bar, and
+/// still drawn as the theme's.
 #[test]
 fn a_handle_longer_than_its_bar_is_the_themes() {
     let r = kde(&ThemeContext::light());
