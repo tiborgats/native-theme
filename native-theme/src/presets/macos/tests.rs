@@ -1154,7 +1154,7 @@ fn at_text_scale_2_every_font_size_is_doubled() -> TestResult {
     Ok(())
 }
 
-/// The sheet fades in, on macOS 26 growing too (measured/macos.md A10); under
+/// The sheet fades in, on macOS 26 growing too (measured/macos.md R5); under
 /// Reduce Motion it comes in one frame (macos.md E49), and
 /// `MotionPreference::None` sets `DialogEntranceStyle::None` as well. The
 /// presets state no motion token.

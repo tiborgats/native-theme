@@ -778,7 +778,7 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `slider.thumb(PRESSED).fill`: #f0f0f0, at rest #ffffff (measured, os-probe runs 45198750893
     // and 45208260830, macOS 15, `*.pressed.slider_knob` `fill`)
     slider_thumb_pressed: Some(srgb8(0xf0f0_f0ff)),
-    // `slider.active_track(PRESSED).fill`: not read on macOS 15
+    // `slider.active_track(PRESSED).fill`: as at rest (measured, measured/macos-rows.md MAC-51.1)
     slider_fill_pressed: None,
     // `slider.disabled_fill_color`: platform-facts.md (§2.9): no value fill when disabled, the bar
     // black at alpha 7/255 on both sides of the knob (measured, os-probe run 40348854007,
@@ -1208,7 +1208,7 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `slider.thumb(PRESSED).fill`: white at alpha 158/255, at rest 128/255 (measured, os-probe
     // runs 45198750893 and 45208260830, macOS 15, `*.pressed.slider_knob` `fill`)
     slider_thumb_pressed: Some(srgb8(0xffff_ff9e)),
-    // `slider.active_track(PRESSED).fill`: not read on macOS 15
+    // `slider.active_track(PRESSED).fill`: as at rest (measured, measured/macos-rows.md MAC-51.1)
     slider_fill_pressed: None,
     // `slider.disabled_fill_color`: soft_option interactive state colors (platform-facts.md
     // section 2.9 macOS) platform-facts.md (§2.9): no value fill when disabled, the bar white at
@@ -2797,7 +2797,7 @@ const MONTEREY: Generation = Generation {
     // `dialog.icon_size`: 64 (measured, macos.md 28, measured/macos-rows.md MAC-1.1)
     dialog_icon_size: 64.0,
     // `dialog.button_order`: platform-facts.md (§2.22): the default button rightmost (measured,
-    // macos.md 91, measured/macos-rows.md F2D-2.1)
+    // macos.md 92, measured/macos-rows.md F2D-2.1)
     dialog_button_order: DialogButtonOrder::PrimaryRight,
     // `dialog.title_font.size`: platform-facts.md (§2.22): the emphasized system font, 13pt Bold
     alert_title_size_pt: 13.0,
@@ -5370,7 +5370,7 @@ fn progress_bar(c: &SchemeColors, g: &Generation, roles: &ColorRoles) -> Progres
             fill(c.progress_bar_track),
             PartProp::Stroke(Stroke::None),
             // `progress_bar.track.corners`: half the height, 3 and 4 (measured,
-            // measured/macos-rows.md CONTROLS-1.4, 1.5)
+            // measured/macos-rows.md MAC-CTL-9.1, 9.2)
             PartProp::Corners(Corners::uniform(g.progress_bar_track_height / 2.0)),
             PartProp::Padding(Edges::symmetric(
                 g.progress_bar_padding_vertical,
@@ -5578,7 +5578,7 @@ fn menu_bar(c: &SchemeColors) -> MenuBarWidget {
 }
 
 /// The tab bar: the bar with no fill, the tabs standing on the window
-/// (measured, macos.md 84); a tab of a least height and padded, in the generation's
+/// (measured, macos.md 109); a tab of a least height and padded, in the generation's
 /// measured fill ([`SchemeColors::tab_fill`]), as at rest hovered, an
 /// unselected one pressed in its measured fill ([`SchemeColors::tab_pressed`]);
 /// the selected tab in its measured fill and label
@@ -5894,7 +5894,7 @@ fn toolbar(
 /// `status_bar.background_color` is `defaults.background_color` where
 /// unstated) with no line stated; its text in the UI font
 /// (`status_bar.font`: `defaults.font` where unstated). AppKit has no such
-/// control (macos.md 89), so it is synthesized.
+/// control (platform-facts.md §2.14), so it is synthesized.
 fn status_bar(c: &SchemeColors, typography: &Typography) -> StatusBarWidget {
     let mut bar = PartStyle::default();
     // `status_bar.bar` stroke unstated: platform-facts.md (§2.14) `border.padding_horizontal`:
@@ -6134,7 +6134,7 @@ fn dialog(
 /// `combo_box.font` is `defaults.font` where unstated), the disabled text
 /// when disabled (`combo_box.disabled_text_color`:
 /// `defaults.disabled_text_color` where unstated); the arrow's size. Its list
-/// is the `menu` (measured, measured/macos.md O8; measured/macos-rows.md
+/// is the `menu` (measured, measured/macos.md R15; measured/macos-rows.md
 /// MENUS-5.1).
 fn combo_box(
     c: &SchemeColors,
@@ -6433,7 +6433,7 @@ fn breadcrumb(roles: &ColorRoles) -> BreadcrumbWidget {
 }
 
 /// The disclosure group: no frame of its own, no line and no shadow
-/// (measured, macos.md 96); a
+/// (measured, macos.md 47); a
 /// header of a least height with no fill; its title in the UI font
 /// (`expander.font`: `defaults.font` where unstated); the arrow's size,
 /// colour, gap to the title and side, pressed in its measured colour where
@@ -6501,7 +6501,7 @@ fn expander(c: &SchemeColors, g: &Generation, typography: &Typography) -> Expand
         Some(g.expander_arrow_side),
         Some(EXPANDER_ARROW_GAP),
         None,
-        // `expander.frame_enabled` (macos.md 96)
+        // `expander.frame_enabled` (macos.md 47)
         Some(false),
     )
 }
