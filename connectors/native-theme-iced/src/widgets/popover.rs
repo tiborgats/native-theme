@@ -6,8 +6,9 @@ use iced_core::renderer;
 use iced_core::widget::{Operation, Tree, tree};
 use iced_core::{
     Clipboard, Element, Event, Length, Rectangle, Shell, Size, Theme, Vector, Widget, mouse,
-    overlay,
+    overlay, svg,
 };
+use iced_widget::tooltip::Position;
 use native_theme::ResolvedTheme;
 
 use super::appear::{Appear, Comings};
@@ -15,6 +16,10 @@ use super::boxes::boxed;
 use super::text_field::{state_mut, state_of};
 use crate::Mapped;
 use crate::opacity::{ink, with_opacity};
+
+mod arrow;
+
+use arrow::Arrow;
 
 #[cfg(test)]
 mod tests;
@@ -32,6 +37,9 @@ mod tests;
 /// fades out: iced draws nothing the view no longer holds, so a popover the
 /// application takes out of its view is gone at once.
 ///
+/// Told by [`Self::beside`] on which side of its anchor it stands, it draws
+/// the theme's arrow (`popover.arrow`) towards the anchor.
+///
 /// iced has no opacity for a group of widgets. The panel, the text in the
 /// colour it hands down and what this crate's widgets draw fade; a colour the
 /// application sets itself (`text(..).color(..)`) is there at once.
@@ -41,19 +49,25 @@ pub struct Popover<'a, Message, Renderer> {
     panel: Element<'a, Message, Theme, Renderer>,
     open: bool,
     comings: Comings,
+    /// The theme's arrow, where it states one.
+    arrow: Option<Arrow>,
+    /// The side of its anchor the panel stands on, where the application
+    /// names it, and where along its edge the arrow's tip is.
+    beside: Option<(Position, Option<f32>)>,
 }
 
 impl<'a, Message, Renderer> Popover<'a, Message, Renderer>
 where
     Message: 'a,
-    Renderer: iced_core::Renderer + 'a,
+    Renderer: svg::Renderer + 'a,
 {
     /// `content` in the popover of `r`, open.
     ///
     /// # Errors
     ///
-    /// [`crate::Unmapped`] where `popover.panel` states a value the painter
-    /// cannot draw ([`super::part_box`]).
+    /// [`crate::Unmapped`] where `popover.panel`, or the fill of an arrow
+    /// whose size the theme states, is one the painter cannot draw
+    /// ([`super::part_box`]).
     pub fn new(
         r: &ResolvedTheme,
         content: impl Into<Element<'a, Message, Theme, Renderer>>,
@@ -67,6 +81,8 @@ where
             )?,
             open: true,
             comings: Comings::popover(r),
+            arrow: Arrow::of(r)?,
+            beside: None,
         })
     }
 
@@ -75,6 +91,31 @@ where
     pub fn open(mut self, open: bool) -> Self {
         self.open = open;
         self
+    }
+
+    /// The side of its anchor the popover stands on, [`Position::Bottom`]
+    /// for one under it. Where the theme states a least width and a least
+    /// height for `popover.arrow`, the popover is then that height longer on
+    /// the side of the anchor, and the arrow, a triangle as wide at the panel
+    /// as that width, fills the room from the panel to the popover's edge,
+    /// which the application puts at the anchor's: in the arrow's fill, or
+    /// the panel's where it states none, and with no line. It points at
+    /// `along`, in logical pixels from the panel's left edge, or from its top
+    /// where the popover stands beside the anchor; from the middle where
+    /// `None`; the panel's round corners stay clear of it. A theme that
+    /// states no arrow, and [`Position::FollowCursor`], draw none and keep no
+    /// room.
+    #[must_use]
+    pub fn beside(mut self, position: Position, along: Option<f32>) -> Self {
+        self.beside = Some((position, along));
+        self
+    }
+
+    /// The arrow drawn, and where.
+    fn pointing(&self) -> Option<(Arrow, (Position, Option<f32>))> {
+        self.arrow
+            .zip(self.beside)
+            .filter(|(_, (position, _))| !matches!(position, Position::FollowCursor))
     }
 
     /// Whether the popover is there: open, or on its way out.
@@ -97,7 +138,7 @@ pub fn popover<'a, Message, Renderer>(
 ) -> Mapped<Element<'a, Message, Theme, Renderer>>
 where
     Message: 'a,
-    Renderer: iced_core::Renderer + 'a,
+    Renderer: svg::Renderer + 'a,
 {
     Popover::new(r, content).map(Element::from)
 }
@@ -105,7 +146,7 @@ where
 impl<'a, Message, Renderer> Widget<Message, Theme, Renderer> for Popover<'a, Message, Renderer>
 where
     Message: 'a,
-    Renderer: iced_core::Renderer + 'a,
+    Renderer: svg::Renderer + 'a,
 {
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<Appear>()
@@ -141,13 +182,22 @@ where
             tree.children = self.children();
             return layout::Node::new(Size::ZERO);
         }
-        match tree.children.first_mut() {
-            Some(child) => {
-                let panel = self.panel.as_widget_mut().layout(child, renderer, limits);
-                layout::Node::with_children(panel.size(), vec![panel])
-            }
-            None => layout::Node::new(Size::ZERO),
-        }
+        let pointing = self.pointing();
+        let Some(child) = tree.children.first_mut() else {
+            return layout::Node::new(Size::ZERO);
+        };
+        let panel = self.panel.as_widget_mut();
+        let Some((arrow, (position, _))) = pointing else {
+            let panel = panel.layout(child, renderer, limits);
+            return layout::Node::with_children(panel.size(), vec![panel]);
+        };
+        let room = arrow.room(position);
+        let panel = panel
+            .layout(child, renderer, &limits.shrink(room))
+            .translate(arrow.shift(position));
+        let size = panel.size();
+        let size = Size::new(size.width + room.width, size.height + room.height);
+        layout::Node::with_children(size, vec![panel])
     }
 
     fn operate(
@@ -226,6 +276,9 @@ where
             self.panel
                 .as_widget()
                 .draw(child, renderer, theme, &style, panel, cursor, viewport);
+            if let Some((arrow, at)) = self.pointing() {
+                arrow.draw(renderer, panel.bounds(), at, viewport);
+            }
         });
     }
 
@@ -269,7 +322,7 @@ impl<'a, Message, Renderer> From<Popover<'a, Message, Renderer>>
     for Element<'a, Message, Theme, Renderer>
 where
     Message: 'a,
-    Renderer: iced_core::Renderer + 'a,
+    Renderer: svg::Renderer + 'a,
 {
     fn from(popover: Popover<'a, Message, Renderer>) -> Self {
         Element::new(popover)

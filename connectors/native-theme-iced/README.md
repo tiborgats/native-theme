@@ -1210,7 +1210,10 @@ let controls: Column<'_, Message> = column![
   `popover.text`'s colour, fading in over the panel's transition and, where
   `Popover::open(false)` closes it, out over `popover.exit_transition`. While
   it fades out it takes no input; once gone it lays out as nothing. `popover`
-  is one always open. Where it stands is the application's.
+  is one always open. Where it stands is the application's;
+  `Popover::beside` names the side of its anchor it is on, and where the theme
+  states the size of `popover.arrow` the popover then points at the anchor with
+  it, a triangle in the panel's fill or its own.
 - `widgets::Tooltip` — a control and the text that explains it, in
   `tooltip.panel`'s box and `tooltip.text`, wrapped inside the panel's
   greatest width, on the side `iced`'s `tooltip::Position` names. It keeps the
