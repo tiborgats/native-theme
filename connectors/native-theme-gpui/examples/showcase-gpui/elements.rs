@@ -547,6 +547,22 @@ pub fn list_row_text(prefix: &str, ix: usize) -> Option<&'static str> {
         .flatten()
 }
 
+/// The titles of the Basic page's table header, as (the cell's element, the
+/// title's text box's).
+const TABLE_TITLE_TEXTS: [(&str, &str); 2] = [
+    ("basic.table.header.name", "basic.table.header.name.text"),
+    ("basic.table.header.size", "basic.table.header.size.text"),
+];
+
+/// The element of the list the title in the header cell `cell`, itself an
+/// element of the list, is, where it is one.
+pub fn table_title_text(cell: &str) -> Option<&'static str> {
+    TABLE_TITLE_TEXTS
+        .iter()
+        .find(|(id, _)| *id == cell)
+        .map(|(_, title)| *title)
+}
+
 /// A wrapper that records the bounds of the element it holds -- its border
 /// box, as gpui laid it out -- as the element `id` of the list. The wrapper
 /// is a plain box: where its parent does not stretch it, it takes the

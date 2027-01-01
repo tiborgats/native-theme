@@ -32205,6 +32205,45 @@ fn the_basic_list_labels_are_recorded_centred_down_their_rows(cx: &mut TestAppCo
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
+/// The titles of the Basic table's header are recorded for the layout dump
+/// as their text boxes, where gpui lays them: without it the dump holds the
+/// cells alone, and a title that stands elsewhere in its cell than in the
+/// other showcases is no difference.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_basic_table_titles_are_recorded_where_they_are_laid(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    let mut faults = Vec::new();
+    for preset in ["kde-breeze", "adwaita"] {
+        use_light_preset(&mut cx, &showcase, preset);
+        show(&mut cx, &showcase, Page::Basic);
+        draw(&mut cx);
+        for (cell_id, selector) in [
+            ("basic.table.header.name", "basic-table-table-head-0-text"),
+            ("basic.table.header.size", "basic-table-table-head-1-text"),
+        ] {
+            let laid = bounds_of(&mut cx, selector);
+            let drawn = read(&mut cx, &showcase, |this, cx| {
+                this.info_ui.read(cx).layout_drawn()
+            });
+            let title_id = format!("{cell_id}.text");
+            let (Some(cell), Some(title)) = (
+                drawn.get(cell_id).copied(),
+                drawn.get(title_id.as_str()).copied(),
+            ) else {
+                faults.push(format!("{preset}: {cell_id} or its title is not recorded"));
+                continue;
+            };
+            if title != laid || title.size.width >= cell.size.width {
+                faults.push(format!(
+                    "{preset}: {title_id} {title:?}, laid at {laid:?} in {cell:?}"
+                ));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
 /// The side panel's settings are padded by `layout.container_margin` where
 /// the installed 0.8.0 theme states no padding side of
 /// `sidebar.container(NONE)` (kde-breeze), and by the stated sides where a

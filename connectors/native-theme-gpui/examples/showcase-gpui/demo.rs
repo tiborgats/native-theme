@@ -16511,10 +16511,10 @@ impl<'a> TableLook<'a> {
 /// (platform-facts §2.15: the last section has none of its own, and the
 /// two half-width columns leave no space after it); the whole framed and
 /// filled by `native_theme_gpui::geometry::list`, inset by
-/// `list.container(NONE).padding`. The header, its two cells and every
-/// row report themselves. Without a 0.8.0 theme, or where it leaves a home
-/// the look needs without a value gpui can take, the Data page's
-/// declarative `Table`.
+/// `list.container(NONE).padding`. The header, its two cells, their titles'
+/// text boxes and every row report themselves. Without a 0.8.0 theme, or
+/// where it leaves a home the look needs without a value gpui can take, the
+/// Data page's declarative `Table`.
 pub(crate) fn files_table(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -16574,7 +16574,10 @@ pub(crate) fn files_table(
                         .children(
                             text_in(look.typography, spec.font, spec.font_home, content).map(
                                 |text| {
-                                    text.debug_selector(move || format!("{id}-{cell_id}-{ix}-text"))
+                                    let title = listed.and_then(elements::table_title_text);
+                                    text.relative()
+                                        .children(title.map(|title| elements::record(ui, title)))
+                                        .debug_selector(move || format!("{id}-{cell_id}-{ix}-text"))
                                 },
                             ),
                         )
