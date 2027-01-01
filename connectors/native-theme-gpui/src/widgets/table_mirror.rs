@@ -1834,6 +1834,43 @@ impl<S: TableSource> TableMirror<S> {
             .collect()
     }
 
+    /// Where the cells of component's column `laid` begin in a row of
+    /// `table`, `room` wide beside the strip of row headers, its columns
+    /// `widths` wide: one pinned at the row's start or end
+    /// (`TableState::col_fixed`) at that end however the others are scrolled,
+    /// as component lays them (`table/state.rs`,
+    /// `TableState::render_table_row`), any other scrolled with the rest.
+    fn laid_left(
+        table: &TableState<Self>,
+        laid: usize,
+        widths: &[f32],
+        room: f32,
+        cx: &App,
+    ) -> f32 {
+        let mirror = table.delegate();
+        let pinned = |side: ColumnFixed| {
+            (0..widths.len())
+                .filter(|&ix| table.col_fixed && mirror.column(ix, cx).fixed == Some(side))
+                .count()
+        };
+        let end = widths.len().saturating_sub(pinned(ColumnFixed::Right));
+        let before: f32 = widths.iter().take(laid).sum();
+        if laid < pinned(ColumnFixed::Left) {
+            before
+        } else if laid < end {
+            before + f32::from(table.horizontal_scroll_handle.offset().x)
+        } else {
+            // Past the others, which take what the pinned ones leave.
+            let others: f32 = widths
+                .iter()
+                .take(end)
+                .skip(pinned(ColumnFixed::Left))
+                .sum();
+            let all: f32 = widths.iter().sum();
+            before - others + (room - (all - others)).max(0.0)
+        }
+    }
+
     /// The cell at the top leading corner of `table`'s viewport, the room
     /// below the header past the strip of row headers, where a Shift press
     /// with no current cell starts its range (kde-more.md K1266): the row
@@ -2283,10 +2320,9 @@ impl<S: TableSource> TableMirror<S> {
     /// to left the menu ends at that point where the pointer was last seen
     /// near it ([`super::pointer_near`]). The cell's box is reckoned from
     /// the columns as laid and the rows' stated height, as the rows' places
-    /// are ([`super::table_parts::RowPlace`]); a column pinned at an end
-    /// (`TableState::col_fixed`) is reckoned where it would lie unpinned
-    /// (not handled). `None` while the body's scroll is borrowed, or with no
-    /// current cell before the place painted the table.
+    /// are ([`super::table_parts::RowPlace`]), a pinned column where it stands
+    /// ([`TableMirror::laid_left`]). `None` while the body's scroll is
+    /// borrowed, or with no current cell before the place painted the table.
     pub(super) fn key_menu(
         table: &TableState<Self>,
         window: &Window,
@@ -2304,15 +2340,12 @@ impl<S: TableSource> TableMirror<S> {
                 let top = f32::from(body.top() + down) + row as f32 * f32::from(high);
                 let widths = Self::laid_widths(table, cx);
                 let laid = mirror.column_at(col, cx);
-                let before: f32 = widths.iter().take(laid).sum();
                 let width = widths.get(laid).copied()?;
-                let lead = if mirror.rtl {
-                    0.0
-                } else {
-                    mirror.strip_in(window)
-                };
+                let strip = mirror.strip_in(window);
+                let lead = if mirror.rtl { 0.0 } else { strip };
                 let origin = f32::from(body.left()) + lead;
-                let left = origin + before + f32::from(table.horizontal_scroll_handle.offset().x);
+                let room = f32::from(body.size.width) - strip;
+                let left = origin + Self::laid_left(table, laid, &widths, room, cx);
                 super::cell_centre(
                     gpui::point(px(origin), body.top()),
                     Bounds::new(gpui::point(px(left), px(top)), gpui::size(px(width), high)),

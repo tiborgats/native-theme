@@ -2524,6 +2524,47 @@ fn right_to_left_a_column_pinned_at_the_start_stays_at_the_right(cx: &mut TestAp
     );
 }
 
+/// K1218 at a cell of a pinned column: the Menu key's point is the centre of
+/// the cell where it stands, however far the other columns are scrolled, in
+/// both directions; the point reckoned as if the column scrolled with them
+/// lies off it at one end at least.
+#[gpui::test]
+fn the_menu_key_opens_on_a_pinned_column_where_it_stands(cx: &mut TestAppContext) {
+    for rtl in [false, true] {
+        let held = Held::default();
+        let room = Room {
+            fixed: true,
+            rtl,
+            ..Room::placed(250.)
+        };
+        let mut app = cx.clone();
+        let cx = mirror_window(&mut app, room, held.clone());
+        redraw(cx);
+        focus_table(cx, &held);
+        let state = state_of(&held);
+        for start in [true, false] {
+            cx.update(|_, cx| {
+                let scroll = &state.read(cx).horizontal_scroll_handle;
+                let x = if start {
+                    px(0.)
+                } else {
+                    -scroll.max_offset().x
+                };
+                scroll.set_offset(point(x, px(0.)));
+            });
+            redraw(cx);
+            redraw(cx);
+            let cell = head(cx, 0);
+            let menu = cx
+                .update(|window, cx| TableMirror::key_menu(state.read(cx), window, cx))
+                .expect("a place");
+            assert_eq!(menu.item, Some((0, 0)), "precondition");
+            let off = f32::from(menu.at.x - cell.center().x).abs();
+            assert!(off <= 1.5, "rtl {rtl}, at the start {start}: {off} off");
+        }
+    }
+}
+
 /// Right to left, a column the source pins at the start in a table whose
 /// pinning the application turns off once the state is made
 /// (`TableState::col_fixed`) scrolls with the others, and the table opens
