@@ -26,7 +26,7 @@ use gpui_base::{
 use native_theme::{Orientation, PartStated, ResolvedTheme, StyleQuery, WidgetState};
 
 use super::dim::Dim;
-use super::frame::{Fading, or_filled, or_rounded};
+use super::frame::{Fading, or_filled, or_rounded, theme_shown};
 use super::{FrameLook, FrameParts, PartFrame, ThemeSource, WheelChain, finite, length};
 use crate::toolkit::base_layer::{UPSTREAM_THUMB_WIDTH, UPSTREAM_TRACK_WIDTH};
 use crate::{Mapped, fill_of};
@@ -90,8 +90,10 @@ const CORNER: &str = "native-scroll-bar-corner";
 /// whole.
 ///
 /// A press on the handle holds it, in a floating bar one beside it too, at
-/// any place across the bar; a press on the track moves the handle's
-/// middle to the press, as gpui-base's bar does. Where the theme states
+/// any place across the bar and, where the handle stands at an end of the
+/// track, in the track's margin there; a press on the track moves the handle's
+/// middle to the press, as gpui-base's bar does, and a handle as long as its
+/// track, which has nowhere to go, scrolls nothing. Where the theme states
 /// `scrollbar.interaction` `QScrollBar`, that press then holds it, as Qt's
 /// does (kde-more.md K345, K923: the handle jumps under the pointer), a
 /// press on the bar gives its view the focus (K212), and a press of any
@@ -398,16 +400,17 @@ pub(crate) fn handle_span(
 
 /// How far a content scrolls whose handle starts `start` from its track's
 /// start, on a track `track` long with a handle `length` long, the content
-/// `extent` longer than its view.
-fn scrolled_at(start: Pixels, track: Pixels, length: Pixels, extent: Pixels) -> Pixels {
+/// `extent` longer than its view; `None` where the handle fills its track and
+/// its place tells nothing.
+fn scrolled_at(start: Pixels, track: Pixels, length: Pixels, extent: Pixels) -> Option<Pixels> {
     let [start, track, length, extent] = [start, track, length, extent].map(f32::from);
     let travel = track - length;
-    if travel > 0. {
-        px(extent * (start / travel).clamp(0., 1.))
-    } else {
-        Pixels::ZERO
-    }
+    (travel > 0.).then(|| px(extent * (start / travel).clamp(0., 1.)))
 }
+
+/// How far from its track's end, in logical pixels, `f32`'s rounding may
+/// leave a handle that stands there.
+const ROUNDING: f32 = 1e-3;
 
 /// How far `handle`'s content is longer than its view along `axis`.
 fn extent(handle: &dyn ScrollbarHandle, axis: Axis) -> Pixels {
@@ -492,6 +495,8 @@ struct Memory {
     timer: bool,
     /// The track's width, the handle's and its distance from the view's edge.
     across: [Glide; 3],
+    /// The theme these were last drawn under ([`theme_shown`]).
+    theme: Option<(u64, bool)>,
 }
 
 impl Memory {
@@ -843,6 +848,12 @@ impl Element for Bar {
             asked = asked.map(Width::at_once);
             edge = edge.map(Width::at_once);
         }
+        // A new theme is drawn at once, its widths not gone to.
+        let theme = theme_shown(cx);
+        if bar.theme != theme {
+            bar.across = [Glide::default(); 3];
+            bar.theme = theme;
+        }
         let ([groove, thumb], [grooves, thumbs, edges]) = (asked, &mut bar.across);
         let (groove, groove_moves) = grooves.sample(groove, now);
         let (thumb, thumb_moves) = thumbs.sample(thumb, now);
@@ -1059,9 +1070,10 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
                 cx.stop_propagation();
                 let extent = extent(handle.as_ref(), axis);
                 let moved = px(less(at(event.position, axis), origin) - f32::from(grab));
-                let scrolled = scrolled_at(moved, track_len, length, extent);
-                let offset = scrolled_to(handle.offset(), axis, scrolled);
-                if offset != handle.offset() {
+                let offset = scrolled_at(moved, track_len, length, extent)
+                    .map(|scrolled| scrolled_to(handle.offset(), axis, scrolled))
+                    .filter(|offset| *offset != handle.offset());
+                if let Some(offset) = offset {
                     handle.set_offset(offset);
                     changed = true;
                 }
@@ -1114,16 +1126,21 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
             let pressed = less(at(event.position, axis), origin);
             let from_start = pressed - f32::from(start);
             // A floating bar's handle, thinner than the bar, is taken across
-            // all of it.
+            // all of it, and at either end of its track to the bar's end.
+            let first = f32::from(start) <= ROUNDING;
+            let last = f32::from(start) + ROUNDING >= less(track_len, length);
             let on_thumb = thumb_bounds.contains(&event.position)
-                || (floats && (0. ..f32::from(length)).contains(&from_start));
+                || (floats
+                    && (first || from_start >= 0.)
+                    && (last || from_start < f32::from(length)));
             let grab = if on_thumb {
                 px(from_start)
             } else {
                 let grab = f32::from(length) / 2.;
                 let extent = extent(handle.as_ref(), axis);
-                let scrolled = scrolled_at(px(pressed - grab), track_len, length, extent);
-                handle.set_offset(scrolled_to(handle.offset(), axis, scrolled));
+                if let Some(scrolled) = scrolled_at(px(pressed - grab), track_len, length, extent) {
+                    handle.set_offset(scrolled_to(handle.offset(), axis, scrolled));
+                }
                 px(grab)
             };
             // A press on the track holds the handle that jumped under it

@@ -429,6 +429,137 @@ fn a_groove_ends_as_far_inside_its_view_as_its_margin(base: &mut TestAppContext)
     }
 }
 
+/// Presses at `y` on the bar of `handle`'s area, then drags to `to`: where
+/// the content is scrolled after each.
+fn pressed_and_dragged(
+    cx: &mut VisualTestContext,
+    handle: &ScrollHandle,
+    y: f32,
+    to: f32,
+) -> [f32; 2] {
+    let at = |y: f32| point(px(SIDE - 3.), px(y));
+    cx.simulate_mouse_move(at(y), None, Modifiers::default());
+    settle(cx);
+    cx.simulate_mouse_down(at(y), MouseButton::Left, Modifiers::default());
+    settle(cx);
+    let pressed = f32::from(handle.offset().y);
+    cx.simulate_mouse_move(at(to), MouseButton::Left, Modifiers::default());
+    settle(cx);
+    let dragged = f32::from(handle.offset().y);
+    cx.simulate_mouse_up(at(to), MouseButton::Left, Modifiers::default());
+    [pressed, dragged]
+}
+
+/// A handle as long as its groove has nowhere to go: a press in the groove's
+/// margin and a drag leave the content where it is scrolled, in a bar beside
+/// its content and in a floating one. Each scrolled it to its start.
+#[gpui::test]
+fn a_handle_as_long_as_its_groove_scrolls_nothing(base: &mut TestAppContext) {
+    for floats in [false, true] {
+        let handle = ScrollHandle::new();
+        let stated = |r: &mut ResolvedTheme| {
+            r.scrollbar.overlay_mode = floats;
+            r.scrollbar.min_thumb_length = SIDE;
+            let track = PartPatch::new().margin(Edges::new(3., 0., 3., 0.));
+            r.apply_patch(&ThemePatch::new().scrollbar(ScrollbarRule::new().track(track)));
+        };
+        let mut app = base.clone();
+        let (down, always) = (ScrollbarAxis::Vertical, ScrollbarMode::Always);
+        let cx = area_along(&mut app, stated, &handle, down, always);
+        let (track, thumb) = (bounds(cx, TRACK), bounds(cx, THUMB));
+        assert_eq!(track.size.height, thumb.size.height, "precondition");
+        handle.set_offset(point(px(0.), px(-300.)));
+        settle(cx);
+        let scrolled = pressed_and_dragged(cx, &handle, 1., 40.);
+        assert_eq!(scrolled, [-300.; 2], "floating: {floats}");
+    }
+}
+
+/// A floating bar's handle at an end of its groove is held by a press in the
+/// groove's margin there too, as by one beside it: the content stays and
+/// then goes with the pointer. Past the groove the press held nothing.
+#[gpui::test]
+fn a_press_past_the_groove_holds_the_handle_at_its_end(base: &mut TestAppContext) {
+    for (from, y, by) in [(0., 1., 24.), (-3. * SIDE, SIDE - 1., -24.)] {
+        let handle = ScrollHandle::new();
+        let stated = |r: &mut ResolvedTheme| {
+            r.scrollbar.overlay_mode = true;
+            r.scrollbar.interaction = None;
+            r.scrollbar.min_thumb_length = 10.;
+            let track = PartPatch::new().margin(Edges::new(3., 0., 3., 0.));
+            r.apply_patch(&ThemePatch::new().scrollbar(ScrollbarRule::new().track(track)));
+        };
+        let mut app = base.clone();
+        let (down, always) = (ScrollbarAxis::Vertical, ScrollbarMode::Always);
+        let cx = area_along(&mut app, stated, &handle, down, always);
+        handle.set_offset(point(px(0.), px(from)));
+        settle(cx);
+        let [pressed, dragged] = pressed_and_dragged(cx, &handle, y, y + by);
+        assert_eq!(pressed, from, "pressed at {y}");
+        // The handle is a quarter of the groove long and goes the rest.
+        let want = from - by / ((SIDE - 6.) * 0.75) * 3. * SIDE;
+        assert!((dragged - want).abs() < 0.5, "{dragged}, not {want}");
+    }
+}
+
+/// windows-11 with [`as_wide`]'s handle at `margins` from the edge, going
+/// from one to the other in an hour, of which no run of a test sees more
+/// than the start.
+fn slowly(margins: [f32; 2]) -> ResolvedTheme {
+    let mut r = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    as_wide(
+        &mut r,
+        Some(margins.map(|right| Edges::new(0., right, 0., 0.))),
+    );
+    let hour = native_theme::Transition {
+        duration_ms: 3_600_000,
+        delay_ms: 0,
+        timing: native_theme::Timing::Linear,
+    };
+    let thumb = PartPatch::new().transition(Some(hour));
+    r.apply_patch(&ThemePatch::new().scrollbar(ScrollbarRule::new().thumb(thumb)));
+    r
+}
+
+/// The handle goes to its distance from the edge over its transition, asking
+/// for frames, and is there at once with less motion. Without the way it was
+/// there in the first frame.
+#[gpui::test]
+fn a_handle_goes_to_its_distance_over_its_transition(cx: &mut TestAppContext) {
+    let cx = area(cx, |r| *r = slowly([4., 1.]));
+    cx.update(|_, cx| cx.set_reduce_motion(false));
+    settle(cx);
+    assert_eq!(beside(cx), [4., 6.], "at rest");
+    let on = bounds(cx, THUMB).center();
+    cx.simulate_mouse_move(on, None, Modifiers::default());
+    settle(cx);
+    let [right, _] = beside(cx);
+    assert!((right - 4.).abs() < 0.5, "on its way: {right}");
+    assert!(next_frame(cx) > 0, "it goes on");
+    cx.update(|_, cx| cx.set_reduce_motion(true));
+    settle(cx);
+    assert_eq!(beside(cx), [1., 5.], "with less motion");
+}
+
+/// A new theme's bar is drawn at once at the width and the distance it
+/// states, as its colours are. It went there from the last theme's.
+#[gpui::test]
+fn a_bar_does_not_go_from_theme_to_theme(cx: &mut TestAppContext) {
+    let cx = area(cx, |r| *r = slowly([4., 4.]));
+    cx.update(|_, cx| cx.set_reduce_motion(false));
+    settle(cx);
+    assert_eq!(beside(cx), [4., 6.], "the first theme's");
+    let next = slowly([1., 1.]);
+    let applied = cx.update(|_, cx| {
+        let applied = crate::apply(&next, cx);
+        cx.set_reduce_motion(false);
+        applied
+    });
+    assert_eq!(applied, Ok(()), "the theme maps");
+    settle(cx);
+    assert_eq!(beside(cx), [1., 9.], "the next one's");
+}
+
 /// macOS 26's and 27's groove and handle begin as far inside their view as
 /// the presets state (macos-rows.md MAC-60.52), macOS 12's at its end
 /// (MAC-60.51).
