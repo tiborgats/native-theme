@@ -1297,7 +1297,11 @@ let controls: Column<'_, Message> = column![
   arrows and a press outside send nothing, and no control gets the focus
   back. From right to left the footer is mirrored and the Tab order kept. The close button beside the title
   (`dialog.close_button`) sends `Dialog::on_dismiss`'s message under every
-  rule. Buttons that do not fit beside the others go to a further row. `dialog_button_order` gives the buttons'
+  rule. Buttons that do not fit beside the others go to a further row, each to one of its own where the theme
+  states `dialog.button_row_stacks` `true`; where it states `dialog.button_row_shares` `EqualUpToNatural`
+  (kde-breeze, K1070) a row by roles stays one instead, each button at most an equal share of it, its label
+  shortened with "…", except a row with an action of the application's own, which never narrows.
+  `dialog_button_order` gives the buttons'
   order. The buttons stand at the end `dialog.button_align` names, the
   trailing one where it names none. `Dialog::buttons(r, &buttons,
   on_press)` lays a row by roles instead (`DialogButton::new(role, label)`,

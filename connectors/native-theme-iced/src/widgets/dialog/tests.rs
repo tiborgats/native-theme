@@ -14,6 +14,7 @@ use crate::widgets::text_field::tests::{TestResult, assert_between, kde, rendere
 use crate::widgets::{ButtonKind, DropDown, TextArea, TextField};
 
 mod areas;
+mod narrow;
 
 type View<'a> = Element<'a, Msg, Theme, iced::Renderer>;
 

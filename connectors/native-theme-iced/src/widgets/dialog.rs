@@ -15,9 +15,9 @@ use iced_core::{
 use iced_widget::Space;
 use native_theme::icons::IconSet;
 use native_theme::{
-    DialogButtonAlign, DialogButtonRole, DialogDefaultButton, DialogEntranceStyle,
-    DialogInteraction, Direction, Edges, OverlayDialogPlacement, ResolvedTheme, Stroke,
-    WidgetState,
+    DialogButtonAlign, DialogButtonRole, DialogButtonShares, DialogDefaultButton,
+    DialogEntranceStyle, DialogInteraction, Direction, Edges, OverlayDialogPlacement,
+    ResolvedTheme, Stroke, WidgetState,
 };
 
 use super::appear::{Appear, Comings};
@@ -40,7 +40,7 @@ mod tests;
 
 pub(crate) use focus::meet_no_ends;
 use focus::{Covered, Ends, Held, Owed, Reopen};
-use footer::Footer;
+use footer::{Footer, Narrow};
 use inside::{Measured, Within};
 
 /// What a [`Dialog`] draws and how it lays out, read once from the theme.
@@ -61,6 +61,9 @@ pub(crate) struct DialogLook {
     /// Whether the panel is as wide as its parts need; else as it may be.
     from_content: bool,
     button_gap: f32,
+    /// How the application's own buttons stand where the footer is too
+    /// narrow for them, and how a row of standard ones does.
+    narrow: [Narrow; 2],
     /// Where the buttons stand along the footer (`dialog.button_align`):
     /// the trailing end where the theme states none.
     button_align: Option<DialogButtonAlign>,
@@ -289,6 +292,11 @@ pub(crate) fn dialog_look(r: &ResolvedTheme) -> Mapped<DialogLook> {
         margin: d.window_margin.unwrap_or_default().max(0.0),
         from_content: d.width_from_content != Some(false),
         button_gap: d.button_gap,
+        narrow: match (d.button_row_stacks, d.button_row_shares) {
+            (Some(true), _) => [Narrow::Stacked; 2],
+            (_, Some(DialogButtonShares::EqualUpToNatural)) => [Narrow::Rows, Narrow::Shares],
+            _ => [Narrow::Rows; 2],
+        },
         button_align: d.button_align,
         rtl: r.context.direction == Direction::Rtl,
         comings: Comings::dialog(r),
@@ -533,19 +541,28 @@ where
     /// where it names none: under a right-to-left theme the ends swap, the
     /// first button rightmost. Those that
     /// do not fit beside the others go to a further row, as far below as the
-    /// buttons are apart. A space that fills parts the buttons before it
+    /// buttons are apart; where the theme states `dialog.button_row_stacks`
+    /// `true` each then has a row of its own. A space that fills parts the buttons before it
     /// from those after it and does not widen the panel.
     /// [`crate::dialog_button_order`] says which of them is the first.
     #[must_use]
-    pub fn footer<E>(mut self, buttons: impl IntoIterator<Item = E>) -> Self
+    pub fn footer<E>(self, buttons: impl IntoIterator<Item = E>) -> Self
     where
         E: Into<Element<'a, Message, Theme, Renderer>>,
     {
+        let [narrow, _] = self.look.narrow;
+        self.footer_of(buttons.into_iter().map(Into::into), narrow)
+    }
+
+    /// [`Self::footer`], its buttons laid as `narrow` says where they do not
+    /// fit in one row.
+    fn footer_of(
+        mut self,
+        buttons: impl Iterator<Item = Element<'a, Message, Theme, Renderer>>,
+        narrow: Narrow,
+    ) -> Self {
         let [_, _, _, slot, _] = &mut self.parts;
-        *slot = Element::new(Footer::new(
-            buttons.into_iter().map(Into::into),
-            self.look.button_gap,
-        ));
+        *slot = Element::new(Footer::new(buttons, self.look.button_gap, narrow));
         self.has_footer = true;
         self
     }
@@ -568,6 +585,13 @@ where
     /// ([`DialogButton::default_where_unstated`]). Enter presses it only
     /// where the theme states `dialog.interaction` `QDialog`
     /// ([`Dialog`]).
+    ///
+    /// Where the theme states `dialog.button_row_shares` `EqualUpToNatural`
+    /// (kde-breeze, kde-more.md K833, K1070) a row too narrow for its
+    /// buttons stays one: each is at most an equal share of it in whole
+    /// pixels wide, its label shortened with "…", what a narrower one leaves
+    /// going to no other. A row with an action of the application's own,
+    /// which never narrows, goes on in further rows as [`Self::footer`]'s.
     ///
     /// # Errors
     ///
@@ -602,7 +626,10 @@ where
             }
             row.push(Element::from(made));
         }
-        Ok(self.footer(row))
+        let [own, standard] = self.look.narrow;
+        let has_own = (buttons.iter()).any(|button| button.role == DialogButtonRole::Action);
+        let narrow = if has_own { own } else { standard };
+        Ok(self.footer_of(row.into_iter(), narrow))
     }
 
     /// The message the close button beside the title sends, where the theme
