@@ -232,6 +232,12 @@ fn note(list: &'static Homes, home: &'static str) {
     });
 }
 
+/// Names a motion stated at `home` whose curve draws none, which is then not
+/// drawn ([`undrawn`]).
+pub(crate) fn note_undrawn(home: &'static str) {
+    note(&UNDRAWN, home);
+}
+
 /// The homes of the transitions `read`, a reading of the theme's looks,
 /// meets whose curve draws none, each once, in the order met.
 pub(crate) fn undrawn(read: impl FnOnce()) -> Vec<&'static str> {

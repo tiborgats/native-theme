@@ -286,8 +286,9 @@ fn a_known_value_and_a_bar_out_of_view_ask_no_frame() -> TestResult {
     Ok(())
 }
 
-/// A piece on a curve that is no function of time is reported; a theme that
-/// states no motion has none to draw, in any preset.
+/// A piece on a curve that is no function of time costs the bar its motion
+/// alone, which `transitions_unmapped` names; a theme that states no motion
+/// has none to draw, in any preset.
 #[test]
 fn a_way_that_cannot_be_drawn_is_reported_and_a_silent_theme_has_none() -> TestResult {
     let light = ThemeContext::light();
@@ -296,10 +297,13 @@ fn a_way_that_cannot_be_drawn_is_reported_and_a_silent_theme_has_none() -> TestR
     r.progress_bar.busy_motion = Some(BusyMotion::Segments(
         [BusySegment::new(0.4, 0.0, 0.6, 0, 1_000, curve)].into(),
     ));
-    assert_eq!(
-        ProgressBar::new(&r, None).err(),
-        Some(Unmapped("progress_bar.busy_motion"))
-    );
+    let mut window = busy(&r)?;
+    assert_eq!(pieces(&mut window, 500, BLUE), [(0, 200)], "still");
+    assert_eq!(window.asked, window::RedrawRequest::Wait);
+    let home = crate::Unmapped("progress_bar.busy_motion");
+    assert!(crate::widgets::transitions_unmapped(&r).contains(&home));
+    r.progress_bar.busy_motion = Some(BusyMotion::GrowShrink);
+    assert!(!crate::widgets::transitions_unmapped(&r).contains(&home));
     for preset in Preset::ALL {
         for context in [&light, &ThemeContext::dark()] {
             let r = Theme::preset(*preset).resolve(context);

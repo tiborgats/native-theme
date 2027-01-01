@@ -537,7 +537,8 @@ let controls: Column<'_, Message> = column![
   Empty under every preset.
 - `widgets::transitions_unmapped` — the theme's transitions the widgets do
   not draw, by their names, for an application that reports what it can't
-  draw: one whose timing's parameters draw no curve, and, where the theme
+  draw: one whose timing's parameters draw no curve (a piece's of
+  `progress_bar.busy_motion` too), and, where the theme
   was resolved for full motion, one of a part the widgets draw without
   motion (Limits); under less motion a connector animates nothing, so that
   is no gap. Such a part changes at once and keeps its whole look. A part that states its `fades`, or that it has none,

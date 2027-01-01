@@ -5,9 +5,10 @@ use iced_core::time::{Duration, Instant};
 use iced_core::{Rectangle, Shell, renderer};
 use native_theme::{BusyMotion, MotionPreference, ProgressBarWidget, ResolvedTheme, WidgetState};
 
+use crate::Mapped;
+use crate::fade::note_undrawn;
 use crate::paint::{Look, paint_part, paint_part_at, rounded_or};
 use crate::widgets::row::part_opacity;
-use crate::{Mapped, Unmapped};
 
 /// How a busy bar's fill moves, and the groove it moves in.
 #[derive(Clone, Debug, PartialEq)]
@@ -25,20 +26,22 @@ impl Moving {
     /// groove on corners of `radius` where the theme states none; `None`
     /// where the theme states no motion. It stands still under less motion
     /// unless the theme states that it ignores it, where the period is
-    /// unstated or 0, and where it states a list of no piece.
+    /// unstated or 0, where it states a list of no piece, and where the curve
+    /// of a piece's way draws none, which
+    /// [`crate::widgets::transitions_unmapped`] names.
     ///
     /// # Errors
     ///
-    /// [`Unmapped`] where the curve of a piece's way, or the groove, cannot
-    /// be drawn.
+    /// [`crate::Unmapped`] where the groove cannot be drawn.
     pub(super) fn of(r: &ResolvedTheme, state: WidgetState, radius: f32) -> Mapped<Option<Self>> {
         let bar = &r.progress_bar;
         let Some(motion) = &bar.busy_motion else {
             return Ok(None);
         };
         let timed = bar.indeterminate_period_ms.is_some_and(|ms| ms > 0);
-        if timed && bar.busy_spans(Duration::ZERO).is_none() {
-            return Err(Unmapped("progress_bar.busy_motion"));
+        let drawn = !timed || bar.busy_spans(Duration::ZERO).is_some();
+        if !drawn {
+            note_undrawn("progress_bar.busy_motion");
         }
         let home = "progress_bar.track(INDETERMINATE)";
         let flags = WidgetState::INDETERMINATE;
@@ -47,7 +50,8 @@ impl Moving {
         let filled = groove.fill().is_some_and(|fill| fill.a > 0.0);
         let shown = filled || !matches!(motion, BusyMotion::Segments(_));
         let empty = matches!(motion, BusyMotion::Segments(segments) if segments.is_empty());
-        let moves = !empty
+        let moves = drawn
+            && !empty
             && (bar.indeterminate_ignores_motion == Some(true)
                 || r.context.motion == MotionPreference::Full);
         Ok(Some(Self {

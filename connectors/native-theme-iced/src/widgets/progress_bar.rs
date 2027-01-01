@@ -204,7 +204,8 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
 /// pair: K532), a whole physical pixel at a time; where both colours are the
 /// same (Breeze's disabled bar, K223) the bar is that fill alone. Pieces and
 /// stripes stand still, the pieces as a bar filled whole, where the period
-/// is unstated or 0, while the bar is out of view, and under reduced or no
+/// is unstated or 0, where a piece's curve draws none
+/// ([`crate::widgets::transitions_unmapped`]), while the bar is out of view, and under reduced or no
 /// motion unless the theme states they move whatever the motion is
 /// (`progress_bar.indeterminate_ignores_motion`, kde-breeze's: K56, K110).
 ///
