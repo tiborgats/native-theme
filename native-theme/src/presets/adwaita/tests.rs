@@ -273,15 +273,9 @@ fn under_high_contrast_the_default_border_is_the_text_at_half() {
         ] {
             assert_eq!(indicator.stroke, Stroke::uniform(2.0, line));
         }
-        // the line inside the dialog's and the window's edge is in high contrast's line too; the
-        // tooltip's is its own, the same at high contrast (GN-69)
+        // the tooltip's line is its own, the same at high contrast (GN-69); the window's and the
+        // dialog's are `a_window_and_a_dialog_have_gn_64_s_lines_under_high_contrast`'s
         assert_eq!(high.tooltip, normal.tooltip);
-        for (part, outline) in [
-            ("dialog", &high.dialog.panel.stroke),
-            ("frame", &high.window.frame(WindowState::default()).stroke),
-        ] {
-            assert_eq!(outline, &Stroke::uniform(1.0, line), "{part}");
-        }
         let p = distinct_palette(ctx.scheme);
         let laid = Theme::preset(Preset::Adwaita)
             .with_palette(p.clone())
@@ -439,14 +433,11 @@ fn the_standalone_constants_are_the_kernel_s() {
     }
 }
 
-/// Under `Contrast::High` the focus ring, and the focused text field's
-/// outline with it, is the ring's colour at alpha 0.8, and the disabled
-/// opacity, the disabled switch label's too, is 0.4; nothing else changes
-/// but the lines the two tests before check and the disabled colours that
-/// carry or allow for that opacity
-/// (`a_disabled_flat_button_link_and_toggle_are_at_0_3`).
+/// Under `Contrast::High` the focus ring is the ring's colour at alpha 0.8,
+/// where a focused text field keeps its line beside the ring, and the
+/// disabled opacity is 0.4, the switch label's own colour staying.
 #[test]
-fn under_high_contrast_the_focus_ring_is_at_alpha_0_8() -> TestResult {
+fn under_high_contrast_the_focus_ring_is_at_alpha_0_8() {
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
         let theme = Theme::preset(Preset::Adwaita);
         let normal = theme.resolve(&ctx);
@@ -461,7 +452,7 @@ fn under_high_contrast_the_focus_ring_is_at_alpha_0_8() -> TestResult {
         );
         assert_eq!(
             high.input.field(WidgetState::FOCUSED).stroke,
-            Stroke::uniform(INPUT_BORDER_WIDTH, high.colors.focus_ring)
+            high.input.field(WidgetState::NONE).stroke
         );
         assert_eq!(normal.colors.disabled_opacity, DISABLED_OPACITY);
         assert_eq!(high.colors.disabled_opacity, DISABLED_OPACITY_HIGH);
@@ -485,201 +476,7 @@ fn under_high_contrast_the_focus_ring_is_at_alpha_0_8() -> TestResult {
             ]
         };
         assert_eq!(opacities(&high), [Some(DISABLED_OPACITY_HIGH); 9]);
-        let mut same = high.clone();
-        same.colors.disabled_opacity = normal.colors.disabled_opacity;
-        same.button.disabled_opacity = normal.button.disabled_opacity;
-        same.checkbox.disabled_opacity = normal.checkbox.disabled_opacity;
-        same.radio.disabled_opacity = normal.radio.disabled_opacity;
-        same.slider.disabled_opacity = normal.slider.disabled_opacity;
-        same.switch.disabled_opacity = normal.switch.disabled_opacity;
-        same.combo_box.disabled_opacity = normal.combo_box.disabled_opacity;
-        same.segmented_control.disabled_opacity = normal.segmented_control.disabled_opacity;
-        same.colors.focus_ring = normal.colors.focus_ring;
-        same.focus_ring = normal.focus_ring.clone();
-        // The parts' own rings take the ring's colour too
-        // (`a_part_with_its_own_ring_offset_states_its_ring`); in every state their rules
-        // name, the parts are otherwise the same.
-        let unringed = |mut part: PartStyle| {
-            part.focus = None;
-            part
-        };
-        let states = [
-            WidgetState::NONE,
-            WidgetState::HOVER,
-            WidgetState::PRESSED,
-            WidgetState::CHECKED,
-            WidgetState::SELECTED,
-            WidgetState::DISABLED,
-            WidgetState::FOCUSED,
-            WidgetState::HOVER | WidgetState::CHECKED,
-            WidgetState::PRESSED | WidgetState::CHECKED,
-            WidgetState::DISABLED | WidgetState::CHECKED,
-        ];
-        // The button's outline, 0 wide, is in the default border colour, which
-        // `under_high_contrast_the_default_border_is_the_text_at_half` checks.
-        let unlined = |mut part: PartStyle| {
-            part.stroke = Stroke::None;
-            unringed(part)
-        };
-        for state in states {
-            for query in [ButtonQuery::new(state), ButtonQuery::primary().state(state)] {
-                assert_eq!(
-                    unlined(high.button.body(query)),
-                    unlined(normal.button.body(query)),
-                    "{state:?}"
-                );
-            }
-            let pairs = [
-                (high.slider.thumb(state), normal.slider.thumb(state)),
-                (
-                    high.segmented_control.segment(state),
-                    normal.segmented_control.segment(state),
-                ),
-                (high.expander.header(state), normal.expander.header(state)),
-                (high.switch.track(state), normal.switch.track(state)),
-                (high.card.container(state), normal.card.container(state)),
-            ];
-            for (high_part, normal_part) in pairs {
-                assert_eq!(unringed(high_part), unringed(normal_part), "{state:?}");
-            }
-        }
-        same.button.body = normal.button.body.clone();
-        same.slider.thumb = normal.slider.thumb.clone();
-        same.segmented_control.segment = normal.segmented_control.segment.clone();
-        same.expander.header = normal.expander.header.clone();
-        same.switch.track = normal.switch.track.clone();
-        same.card = normal.card.clone();
-        same.button.label = normal.button.label.clone();
-        same.button.icon = normal.button.icon.clone();
-        same.link = normal.link.clone();
-        same.segmented_control.label = normal.segmented_control.label.clone();
-        same.toolbar.button = normal.toolbar.button.clone();
-        same.toolbar.button_label = normal.toolbar.button_label.clone();
-        same.toolbar.button_icon = normal.toolbar.button_icon.clone();
-        same.input = normal.input.clone();
-        same.text_area = normal.text_area.clone();
-        // the notebook's lines and the border opacity, which
-        // `under_high_contrast_the_notebook_s_lines_are_the_text_at_half` checks
-        same.tab = normal.tab.clone();
-        same.layout.border_opacity = normal.layout.border_opacity;
-        // the parts drawn in the default border colour, the separator's, the splitter's or the
-        // unchecked outline's line, which
-        // `under_high_contrast_the_default_border_is_the_text_at_half` checks: with those line
-        // colours left out (the default border, the separator's and the line
-        // inside a window's edge at normal contrast, the one line at high; the separator's at
-        // normal contrast is a groove's fill too, so left out of both) and the ring's, which a
-        // check box's and a radio button's container has, the same
-        // ([`widgets_but_line_colours_differ`])
-        #[cfg(feature = "serde")]
-        {
-            let c = constants(ctx.scheme);
-            let normal_lines = [
-                normal.colors.window.border,
-                Some(normal.separator.color),
-                Some(c.window_inner_line),
-                Some(normal.colors.focus_ring),
-            ];
-            let high_lines = [
-                high.colors.window.border,
-                Some(normal.separator.color),
-                Some(high.colors.focus_ring),
-            ];
-            assert_eq!(
-                widgets_but_line_colours_differ((&same, &high_lines), (&normal, &normal_lines),)?,
-                Vec::<String>::new()
-            );
-        }
-        same.colors.window.border = normal.colors.window.border;
-        same.list = normal.list.clone();
-        same.tooltip = normal.tooltip.clone();
-        same.window = normal.window.clone();
-        same.sidebar = normal.sidebar.clone();
-        same.dialog = normal.dialog.clone();
-        same.menu = normal.menu.clone();
-        same.menu_bar = normal.menu_bar.clone();
-        same.separator = normal.separator.clone();
-        same.splitter = normal.splitter.clone();
-        same.segmented_control = normal.segmented_control.clone();
-        same.checkbox = normal.checkbox.clone();
-        same.radio = normal.radio.clone();
-        same.combo_box = normal.combo_box.clone();
-        same.progress_bar = normal.progress_bar.clone();
-        same.toolbar = normal.toolbar.clone();
-        same.group_box = normal.group_box.clone();
-        same.context = normal.context.clone();
-        assert_eq!(same, normal);
     }
-    Ok(())
-}
-
-/// The paths at which the widgets whose lines take the default border colour (list, tooltip,
-/// window, sidebar, dialog, menu, menu bar, separator, splitter, segmented control, check box,
-/// radio, combo box, progress bar, tool bar, group box) differ between `a` and `b`, but where each
-/// holds one of its theme's own line colours (`a_lines`, `b_lines`).
-#[cfg(feature = "serde")]
-fn widgets_but_line_colours_differ(
-    (a, a_lines): (&ResolvedTheme, &[Option<Color>]),
-    (b, b_lines): (&ResolvedTheme, &[Option<Color>]),
-) -> Result<Vec<String>, serde_json::Error> {
-    use serde_json::Value;
-    fn differ(
-        (a, a_lines): (&Value, &[Value]),
-        (b, b_lines): (&Value, &[Value]),
-        at: &str,
-        found: &mut Vec<String>,
-    ) {
-        match (a, b) {
-            (Value::Object(x), Value::Object(y)) => {
-                for key in x.keys().chain(y.keys().filter(|k| !x.contains_key(*k))) {
-                    let null = Value::Null;
-                    let (p, q) = (x.get(key).unwrap_or(&null), y.get(key).unwrap_or(&null));
-                    differ((p, a_lines), (q, b_lines), &format!("{at}.{key}"), found);
-                }
-            }
-            (Value::Array(x), Value::Array(y)) if x.len() == y.len() => {
-                for (i, (p, q)) in x.iter().zip(y).enumerate() {
-                    differ((p, a_lines), (q, b_lines), &format!("{at}[{i}]"), found);
-                }
-            }
-            _ if a != b && !(a_lines.contains(a) && b_lines.contains(b)) => {
-                found.push(format!("{at}: {a} / {b}"));
-            }
-            _ => {}
-        }
-    }
-    let widgets = [
-        "list",
-        "tooltip",
-        "window",
-        "sidebar",
-        "dialog",
-        "menu",
-        "menu_bar",
-        "separator",
-        "splitter",
-        "segmented_control",
-        "checkbox",
-        "radio",
-        "combo_box",
-        "progress_bar",
-        "toolbar",
-        "group_box",
-    ];
-    let (x, y) = (serde_json::to_value(a)?, serde_json::to_value(b)?);
-    let colours = |lines: &[Option<Color>]| -> Result<Vec<Value>, serde_json::Error> {
-        lines.iter().flatten().map(serde_json::to_value).collect()
-    };
-    let (a_lines, b_lines) = (colours(a_lines)?, colours(b_lines)?);
-    let mut found = Vec::new();
-    for widget in widgets {
-        let null = Value::Null;
-        let (p, q) = (
-            x.get(widget).unwrap_or(&null),
-            y.get(widget).unwrap_or(&null),
-        );
-        differ((p, &a_lines), (q, &b_lines), widget, &mut found);
-    }
-    Ok(found)
 }
 
 /// A suggested action hovered and pressed is the accent under white at 10 % and under #00000633

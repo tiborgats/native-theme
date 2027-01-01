@@ -6025,6 +6025,8 @@ fn marks() -> Marks {
 #[cfg(test)]
 mod accent_tests;
 #[cfg(test)]
+mod contrast_tests;
+#[cfg(test)]
 mod size_tests;
 #[cfg(all(test, feature = "serde"))]
 mod snapshots;
