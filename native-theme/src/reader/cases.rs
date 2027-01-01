@@ -192,17 +192,18 @@ fn default_windows_settings() -> crate::windows::WindowsSettings {
         foreground: rgb(0, 0, 0),
         accent_shades: [None; 6],
         ui_font_family: Ok("Segoe UI".to_owned()),
-        auto_hide_scroll_bars: None,
         accessibility: None,
         sys_colors: None,
         unwatched: UnwatchedWindowsSettings {
             reduce_motion: None,
+            auto_hide_scroll_bars: Err("not read".to_owned()),
             caret_blinking: true,
             caret_blink_time: CARET_BLINK_FAILED,
-            double_click_time: None,
+            hover_time: Err("not read".to_owned()),
+            double_click_time: Err("not read".to_owned()),
             drag_distance: 0.0,
             border_width: 1.0,
-            icon_sizes: None,
+            icon_sizes: (0.0, 0.0),
             accent_on_title_bars: Ok(None),
             menu_show_delay: Ok(None),
             language: FALLBACK_LANGUAGE.to_owned(),
@@ -223,6 +224,10 @@ pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSetti
     let shades = || [1, 2, 3, 4, 5, 6].map(|b| Some(rgb(0, 0, b)));
     let japanese_family = || Ok("Yu Gothic UI".to_owned());
     let unwatched = || default_windows_settings().unwatched;
+    let accent_on_title_bars = || UnwatchedWindowsSettings {
+        accent_on_title_bars: Ok(Some(1)),
+        ..unwatched()
+    };
     let blink_time = |caret_blink_time| WindowsSettings {
         unwatched: UnwatchedWindowsSettings {
             caret_blink_time,
@@ -318,7 +323,7 @@ pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSetti
             "the icon sizes",
             WindowsSettings {
                 unwatched: UnwatchedWindowsSettings {
-                    icon_sizes: Some((16.0, 32.0)),
+                    icon_sizes: (16.0, 32.0),
                     ..unwatched()
                 },
                 ..base()
@@ -328,7 +333,7 @@ pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSetti
             "other icon sizes and metrics",
             WindowsSettings {
                 unwatched: UnwatchedWindowsSettings {
-                    icon_sizes: Some((20.0, 40.0)),
+                    icon_sizes: (20.0, 40.0),
                     border_width: 2.0,
                     ..unwatched()
                 },
@@ -340,6 +345,35 @@ pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSetti
         ("a caret blink time", blink_time(530)),
         ("another caret blink time", blink_time(1200)),
         ("a caret that does not blink", blink_time(CARET_BLINK_NONE)),
+        (
+            "other pointer times, scroll bars that stay",
+            WindowsSettings {
+                unwatched: UnwatchedWindowsSettings {
+                    auto_hide_scroll_bars: Ok(false),
+                    hover_time: Ok(300),
+                    double_click_time: Ok(450),
+                    drag_distance: 7.0,
+                    menu_show_delay: Ok(Some("250".to_owned())),
+                    ..unwatched()
+                },
+                ..base()
+            },
+        ),
+        (
+            "the accent on title bars, light",
+            WindowsSettings {
+                unwatched: accent_on_title_bars(),
+                ..base()
+            },
+        ),
+        (
+            "the accent on title bars, dark",
+            WindowsSettings {
+                foreground: white,
+                unwatched: accent_on_title_bars(),
+                ..base()
+            },
+        ),
         (
             "animations and transparency off, a text scale",
             WindowsSettings {
@@ -859,7 +893,7 @@ mod tests {
     #[test]
     fn reader_cases_gives_every_case() -> Result<(), crate::Error> {
         let cases = reader_cases()?;
-        assert_eq!(cases.len(), 24 + 16 + 19 + 8);
+        assert_eq!(cases.len(), 24 + 19 + 19 + 8);
         Ok(())
     }
 }

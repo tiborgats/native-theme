@@ -40,23 +40,25 @@ pub struct ThemeContext {
     /// and resolution clamp it to `0.5..=4.0` and treat a non-finite value as
     /// `1.0`).
     pub text_scale: f32,
-    /// Whether [`text_scale`](Self::text_scale) is one the X11 session's
-    /// font size (`Xft.dpi`) holds already (`false` by default). A toolkit
-    /// whose window stands on X11 takes its scale from that font size, so
-    /// resolution then takes 1.0 in its place, and the text is not scaled
-    /// twice: where [`display_backend`](Self::display_backend) is
+    /// The text scale the X11 session's font size (`Xft.dpi`) holds already;
+    /// `None` (the default) where it holds none or this is not known. A
+    /// toolkit whose window stands on X11 takes its scale from that font
+    /// size, so resolution then divides [`text_scale`](Self::text_scale) by
+    /// this one, and the text is not scaled twice: where
+    /// [`display_backend`](Self::display_backend) is
     /// [`X11`](DisplayBackend::X11), and where no backend is told and the
-    /// session's type (`$XDG_SESSION_TYPE`) is `x11`.
+    /// session's type (`$XDG_SESSION_TYPE`) is `x11`. A value that is not
+    /// finite and above 0 is none.
     ///
-    /// For a reader to set beside the system's scale.
-    /// [`with_text_scale`](Self::with_text_scale) clears it, as another
-    /// scale is the application's; an application that multiplies the
-    /// system's scale by a zoom of its own sets it again.
+    /// For a reader to set beside the system's scale. An application that
+    /// multiplies `text_scale` by a zoom of its own leaves this as it is:
+    /// the system's 1.5 with a zoom of 1.2 is 1.8, of which 1.2 is left on
+    /// X11.
     #[cfg_attr(feature = "serde", serde(default))]
-    pub text_scale_in_x11_font: bool,
+    pub x11_font_text_scale: Option<f32>,
     /// What draws the window on Linux; `None` (the default) where the
     /// program does not tell it, and on the other systems. It decides only
-    /// what [`text_scale_in_x11_font`](Self::text_scale_in_x11_font) says.
+    /// whether [`x11_font_text_scale`](Self::x11_font_text_scale) counts.
     /// Tell it in a program that runs on X11 in a Wayland session, as
     /// nothing else says so.
     #[cfg_attr(feature = "serde", serde(default))]
@@ -124,7 +126,7 @@ impl Default for ThemeContext {
             differentiate_without_color: false,
             window_active: true,
             text_scale: TEXT_SCALE_DEFAULT,
-            text_scale_in_x11_font: false,
+            x11_font_text_scale: None,
             display_backend: None,
             direction: Direction::Ltr,
             display_scale: None,
@@ -204,12 +206,11 @@ impl ThemeContext {
     }
 
     /// This context with the text scale `scale`, clamped to `0.5..=4.0`; a
-    /// value that is not finite gives the default, 1.0. It clears
-    /// [`text_scale_in_x11_font`](Self::text_scale_in_x11_font).
+    /// value that is not finite gives the default, 1.0.
+    /// [`x11_font_text_scale`](Self::x11_font_text_scale) stays.
     #[must_use]
     pub fn with_text_scale(mut self, scale: f32) -> Self {
         self.text_scale = sanitized_text_scale(scale);
-        self.text_scale_in_x11_font = false;
         self
     }
 
@@ -222,18 +223,20 @@ impl ThemeContext {
     }
 
     /// The text scale a theme applies: [`text_scale`](Self::text_scale)
-    /// sanitized, or 1.0 where the window's X11 font size holds it already
-    /// ([`text_scale_in_x11_font`](Self::text_scale_in_x11_font)).
+    /// sanitized, divided by the one the window's X11 font size holds
+    /// already ([`x11_font_text_scale`](Self::x11_font_text_scale)).
     /// `session_type` gives `$XDG_SESSION_TYPE`, asked only where it decides.
     pub(crate) fn applied_text_scale(&self, session_type: impl FnOnce() -> Option<String>) -> f32 {
+        let scale = sanitized_text_scale(self.text_scale);
         let on_x11 = || match self.display_backend {
             Some(backend) => backend == DisplayBackend::X11,
             None => session_type().as_deref() == Some("x11"),
         };
-        if self.text_scale_in_x11_font && on_x11() {
-            TEXT_SCALE_DEFAULT
-        } else {
-            sanitized_text_scale(self.text_scale)
+        match self.x11_font_text_scale {
+            Some(held) if held.is_finite() && held > 0.0 && on_x11() => {
+                sanitized_text_scale(scale / held)
+            }
+            _ => scale,
         }
     }
 
@@ -1003,13 +1006,14 @@ mod tests {
         Ok(())
     }
 
-    /// Backlog 5500: a marked text scale is not applied on X11, the backend told before the
-    /// session's type, which is asked only where it decides; an unmarked one is applied always.
+    /// Backlog 5500: what the X11 font size holds is not applied again on X11, the backend told
+    /// before the session's type, which is asked only where it decides; an application's own zoom
+    /// of 1.2 over the system's 1.5 stays, and without a held scale the whole is applied.
     #[test]
     fn a_text_scale_the_x11_font_holds_is_not_applied_on_x11() {
         let x11 = Some(DisplayBackend::X11);
         let wayland = Some(DisplayBackend::Wayland);
-        for (marked, backend, session, applied) in [
+        for (holds, backend, session, applied) in [
             (true, x11, Some("x11"), 1.0),
             (true, x11, Some("wayland"), 1.0),
             (true, x11, Some("tty"), 1.0),
@@ -1025,42 +1029,54 @@ mod tests {
             (false, wayland, Some("x11"), 1.5),
             (false, None, Some("x11"), 1.5),
         ] {
-            let mut ctx = ThemeContext::light().with_text_scale(1.5);
-            ctx.text_scale_in_x11_font = marked;
-            if let Some(backend) = backend {
-                ctx = ctx.with_display_backend(backend);
+            for zoom in [1.0, 1.2] {
+                let mut ctx = ThemeContext::light().with_text_scale(1.5);
+                let system = ctx.text_scale;
+                let held = holds.then_some(system);
+                ctx.x11_font_text_scale = held;
+                if let Some(backend) = backend {
+                    ctx = ctx.with_display_backend(backend);
+                }
+                assert_eq!(ctx.display_backend, backend);
+                let ctx = ctx.with_text_scale(system * zoom);
+                assert_eq!(ctx.x11_font_text_scale, held);
+                let mut asked = false;
+                let scale = ctx.applied_text_scale(|| {
+                    asked = true;
+                    session.map(str::to_owned)
+                });
+                let case = format!("{holds} {backend:?} {session:?} {zoom}");
+                assert!((scale - applied * zoom).abs() < 1e-6, "{case}: {scale}");
+                assert_eq!(asked, holds && backend.is_none(), "{case}");
             }
-            assert_eq!(ctx.display_backend, backend);
-            let mut asked = false;
-            let scale = ctx.applied_text_scale(|| {
-                asked = true;
-                session.map(str::to_owned)
-            });
-            assert_eq!(scale, applied, "{marked} {backend:?} {session:?}");
-            assert_eq!(asked, marked && backend.is_none(), "{marked} {backend:?}");
         }
     }
 
-    /// Another text scale is not the one the X11 font size holds; the other builders keep the
-    /// mark.
+    /// A held scale that is no scale divides nothing; the quotient is clamped as every text
+    /// scale.
     #[test]
-    fn another_text_scale_clears_the_x11_mark() {
-        let mut ctx = ThemeContext::light().with_text_scale(1.5);
-        assert!(!ctx.text_scale_in_x11_font);
-        ctx.text_scale_in_x11_font = true;
-        let kept = ctx
-            .clone()
-            .with_scheme(Scheme::Dark)
-            .with_display_backend(DisplayBackend::X11);
-        assert!(kept.text_scale_in_x11_font);
-        assert!(!ctx.with_text_scale(3.0).text_scale_in_x11_font);
+    fn a_held_scale_that_is_no_scale_counts_for_nothing() {
+        for (held, applied) in [
+            (0.0, 1.5),
+            (-2.0, 1.5),
+            (f32::NAN, 1.5),
+            (f32::INFINITY, 1.5),
+            (0.1, TEXT_SCALE_MAX),
+            (100.0, TEXT_SCALE_MIN),
+        ] {
+            let mut ctx = ThemeContext::light()
+                .with_text_scale(1.5)
+                .with_display_backend(DisplayBackend::X11);
+            ctx.x11_font_text_scale = Some(held);
+            assert_eq!(ctx.applied_text_scale(|| None), applied, "{held}");
+        }
     }
 
-    /// A context that names neither the backend nor the mark reads as one that tells none; one
-    /// with both reads back as written.
+    /// A context that names neither the backend nor the held scale reads as one that tells none;
+    /// one with both reads back as written.
     #[cfg(feature = "serde")]
     #[test]
-    fn a_context_s_backend_and_mark_are_read_back() -> Result<(), serde_json::Error> {
+    fn a_context_s_backend_and_held_scale_are_read_back() -> Result<(), serde_json::Error> {
         const WITHOUT: &str = r#"{
             "scheme": "light",
             "contrast": "normal",
@@ -1080,7 +1096,7 @@ mod tests {
         let mut told = ThemeContext::light()
             .with_text_scale(1.25)
             .with_display_backend(DisplayBackend::X11);
-        told.text_scale_in_x11_font = true;
+        told.x11_font_text_scale = Some(1.25);
         let written = serde_json::to_string(&told)?;
         assert!(written.contains(r#""display_backend":"x11""#), "{written}");
         let read: ThemeContext = serde_json::from_str(&written)?;

@@ -713,7 +713,7 @@ fn the_kde_cog_is_32_in_36_and_turns_in_2000_ms(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     assert_eq!(
         (r.spinner.room, r.spinner.period_ms, r.spinner.diameter),
-        (Some(36.), Some(2000), 32.),
+        (Some(36.), Some(2000.), 32.),
         "K68, K69"
     );
     let cx = cog_window(cx);

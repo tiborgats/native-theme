@@ -7,10 +7,10 @@ use crate::geometry::StrokeAlign;
 use crate::layout::TitleAlign;
 use crate::motion::DragRule;
 use crate::patch::{
-    CaretPatch, CheckboxRule, ComboBoxPatch, ComboBoxRule, DialogPatch, ExpanderRule, InputPatch,
-    ListPatch, ListRule, ProgressBarPatch, RadioRule, SegmentedControlRule, SidebarPatch,
-    SidebarRule, SliderRule, SpinnerPatch, SplitterPatch, SplitterRule, TabRule, TimingsPatch,
-    ToolbarPatch, WindowPatch,
+    CaretPatch, CheckboxRule, ComboBoxPatch, ComboBoxRule, DialogPatch, ExpanderPatch,
+    ExpanderRule, InputPatch, InputRule, ListPatch, ListRule, MenuPatch, ProgressBarPatch,
+    RadioRule, ScrollbarPatch, SegmentedControlRule, SidebarPatch, SidebarRule, SliderRule,
+    SpinnerPatch, SplitterPatch, SplitterRule, TabRule, TimingsPatch, ToolbarPatch, WindowPatch,
 };
 use crate::style::PartStyle;
 use crate::typography::MnemonicUnderline;
@@ -126,6 +126,8 @@ parts_are_read_back! {
     a_sidebar_s_selection_indicator_is_read_back: sidebar.selection_indicator, SidebarRule;
     /// `expander.arrow_button`.
     an_expander_s_arrow_button_is_read_back: expander.arrow_button, ExpanderRule;
+    /// `input.step_button`.
+    an_input_s_step_button_is_read_back: input.step_button, InputRule;
 }
 
 /// A tab bar's line between two tabs, asked with the union of both neighbours' flags: one rule for
@@ -234,7 +236,69 @@ fn a_combo_box_s_chevron_shape_is_read_back() -> TestResult {
     Ok(())
 }
 
-/// A ring of WinUI's shape round a whole control, with GTK's time-out: test inputs.
+/// An expander's own arrow beats `marks.arrow` for that part alone; it is checked as a mark is.
+#[test]
+fn an_expander_s_arrow_shape_is_read_back() -> TestResult {
+    let base = Theme::preset(Preset::Ios13).resolve_current();
+    assert_eq!(base.expander.arrow_shape, None);
+    let shape = MarkShape::Lines {
+        lines: Arc::from([Arc::from([[0.3, 0.4], [0.5, 0.6], [0.7, 0.4]])]),
+        round: true,
+    };
+    let patch = ThemePatch::new().widget_rules(
+        WidgetPatchMap::new().expander(ExpanderPatch::new().arrow_shape(shape.clone())),
+    );
+    let theme = read_back(
+        &patch,
+        "[widgets.expander]\narrow_shape = { lines = [[[0.3, 0.4], [0.5, 0.6], [0.7, 0.4]]], \
+         round = true }\n",
+    )?;
+    assert_eq!(theme.expander.arrow_shape, Some(shape));
+    assert_eq!(theme.marks.arrow, base.marks.arrow);
+    assert_eq!(theme.combo_box.chevron_shape, None);
+    assert!(
+        invalid(ThemePatch::from_toml(
+            "[widgets.expander]\narrow_shape = { lines = [[[0.3, inf]]], round = true }\n",
+        ))?
+        .starts_with("widgets.expander.arrow_shape")
+    );
+    Ok(())
+}
+
+/// A menu's own check mark and submenu arrow beat `marks.check` and `marks.arrow` for the menu
+/// alone, each without the other; they are checked as marks are.
+#[test]
+fn a_menu_s_own_marks_are_read_back() -> TestResult {
+    let base = Theme::preset(Preset::Ios13).resolve_current();
+    assert_eq!(base.menu.check_shape, None);
+    assert_eq!(base.menu.submenu_arrow_shape, None);
+    let shape = MarkShape::Lines {
+        lines: Arc::from([Arc::from([[0.2, 0.5], [0.4, 0.7], [0.8, 0.3]])]),
+        round: true,
+    };
+    let lines = "{ lines = [[[0.2, 0.5], [0.4, 0.7], [0.8, 0.3]]], round = true }";
+    let check = MenuPatch::new().check_shape(shape.clone());
+    let arrow = MenuPatch::new().submenu_arrow_shape(shape.clone());
+    for (patch, field, [check, arrow]) in [
+        (check, "check_shape", [Some(shape.clone()), None]),
+        (arrow, "submenu_arrow_shape", [None, Some(shape)]),
+    ] {
+        let patch = ThemePatch::new().widget_rules(WidgetPatchMap::new().menu(patch));
+        let theme = read_back(&patch, &format!("[widgets.menu]\n{field} = {lines}\n"))?;
+        assert_eq!(theme.menu.check_shape, check, "{field}");
+        assert_eq!(theme.menu.submenu_arrow_shape, arrow, "{field}");
+        assert_eq!(theme.marks, base.marks, "{field}");
+        let wrong =
+            format!("[widgets.menu]\n{field} = {{ lines = [[[0.3, inf]]], round = true }}\n");
+        assert!(
+            invalid(ThemePatch::from_toml(&wrong))?.starts_with(&format!("widgets.menu.{field}"))
+        );
+    }
+    Ok(())
+}
+
+/// A ring of WinUI's shape round a whole control, with GTK's time-out and its 200 ms: test
+/// inputs.
 fn container_ring() -> FocusIndicator {
     let mut ring = FocusIndicator::new(
         FocusKind::Ring,
@@ -246,13 +310,19 @@ fn container_ring() -> FocusIndicator {
     );
     ring.offset_sides = Some(5.0);
     ring.timeout_ms = Some(3000);
+    ring.transition = Some(Transition {
+        duration_ms: 200,
+        delay_ms: 0,
+        timing: Timing::CubicBezier(0.25, 0.5, 0.5, 1.0),
+    });
     ring
 }
 
 const CONTAINER_RING: &str = "states = [\"focus_visible\"]\n\
      container.focus = { kind = \"ring\", stroke = { width = 2.0, color = \"#ff0000\" }, \
      inner_stroke = { width = 1.0, color = \"#00ff00\" }, offset = 1.0, offset_sides = 5.0, \
-     corners = 4.0, timeout_ms = 3000 }\n";
+     corners = 4.0, timeout_ms = 3000, transition = { duration_ms = 200, delay_ms = 0, \
+     timing = { cubic_bezier = [0.25, 0.5, 0.5, 1.0] } } }\n";
 
 /// A ring on a check box's and a radio button's container, its offset at the sides and its
 /// time-out: stated by the state rule alone, and only on the container.
@@ -300,8 +370,8 @@ fn a_container_ring_is_read_back() -> TestResult {
     Ok(())
 }
 
-/// An indicator that states neither its offset at the sides nor a time-out is written without
-/// them, and a file without them reads as unstated.
+/// An indicator that states no offset at the sides, no time-out and no transition is written
+/// without them, and a file without them reads as unstated.
 #[test]
 fn an_indicator_without_a_time_out_is_written_without_one() -> TestResult {
     let ring = FocusIndicator::new(
@@ -312,12 +382,16 @@ fn an_indicator_without_a_time_out_is_written_without_one() -> TestResult {
         None,
         None,
     );
-    assert_eq!((ring.offset_sides, ring.timeout_ms), (None, None));
+    assert_eq!(
+        (ring.offset_sides, ring.timeout_ms, ring.transition),
+        (None, None, None)
+    );
     let patch = ThemePatch::new()
         .checkbox(CheckboxRule::new().container(PartPatch::new().focus(Some(Arc::new(ring)))));
     let written = toml::to_string(&patch)?;
     assert!(!written.contains("timeout_ms"), "{written}");
     assert!(!written.contains("offset_sides"), "{written}");
+    assert!(!written.contains("transition"), "{written}");
     assert_eq!(ThemePatch::from_toml(&written)?, patch);
     Ok(())
 }
@@ -336,6 +410,13 @@ fn an_indicator_s_new_fields_are_checked() -> TestResult {
     assert_eq!(
         invalid(ThemePatch::from_toml(&focus(", offset_sides = inf")))?,
         "widgets.radio.rules[0].container.focus.offset_sides"
+    );
+    assert_eq!(
+        invalid(ThemePatch::from_toml(&focus(
+            ", transition = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.2, \
+             inf, 0.5, 1.0] } }"
+        )))?,
+        "widgets.radio.rules[0].container.focus.transition.timing"
     );
     for refused in [", timeout_ms = -1", ", timeout_ms = 2.5", ", timeout = 3"] {
         assert!(ThemePatch::from_toml(&focus(refused)).is_err(), "{refused}");
@@ -390,6 +471,16 @@ a_field_is_read_back! {
         .widget_rules(WidgetPatchMap::new().splitter(SplitterPatch::new().grab_width(13.0)));
     "[widgets.splitter]\ngrab_width = 13.0\n";
     "[widgets.splitter]\ndivider_width = 13.0\n"
+}
+
+a_field_is_read_back! {
+    /// `scrollbar.track_painted_width`; the weight of the handle's line states none.
+    a_groove_s_painted_width_is_read_back:
+    scrollbar.track_painted_width = 8.0;
+    ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().scrollbar(ScrollbarPatch::new().track_painted_width(8.0)));
+    "[widgets.scrollbar]\ntrack_painted_width = 8.0\n";
+    "[widgets.scrollbar]\nidle_line_weight = 0.5\n"
 }
 
 a_field_is_read_back! {
@@ -565,6 +656,17 @@ a_field_is_read_back! {
 }
 
 a_field_is_read_back! {
+    /// `spinner.period_ms` of a part of a millisecond (windows.md E71: 2000 / 3); the room alone
+    /// states none.
+    a_spinner_s_period_is_read_back:
+    spinner.period_ms = 666.666_7;
+    ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().spinner(SpinnerPatch::new().period_ms(666.666_7)));
+    "[widgets.spinner]\nperiod_ms = 666.6667\n";
+    "[widgets.spinner]\nroom = 20.0\n"
+}
+
+a_field_is_read_back! {
     /// `progress_bar.label_layout` above the bar; the gap alone states none.
     a_progress_label_above_the_bar_is_read_back:
     progress_bar.label_layout = ProgressLabelLayout::GtkProgressBar;
@@ -656,6 +758,18 @@ fn a_motion_that_cannot_be_drawn_is_refused() -> TestResult {
     let times = "grow_ms = 1, shrink_ms = 1, rest_ms = 1";
     let cycle = |file: String| format!("{file}\nindeterminate_period_ms = 2000");
     for (path, file) in [
+        (
+            "spinner.period_ms",
+            "[widgets.spinner]\nperiod_ms = 0".to_owned(),
+        ),
+        (
+            "spinner.period_ms",
+            "[widgets.spinner]\nperiod_ms = -1.5".to_owned(),
+        ),
+        (
+            "spinner.period_ms",
+            "[widgets.spinner]\nperiod_ms = inf".to_owned(),
+        ),
         ("spinner.arc_motion.least", arc("-1.0", "9.0", times)),
         ("spinner.arc_motion.greatest", arc("0.0", "361.0", times)),
         ("spinner.arc_motion.greatest", arc("9.0", "8.0", times)),
@@ -714,6 +828,83 @@ fn a_motion_that_cannot_be_drawn_is_refused() -> TestResult {
     Ok(())
 }
 
+/// The segments and the cycle they must end in may come from two patches, each valid alone: where
+/// the last segment ends after the cycle the bar has in the end, whichever of the two came last,
+/// the bar states no motion; at the cycle's end it keeps it, as it does under no period.
+#[test]
+fn segments_that_outlast_another_patch_s_cycle_are_taken_away() -> TestResult {
+    let segments = "[widgets.progress_bar]\nbusy_motion = { segments = [{ length = 0.5, from = \
+                    0.0, to = 1.0, start_ms = 0, end_ms = 1500, timing = \"linear\" }] }";
+    let period = |ms: u32| format!("[widgets.progress_bar]\nindeterminate_period_ms = {ms}");
+    let kept = |files: &[&str]| -> Result<bool, Box<dyn std::error::Error>> {
+        let mut theme = Theme::preset(Preset::Ios13);
+        for file in files {
+            theme = theme.with_patch(ThemePatch::from_toml(file)?);
+        }
+        Ok(theme.resolve_current().progress_bar.busy_motion.is_some())
+    };
+    assert!(kept(&[segments])?);
+    for (ms, stays) in [(1500, true), (2000, true), (1499, false), (0, false)] {
+        assert_eq!(kept(&[segments, &period(ms)])?, stays, "{ms} after");
+        assert_eq!(kept(&[&period(ms), segments])?, stays, "{ms} before");
+    }
+    let slide = "[widgets.progress_bar]\nbusy_motion = { slide = { length = 0.5 } }";
+    assert!(kept(&[slide, &period(100)])?);
+    Ok(())
+}
+
+/// A curve no point of which can be drawn is refused wherever a transition or a segment states it:
+/// a Bézier whose `x1` or `x2` lies outside 0 to 1, a spring without mass or stiffness or with a
+/// negative damping. Their edges, an overshooting Bézier and an undamped spring are read.
+#[test]
+fn a_curve_that_cannot_be_drawn_is_refused() -> TestResult {
+    let fade = |timing: &str| {
+        format!(
+            "[widgets.spinner]\nfade = {{ duration_ms = 100, delay_ms = 0, timing = {timing} }}"
+        )
+    };
+    let segment = |timing: &str| {
+        format!(
+            "[widgets.progress_bar]\nbusy_motion = {{ segments = [{{ length = 0.5, from = 0.0, \
+             to = 1.0, start_ms = 0, end_ms = 9, timing = {timing} }}] }}"
+        )
+    };
+    let bezier = |x1: &str, x2: &str| format!("{{ cubic_bezier = [{x1}, -0.5, {x2}, 1.5] }}");
+    let spring = |mass: &str, stiffness: &str, damping: &str| {
+        format!("{{ spring = {{ mass = {mass}, stiffness = {stiffness}, damping = {damping} }} }}")
+    };
+    for refused in [
+        bezier("-0.1", "0.5"),
+        bezier("0.5", "1.1"),
+        bezier("nan", "0.5"),
+        spring("0.0", "100.0", "10.0"),
+        spring("1.0", "0.0", "10.0"),
+        spring("1.0", "-1.0", "10.0"),
+        spring("1.0", "100.0", "-1.0"),
+        spring("1.0", "100.0", "inf"),
+    ] {
+        assert_eq!(
+            invalid(ThemePatch::from_toml(&fade(&refused)))?,
+            "widgets.spinner.fade.timing",
+            "{refused}"
+        );
+        assert_eq!(
+            invalid(ThemePatch::from_toml(&segment(&refused)))?,
+            "widgets.progress_bar.busy_motion.segments[0].timing",
+            "{refused}"
+        );
+    }
+    for read in [
+        bezier("0.0", "1.0"),
+        bezier("1.0", "0.0"),
+        spring("1.0", "100.0", "0.0"),
+    ] {
+        ThemePatch::from_toml(&fade(&read))?;
+        ThemePatch::from_toml(&segment(&read))?;
+    }
+    Ok(())
+}
+
 /// The new numbers are checked: a scale above zero, a width that is a size.
 #[test]
 fn the_new_numbers_are_checked() -> TestResult {
@@ -723,6 +914,8 @@ fn the_new_numbers_are_checked() -> TestResult {
         ("dialog.entrance_scale", "inf"),
         ("splitter.grab_width", "-1.0"),
         ("splitter.grab_width", "nan"),
+        ("scrollbar.track_painted_width", "-1.0"),
+        ("scrollbar.track_painted_width", "inf"),
     ] {
         let (widget, field) = path.split_once('.').ok_or("no field")?;
         let file = format!("[widgets.{widget}]\n{field} = {value}\n");
@@ -735,8 +928,8 @@ fn the_new_numbers_are_checked() -> TestResult {
     Ok(())
 }
 
-/// GNOME's and macOS's variant of each `interaction` enum of a list, a side bar, a menu, a combo
-/// box and a field, by its name in a theme file.
+/// GNOME's, macOS's and Windows' variant of each `interaction` enum of a list, a side bar, a menu,
+/// a combo box and a field, by its name in a theme file.
 #[test]
 fn a_platform_s_interaction_is_read_back() -> TestResult {
     use crate::patch::MenuPatch;
@@ -771,7 +964,21 @@ fn a_platform_s_interaction_is_read_back() -> TestResult {
             "ns_text_field",
         ],
     );
-    for (list, sidebar, menu, combo_box, input, names) in [gnome, macos] {
+    let windows = (
+        ListInteraction::WinUiListView,
+        SidebarInteraction::WinUiNavigationView,
+        MenuInteraction::WinUiMenuFlyout,
+        ComboBoxInteraction::WinUiComboBox,
+        InputInteraction::WinUiTextBox,
+        [
+            "win_ui_list_view",
+            "win_ui_navigation_view",
+            "win_ui_menu_flyout",
+            "win_ui_combo_box",
+            "win_ui_text_box",
+        ],
+    );
+    for (list, sidebar, menu, combo_box, input, names) in [gnome, macos, windows] {
         let patch = ThemePatch::new().widget_rules(
             WidgetPatchMap::new()
                 .list(ListPatch::new().interaction(list))

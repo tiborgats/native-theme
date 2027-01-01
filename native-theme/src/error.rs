@@ -54,7 +54,9 @@ pub enum Error {
     },
     /// The system refused to give a window's title bar a scheme.
     TitleBar {
-        /// The system's reason.
+        /// The `HRESULT` Windows returned, below 0 as every failure.
+        hresult: i32,
+        /// The system's text for it.
         reason: String,
     },
     /// No bundled preset has this name.
@@ -133,8 +135,11 @@ impl fmt::Display for Error {
             Error::WatchUnavailable { reason } => {
                 write!(f, "theme watching unavailable: {reason}")
             }
-            Error::TitleBar { reason } => {
-                write!(f, "the title bar's scheme was not set: {reason}")
+            Error::TitleBar { hresult, reason } => {
+                write!(
+                    f,
+                    "the title bar's scheme was not set: {reason} ({hresult:#010x})"
+                )
             }
             Error::UnknownPreset { name } => write!(f, "unknown preset \"{name}\""),
             Error::UnknownPalette { name } => write!(f, "unknown palette \"{name}\""),
@@ -252,6 +257,16 @@ mod tests {
             reason: "negative".to_owned(),
         };
         assert_eq!(theme.kind(), ErrorKind::Validation);
+        // E_HANDLE, 0x80070006.
+        let title_bar = Error::TitleBar {
+            hresult: -2_147_024_890,
+            reason: "The handle is invalid.".to_owned(),
+        };
+        assert_eq!(title_bar.kind(), ErrorKind::Platform);
+        assert_eq!(
+            title_bar.to_string(),
+            "the title bar's scheme was not set: The handle is invalid. (0x80070006)"
+        );
         assert_eq!(
             Error::PlatformUnsupported { platform: "plan9" }.kind(),
             ErrorKind::Platform

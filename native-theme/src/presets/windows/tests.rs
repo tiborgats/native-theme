@@ -1,7 +1,8 @@
 use super::*;
 
 use crate::preset::Theme;
-use crate::query::{ButtonQuery, ListQuery, MotionPreference};
+use crate::query::{ButtonQuery, ListQuery, MotionPreference, StatusQuery};
+use crate::style::PartStated;
 use crate::window::WindowState;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -99,15 +100,15 @@ fn the_default_button_and_the_text_field_fill_to_the_outline_s_inner_edge() {
 fn a_primary_button_is_the_accent_until_disabled() {
     for (theme, c) in both_schemes()
         .iter()
-        .zip([constants(Scheme::Light), constants(Scheme::Dark)])
+        .zip([expected(Scheme::Light), expected(Scheme::Dark)])
     {
         let accent_fill = theme
             .button
             .body(ButtonQuery::new(WidgetState::CHECKED))
             .fill;
         for (state, opacity) in [
-            (WidgetState::HOVER, ACCENT_FILL_SECONDARY_OPACITY),
-            (WidgetState::PRESSED, ACCENT_FILL_TERTIARY_OPACITY),
+            (WidgetState::HOVER, HOVERED_ACCENT),
+            (WidgetState::PRESSED, PRESSED_ACCENT),
             (WidgetState::CHECKED, 1.0),
         ] {
             let query = ButtonQuery::primary().state(state);
@@ -148,12 +149,17 @@ fn a_primary_button_is_the_accent_until_disabled() {
 fn a_checked_indicator_keeps_its_fill_under_the_pointer_and_its_own_when_disabled() {
     let [light, dark] = both_schemes();
     for (theme, accent_disabled, mark_disabled, colors) in [
-        (light, [0, 0, 0, 0x37], [0xff, 0xff, 0xff, 0xff], &LIGHT),
+        (
+            light,
+            [0, 0, 0, 0x37],
+            [0xff, 0xff, 0xff, 0xff],
+            expected(Scheme::Light),
+        ),
         (
             dark,
             [0xff, 0xff, 0xff, 0x28],
             [0xff, 0xff, 0xff, 0x87],
-            &DARK,
+            expected(Scheme::Dark),
         ),
     ] {
         let checked = WidgetState::CHECKED;
@@ -232,10 +238,7 @@ fn the_hovered_switch_and_check_box_are_whole_fills() {
                 .track(WidgetState::HOVER | WidgetState::CHECKED)
                 .fill,
         );
-        assert_eq!(
-            on_hover,
-            on.map(|c| c.mul_alpha(ACCENT_FILL_SECONDARY_OPACITY))
-        );
+        assert_eq!(on_hover, on.map(|c| c.mul_alpha(HOVERED_ACCENT)));
         for hovered in [
             theme.checkbox.indicator(WidgetState::HOVER).fill,
             theme.radio.indicator(WidgetState::HOVER).fill,
@@ -300,7 +303,7 @@ fn a_selected_item_wins_over_the_pointer() {
 fn a_checked_push_button_hovered_or_pressed_keeps_its_checked_look() {
     for (theme, c) in both_schemes()
         .iter()
-        .zip([constants(Scheme::Light), constants(Scheme::Dark)])
+        .zip([expected(Scheme::Light), expected(Scheme::Dark)])
     {
         let body = |state| theme.button.body(ButtonQuery::new(state));
         let label = |state| theme.button.label(ButtonQuery::new(state)).color;
@@ -311,19 +314,42 @@ fn a_checked_push_button_hovered_or_pressed_keeps_its_checked_look() {
         );
         assert_eq!(
             body(checked | hover).fill,
-            Paint::Solid(c.accent_fill.mul_alpha(ACCENT_FILL_SECONDARY_OPACITY))
+            Paint::Solid(c.accent_fill.mul_alpha(HOVERED_ACCENT))
         );
         assert_eq!(body(checked | hover).stroke, body(checked).stroke);
         assert_eq!(label(checked | hover), label(checked));
         let checked_pressed = body(checked | pressed);
         assert_eq!(
             checked_pressed.fill,
-            Paint::Solid(c.accent_fill.mul_alpha(ACCENT_FILL_TERTIARY_OPACITY))
+            Paint::Solid(c.accent_fill.mul_alpha(PRESSED_ACCENT))
         );
         assert_eq!(checked_pressed.stroke, Stroke::None);
         assert_ne!(body(pressed).stroke, Stroke::None);
         assert_eq!(label(checked | pressed), c.accent_text_secondary);
         assert_ne!(label(checked | pressed), label(pressed));
+    }
+}
+
+/// A checked push button disabled is `AccentFillColorDisabled` lettered in
+/// `TextOnAccentFillColorDisabled`, as the toolbar's
+/// (ToggleButton_themeresources.xaml, `ToggleButtonBackgroundCheckedDisabled`
+/// and `ToggleButtonForegroundCheckedDisabled`), not the unchecked disabled
+/// look; a flat one, which WinUI has not, keeps its own.
+#[test]
+fn a_checked_push_button_disabled_keeps_its_checked_look() {
+    let state = WidgetState::CHECKED | WidgetState::DISABLED;
+    for (theme, [fill, text, disabled]) in both_schemes().into_iter().zip([
+        [0x0000_0037, 0xffff_ffff, 0x0000_005c],
+        [0xffff_ff28, 0xffff_ff87, 0xffff_ff5d],
+    ]) {
+        let button = &theme.button;
+        assert_eq!(solid(&button.body(state).fill), Some(srgb8(fill)));
+        assert_eq!(button.body(state).stroke, Stroke::None);
+        assert_eq!(button.label(state).color, srgb8(text));
+        let unchecked = button.label(WidgetState::DISABLED).color;
+        assert_eq!(unchecked, srgb8(disabled));
+        let flat = button.label(ButtonQuery::flat().state(state)).color;
+        assert_eq!(flat, srgb8(disabled));
     }
 }
 
@@ -395,7 +421,7 @@ fn the_accent_elevation_border_is_control_stroke_color_on_accent_default() {
             };
             let push = |state| theme.button.body(ButtonQuery::new(state)).stroke;
             let tool = |state| theme.toolbar.button(state).stroke;
-            let tool_edge = Stroke::uniform(TOOLBAR_TOGGLE_BORDER_WIDTH, on_accent);
+            let tool_edge = Stroke::uniform(1.0, on_accent);
             for state in [WidgetState::NONE, WidgetState::HOVER] {
                 assert_eq!(primary(state).prevailing(), edge, "{scheme:?} {state:?}");
                 assert_eq!(
@@ -477,13 +503,7 @@ fn the_elevation_borders_state_their_edge_per_side() {
         let elevated = edge_stroke(width, neutral, neutral_edge, top, outside);
         let text = edge_stroke(width, neutral, text_edge, false, outside);
         let accent = edge_stroke(width, on_accent, accent_edge, false, inside);
-        let tool_accent = edge_stroke(
-            TOOLBAR_TOGGLE_BORDER_WIDTH,
-            on_accent,
-            accent_edge,
-            false,
-            inside,
-        );
+        let tool_accent = edge_stroke(1.0, on_accent, accent_edge, false, inside);
         let flat = Stroke::uniform_aligned(width, neutral, outside);
         let push = |state| theme.button.body(ButtonQuery::new(state)).stroke;
         let primary = |state| {
@@ -523,10 +543,7 @@ fn the_elevation_borders_state_their_edge_per_side() {
             (&elevated, Stroke::uniform_aligned(width, neutral, outside)),
             (&text, Stroke::uniform_aligned(width, neutral, outside)),
             (&accent, Stroke::uniform(width, on_accent)),
-            (
-                &tool_accent,
-                Stroke::uniform(TOOLBAR_TOGGLE_BORDER_WIDTH, on_accent),
-            ),
+            (&tool_accent, Stroke::uniform(1.0, on_accent)),
         ] {
             assert_eq!(got.prevailing(), three, "{scheme:?}");
         }
@@ -607,8 +624,8 @@ fn a_checked_toolbar_button_keeps_the_accent_under_the_pointer() {
     for theme in both_schemes() {
         let checked = theme.toolbar.button(WidgetState::CHECKED);
         for (state, opacity) in [
-            (WidgetState::HOVER, ACCENT_FILL_SECONDARY_OPACITY),
-            (WidgetState::PRESSED, ACCENT_FILL_TERTIARY_OPACITY),
+            (WidgetState::HOVER, HOVERED_ACCENT),
+            (WidgetState::PRESSED, PRESSED_ACCENT),
         ] {
             assert_ne!(theme.toolbar.button(state), checked, "{state:?}");
             assert_eq!(
@@ -670,21 +687,52 @@ fn right_to_left_mirrors_the_unequal_sides() {
         let theme = Theme::preset(Preset::Windows11);
         let ltr = theme.resolve(&ctx);
         let rtl = theme.resolve(&ctx.clone().with_direction(Direction::Rtl));
-        let mirrored = |e: Edges| Edges::new(e.top, e.left, e.bottom, e.right);
-        let row = ListQuery::new(WidgetState::NONE);
-        assert_eq!(ltr.list.row(row).padding.left, LIST_ROW_PADDING_LEFT);
+        // Top, right, bottom, left, left to right and right to left.
+        let sides = |t: &ResolvedTheme| {
+            [
+                t.list.row(ListQuery::new(REST)).padding,
+                t.input.field(REST).padding,
+                t.text_area.field(REST).padding,
+                t.toolbar.bar(REST).padding,
+                t.combo_box.field(REST).padding,
+                t.combo_box.selection_indicator(REST).margin,
+                t.expander.header(REST).padding,
+                t.expander.arrow_button(REST).margin,
+                t.tab.close_button(REST).margin,
+                t.message.container(StatusQuery::new(REST)).padding,
+            ]
+        };
         assert_eq!(
-            rtl.list.row(row).padding,
-            mirrored(ltr.list.row(row).padding)
+            sides(&ltr),
+            [
+                Edges::new(0.0, 12.0, 0.0, 16.0),
+                Edges::new(5.0, 6.0, 6.0, 10.0),
+                Edges::new(5.0, 6.0, 6.0, 10.0),
+                Edges::new(0.0, 0.0, 0.0, 4.0),
+                Edges::new(5.0, 0.0, 7.0, 12.0),
+                Edges::new(0.0, 0.0, 0.0, 1.0),
+                Edges::new(0.0, 18.0, 0.0, 16.0),
+                Edges::new(0.0, 8.0, 0.0, 0.0),
+                Edges::new(0.0, 0.0, 0.0, 4.0),
+                Edges::new(0.0, 0.0, 0.0, 16.0),
+            ]
         );
         assert_eq!(
-            rtl.input.field(WidgetState::NONE).padding,
-            mirrored(ltr.input.field(WidgetState::NONE).padding)
+            sides(&rtl),
+            [
+                Edges::new(0.0, 16.0, 0.0, 12.0),
+                Edges::new(5.0, 10.0, 6.0, 6.0),
+                Edges::new(5.0, 10.0, 6.0, 6.0),
+                Edges::new(0.0, 4.0, 0.0, 0.0),
+                Edges::new(5.0, 12.0, 7.0, 0.0),
+                Edges::new(0.0, 1.0, 0.0, 0.0),
+                Edges::new(0.0, 16.0, 0.0, 18.0),
+                Edges::new(0.0, 0.0, 0.0, 8.0),
+                Edges::new(0.0, 4.0, 0.0, 0.0),
+                Edges::new(0.0, 16.0, 0.0, 0.0),
+            ]
         );
-        assert_eq!(
-            rtl.toolbar.bar(WidgetState::NONE).padding,
-            mirrored(ltr.toolbar.bar(WidgetState::NONE).padding)
-        );
+        // And nothing else differs.
         let mut same = rtl.clone();
         same.context = ltr.context.clone();
         same.list = ltr.list.clone();
@@ -699,49 +747,58 @@ fn right_to_left_mirrors_the_unequal_sides() {
     }
 }
 
-/// The text scale of the test below.
-const TEXT_SCALE_TWO: f32 = 2.0;
-
-/// The text scale is linear on Windows and not rounded: at 2.0 every font
-/// size and line height is twice the one at 1.0, each `defined_size` stays
-/// the unscaled size, and nothing but the text changes.
+/// At a text scale of 150 % each text is as large as WinUI draws it: the
+/// lines W-43 of the 0.8.3 facts' `measured/windows-rows.md` measured at 12,
+/// 14, 20, 28 and 68 px, over the font's factor. A line stays the font's
+/// multiple of its size, each `defined_size` stays the unscaled size, and
+/// nothing but the text changes.
 #[test]
-fn at_text_scale_2_every_font_size_is_doubled() -> TestResult {
+fn at_150_percent_each_text_is_as_large_as_winuis() -> TestResult {
+    const LINE_12: f32 = 23.44;
+    const LINE_14: f32 = 25.82;
+    const LINE_20: f32 = 33.16;
+    const LINE_28: f32 = 43.19;
+    const LINE_68: f32 = 94.79;
     for scheme in [Scheme::Light, Scheme::Dark] {
         let ctx = ThemeContext::default().with_scheme(scheme);
         let base = Theme::preset(Preset::Windows11).resolve(&ctx);
-        let double = Theme::preset(Preset::Windows11).resolve(&ctx.with_text_scale(TEXT_SCALE_TWO));
-        let slots = |t: &ResolvedTheme| -> Result<Vec<TextStyle>, String> {
+        let scaled = Theme::preset(Preset::Windows11).resolve(&ctx.with_text_scale(1.5));
+        let slots = |t: &ResolvedTheme| -> Result<Vec<(TextStyle, f32)>, String> {
             let entry = |slot: &Option<TextStyle>, name: &str| {
                 slot.clone().ok_or_else(|| format!("no {name}"))
             };
             Ok(vec![
-                t.typography.body.clone(),
-                t.typography.monospace.clone(),
-                entry(&t.typography.display, "display")?,
-                entry(&t.typography.title1, "title1")?,
-                entry(&t.typography.headline, "headline")?,
-                entry(&t.typography.caption, "caption")?,
-                t.button.label(ButtonQuery::new(WidgetState::NONE)),
-                t.tooltip.text.clone(),
-                t.dialog.title.clone(),
-                t.window.title(WindowState::default()),
+                (t.typography.body.clone(), LINE_14),
+                (t.typography.monospace.clone(), LINE_14),
+                (entry(&t.typography.display, "display")?, LINE_68),
+                (entry(&t.typography.title1, "title1")?, LINE_28),
+                (entry(&t.typography.headline, "headline")?, LINE_20),
+                (entry(&t.typography.caption, "caption")?, LINE_12),
+                (t.button.label(ButtonQuery::new(WidgetState::NONE)), LINE_14),
+                (t.tooltip.text.clone(), LINE_12),
+                (t.window.title(WindowState::default()), LINE_12),
             ])
         };
-        for (one, two) in slots(&base)?.into_iter().zip(slots(&double)?) {
-            let size = one.defined_size.ok_or("no defined size")?;
-            assert_eq!(two.defined_size, Some(size), "{scheme:?}");
-            assert_eq!(two.size_px, one.size_px * TEXT_SCALE_TWO, "{scheme:?}");
-            assert_eq!(
-                two.line_height,
-                one.line_height * TEXT_SCALE_TWO,
-                "{scheme:?}"
+        for ((one, line), (large, _)) in slots(&base)?.into_iter().zip(slots(&scaled)?) {
+            assert_eq!(large.defined_size, one.defined_size, "{scheme:?}");
+            let drawn = large.size_px * LINE_HEIGHT;
+            assert!(
+                (drawn - line).abs() < 0.01,
+                "{scheme:?}: {drawn}, not {line}"
             );
+            if one.stated.contains(TextStated::LINE_HEIGHT) {
+                let factor = one.line_height / one.size_px;
+                let got = large.line_height / large.size_px;
+                assert!(
+                    (got - factor).abs() < 1e-5,
+                    "{scheme:?}: {got}, not {factor}"
+                );
+            }
         }
         let rest = ButtonQuery::new(WidgetState::NONE);
-        assert_eq!(double.button.body(rest), base.button.body(rest));
-        assert_eq!(double.layout, base.layout);
-        assert_eq!(double.icons, base.icons);
+        assert_eq!(scaled.button.body(rest), base.button.body(rest));
+        assert_eq!(scaled.layout, base.layout);
+        assert_eq!(scaled.icons, base.icons);
     }
     Ok(())
 }
@@ -765,7 +822,8 @@ fn reduced_motion_ends_every_change_at_once() {
     };
     assert_eq!(
         exits(&resolve(MotionPreference::Full)),
-        [MENU_EXIT, COMBO_BOX_LIST_EXIT, DIALOG_EXIT,].map(|t| Some((t.duration_ms, t.delay_ms)))
+        // windows.md E74, E75, E18
+        [Some((83, 0)), Some((83, 84)), Some((167, 0))]
     );
     for motion in [MotionPreference::None, MotionPreference::Reduced] {
         let theme = resolve(motion);
@@ -920,7 +978,7 @@ fn a_high_contrast_check_box_takes_the_system_colours() {
     let normal = theme.resolve(&ThemeContext::light());
     assert_eq!(
         normal.checkbox.indicator(WidgetState::HOVER).fill,
-        solid(LIGHT.alt_fill_tertiary)
+        solid(srgb8(0x0000_000f))
     );
 }
 
@@ -962,8 +1020,8 @@ fn a_checked_or_mixed_box_hovered_and_pressed_takes_the_accent_s_secondary_and_t
         let rest_mark = theme.checkbox.checkmark(WidgetState::CHECKED).color;
         for state in [WidgetState::CHECKED, WidgetState::INDETERMINATE] {
             for (extra, opacity) in [
-                (WidgetState::HOVER, ACCENT_FILL_SECONDARY_OPACITY),
-                (WidgetState::PRESSED, ACCENT_FILL_TERTIARY_OPACITY),
+                (WidgetState::HOVER, HOVERED_ACCENT),
+                (WidgetState::PRESSED, PRESSED_ACCENT),
             ] {
                 let expected = accent.mul_alpha(opacity);
                 let part = theme.checkbox.indicator(state | extra);
@@ -985,8 +1043,8 @@ fn a_checked_or_mixed_box_hovered_and_pressed_takes_the_accent_s_secondary_and_t
         }
         let rest_dot = theme.radio.dot(WidgetState::CHECKED).fill;
         for (extra, opacity) in [
-            (WidgetState::HOVER, ACCENT_FILL_SECONDARY_OPACITY),
-            (WidgetState::PRESSED, ACCENT_FILL_TERTIARY_OPACITY),
+            (WidgetState::HOVER, HOVERED_ACCENT),
+            (WidgetState::PRESSED, PRESSED_ACCENT),
         ] {
             let expected = accent.mul_alpha(opacity);
             let state = WidgetState::CHECKED | extra;
@@ -1041,7 +1099,7 @@ fn a_high_contrast_hovered_on_switch_is_the_button_face() {
             .switch
             .track(WidgetState::HOVER | WidgetState::CHECKED)
             .fill,
-        Paint::Solid(accent.mul_alpha(ACCENT_FILL_SECONDARY_OPACITY))
+        Paint::Solid(accent.mul_alpha(HOVERED_ACCENT))
     );
 }
 
@@ -1225,14 +1283,11 @@ fn a_high_contrast_button_takes_the_system_colours() {
     for state in [WidgetState::NONE, hover, pressed] {
         assert_eq!(
             toolbar_edge(checked | state),
-            Stroke::uniform(TOOLBAR_TOGGLE_BORDER_WIDTH, highlight),
+            Stroke::uniform(1.0, highlight),
             "{state:?}"
         );
     }
-    assert_eq!(
-        toolbar_edge(checked | disabled),
-        Stroke::uniform(TOOLBAR_TOGGLE_BORDER_WIDTH, gray)
-    );
+    assert_eq!(toolbar_edge(checked | disabled), Stroke::uniform(1.0, gray));
     let toolbar = |state: WidgetState| high.toolbar.button(state).fill;
     assert_eq!(toolbar(hover), Paint::Solid(highlight));
     assert_eq!(toolbar(pressed), Paint::Solid(highlight));
@@ -1454,6 +1509,248 @@ fn a_high_contrast_combo_box_takes_the_button_text_and_the_grey_text() {
     }
 }
 
+/// A submenu's arrow is drawn pressed as at rest (windows-rows.md W-76);
+/// pressed it was `TextFillColorTertiary`.
+#[test]
+fn a_pressed_submenu_arrow_keeps_its_colour() {
+    for (theme, color) in both_schemes().into_iter().zip([0x0000_009e, 0xffff_ffc5]) {
+        for state in [REST, HOVER, PRESSED] {
+            assert_eq!(
+                theme.menu.submenu_arrow(state).color,
+                srgb8(color),
+                "{state:?}"
+            );
+        }
+    }
+}
+
+/// Only a selected item has the accent's bar (windows.md E13 to E15, E116);
+/// without the `SELECTED` rule each item would have one.
+#[test]
+fn only_a_selected_item_has_the_bar() {
+    for theme in both_schemes() {
+        for state in [REST, HOVER, PRESSED, DISABLED] {
+            for (name, bar) in [
+                (
+                    "list",
+                    theme.list.selection_indicator(ListQuery::new(state)),
+                ),
+                ("sidebar", theme.sidebar.selection_indicator(state)),
+                ("combo box", theme.combo_box.selection_indicator(state)),
+                ("segment", theme.segmented_control.indicator(state)),
+            ] {
+                assert_eq!(bar.fill, PartStyle::default().fill, "{name}, {state:?}");
+            }
+        }
+    }
+}
+
+/// The bars at a selected item, the line under a selected segment and the dot
+/// in the slider's handle have WinUI's sizes (windows.md E13 to E15, X10;
+/// limits.md L204): swapped or left to a default they would still be drawn.
+#[test]
+fn the_marks_of_a_selection_have_winui_s_sizes() {
+    for theme in both_schemes() {
+        let size = |part: &PartStyle| (part.min_size, part.corners.radius);
+        let bar = |radius| ([Some(3.0), Some(16.0)], CornerRadius::Uniform(radius));
+        let selected = ListQuery::new(SELECTED);
+        assert_eq!(size(&theme.list.selection_indicator(selected)), bar(1.5));
+        assert_eq!(size(&theme.sidebar.selection_indicator(SELECTED)), bar(2.0));
+        assert_eq!(
+            size(&theme.combo_box.selection_indicator(SELECTED)),
+            bar(1.5)
+        );
+        let line = theme.segmented_control.indicator(SELECTED);
+        let radius = CornerRadius::Uniform(1.0);
+        assert_eq!(size(&line), ([Some(16.0), Some(3.0)], radius));
+        assert_eq!(line.margin, Edges::new(0.0, 0.0, 1.0, 0.0));
+        let line = theme.segmented_control.indicator(SELECTED | PRESSED);
+        assert_eq!(line.min_size, [Some(8.0), Some(3.0)]);
+        for (state, diameter) in [
+            (REST, 10.3),
+            (HOVER, 14.0),
+            (PRESSED, 8.5),
+            (DISABLED, 14.0),
+        ] {
+            let dot = theme.slider.thumb_dot(state);
+            assert_eq!(dot.min_size, [Some(diameter); 2], "{state:?}");
+            assert_eq!(dot.max_size, [Some(diameter); 2], "{state:?}");
+        }
+    }
+}
+
+/// The list, the side bar, the menu, the combo box and both fields answer the
+/// keys and the pointer as WinUI's controls (windows.md E35 to E65, E67);
+/// unstated, a connector would leave them to its toolkit.
+#[test]
+fn lists_menus_and_fields_act_as_winui_s() {
+    for theme in both_schemes() {
+        assert_eq!(theme.list.interaction, Some(ListInteraction::WinUiListView));
+        assert_eq!(
+            theme.sidebar.interaction,
+            Some(SidebarInteraction::WinUiNavigationView)
+        );
+        assert_eq!(
+            theme.menu.interaction,
+            Some(MenuInteraction::WinUiMenuFlyout)
+        );
+        assert_eq!(
+            theme.combo_box.interaction,
+            Some(ComboBoxInteraction::WinUiComboBox)
+        );
+        for field in [&theme.input, &theme.text_area] {
+            assert_eq!(field.interaction, Some(InputInteraction::WinUiTextBox));
+        }
+    }
+}
+
+/// A busy bar draws WinUI's two segments and no groove (windows.md E69); with
+/// the groove's fill left as at rest they would run on a grey line. Its
+/// outline, 1 wide under a contrast theme, stays. The spinner's middle turns
+/// once in 2000 / 3 ms (E71).
+#[test]
+fn busy_bars_and_spinners_move_as_winui_s() {
+    for theme in both_schemes() {
+        let bar = &theme.progress_bar;
+        let busy = bar.track(WidgetState::INDETERMINATE);
+        assert_eq!(busy.fill, Paint::None);
+        assert!(busy.stated.contains(PartStated::FILL));
+        assert_ne!(bar.track(REST).fill, Paint::None);
+        assert_eq!(bar.indeterminate_period_ms, Some(2000));
+        let curve = Timing::CubicBezier(0.4, 0.0, 0.6, 1.0);
+        assert_eq!(
+            bar.busy_motion,
+            Some(BusyMotion::Segments(Arc::from([
+                BusySegment::new(0.4, -0.4, 1.2, 0, 1500, curve),
+                BusySegment::new(0.6, -0.9, 0.996, 750, 2000, curve),
+            ])))
+        );
+        let spinner = &theme.spinner;
+        assert!(
+            spinner
+                .period_ms
+                .is_some_and(|period| (period - 666.666_7).abs() < 0.001)
+        );
+        assert_eq!(
+            spinner.arc_motion,
+            Some(ArcMotion::new(0.0, 180.0, 1000, 1000, 0, ArcTurns::Middle))
+        );
+    }
+    for t in ContrastTheme::all() {
+        let busy = t.resolve().progress_bar.track(WidgetState::INDETERMINATE);
+        assert_eq!(busy.stroke, Stroke::uniform(1.0, t.window_text));
+    }
+}
+
+/// A row of a combo box's open list is 37 high with its margin, as the
+/// captured list of three rows, 121 high, has it (windows-rows.md W-118): with
+/// the template's padding alone it would be 35 and the list 115.
+#[test]
+fn a_combo_box_s_row_is_as_high_as_captured() {
+    for theme in both_schemes() {
+        let combo = &theme.combo_box;
+        let item = combo.item(REST);
+        assert_eq!(item.padding, Edges::new(6.0, 12.0, 8.0, 12.0));
+        assert_eq!(item.margin, Edges::new(2.0, 5.0, 2.0, 5.0));
+        let bar = combo.selection_indicator(WidgetState::SELECTED);
+        assert_eq!(bar.margin, Edges::new(0.0, 0.0, 0.0, 1.0));
+        assert_eq!(bar.min_size, [Some(3.0), Some(16.0)]);
+    }
+}
+
+/// Each popup's shadow as fitted to its capture (fits.md S5 to S8), and the
+/// calendar's popup, a flyout's presenter, a flyout's and not the menu's
+/// (windows.md E88).
+#[test]
+fn popups_cast_their_fitted_shadows() {
+    let [light, dark] = both_schemes();
+    for (theme, tooltip, menu, flyout, dialog) in [
+        (
+            light,
+            0x21,
+            0x24,
+            0x24,
+            [(3.0, 12.0, 1.8, 0x18), (37.0, 39.0, -1.4, 0x21)],
+        ),
+        (
+            dark,
+            0x3d,
+            0x45,
+            0x42,
+            [(2.3, 12.0, 2.0, 0x38), (36.0, 38.0, -1.4, 0x45)],
+        ),
+    ] {
+        let check = |part: &str, panel: &PartStyle, layers: &[(f32, f32, f32, u32)]| {
+            let want: Vec<ShadowLayer> = layers
+                .iter()
+                .map(|&(down, blur, spread, alpha)| shadow(down, blur, spread, srgb8(alpha)))
+                .collect();
+            assert_eq!(panel.shadows.as_deref(), Some(want.as_slice()), "{part}");
+        };
+        check(
+            "tooltip",
+            &theme.tooltip.panel,
+            &[(3.8, 6.0, -0.6, tooltip)],
+        );
+        check("menu", &theme.menu.panel(REST), &[(8.7, 12.0, -1.8, menu)]);
+        check(
+            "combo list",
+            &theme.combo_box.list(REST),
+            &[(8.7, 12.0, -1.8, menu)],
+        );
+        check(
+            "popover",
+            &theme.popover.panel,
+            &[(7.8, 11.4, -1.1, flyout)],
+        );
+        check(
+            "calendar",
+            &theme.calendar.popup,
+            &[(7.8, 11.4, -1.1, flyout)],
+        );
+        check("dialog", &theme.dialog.panel, &dialog);
+    }
+}
+
+/// A tab's upper corners are round in every state, a hovered one's fill with
+/// them (windows-rows.md W-116); on the selected tab alone, a hovered one
+/// would be square.
+#[test]
+fn every_tab_has_round_upper_corners() {
+    for theme in both_schemes() {
+        for state in [REST, HOVER, PRESSED, SELECTED] {
+            assert_eq!(
+                theme.tab.tab(state).corners.radius,
+                CornerRadius::PerCorner {
+                    top_left: 8.0,
+                    top_right: 8.0,
+                    bottom_right: 0.0,
+                    bottom_left: 0.0,
+                },
+                "{state:?}"
+            );
+        }
+    }
+}
+
+/// The line between two tabs is hidden beside the selected tab and the
+/// hovered one (backlog 118); without the rule it would run down both sides of
+/// the selected tab's outline.
+#[test]
+fn no_line_between_tabs_beside_the_selected_or_hovered_one() {
+    for theme in both_schemes() {
+        let alpha = |state| {
+            look(&theme.tab.separator(state))
+                .0
+                .map(|color| color.to_srgb8()[3])
+        };
+        assert!(alpha(REST).is_some_and(|alpha| alpha > 0));
+        for state in [SELECTED, HOVER, SELECTED | HOVER] {
+            assert_eq!(alpha(state), Some(0), "{state:?}");
+        }
+    }
+}
+
 /// The colours a contrast theme gives.
 #[derive(Clone, Copy, Debug)]
 struct ContrastTheme {
@@ -1465,11 +1762,13 @@ struct ContrastTheme {
     highlight: Color,
     highlight_text: Color,
     gray: Color,
+    /// Not read for the two themes of Windows.
+    hotlight: Option<Color>,
 }
 
 impl ContrastTheme {
     /// The themes of the rows below: *High Contrast Black* and *High Contrast
-    /// White* as read on Windows 11 (windows-rows.md W-50, W-80), and seven
+    /// White* as read on Windows 11 (windows-rows.md W-50, W-80), and eight
     /// colours of their own in either scheme, which tell apart what the two
     /// have alike.
     fn all() -> [Self; 4] {
@@ -1482,6 +1781,7 @@ impl ContrastTheme {
             highlight: hex(0x05),
             highlight_text: hex(0x06),
             gray: hex(0x07),
+            hotlight: Some(hex(0x08)),
         };
         [
             Self {
@@ -1493,6 +1793,7 @@ impl ContrastTheme {
                 highlight: hex(0x8ee3f0),
                 highlight_text: hex(0x263b50),
                 gray: hex(0xa6a6a6),
+                hotlight: None,
             },
             Self {
                 scheme: Scheme::Light,
@@ -1503,6 +1804,7 @@ impl ContrastTheme {
                 highlight: hex(0x903909),
                 highlight_text: hex(0xfff5e3),
                 gray: hex(0x676767),
+                hotlight: None,
             },
             apart(Scheme::Light),
             apart(Scheme::Dark),
@@ -1532,6 +1834,7 @@ impl ContrastTheme {
                 None,
             )),
             disabled_text: Some(self.gray),
+            link: self.hotlight,
             ..OsColors::default()
         };
         let system = SystemOverrides {
@@ -1627,6 +1930,26 @@ fn contrast_themes_colour_lists_and_menus() {
                 look(&combo.list(REST)).1,
                 t.button_text,
             ),
+            (
+                "selected row's bar",
+                look(&list.selection_indicator(item(SELECTED))).0,
+                t.highlight_text,
+            ),
+            (
+                "selected row's bar, disabled",
+                look(&list.selection_indicator(item(SELECTED | DISABLED))).0,
+                t.gray,
+            ),
+            (
+                "side bar's bar",
+                look(&sidebar.selection_indicator(SELECTED)).0,
+                t.highlight_text,
+            ),
+            (
+                "combo item's bar",
+                look(&combo.selection_indicator(SELECTED)).0,
+                t.highlight,
+            ),
         ]);
         for state in [HOVER, PRESSED] {
             t.check(&[
@@ -1656,6 +1979,11 @@ fn contrast_themes_colour_lists_and_menus() {
                     Some(bar.item_label(state).color),
                     t.highlight,
                 ),
+                (
+                    "submenu arrow",
+                    Some(menu.submenu_arrow(state).color),
+                    t.highlight_text,
+                ),
             ]);
         }
         for state in [HOVER, PRESSED, SELECTED] {
@@ -1677,6 +2005,19 @@ fn contrast_themes_colour_lists_and_menus() {
         assert!(
             matches!(menu.panel(REST).stroke, Stroke::Uniform { width, .. } if width == 2.0 * theme.layout.border_width)
         );
+        // MenuBarItemBorderThickness 2, in every state (W-113).
+        for (state, color) in [
+            (REST, t.button_text),
+            (HOVER, t.highlight),
+            (PRESSED, t.highlight),
+            (WidgetState::OPEN, t.highlight),
+        ] {
+            assert_eq!(
+                bar.item(state).stroke,
+                Stroke::uniform(2.0, color),
+                "{state:?}"
+            );
+        }
         for panel in [
             &menu.panel(REST),
             &combo.list(REST),
@@ -1684,7 +2025,128 @@ fn contrast_themes_colour_lists_and_menus() {
             &theme.tooltip.panel,
             &theme.dialog.panel,
         ] {
+            // None stated, not left unstated, which would be the toolkit's own shadow.
+            assert!(panel.stated.contains(PartStated::SHADOWS));
             assert_eq!(panel.shadows, None);
+        }
+    }
+}
+
+/// What a contrast theme's own colours do not give, by the path in the
+/// serialized theme, each with its source.
+#[cfg(feature = "serde")]
+const NOT_A_SYSTEM_COLOR: [&str; 3] = [
+    // A role every theme has; no popup states a shadow under high contrast (windows.md E9).
+    ".colors.shadow",
+    // `ContentDialogSmokeFill`: the window colour at 0.8 (ContentDialog_themeresources.xaml).
+    ".colors.scrim",
+    // The disabled sizer, the grip's one rule: the button text at 0.45 (windows.md E84).
+    ".splitter.grip.rules[0]",
+];
+
+/// The colours in `value`, at `path`, that are drawn and not in `system`.
+#[cfg(feature = "serde")]
+fn other_colors(
+    value: &serde_json::Value,
+    path: &str,
+    system: &[serde_json::Value],
+    found: &mut Vec<String>,
+) {
+    use serde_json::Value;
+    match value {
+        Value::Object(map) => {
+            for (key, value) in map {
+                other_colors(value, &format!("{path}.{key}"), system, found);
+            }
+        }
+        Value::Array(values) => {
+            for (i, value) in values.iter().enumerate() {
+                other_colors(value, &format!("{path}[{i}]"), system, found);
+            }
+        }
+        Value::String(text) => {
+            let color = text.starts_with('#') || text.starts_with("srgb(");
+            // `#rrggbb00` draws nothing.
+            let clear = text.len() == 9 && text.ends_with("00");
+            if color && !clear && !system.contains(value) {
+                found.push(format!("{path}: {text}"));
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Under a contrast theme every colour stated is one of the theme's own, but
+/// those of [`NOT_A_SYSTEM_COLOR`]: a part that forgets it keeps a colour of
+/// the light or the dark scheme and is named here. The two themes of Windows
+/// are left out, their hotlight not read.
+#[cfg(feature = "serde")]
+#[test]
+fn contrast_themes_state_no_colour_of_a_scheme() -> TestResult {
+    for t in ContrastTheme::all() {
+        let Some(hotlight) = t.hotlight else {
+            continue;
+        };
+        let system = [
+            t.window,
+            t.window_text,
+            t.face,
+            t.button_text,
+            t.highlight,
+            t.highlight_text,
+            t.gray,
+            hotlight,
+        ]
+        .map(serde_json::to_value)
+        .into_iter()
+        .collect::<Result<Vec<_>, _>>()?;
+        let mut found = Vec::new();
+        other_colors(&serde_json::to_value(t.resolve())?, "", &system, &mut found);
+        let (known, others): (Vec<_>, Vec<_>) = found
+            .into_iter()
+            .partition(|at| NOT_A_SYSTEM_COLOR.iter().any(|known| at.starts_with(known)));
+        assert!(others.is_empty(), "{:?}: {others:#?}", t.scheme);
+        for path in NOT_A_SYSTEM_COLOR {
+            assert!(known.iter().any(|at| at.starts_with(path)), "{path}");
+        }
+    }
+    Ok(())
+}
+
+/// The surfaces and the muted text: the card, a table's header and the
+/// window's roles (windows-rows.md W-106, W-107), which kept the light and the
+/// dark scheme's colours.
+#[test]
+fn contrast_themes_colour_surfaces() {
+    for t in ContrastTheme::all() {
+        let theme = t.resolve();
+        let card = theme.card.container(REST);
+        let window = &theme.colors.window;
+        t.check(&[
+            ("card", look(&card).0, t.face),
+            ("card outline", look(&card).1, t.button_text),
+            (
+                "list header",
+                look(&theme.list.header(ListQuery::new(REST))).0,
+                t.window,
+            ),
+            ("window", window.background, t.window),
+            ("text", window.foreground, t.window_text),
+            ("muted text", window.foreground_muted, t.window_text),
+            ("border", window.border, t.window_text),
+        ]);
+        // A status as the InfoBar's icon draws it (W-108), its text readable on it.
+        let colors = &theme.colors;
+        for status in [
+            &colors.error,
+            &colors.warning,
+            &colors.success,
+            &colors.info,
+        ] {
+            t.check(&[
+                ("status", Some(status.fill), t.highlight),
+                ("status text", Some(status.foreground), t.highlight_text),
+            ]);
         }
     }
 }
@@ -1727,6 +2189,17 @@ fn contrast_themes_colour_switch_slider_and_scroll_bar() {
                 t.gray,
             ),
             ("handle", look(&theme.slider.thumb(REST)).0, t.button_text),
+            ("dot", look(&theme.slider.thumb_dot(REST)).0, t.button_text),
+            (
+                "dot, hovered",
+                look(&theme.slider.thumb_dot(HOVER)).0,
+                t.highlight,
+            ),
+            (
+                "dot, disabled",
+                look(&theme.slider.thumb_dot(DISABLED)).0,
+                t.gray,
+            ),
             (
                 "scroll thumb",
                 look(&theme.scrollbar.thumb(REST)).0,
@@ -1740,6 +2213,11 @@ fn contrast_themes_colour_switch_slider_and_scroll_bar() {
         ]);
         for state in [HOVER, PRESSED] {
             t.check(&[
+                (
+                    "scroll thumb",
+                    look(&theme.scrollbar.thumb(state)).0,
+                    t.button_text,
+                ),
                 ("off track", track(state).0, t.highlight_text),
                 ("off outline", track(state).1, t.highlight),
                 ("off thumb", thumb(state), t.highlight),
@@ -1748,15 +2226,17 @@ fn contrast_themes_colour_switch_slider_and_scroll_bar() {
                 ("on thumb", thumb(CHECKED | state), t.button_text),
             ]);
         }
+        // Pressed, the dot is the hotlight (windows-rows.md W-114), not read of Windows' own two.
+        if let Some(hotlight) = t.hotlight {
+            let dot = theme.slider.thumb_dot(PRESSED);
+            t.check(&[("dot, pressed", look(&dot).0, hotlight)]);
+        }
         let width = theme.layout.border_width;
         assert_eq!(
             theme.switch.track(CHECKED).stroke,
             Stroke::uniform(width, t.highlight)
         );
-        assert_eq!(
-            theme.slider.track(REST).min_size,
-            [None, Some(HIGH_CONTRAST_SLIDER_TRACK_HEIGHT)]
-        );
+        assert_eq!(theme.slider.track(REST).min_size, [None, Some(2.0)]);
     }
 }
 
@@ -1774,6 +2254,31 @@ fn contrast_themes_colour_tabs_links_and_fields() {
         t.check(&[
             ("tab", tab(REST), t.face),
             ("tab text", tab_text(REST), t.window_text),
+            (
+                "line between tabs",
+                look(&theme.tab.separator(REST)).0,
+                t.window_text,
+            ),
+            (
+                "expander arrow's box",
+                look(&expander.arrow_button(REST)).0,
+                t.face,
+            ),
+            (
+                "expander arrow's box's line",
+                look(&expander.arrow_button(REST)).1,
+                t.button_text,
+            ),
+            (
+                "expander arrow's box's line, hovered",
+                look(&expander.arrow_button(HOVER)).1,
+                t.highlight,
+            ),
+            (
+                "expander arrow's box's line, pressed",
+                look(&expander.arrow_button(PRESSED)).1,
+                t.highlight,
+            ),
             ("selected tab", tab(SELECTED), t.window),
             ("selected tab text", tab_text(SELECTED), t.highlight),
             ("expander header", look(&expander.header(REST)).0, t.face),
@@ -1811,6 +2316,21 @@ fn contrast_themes_colour_tabs_links_and_fields() {
                 "selected segment's outline",
                 look(&segments.segment(SELECTED)).1,
                 t.window_text,
+            ),
+            (
+                "selected segment's line",
+                look(&segments.indicator(SELECTED)).0,
+                t.window,
+            ),
+            (
+                "selected segment's line, pressed",
+                look(&segments.indicator(SELECTED | PRESSED)).0,
+                t.window,
+            ),
+            (
+                "dialog's button row",
+                look(&theme.dialog.button_row).0,
+                t.window,
             ),
             (
                 "link, hovered",
@@ -2058,6 +2578,22 @@ fn the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it() -> TestResult
             (&row_ring.stroke, &row_ring.inner_stroke, row_ring.trigger),
             (&ring.stroke, &ring.inner_stroke, ring.trigger)
         );
+        // Round the whole control, 7 px out at the sides: a check box's and a radio button's 3 px
+        // out above and below, a slider's on its edge (windows.md E6, W-8); with the corners of the
+        // captures (windows-rows.md W-119), which the parts, without corners, do not give.
+        for (part, offset, radius) in [
+            (theme.checkbox.container(WidgetState::NONE), 1.0, 8.0),
+            (theme.radio.container(WidgetState::NONE), 1.0, 8.0),
+            (theme.slider.container(WidgetState::NONE), -2.0, 6.5),
+        ] {
+            let Some(control_ring) = part.focus.as_deref() else {
+                return Err("the control states no focus ring".into());
+            };
+            let mut want = ring.clone();
+            (want.offset, want.offset_sides) = (offset, Some(5.0));
+            want.corners = Some(Corners::uniform(radius));
+            assert_eq!(control_ring, &want);
+        }
     }
     let [window_text, window] = [1, 2].map(|b| Color::from_srgb8(0, 0, b, 0xff));
     let colors = OsColors {
@@ -2130,11 +2666,83 @@ fn distinct_palette(scheme: Scheme) -> Palette {
     }
 }
 
-/// The preset's constants of `scheme`.
-fn constants(scheme: Scheme) -> SchemeColors {
-    match scheme {
-        Scheme::Light => LIGHT,
-        Scheme::Dark => DARK,
+/// `AccentFillColorSecondary` and `…Tertiary`: the accent's fill at 0.9 and
+/// at 0.8 (Common_themeresources_any.xaml, `AccentFillColorSecondaryBrush`
+/// and `AccentFillColorTertiaryBrush`).
+const HOVERED_ACCENT: f32 = 0.9;
+const PRESSED_ACCENT: f32 = 0.8;
+
+/// The colours the tests expect of a scheme, written out rather than read
+/// from the preset.
+struct Expected {
+    accent_fill: Color,
+    accent_fill_disabled: Color,
+    accent_text_secondary: Color,
+    accent_text_disabled: Color,
+    strong_stroke_disabled: Color,
+    status_foreground: Color,
+    selection_foreground: Color,
+    focus_ring: Color,
+    disabled_text: Color,
+    link_disabled: Color,
+    shadow: Color,
+}
+
+/// The expected colours of `scheme`.
+fn expected(scheme: Scheme) -> Expected {
+    let [
+        accent_fill,
+        accent_fill_disabled,
+        accent_text_secondary,
+        accent_text_disabled,
+        strong_stroke_disabled,
+        status_foreground,
+        selection_foreground,
+        focus_ring,
+        disabled_text,
+        link_disabled,
+        shadow,
+    ] = match scheme {
+        Scheme::Light => [
+            0x0067_c0ff,
+            0x0000_0037,
+            0xffff_ffb3,
+            0xffff_ffff,
+            0x0000_0037,
+            0xffff_ffff,
+            0xffff_ffff,
+            0x0000_00e4,
+            0x0000_005c,
+            0x0000_005c,
+            0x0000_0024,
+        ],
+        Scheme::Dark => [
+            0x4cc2_ffff,
+            0xffff_ff28,
+            0x0000_0080,
+            0xffff_ff87,
+            0xffff_ff28,
+            0x0000_00e4,
+            0xffff_ffff,
+            0xffff_ffff,
+            0xffff_ff5d,
+            0xffff_ff5d,
+            0x0000_0045,
+        ],
+    }
+    .map(srgb8);
+    Expected {
+        accent_fill,
+        accent_fill_disabled,
+        accent_text_secondary,
+        accent_text_disabled,
+        strong_stroke_disabled,
+        status_foreground,
+        selection_foreground,
+        focus_ring,
+        disabled_text,
+        link_disabled,
+        shadow,
     }
 }
 
@@ -2242,7 +2850,7 @@ fn an_explicit_accent_is_written_as_given() {
         assert_eq!(link_trio(&theme), link_trio(&preset), "{scheme:?}");
         let mut want = preset.colors.clone();
         want.accent.fill = accent;
-        want.accent.foreground = text_on_accent(accent, scheme);
+        want.accent.foreground = srgb8(0xffff_ffff);
         want.info.fill = accent;
         want.info.origin = RoleOrigin::Custom;
         want.selection.background = accent;
@@ -2363,7 +2971,7 @@ fn a_palette_states_its_roles() {
         );
         assert_eq!(colors.link, p.link);
         assert_eq!(colors.caret, p.caret);
-        let c = constants(scheme);
+        let c = expected(scheme);
         for (status, fill) in [
             (colors.error, p.error),
             (colors.warning, p.warning),
@@ -2492,7 +3100,7 @@ fn a_palette_recolours_what_it_states_and_nothing_else() {
                     .track(WidgetState::HOVER | WidgetState::CHECKED)
                     .fill
             ),
-            Some(p.accent.mul_alpha(ACCENT_FILL_SECONDARY_OPACITY)),
+            Some(p.accent.mul_alpha(HOVERED_ACCENT)),
             "{scheme:?}"
         );
     }
@@ -2514,10 +3122,10 @@ fn an_explicit_accent_replaces_the_palette_s_accent_slots() {
         let palette_only = Theme::preset(Preset::Windows11)
             .with_palette(p.clone())
             .resolve(&ctx);
-        let c = constants(scheme);
+        let c = expected(scheme);
         let colors = &theme.colors;
         assert_eq!(colors.accent.fill, accent);
-        assert_eq!(colors.accent.foreground, text_on_accent(accent, scheme));
+        assert_eq!(colors.accent.foreground, srgb8(0xffff_ffff));
         assert_eq!(
             colors.selection,
             SelectionColors::new(
@@ -2572,5 +3180,115 @@ fn an_application_s_own_shades_run_the_system_s_rule() {
             assert_eq!(got, Some(fill), "{scheme:?} {name}");
         }
         assert_eq!(link_trio(&theme), link, "{scheme:?}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The system's settings
+// ---------------------------------------------------------------------------
+
+/// Each of the pointer's, the tooltip's, the submenu's and the caret's times,
+/// the drag distance and whether the scroll bars lie over the content is the
+/// system's where it states one; a submenu closes after the time it opens
+/// after.
+#[test]
+fn the_system_s_times_and_scroll_bars_reach_the_theme() {
+    let system = SystemOverrides {
+        tooltip_show_ms: Some(600),
+        tooltip_reshow_delay_ms: Some(300),
+        double_click_ms: Some(450),
+        drag_threshold_px: Some(7.0),
+        menu_hover_open_ms: Some(250),
+        overlay_scrollbars: Some(false),
+        caret_blink_on_ms: Some(1200),
+        caret_blink_off_ms: Some(1200),
+        caret_blink_timeout_ms: Some(4800),
+        ..SystemOverrides::default()
+    };
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let preset = Theme::preset(Preset::Windows11).resolve(&ctx);
+        let theme = Theme::preset(Preset::Windows11)
+            .with_system_overrides(system.clone())
+            .resolve(&ctx);
+        let mut timings = preset.timings;
+        timings.tooltip_show_ms = Some(600);
+        timings.tooltip_reshow_delay_ms = Some(300);
+        timings.double_click_ms = Some(450);
+        timings.drag_threshold_px = Some(7.0);
+        timings.menu_hover_open_ms = Some(250);
+        timings.menu_hover_close_ms = Some(250);
+        assert_eq!(theme.timings, timings);
+        let mut caret = preset.caret;
+        caret.blink_on_ms = Some(1200);
+        caret.blink_off_ms = Some(1200);
+        caret.blink_timeout_ms = Some(4800);
+        assert_eq!(theme.caret, caret);
+        assert!(preset.scrollbar.overlay_mode);
+        assert!(!theme.scrollbar.overlay_mode);
+    }
+}
+
+/// A caret that never hides, which is how the system states one that does not
+/// blink, has no time-out; where the system states no caret time the preset's
+/// stand.
+#[test]
+fn a_caret_that_does_not_blink_has_no_time_out() {
+    let caret = |caret_blink_off_ms| {
+        let theme = Theme::preset(Preset::Windows11)
+            .with_system_overrides(SystemOverrides {
+                caret_blink_off_ms,
+                ..SystemOverrides::default()
+            })
+            .resolve(&ThemeContext::light());
+        (theme.caret.blink_off_ms, theme.caret.blink_timeout_ms)
+    };
+    assert_eq!(caret(Some(0)), (Some(0), None));
+    assert_eq!(
+        caret(None),
+        (Some(CARET_BLINK_OFF_MS), Some(CARET_BLINK_TIMEOUT_MS))
+    );
+}
+
+/// The accent on title bars is an active window's alone, and a palette
+/// stands over it (windows.md V13, W-86, W-97).
+#[test]
+fn the_system_s_title_bar_is_an_active_window_s() {
+    use crate::reader::{OsColors, OsSurfaceOverrides};
+    let (accent, white) = (hex(PURPLE), hex(0xffffff));
+    let colors = OsColors {
+        surfaces: Some(OsSurfaceOverrides {
+            title_bar: Some(SurfaceColors {
+                background: Some(accent),
+                foreground: Some(white),
+                ..SurfaceColors::default()
+            }),
+            ..OsSurfaceOverrides::default()
+        }),
+        ..OsColors::default()
+    };
+    let system = SystemOverrides {
+        color_schemes: [Scheme::Light, Scheme::Dark]
+            .map(|scheme| ((scheme, Contrast::Normal), colors.clone()))
+            .into(),
+        ..SystemOverrides::default()
+    };
+    let state = WindowState::default();
+    for scheme in [Scheme::Light, Scheme::Dark] {
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        let preset = Theme::preset(Preset::Windows11);
+        let theme = preset.clone().with_system_overrides(system.clone());
+        let active = theme.resolve(&ctx).window;
+        assert_eq!(active.title_bar(state).fill, Paint::Solid(accent));
+        assert_eq!(active.title(state).color, white);
+        let inactive = ctx.clone().with_window_active(false);
+        assert_eq!(
+            theme.resolve(&inactive).window,
+            preset.resolve(&inactive).window
+        );
+        let palette = distinct_palette(scheme);
+        assert_eq!(
+            theme.with_palette(palette.clone()).resolve(&ctx).window,
+            preset.with_palette(palette).resolve(&ctx).window
+        );
     }
 }

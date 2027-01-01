@@ -5743,7 +5743,8 @@ fn a_mnemonic_s_line_follows_breeze_s_mode() {
             .typography
             .mnemonic_underline;
         let want = match preset {
-            Preset::KdeBreeze => Some(MnemonicUnderline::WhileAltHeld),
+            // gnome.md E26
+            Preset::KdeBreeze | Preset::Adwaita => Some(MnemonicUnderline::WhileAltHeld),
             // windows.md E24
             Preset::Windows11 => Some(MnemonicUnderline::Never),
             _ => None,
@@ -13869,8 +13870,8 @@ fn rich_text_s_blocks_stand_one_margin_apart() {
 
 /// Probe Q36 (kde-more.md K803, K806 to K808): kde-breeze states that a read-only field draws no
 /// caret, that a line of both directions marks the caret with Qt's flag, that a text field keeps
-/// its caret solid while typed in and a text area shows it at each press; no other preset states
-/// them.
+/// its caret solid while typed in and a text area shows it at each press; of the other presets
+/// adwaita alone states two of them, its own.
 #[test]
 fn the_caret_beyond_its_blink_is_qt_s() {
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
@@ -13889,9 +13890,19 @@ fn the_caret_beyond_its_blink_is_qt_s() {
     for &preset in Preset::ALL {
         if preset != Preset::KdeBreeze {
             let theme = Theme::preset(preset).resolve_current();
-            assert_eq!(theme.caret.shown_in_read_only, None, "{preset:?}");
+            // GNOME's: gnome-rows.md GN-34, GN-74
+            let gnome = preset == Preset::Adwaita;
+            assert_eq!(
+                theme.caret.shown_in_read_only,
+                gnome.then_some(true),
+                "{preset:?}"
+            );
             assert_eq!(theme.caret.direction_mark, None, "{preset:?}");
-            assert_eq!(theme.input.caret_typing, None, "{preset:?}");
+            assert_eq!(
+                theme.input.caret_typing,
+                gnome.then_some(CaretTyping::Unaffected),
+                "{preset:?}"
+            );
             assert_eq!(theme.text_area.caret_typing, None, "{preset:?}");
         }
     }
