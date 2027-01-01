@@ -33,11 +33,10 @@ pub(super) struct Curve {
 }
 
 impl Curve {
-    /// The curve of a corner of `radius` in a box whose half sides are
-    /// `across` and `down`.
-    pub(super) fn of(radius: f64, [across, down]: [f64; 2]) -> Self {
+    /// The curve of a corner of `radius` in a box of `size`.
+    pub(super) fn of(radius: f64, size: [f64; 2]) -> Self {
         let [a, b, c, d, e, f, g, h, i, j] =
-            curve::corner(radius as f32, across as f32, down as f32).map(|at| at.map(f64::from));
+            curve::corner(radius as f32, size.map(|side| side as f32)).map(|at| at.map(f64::from));
         let cubic = |points: [[f64; 2]; 4]| Cubic {
             across: points.map(|[across, _]| across),
             down: points.map(|[_, down]| down),

@@ -35,9 +35,8 @@ impl Curved {
     /// The share of each pixel of `columns` by `rows` it covers, row by row.
     fn cover(self, columns: (i32, i32), rows: (i32, i32)) -> Vec<Vec<f64>> {
         let [l, t, r, b] = self.sides;
-        let (across, down) = ((r - l) / 2.0, (b - t) / 2.0);
-        let corner = curve::corner(self.radius as f32, across as f32, down as f32)
-            .map(|at| at.map(f64::from));
+        let size = [(r - l) as f32, (b - t) as f32];
+        let corner = curve::corner(self.radius as f32, size).map(|at| at.map(f64::from));
         let mut edge: Vec<[f64; 2]> = Vec::new();
         for first in [0, 3, 6] {
             for step in 0..=1024 {

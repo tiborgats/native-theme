@@ -149,7 +149,7 @@ mod tests {
     /// the circle.
     #[test]
     fn the_area_between_the_curve_and_the_circle() {
-        let [a, b, c, d, e, f, g, h, i, j] = corner(1.0, 4.0, 4.0);
+        let [a, b, c, d, e, f, g, h, i, j] = corner(1.0, [8.0, 8.0]);
         let mut last = a;
         let mut area = 0.0;
         for cubic in [[a, b, c, d], [d, e, f, g], [g, h, i, j]] {

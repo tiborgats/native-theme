@@ -195,7 +195,7 @@ impl DeviceBox {
 
     /// The curve of a continuous corner of radii `[across, down]`.
     fn curve(&self, [across, down]: [f64; 2]) -> Curve {
-        Curve::of(across.min(down), [self.width() / 2.0, self.height() / 2.0])
+        Curve::of(across.min(down), [self.width(), self.height()])
     }
 
     /// How far a corner of radii `radius` reaches from the box's corner,

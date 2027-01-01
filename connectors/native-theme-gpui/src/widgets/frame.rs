@@ -2604,10 +2604,10 @@ impl RoundBox {
     /// Traces the box in `builder`, its corners continuous
     /// ([`curve::corner`]), clockwise from the top left one.
     fn trace_continuous(&self, builder: &mut PathBuilder) {
-        let (across, down) = (self.width() / 2.0, self.height() / 2.0);
+        let size = [self.width(), self.height()];
         let points = |[one, other]: [f32; 2]| {
             let radius = one.min(other);
-            (radius > 0.0).then(|| curve::corner(radius, across, down))
+            (radius > 0.0).then(|| curve::corner(radius, size))
         };
         let at = |x: f32, y: f32| point(px(x), px(y));
         let [tl, tr, br, bl] = self.radii;

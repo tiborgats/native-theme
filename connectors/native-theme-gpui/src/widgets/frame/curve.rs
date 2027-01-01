@@ -1,71 +1,28 @@
 //! The continuous corner (`CornerCurve::Continuous`), which gpui's quad does
 //! not draw: a path of our own.
 
+use native_theme::continuous_corner;
+
 /// How far along an edge the corner's curve reaches, in radii, where the
-/// box has the room: the coefficients here and in [`corner`] are those
-/// published for Apple's `UIBezierPath` rounded rectangle, which macOS 26's
-/// controls are drawn by (fits.md C1).
+/// box has the room ([`continuous_corner`]).
 pub(super) const REACH: f32 = 1.528_66;
 
-/// How far along the edge the two control points of an end's cubic lie, in
-/// radii, the one by the end first.
-const CONTROLS: [f32; 2] = [1.088_49, 0.868_41];
-
-/// Where an end's cubic meets the middle one, in radii: along its edge, and
-/// away from it.
-const JOIN: [f32; 2] = [0.631_49, 0.074_91];
-
-/// The curve of a corner of `radius`, above 0, in a box whose half sides are
-/// `across` and `down`, neither shorter than the radius: three cubics, the
-/// ends and the control points in order, from its end on the top or bottom
-/// edge to its end on the left or right one, each as its distances from the
-/// box's corner along the two edges, across and down. In a box too small for
-/// its reach the curve ends at the middle of the side and the radius stays
-/// (fits.md C1; [`end`]).
-pub(super) fn corner(radius: f32, across: f32, down: f32) -> [[f32; 2]; 10] {
-    let [a, b, c] = end(across / radius);
-    let [j, i, h] = end(down / radius).map(|[along, away]| [away, along]);
-    let [along, away] = JOIN;
-    [
-        a,
-        b,
-        c,
-        [along, away],
-        [0.372_82, 0.169_06],
-        [0.169_06, 0.372_82],
-        [away, along],
-        h,
-        i,
-        j,
-    ]
-    .map(|at| at.map(|radii| radii * radius))
-}
-
-/// The cubic at a curve's end on a side whose half is `half`, in radii: its
-/// end and its two control points, each along the edge and away from it. In a
-/// pill, whose half side lies between the radius and the first control
-/// point, the cubic that starts at the middle runs past it and back: what
-/// lies beyond is cut off, so the curve ends where it first reaches the
-/// middle, a little inside the edge.
-fn end(half: f32) -> [[f32; 2]; 3] {
-    let [near, far] = CONTROLS;
-    let [join, away] = JOIN;
-    if half >= near {
-        return [[REACH.min(half), 0.0], [near, 0.0], [far, 0.0]];
-    }
-    // The cubic from `half` over `near` and `far` to `join` is `half` again
-    // where `3 (near − half) u² − 3 (half − far) u − (half − join)` is 0,
-    // `u` being `(1 − t) / t`.
-    let (a, b, c) = (3.0 * (near - half), 3.0 * (half - far), half - join);
-    let t = 2.0 * a / (2.0 * a + b + (b * b + 4.0 * a * c).sqrt());
-    // The cubic's part from there on (de Casteljau).
-    let between = |from: f32, to: f32| from + (to - from) * t;
-    let (one, two) = (between(near, far), between(far, join));
-    [
-        [half, away * t * t * t],
-        [between(one, two), away * t * t],
-        [two, away * t],
-    ]
+/// The curve of a corner of `radius`, above 0, in a box of `size`, neither
+/// side shorter than two radii: the three cubics of [`continuous_corner`],
+/// the ends and the control points in order, from its end on the top or
+/// bottom edge to its end on the left or right one, each as its distances
+/// from the box's corner along the two edges, across and down. In a box too
+/// small for its reach the curve ends at the middle of the side, in a pill a
+/// little inside the edge, and the radius stays. Where there is no curve,
+/// every point is the box's corner.
+pub(super) fn corner(radius: f32, size: [f32; 2]) -> [[f32; 2]; 10] {
+    let Some([side, middle, top]) = continuous_corner(radius, size) else {
+        return [[0.0; 2]; 10];
+    };
+    let [j, i, h, _] = side;
+    let [g, f, e, _] = middle;
+    let [d, c, b, a] = top;
+    [a, b, c, d, e, f, g, h, i, j]
 }
 
 /// How many parts [`parts`] cuts a cubic in. gpui fills a cubic as quadratics
@@ -105,7 +62,7 @@ fn slope([a, b, c, d]: [f32; 4], t: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::corner;
+    use super::{REACH, corner};
 
     /// The point of the corner's middle cubic at its middle.
     fn middle(points: [[f32; 2]; 10]) -> [f32; 2] {
@@ -121,7 +78,8 @@ mod tests {
     /// passes the diagonal at 0.29151 of the radius (a circle at 0.29289).
     #[test]
     fn a_corner_with_room_is_the_published_curve() {
-        let points = corner(16.0, 100.0, 100.0);
+        let points = corner(16.0, [200.0, 200.0]);
+        assert_eq!(REACH, 1.528_66);
         assert_eq!(points[0], [1.528_66 * 16.0, 0.0]);
         assert_eq!(points[9], [0.0, 1.528_66 * 16.0]);
         for (one, other) in points.iter().zip(points.iter().rev()) {
@@ -136,7 +94,7 @@ mod tests {
     /// radius, and its curve ends at the middle of the side.
     #[test]
     fn in_a_small_box_the_curve_ends_at_the_middle_of_the_side() {
-        let points = corner(14.0, 40.0, 14.0);
+        let points = corner(14.0, [80.0, 28.0]);
         assert_eq!(points[0], [1.528_66 * 14.0, 0.0]);
         assert_eq!(points[3], [0.631_49 * 14.0, 0.074_91 * 14.0]);
         assert_eq!(points[9][1], 14.0);
@@ -153,8 +111,12 @@ mod tests {
             let s = 1.0 - t;
             s * s * s * a + 3.0 * s * s * t * b + 3.0 * s * t * t * c + t * t * t * d
         };
-        for (radius, across) in [(14.0_f32, 40.0), (9.0, 9.0), (12.0, 40.0)] {
-            let points = corner(radius, across, radius).map(|at| at.map(f64::from));
+        for (radius, size) in [
+            (14.0_f32, [80.0, 28.0]),
+            (9.0, [18.0, 18.0]),
+            (12.0, [80.0, 24.0]),
+        ] {
+            let points = corner(radius, size).map(|at| at.map(f64::from));
             let [_, _, _, _, _, _, g, h, i, j] = points;
             let r = f64::from(radius);
             let uncut = [
