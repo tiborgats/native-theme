@@ -255,13 +255,14 @@ let controls: Column<'_, Message> = column![
 - `widgets::Checkbox` (`Checked`) / `widgets::Radio` — a check box (off, on
   and mixed) and a radio button whose box or circle, mark or dot and label
   are drawn as `checkbox.*` and `radio.*` state them at rest, hovered (also
-  while checked), pressed, focused and disabled; the mark is `marks.check`
+  while checked), pressed, held by the pointer or by a key, focused and
+  disabled; the mark is `marks.check`
   or `marks.mixed` in `checkbox.checkmark`'s size, stroke and colour, else
   iced's own check glyph and, for a mixed box, Lucide's `minus`. Where the
   theme states `button.interaction`
   `QAbstractButton` (kde-breeze, K177) they take the keyboard focus by Tab
   and by a press, and a click, Space and Select toggle once per press,
-  at the release, the control drawn pressed while the key is held and let
+  at the release, a held key letting
   go untoggled by Escape or the focus leaving, Enter left to the
   application; elsewhere a left press toggles, as iced's `checkbox` and
   `radio`, and no key does nor Tab focuses them (a click on a mixed box asks `true`),

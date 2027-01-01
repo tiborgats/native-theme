@@ -6,6 +6,7 @@ use native_theme::{Preset, ThemeContext};
 use super::*;
 use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, assert_between, kde};
 
+mod pressed;
 mod ring_tests;
 mod switch_pressed;
 mod switch_track;
