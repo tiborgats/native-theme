@@ -2143,7 +2143,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["scrollbar.overlay_mode"],
-        "gpui: Theme::scrollbar_mode, always shown where false (lib.rs, apply)",
+        "gpui: Theme::scrollbar_mode, always shown where false; where true the bar hides, and scrollbar.reveal says what shows it, timings.scrollbar_auto_hide_ms for how long (lib.rs, apply; widgets/scroll_bar/reveal.rs, Reveal)",
     ),
     (
         "",
@@ -2452,12 +2452,12 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["spinner.min_diameter"],
-        "gpui: spinner.min_diameter, the floor under the indicator's size, at every Size (SpinnerLook::of_size)",
+        "gpui: spinner.min_diameter, the floor under the indicator's size, at every Size, as spinner.max_diameter is the most of it where stated (SpinnerLook::of_size)",
     ),
     (
         "",
         &["spinner.stroke_width"],
-        "gpui: spinner.stroke_width, the arc's stroke, for a set with no indicator (SpinnerLook::of_size)",
+        "gpui: spinner.stroke_width, the arc's stroke, for a set with no indicator, grown with the arc where the theme states spinner.stroke_scales (SpinnerLook::of_size)",
     ),
     (
         "",
