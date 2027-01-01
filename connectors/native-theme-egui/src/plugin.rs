@@ -1073,7 +1073,8 @@ impl FocusOrigin {
     /// widget's focus followed a key. A key pressed during a drag, or a key and a click in one
     /// pass or in two passes in a row, can be counted the wrong way; no mechanism change is
     /// made for these. A widget that asked for it ([`focus_as_before_press`]) has the focus by
-    /// the key pressed last, where that came before the pass's press with no other press between.
+    /// the key pressed last, where that came before the pass's press with no other press between;
+    /// else by none, though it had it by a key before.
     fn settle(&mut self, focused: Option<egui::Id>) -> bool {
         if focused != self.focused {
             self.focused = focused;
@@ -1083,8 +1084,9 @@ impl FocusOrigin {
             }
         }
         let asked = self.as_before_press.take();
-        if self.key_before_press && asked.is_some() && asked == focused {
-            (self.by_key, self.key_at) = (true, self.any_key_at);
+        if asked.is_some() && asked == focused {
+            self.by_key = self.key_before_press;
+            self.key_at = self.any_key_at.filter(|_| self.key_before_press);
         }
         self.by_key
     }
@@ -1178,6 +1180,8 @@ pub fn focus_item_moved(ctx: &Context, id: Id, by_key: bool) {
 /// key where a key was the last thing pressed before, whatever the pointer moved between: its
 /// focus ring then shows where the theme rings a keyboard's focus alone, as GTK's `focus-visible`
 /// has it (gnome-rows.md GN-92.28), and its time runs from that key (`FocusIndicator::timeout_ms`).
+/// A press after another press, no key between them, ends the ring of a widget that had it already
+/// (GN-93.3).
 /// Without it a press gives the focus by no key. Call it with the widget's own request
 /// (`Response::request_focus`), from widget code, never from inside a plugin's hook; without the
 /// install plugin it does nothing.
@@ -2801,6 +2805,13 @@ mod tests {
             assert_eq!(origin.last_key(2.0), by_key, "{case}");
             origin.read(&[]);
             assert_eq!(origin.settle(widget("arrow")), by_key.is_some(), "{case}");
+            // pressed once more, the last input before it a press (GN-93.3)
+            origin.read(&[button(false)]);
+            let _ = origin.settle(widget("arrow"));
+            origin.read(&[button(true)]);
+            origin.as_before_press = widget("arrow");
+            assert!(!origin.settle(widget("arrow")), "{case}, pressed again");
+            assert_eq!(origin.last_key(3.0), None, "{case}, pressed again");
         }
     }
 

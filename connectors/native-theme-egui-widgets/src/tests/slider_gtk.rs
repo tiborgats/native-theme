@@ -373,7 +373,8 @@ fn the_other_presses_of_a_gtk_scale() {
 }
 
 /// GN-93.3: every press gives the scale the focus, as by a key only where a key was the last thing
-/// pressed before it, which its ring goes by.
+/// pressed before it, which its ring goes by; a second press with no key between ends the ring the
+/// first one left.
 #[test]
 fn a_press_gives_a_gtk_scale_the_focus() {
     for button in [
@@ -396,6 +397,12 @@ fn a_press_gives_a_gtk_scale_the_focus() {
                 after_a_key,
                 "{button:?}"
             );
+            rig.press(place, (button, false), Modifiers::NONE);
+            rig.press(place, (button, true), Modifiers::NONE);
+            rig.pass(Vec::new());
+            assert!(rig.ctx.memory(|m| m.has_focus(id)), "{button:?} again");
+            let by_key = native_theme_egui::focus_by_key(&rig.ctx, id);
+            assert!(!by_key, "{button:?} again");
         }
     }
 }
