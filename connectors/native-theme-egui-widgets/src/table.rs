@@ -4457,6 +4457,8 @@ impl Look {
     /// chevron, as large as the title's text, in its colour, `layout.widget_gap` from it): up for
     /// an ascending sort, down where `list.ascending_arrow_up` is `Some(false)`, the descending
     /// one the other way. The cell takes the room its content and padding need.
+    /// The response is clicked by a pointer on the title itself, not by one beside it, which egui
+    /// gives to the nearest widget within its `interact_radius`.
     /// Reported to AccessKit as a column header with its sort.
     pub fn title(
         &self,
@@ -4484,7 +4486,7 @@ impl Look {
         let width = self.title_room(text, sorted, fitted);
         let mut outer = egui::Rect::NOTHING;
         let mut margin = egui::Margin::ZERO;
-        let (_, response) = row.col(|ui| {
+        let (_, mut response) = row.col(|ui| {
             let widgets = &mut ui.visuals_mut().widgets;
             (widgets.hovered.fg_stroke, widgets.active.fg_stroke) = caller;
             #[cfg(test)]
@@ -4562,6 +4564,12 @@ impl Look {
             self.paint_title(r, themed, (&response, outer), (column, first), text, sorted);
         }
         speak_title(&response, text, sorted);
+        // a click is the title's where it is on the title itself, not within egui's
+        // `interact_radius` of it, as its look and the press that chooses a column
+        let (ctx, layer) = (&response.ctx, response.layer_id);
+        if !ctx.rect_contains_pointer(layer, outer) {
+            response.flags.remove(egui::response::Flags::CLICKED);
+        }
         response
     }
 

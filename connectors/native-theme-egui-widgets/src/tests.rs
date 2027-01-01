@@ -92,6 +92,8 @@ mod table;
 mod table_current;
 mod text_rows;
 mod ticks;
+#[cfg(feature = "tables")]
+mod title_click;
 
 // ---- harness ----------------------------------------------------------------------------------
 
