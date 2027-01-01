@@ -1876,8 +1876,7 @@ the `align_x` of the application's text or container.
   `Button::height` would make the button exactly that tall: a single-line
   control reaches its minimum height through `control_line_height`, and a
   button its minimum size through `at_least_axes` + `button_content_min_size`, a
-  floor under its label, no floor on an axis the theme states none for
-  (`at_least`, 0.8.2's form, takes an `iced::Size`, 0 for none), and its box
+  floor under its label, no floor on an axis the theme states none for, and its box
   through `widgets::button_margin`, the room round its kind's frame (a plain
   button's `button.body(NONE).margin`: Breeze's frame stands 1 inside its
   box, K262):
