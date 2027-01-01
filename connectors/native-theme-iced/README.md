@@ -1532,7 +1532,9 @@ the element it is wrapped round.
 
 The model's other parts of Kirigami's small controls (`message`, `tag`,
 `breadcrumb`) have no widget in iced or `iced_aw`; `widgets::part_box` draws
-their boxes.
+their boxes, and `widgets::message_label_align` gives the place of a
+message's text between its icon and its buttons (`message.label_align`), for
+the `align_x` of the application's text or container.
 
 > Note: `iced_aw::Card::on_close` styles its built-in close button with the
 > default card class rather than `.style(..)`: put `widgets::close_button` in

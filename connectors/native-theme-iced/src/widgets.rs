@@ -41,6 +41,7 @@ mod measured;
 pub mod menu;
 #[cfg(test)]
 mod merged_layers;
+mod message;
 #[cfg(test)]
 mod mirrored;
 mod mnemonic;
@@ -123,6 +124,7 @@ pub use mark::{Turn, expander_arrow, mark};
 pub use marked::mnemonic_line_unmapped;
 #[cfg(feature = "iced_aw")]
 pub use menu::menu_bar_title_unmapped;
+pub use message::message_label_align;
 pub use mnemonic::MnemonicLine;
 pub(crate) use mnemonic::{
     Dispatch, deferred, defers, dispatch, dispatched, dispatching, forwarding,
