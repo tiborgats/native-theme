@@ -452,7 +452,8 @@ fn the_pop_up_button_casts_the_push_button_s_shadow() {
 
 /// The tooltip is opaque as every other panel is (macos-rows.md MAC-52.1),
 /// and as wide as the text at which it wraps, 247, with the padding beside it
-/// (MAC-42.1), which `macos-monterey` alone states.
+/// (MAC-42.1), which is 4 (MAC-60.13): without it the text would stand at the
+/// panel's sides, or wrap 8 too soon.
 #[test]
 fn the_tooltip_is_opaque_and_its_text_wraps_at_its_width() {
     for (preset, scheme) in every_scheme() {
@@ -464,12 +465,11 @@ fn the_tooltip_is_opaque_and_its_text_wraps_at_its_width() {
             0x383838
         });
         assert_eq!(solid(&panel.fill), Some(fill), "{preset:?} {scheme:?}");
-        let width = if preset == Preset::MacosMonterey {
-            255.0
-        } else {
-            247.0
-        };
-        assert_eq!(panel.max_size, [Some(width), None], "{preset:?}");
+        assert_eq!(panel.max_size, [Some(255.0), None], "{preset:?}");
+        let beside = PartStated::PADDING_LEFT | PartStated::PADDING_RIGHT;
+        assert!(panel.stated.contains(beside), "{preset:?}");
+        let sides = (panel.padding.left, panel.padding.right);
+        assert_eq!(sides, (4.0, 4.0), "{preset:?}");
     }
 }
 
@@ -2004,7 +2004,7 @@ fn a_pop_up_s_chosen_row_has_the_menu_s_check() {
         };
         let check = theme.menu.check(none);
         assert_eq!((check.size, check.stroke_width), (side, Some(2.0)));
-        assert!(!check.stated.contains(IconStated::COLOR), "{preset:?}");
+        assert!(check.stated.contains(IconStated::COLOR), "{preset:?}");
         assert_eq!(theme.combo_box.item_check(none), check, "{preset:?}");
 
         let column = theme.menu.check_column;
@@ -5544,6 +5544,280 @@ fn a_column_s_title_is_smaller_than_the_rows_labels() {
         assert_eq!(header.size_px, 11.0, "{preset:?}");
         assert_eq!(header.defined_size, Some(FontSize::Pt(11.0)), "{preset:?}");
         assert_eq!(theme.list.item_label(list).size_px, 13.0, "{preset:?}");
+    }
+}
+
+/// The path control's items and a token are in the system's 13 pt regular font
+/// (MAC-60.21): without it a connector keeps its own text style, and with it
+/// the item's own colour.
+#[test]
+fn a_path_s_item_and_a_token_are_in_the_system_font() {
+    for (preset, theme) in every_theme() {
+        let none = WidgetState::NONE;
+        for text in [theme.breadcrumb.item_label(none), theme.tag.label(none)] {
+            let font = TextStated::FAMILY | TextStated::SIZE_PX | TextStated::WEIGHT;
+            assert!(text.stated.contains(font | TextStated::COLOR), "{preset:?}");
+            assert_eq!((text.size_px, text.weight), (13.0, 400), "{preset:?}");
+            assert_eq!(text.family, theme.typography.body.family, "{preset:?}");
+        }
+    }
+}
+
+/// A press and a release change a push button, a check box, a radio button and
+/// a segment at once (MAC-60.9, MAC-60.10): unstated, a toolkit would fade
+/// them in its own time.
+#[test]
+fn a_press_changes_a_control_at_once() {
+    let none = WidgetState::NONE;
+    let at_once = Some(Transition {
+        duration_ms: 0,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    });
+    for (preset, theme) in every_theme() {
+        for part in [
+            theme.button.body(ButtonQuery::new(none)),
+            theme.checkbox.indicator(none),
+            theme.radio.indicator(none),
+            theme.radio.dot(none),
+            theme.segmented_control.segment(none),
+        ] {
+            assert!(part.stated.contains(PartStated::TRANSITION), "{preset:?}");
+            assert_eq!(part.transition, at_once, "{preset:?}");
+        }
+    }
+}
+
+/// The caret is a bar 2 wide that a field no one can edit does not show
+/// (MAC-60.11), the ring shows for the keyboard alone (F2F-2.1), and a press
+/// outside a context menu closes it and nothing else (F2I-7.1): unstated,
+/// each would be the toolkit's own.
+#[test]
+fn the_caret_the_ring_and_the_context_menu_are_app_kit_s() {
+    for (preset, theme) in every_theme() {
+        let caret = (theme.caret.width, theme.caret.shape);
+        assert_eq!(caret, (Some(2.0), Some(CaretShape::Bar)), "{preset:?}");
+        assert_eq!(theme.caret.shown_in_read_only, Some(false), "{preset:?}");
+        let trigger = theme.focus_ring.trigger;
+        assert_eq!(trigger, Some(FocusTrigger::KeyboardOnly), "{preset:?}");
+        let dismissal = theme.layout.context_menu_dismissal;
+        let consumed = Some(ContextMenuDismissal::OutsidePressConsumed);
+        assert_eq!(dismissal, consumed, "{preset:?}");
+    }
+}
+
+/// The line under the title bar, key or not (F2W-4.4, MAC-60.12, MAC-58.26,
+/// MAC-58.27): in the bar's last row on macOS 26, below the bar on 15 and 27;
+/// without it the bar would run into the content, both of one colour on
+/// macOS 26. A palette's border colours it.
+#[test]
+fn a_line_lies_under_the_title_bar() {
+    let line = |color: Color, align| {
+        Stroke::sides(
+            StrokeSide::default(),
+            StrokeSide::default(),
+            StrokeSide {
+                width: 1.0,
+                paint: Paint::Solid(color),
+            },
+            StrokeSide::default(),
+            align,
+        )
+    };
+    for (preset, scheme, opaque, translucent) in [
+        (Preset::MacosMonterey, Scheme::Light, 0xd0d0d0, 0xc4c4c4),
+        (Preset::MacosMonterey, Scheme::Dark, 0x000000, 0x000000),
+        (Preset::MacosTahoe, Scheme::Light, 0xe6e6e6, 0xe6e6e6),
+        (Preset::MacosTahoe, Scheme::Dark, 0x232323, 0x232323),
+        (Preset::MacosGoldenGate, Scheme::Light, 0xe5e5e5, 0xe5e5e5),
+        (Preset::MacosGoldenGate, Scheme::Dark, 0x2e2e2e, 0x2b2b2b),
+    ] {
+        let align = if preset == Preset::MacosTahoe {
+            StrokeAlign::Inside
+        } else {
+            StrokeAlign::Outside
+        };
+        for (blurred, color) in [(false, opaque), (true, translucent)] {
+            for active in [true, false] {
+                let mut ctx = ThemeContext::default().with_scheme(scheme);
+                ctx.backdrop_blur = blurred;
+                ctx.window_active = active;
+                let theme = Theme::preset(preset).resolve(&ctx);
+                let bar = theme.window.title_bar(WindowState::Normal);
+                let want = line(hex(color), align);
+                assert_eq!(bar.stroke, want, "{preset:?} {scheme:?} {blurred} {active}");
+            }
+        }
+        let p = distinct_palette(scheme);
+        let under = Theme::preset(preset)
+            .with_palette(p.clone())
+            .resolve(&ThemeContext::default().with_scheme(scheme));
+        let bar = under.window.title_bar(WindowState::Normal);
+        assert_eq!(bar.stroke, line(p.border, align), "{preset:?} {scheme:?}");
+    }
+}
+
+/// A list's first row lies 10 below its top, at no room at the sides, and a
+/// source list's row is drawn as a table's selection is, 24 high, 10 in from
+/// the pane's sides, its label 8 inside (MAC-60.14): unstated, the rows would
+/// fill the pane with square corners.
+#[test]
+fn a_source_list_s_rows_are_a_table_s() {
+    let none = WidgetState::NONE;
+    for (preset, theme) in every_theme() {
+        let list = ListQuery::new(none);
+        for container in [theme.list.container(list), theme.sidebar.container(none)] {
+            let sides =
+                PartStated::PADDING_TOP | PartStated::PADDING_LEFT | PartStated::PADDING_RIGHT;
+            assert!(container.stated.contains(sides), "{preset:?}");
+            assert!(!container.stated.contains(PartStated::PADDING_BOTTOM));
+            assert_eq!(container.padding, Edges::new(10.0, 0.0, 0.0, 0.0));
+            assert!(container.stated.contains(PartStated::FOCUS), "{preset:?}");
+            assert_eq!(container.focus, None, "{preset:?}");
+        }
+        let item = theme.sidebar.item(none);
+        let highlight = theme.list.highlight(list);
+        assert_eq!(item.margin, Edges::symmetric(0.0, 10.0), "{preset:?}");
+        assert_eq!(item.margin, highlight.margin, "{preset:?}");
+        assert_eq!(item.corners, highlight.corners, "{preset:?}");
+        assert_eq!(item.padding, Edges::symmetric(4.0, 8.0), "{preset:?}");
+        assert_eq!(item.min_size, [None, Some(24.0)], "{preset:?}");
+        assert_eq!(theme.sidebar.item_gap, Some(0.0), "{preset:?}");
+    }
+}
+
+/// A menu item's image is in its label's colour, at rest and highlighted
+/// (MAC-60.15): unstated, it would keep the toolkit's icon colour on the
+/// accent.
+#[test]
+fn a_menu_item_s_image_is_in_its_label_s_colour() {
+    for (preset, theme) in every_theme() {
+        for state in [WidgetState::NONE, WidgetState::HOVER, WidgetState::DISABLED] {
+            let label = theme.menu.item_label(state).color;
+            let icon = theme.menu.icon(state);
+            assert_eq!(icon.color, label, "{preset:?} {state:?}");
+            assert_eq!(theme.menu.check(state).color, label, "{preset:?} {state:?}");
+            assert_eq!(icon.opacity, 1.0, "{preset:?}");
+        }
+        let shortcut = theme.menu.shortcut(WidgetState::HOVER);
+        assert_eq!(shortcut.size_px, 13.0, "{preset:?}");
+        assert!(!shortcut.stated.contains(TextStated::COLOR), "{preset:?}");
+    }
+}
+
+/// The slider's and the progress bar's ends are round and have no line, the
+/// slider's tick marks their own colour (MAC-60.16, MAC-60.17), and an empty
+/// progress bar shows its cap (MAC-CTL-9.4): unstated, a toolkit's square bar
+/// or its own colour would stay.
+#[test]
+fn the_bars_end_round_and_the_ticks_have_their_colour() {
+    let none = WidgetState::NONE;
+    for (preset, scheme, tick) in [
+        (Preset::MacosMonterey, Scheme::Light, 0x0000_0026),
+        (Preset::MacosMonterey, Scheme::Dark, 0xffff_ff33),
+        (Preset::MacosTahoe, Scheme::Light, 0x0000_0042),
+        (Preset::MacosTahoe, Scheme::Dark, 0xffff_ff3f),
+        (Preset::MacosGoldenGate, Scheme::Light, 0x0000_0042),
+        (Preset::MacosGoldenGate, Scheme::Dark, 0xffff_ff3f),
+    ] {
+        let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
+        let (track, active, bar, cap, height) = match preset {
+            Preset::MacosMonterey => (2.0, 2.0, 3.0, 6.0, 6.0),
+            _ => (3.0, 2.5, 4.0, 4.0, 8.0),
+        };
+        let slider = &theme.slider;
+        let groove = slider.track(none);
+        assert_eq!(groove.corners, Corners::uniform(track), "{preset:?}");
+        let filled = slider.active_track(none);
+        assert_eq!(filled.corners, Corners::uniform(active), "{preset:?}");
+        assert_eq!(slider.thumb(none).corners, Corners::pill(), "{preset:?}");
+        assert_eq!(
+            solid(&slider.tick(none).fill),
+            Some(srgb8(tick)),
+            "{preset:?} {scheme:?}"
+        );
+        let fill = theme.progress_bar.fill(none);
+        assert_eq!(fill.corners, Corners::uniform(bar), "{preset:?}");
+        assert_eq!(fill.min_size, [Some(cap), Some(height)], "{preset:?}");
+        assert_eq!(fill.max_size, [None, Some(height)], "{preset:?}");
+        for part in [groove, filled, slider.thumb(none), fill] {
+            assert!(part.stated.contains(PartStated::STROKE), "{preset:?}");
+            assert_eq!(part.stroke, Stroke::None, "{preset:?}");
+        }
+    }
+}
+
+/// The selected tab is the selected segment's shape, macOS 15's shadow with it
+/// (MAC-60.19); macOS 27's was not fitted. An unselected one of either has no
+/// fill of a segment, no line and no shadow: unstated, a toolkit's frames
+/// would part them.
+#[test]
+fn a_selected_tab_has_the_selected_segment_s_shape() {
+    let (none, selected) = (WidgetState::NONE, WidgetState::SELECTED);
+    for (preset, theme) in every_theme() {
+        let (tab, segment) = (&theme.tab, &theme.segmented_control);
+        let fitted = tab.tab(none).stated.contains(PartStated::CORNERS);
+        assert_eq!(fitted, preset != Preset::MacosGoldenGate, "{preset:?}");
+        let corners = match preset {
+            Preset::MacosMonterey => Corners::uniform(5.0),
+            _ => Corners::uniform(6.0),
+        };
+        assert_eq!(segment.segment(selected).corners, corners, "{preset:?}");
+        if fitted {
+            assert_eq!(tab.tab(selected).corners, corners, "{preset:?}");
+        }
+        let cast = tab.tab(selected).shadows;
+        assert_eq!(cast, segment.segment(selected).shadows, "{preset:?}");
+        assert_eq!(cast.is_some(), preset == Preset::MacosMonterey);
+        for part in [tab.tab(none), segment.segment(none)] {
+            assert_eq!((part.stroke, part.shadows), (Stroke::None, None));
+            assert_eq!(part.margin, Edges::all(0.0), "{preset:?}");
+        }
+        assert_eq!(segment.segment(none).fill, Paint::None, "{preset:?}");
+        assert_eq!(tab.item_gap, Some(0.0), "{preset:?}");
+    }
+}
+
+/// The popover's arrow is the panel's fill and line run on, and its content
+/// fills the panel (MAC-60.18): unstated, the arrow would be the toolkit's
+/// colour beside the panel's.
+#[test]
+fn a_popover_s_arrow_runs_on_from_its_panel() {
+    for (preset, theme) in every_theme() {
+        let (panel, arrow) = (&theme.popover.panel, &theme.popover.arrow);
+        assert_eq!(arrow.fill, panel.fill, "{preset:?}");
+        assert_eq!(arrow.stroke, panel.stroke, "{preset:?}");
+        let stated = |part: &PartStyle| part.stated.contains(PartStated::STROKE);
+        assert_eq!(stated(arrow), stated(panel), "{preset:?}");
+        assert_eq!(arrow.shadows, None, "{preset:?}");
+        assert!(panel.stated.contains(PartStated::PADDING_TOP));
+        assert_eq!(panel.padding, Edges::all(0.0), "{preset:?}");
+    }
+}
+
+/// The path control and the disclosure group have no frame, the box no shadow
+/// and 5 of room round its content (MAC-60.20, macos.md 47 and 96): unstated,
+/// a toolkit's card or bar would be drawn.
+#[test]
+fn a_path_and_a_disclosure_have_no_frame_and_a_box_no_shadow() {
+    let none = WidgetState::NONE;
+    for (preset, theme) in every_theme() {
+        let frameless = PartStated::FILL | PartStated::STROKE | PartStated::SHADOWS;
+        for part in [
+            theme.breadcrumb.container(none),
+            theme.breadcrumb.item(none),
+            theme.expander.container(none),
+        ] {
+            assert!(part.stated.contains(frameless), "{preset:?}");
+            assert_eq!(part.fill, Paint::None, "{preset:?}");
+            assert_eq!((part.stroke, part.shadows), (Stroke::None, None));
+        }
+        for part in [theme.card.container(none), theme.group_box.container(none)] {
+            assert!(part.stated.contains(PartStated::SHADOWS), "{preset:?}");
+            assert_eq!(part.shadows, None, "{preset:?}");
+        }
+        let room = theme.group_box.container(none).padding;
+        assert_eq!(room, Edges::all(5.0), "{preset:?}");
     }
 }
 

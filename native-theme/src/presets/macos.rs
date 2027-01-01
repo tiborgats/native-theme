@@ -239,11 +239,13 @@ use crate::fonts::{is_macos_system_mono_family, is_macos_system_ui_family};
 use crate::geometry::{Corners, Edges, ShadowLayer, Stroke, StrokeAlign, StrokeSide};
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{
-    ArrowSide, DialogButtonOrder, DialogButtonShares, DialogPlacement, DialogTextAlign, LabelSide,
-    LayoutMetrics, MenuCheckStyle, TitleAlign,
+    ArrowSide, ContextMenuDismissal, DialogButtonOrder, DialogButtonShares, DialogPlacement,
+    DialogTextAlign, LabelSide, LayoutMetrics, MenuCheckStyle, TitleAlign,
 };
 use crate::marks::{MarkShape, Marks};
-use crate::motion::{CaretSpec, DialogEntranceStyle, MotionTokens, UiTimings};
+use crate::motion::{
+    CaretShape, CaretSpec, DialogEntranceStyle, MotionTokens, Timing, Transition, UiTimings,
+};
 use crate::paint::Paint;
 use crate::palette::Palette;
 use crate::preset::{Preset, ResolveInputs};
@@ -265,8 +267,8 @@ use crate::rules::{
     TextProp,
 };
 use crate::style::{
-    DecorationKind, FocusIndicator, FocusKind, FocusTrigger, FontSize, FontStyle, IconStyle,
-    PartStyle, TextDecoration, TextStated, TextStyle,
+    DecorationKind, FocusIndicator, FocusKind, FocusTrigger, FontSize, FontStyle,
+    IconRenderingMode, IconStyle, PartStyle, TextDecoration, TextStated, TextStyle,
 };
 use crate::typography::{Antialiasing, MnemonicUnderline, TextRendering, Typography};
 use crate::widgets::{
@@ -418,6 +420,8 @@ struct SchemeColors {
     tooltip_foreground: Option<Color>,
     title_bar_background: Color,
     title_bar_inactive_background: Option<Color>,
+    /// The line between the title bar and the content, key or not.
+    title_bar_line: Color,
     /// The title in a window that is not key; `None` where a palette states
     /// the window's text, which it then keeps.
     title_inactive: Option<Color>,
@@ -427,6 +431,7 @@ struct SchemeColors {
     /// The three buttons' one fill and edge in a window that is not key.
     caption_buttons_inactive: (Color, Option<Color>),
     slider_track: Color,
+    slider_tick: Color,
     slider_thumb: Option<Color>,
     slider_disabled_fill: Color,
     slider_disabled_track: Option<Color>,
@@ -959,10 +964,15 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // that is not key while another window of the application is, measured on macOS 14 and 15,
     // which agree (os-probe run 40324458365, os-probe-macos-14/not-key/probe.toml)
     title_bar_inactive_background: Some(srgb8(0xecec_ecff)),
+    // `window.title_bar.stroke`, its lower side: with Reduce Transparency on (measured,
+    // measured/macos-rows.md MAC-60.12)
+    title_bar_line: srgb8(0xd0d0_d0ff),
     // `slider.track_color`: platform-facts.md (§2.9): black at alpha 13/255 (measured, os-probe run
     // 40348854007, renders/aqua/slider-regular@2x.png; a key window draws #eaeaea over #f6f6f6,
     // os-probe-macos-14/probe.toml), not muted_color; over background_color #e0e0e0
     slider_track: srgb8(0x0000_000d),
+    // `slider.tick.fill` (measured, measured/macos-rows.md MAC-60.16)
+    slider_tick: srgb8(0x0000_0026),
     slider_thumb: None,
     // `slider.thumb(PRESSED).fill`: #f0f0f0, at rest #ffffff (measured, os-probe runs 45198750893
     // and 45208260830, macOS 15, `*.pressed.slider_knob` `fill`)
@@ -1432,10 +1442,15 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // that is not key while another window of the application is, measured on macOS 14 and 15,
     // which agree (os-probe run 40324458365, os-probe-macos-14/not-key/probe.toml)
     title_bar_inactive_background: Some(srgb8(0x1414_14ff)),
+    // `window.title_bar.stroke`, its lower side: with Reduce Transparency on (measured,
+    // measured/macos-rows.md MAC-60.12)
+    title_bar_line: srgb8(0x0000_00ff),
     // `slider.track_color`: platform-facts.md (§2.9): white at alpha 26/255 (measured, os-probe run
     // 40348854007, renders/darkAqua/slider-regular@2x.png; a key window draws #3e3e3e over
     // #282828, os-probe-macos-14/probe.toml), not muted_color; over background_color #474747
     slider_track: srgb8(0xffff_ff1a),
+    // `slider.tick.fill` (measured, measured/macos-rows.md MAC-60.16)
+    slider_tick: srgb8(0xffff_ff33),
     // `slider.thumb_color`: platform-facts.md (§2.9): the knob is white at alpha 128/255
     // (measured, renders/darkAqua/slider-regular@2x.png); over background_color #999999
     slider_thumb: Some(srgb8(0xffff_ff80)),
@@ -1921,11 +1936,16 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // 40320895749, os-probe-macos-26/probe.toml)
     title_bar_background: srgb8(0xffff_ffff),
     title_bar_inactive_background: None,
+    // `window.title_bar.stroke`, its lower side (measured, measured/macos-rows.md F2W-4.4,
+    // MAC-60.12)
+    title_bar_line: srgb8(0xe6e6_e6ff),
     // `slider.track_color`: platform-facts.md (§2.9): systemFillColor's value (probe), black at
     // alpha 25/255 (measured, os-probe run 40348854007, renders/aqua/slider-regular@2x.png; a key
     // window draws #e4e4e4 over #ffffff, os-probe-macos-26/probe.toml), not muted_color; over
     // background_color #e6e6e6
     slider_track: srgb8(0x0000_0019),
+    // `slider.tick.fill` (measured, measured/macos-rows.md MAC-60.16)
+    slider_tick: srgb8(0x0000_0042),
     slider_thumb: None,
     // `slider.thumb(PRESSED).fill`: as at rest (measured, os-probe run 45217592058, macOS 26,
     // `*.pressed.slider_knob` `fill`)
@@ -2363,11 +2383,16 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // 40320895749, os-probe-macos-26/probe.toml)
     title_bar_background: srgb8(0x1e1e_1eff),
     title_bar_inactive_background: None,
+    // `window.title_bar.stroke`, its lower side (measured, measured/macos-rows.md F2W-4.4,
+    // MAC-60.12)
+    title_bar_line: srgb8(0x2323_23ff),
     // `slider.track_color`: platform-facts.md (§2.9): systemFillColor's value (probe), white at
     // alpha 25/255 (measured, os-probe run 40348854007, renders/darkAqua/slider-regular@2x.png; a
     // key window draws #343434 over #1e1e1e, os-probe-macos-26/probe.toml), not muted_color; over
     // background_color #343434
     slider_track: srgb8(0xffff_ff19),
+    // `slider.tick.fill` (measured, measured/macos-rows.md MAC-60.16)
+    slider_tick: srgb8(0xffff_ff3f),
     // `slider.thumb_color`: platform-facts.md (§2.9): white at alpha 217/255 (measured,
     // renders/darkAqua/slider-regular@2x.png); over background_color #dddddd
     slider_thumb: Some(srgb8(0xffff_ffd9)),
@@ -2630,6 +2655,8 @@ const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
     // alpha 66/255, which over the fill gives the #00000050 read (derived,
     // measured/macos-rows.md MAC-57.38)
     checkbox_disabled_mark: Some(srgb8(0x0000_0042)),
+    // `window.title_bar.stroke`, its lower side (measured, measured/macos-rows.md MAC-58.27)
+    title_bar_line: srgb8(0xe5e5_e5ff),
     // `input.field.fill`: #fffffff9, Reduce Transparency on (measured, measured/macos-rows.md
     // MAC-58.42); disabled the same (measured, measured/macos-rows.md MAC-57.2)
     input_background: srgb8(0xffff_fff9),
@@ -2730,6 +2757,9 @@ const GOLDEN_GATE_DARK: SchemeColors = SchemeColors {
     // alpha 63/255, which over the fill gives the #ffffff4d read (derived,
     // measured/macos-rows.md MAC-57.38)
     checkbox_disabled_mark: Some(srgb8(0xffff_ff3f)),
+    // `window.title_bar.stroke`, its lower side: with Reduce Transparency on (measured,
+    // measured/macos-rows.md MAC-58.27)
+    title_bar_line: srgb8(0x2e2e_2eff),
     // `input.field.fill`: #171717f9, Reduce Transparency on (measured, measured/macos-rows.md
     // MAC-58.42), disabled the same (measured, measured/macos-rows.md MAC-57.2)
     input_background: srgb8(0x1717_17f9),
@@ -2954,11 +2984,9 @@ struct Generation {
     tooltip_corner_radius: f32,
     /// The space above and below the tooltip's text.
     tooltip_padding_vertical: f32,
-    /// The space left and right of the tooltip's text; `None` where it was
-    /// not read.
-    tooltip_padding_horizontal: Option<f32>,
-    /// The tooltip's greatest width, the padding beside its text included
-    /// where that is stated.
+    /// The space left and right of the tooltip's text.
+    tooltip_padding_horizontal: f32,
+    /// The tooltip's greatest width, the padding beside its text included.
     tooltip_max_width: f32,
     tooltip_font_size_pt: f32,
     title_bar_font_weight: u16,
@@ -2973,6 +3001,9 @@ struct Generation {
     menu_heading_baseline: f32,
     /// The plain window's title bar.
     title_bar_height: f32,
+    /// Where the line under the title bar lies: in the bar's last row or below
+    /// it.
+    title_bar_line_align: StrokeAlign,
     /// Where the title stands in the plain window's title bar.
     title_place: TitleAlign,
     /// A caption button's diameter.
@@ -2982,7 +3013,12 @@ struct Generation {
     slider_track_height: f32,
     slider_thumb_diameter: f32,
     slider_tick_length: f32,
+    /// The corners of the slider's filled part, less round than its groove
+    /// on macOS 26.
+    slider_fill_radius: f32,
     progress_bar_track_height: f32,
+    /// The accent's cap that a bar at the value 0 shows.
+    progress_bar_cap_width: f32,
     /// One run of the indeterminate bar.
     progress_bar_period_ms: u32,
     /// The indeterminate bar's sliding segment, as a part of the bar; `None`
@@ -3015,6 +3051,8 @@ struct Generation {
     tab_min_height: f32,
     tab_padding_vertical: f32,
     tab_padding_horizontal: f32,
+    /// The selected tab's corners; `None` where they were not fitted.
+    tab_corner_radius: Option<f32>,
     /// Whether a selected tab is drawn on the accent, lettered in the
     /// accent's text.
     tab_selected_on_accent: bool,
@@ -3328,7 +3366,7 @@ const MONTEREY: Generation = Generation {
     tooltip_padding_vertical: 2.0,
     // `tooltip.border.padding.left`, `tooltip.border.padding.right`: platform-facts.md (§2.7):
     // NSToolTipManager 4; 4
-    tooltip_padding_horizontal: Some(4.0),
+    tooltip_padding_horizontal: 4.0,
     // `tooltip.max_width`: the text wraps at 247 (measured, measured/macos.md R12,
     // measured/macos-rows.md MAC-42.1), with the padding of 4 on each side 255
     tooltip_max_width: 255.0,
@@ -3345,6 +3383,9 @@ const MONTEREY: Generation = Generation {
     menu_heading_baseline: 5.0,
     // `window.title_bar.min_size`: 28 (measured, measured/macos-rows.md F2W-1.1)
     title_bar_height: 28.0,
+    // `window.title_bar.stroke`: the line is the first row below the bar (measured,
+    // measured/macos-rows.md F2W-4.4, MAC-60.12)
+    title_bar_line_align: StrokeAlign::Outside,
     // `window.title_place`: centred (measured, macos.md E14, measured/macos-rows.md F2W-3.1)
     title_place: TitleAlign::Center,
     // `window.caption_button` min_size, margin: circles 12 across and 20 apart, the first 8 from
@@ -3359,8 +3400,13 @@ const MONTEREY: Generation = Generation {
     slider_thumb_diameter: 20.0,
     // `slider.tick_mark_length`: 8 (measured, macos.md 73)
     slider_tick_length: 8.0,
+    // `slider.active_track.corners`: 2 (measured, measured/macos-rows.md MAC-60.16)
+    slider_fill_radius: 2.0,
     // `progress_bar.track_height`: 6 (measured, macos.md 74, measured/macos-rows.md MAC-CTL-9.1)
     progress_bar_track_height: 6.0,
+    // `progress_bar.fill.min_size`: 6 wide at the value 0 (measured, measured/macos-rows.md
+    // MAC-CTL-9.4)
+    progress_bar_cap_width: 6.0,
     // `progress_bar.indeterminate_period_ms`: 2670 (measured, measured/macos.md R4,
     // measured/macos-rows.md MAC-49.1)
     progress_bar_period_ms: 2670,
@@ -3414,6 +3460,9 @@ const MONTEREY: Generation = Generation {
     menu_hover_open_ms: 213,
     // `tab.min_height`: 22 (measured, macos.md 83)
     tab_min_height: 22.0,
+    // `tab.tab.corners`: 5, the selected segment's, the two drawn alike (measured,
+    // measured/macos-rows.md MAC-60.19)
+    tab_corner_radius: Some(5.0),
     // `tab.border.padding.top`, `tab.border.padding.bottom`: 3, the tab's 22 about the text's 16
     // (macos.md 85)
     tab_padding_vertical: 3.0,
@@ -3797,10 +3846,12 @@ const TAHOE: Generation = Generation {
     tooltip_corner_radius: 0.0,
     // `tooltip.panel.padding`, above and below the text: 2 (macos.md 68; EVENTS-2.2)
     tooltip_padding_vertical: 2.0,
-    tooltip_padding_horizontal: None,
+    // `tooltip.panel.padding`, left and right: 4, the panel as wide as macOS 15's about the same
+    // texts (derived, measured/macos-rows.md MAC-60.13)
+    tooltip_padding_horizontal: 4.0,
     // `tooltip.max_width`: the text wraps at 247 (measured, measured/macos.md R12,
-    // measured/macos-rows.md MAC-42.1); the padding beside it is not stated
-    tooltip_max_width: 247.0,
+    // measured/macos-rows.md MAC-42.1), with the padding of 4 on each side 255
+    tooltip_max_width: 255.0,
     // `tooltip.font.size`: platform-facts.md (§2.7): toolTipsFontOfSize: 11, probe
     tooltip_font_size_pt: 11.0,
     // `window.title_bar_font.weight`: platform-facts.md (§2.2): titleBarFontOfSize:, weight trait
@@ -3814,6 +3865,9 @@ const TAHOE: Generation = Generation {
     menu_heading_baseline: 6.0,
     // `window.title_bar.min_size`: 32 (measured, measured/macos-rows.md F2W-1.2)
     title_bar_height: 32.0,
+    // `window.title_bar.stroke`: the line is the bar's last row (measured,
+    // measured/macos-rows.md MAC-58.26, MAC-60.12)
+    title_bar_line_align: StrokeAlign::Inside,
     // `window.title_place`: after the three buttons (measured, macos.md E14,
     // measured/macos-rows.md F2W-3.2)
     title_place: TitleAlign::Start,
@@ -3829,6 +3883,11 @@ const TAHOE: Generation = Generation {
     slider_thumb_diameter: 16.0,
     // `slider.tick_mark_length`: platform-facts.md (§2.9): rectOfTickMarkAtIndex 2 x 2 (probe)
     slider_tick_length: 2.0,
+    // `slider.active_track.corners`: 2.5 (measured, measured/macos-rows.md MAC-60.16)
+    slider_fill_radius: 2.5,
+    // `progress_bar.fill.min_size`: 4 wide at the value 0 (measured, measured/macos-rows.md
+    // MAC-CTL-9.4)
+    progress_bar_cap_width: 4.0,
     // `progress_bar.track_height`: platform-facts.md (§2.10): 8 (measured,
     // renders/aqua/progress_bar-regular@2x.png in light, renders/darkAqua/progress_bar-regular@2x.png
     // in dark)
@@ -3886,6 +3945,9 @@ const TAHOE: Generation = Generation {
     menu_hover_open_ms: 221,
     // `tab.min_height`: 24 (measured, macos.md 83)
     tab_min_height: 24.0,
+    // `tab.tab.corners`: 6, the selected segment's, the two drawn alike (measured,
+    // measured/macos-rows.md MAC-60.19, MAC-RDS-2.2)
+    tab_corner_radius: Some(6.0),
     // `tab.border.padding.top`, `tab.border.padding.bottom`: 4, the tab's 24 about the text's 16
     // (macos.md 85)
     tab_padding_vertical: 4.0,
@@ -4048,7 +4110,11 @@ const GOLDEN_GATE: Generation = Generation {
     // `tab.tab.padding`, left and right: 14, as three tabs are 172 wide where macOS 26's, each
     // padded 12, are 160 (measured, measured/macos-rows.md MAC-57.8)
     tab_padding_horizontal: 14.0,
+    tab_corner_radius: None,
     tab_selected_on_accent: false,
+    // `window.title_bar.stroke`: the line is the first row below the bar (measured,
+    // measured/macos-rows.md MAC-58.26)
+    title_bar_line_align: StrokeAlign::Outside,
     // `toolbar.item_gap`: 8 (measured, measured/macos-rows.md MAC-57.16)
     toolbar_item_gap: Some(8.0),
     ..TAHOE
@@ -4136,6 +4202,21 @@ const KEY_REPEAT_DELAY_MS: u32 = 500;
 /// E16; MAC-CTL-10.2).
 const SCROLLBAR_AUTO_HIDE_MS: u32 = 623;
 
+/// A change that is whole in the first frame that shows it, as the press and
+/// the release of a push button, a check box, a radio button and a segment
+/// (MAC-60.9, MAC-60.10).
+const AT_ONCE: Transition = Transition {
+    duration_ms: 0,
+    delay_ms: 0,
+    timing: Timing::Linear,
+};
+
+/// The line under the title bar: one row, 1 high (MAC-60.12).
+const TITLE_BAR_LINE_WIDTH: f32 = 1.0;
+
+/// The caret's width (MAC-60.11).
+const CARET_WIDTH: f32 = 2.0;
+
 /// The shortest scroll knob, in either style (MAC-CTL-10.3).
 const SCROLLBAR_MIN_THUMB_LENGTH: f32 = 20.0;
 
@@ -4165,6 +4246,9 @@ const SPINNER_SPOKE_OPACITIES: [f32; 8] = [0.286, 0.255, 0.216, 0.184, 0.145, 0.
 /// the row's: 10 and 8 (macos.md 60, 110).
 const LIST_HIGHLIGHT_INSET: f32 = 10.0;
 const LIST_LABEL_INSET: f32 = 8.0;
+
+/// The room above a list's first row (MAC-60.14).
+const LIST_PADDING_TOP: f32 = 10.0;
 
 /// The space above and below a row's 16 pt line in its 24 (macos.md 60).
 const LIST_PADDING_VERTICAL: f32 = 4.0;
@@ -4273,6 +4357,10 @@ const TAG_RADIUS: f32 = 4.0;
 /// The room between two items of a path control: 7, the chevron's 3 and 6, so
 /// 16 (derived, measured/macos.md A17; MAC-CTL-7.1).
 const BREADCRUMB_ARROW_ROOM: f32 = 16.0;
+const BREADCRUMB_HEIGHT: f32 = 22.0;
+
+/// The room a titled box leaves round its content.
+const GROUP_BOX_PADDING: f32 = 5.0;
 
 /// The colour of `rgba`, 8-bit sRGB `0xRRGGBBAA`, each channel over 255 as
 /// [`Color::from_srgb8`] takes it.
@@ -4415,7 +4503,9 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         cursor_size_px: None,
         cursor_theme: None,
         popup_placement: None,
-        context_menu_dismissal: None,
+        // `layout.context_menu_dismissal`: a press on a push button while the menu is open closes
+        // the menu and does not act on the button (measured, measured/macos-rows.md F2I-7.1)
+        context_menu_dismissal: Some(ContextMenuDismissal::OutsidePressConsumed),
         overlay_dialog_placement: None,
         raster_rule: None,
     };
@@ -4473,16 +4563,24 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
             ..UiTimings::default()
         },
         motion_tokens: motion_tokens(MotionTokens::default(), motion),
-        // 0.7.2's `defaults.focus_ring_*`: a ring; `focus_ring_keyboard_only` unstated.
+        // 0.7.2's `defaults.focus_ring_*`: a ring.
         focus_ring: FocusIndicator::new(
             FocusKind::Ring,
             Stroke::uniform(g.focus_ring_width, colors.focus_ring),
             Stroke::None,
             g.focus_ring_offset,
             None,
-            None,
+            // `focus_ring.trigger`: a click gives no control but a text field the focus, and no
+            // ring; the field's own says so ([`input`]) (measured, measured/macos-rows.md F2F-2.1,
+            // F2F-2.2)
+            Some(FocusTrigger::KeyboardOnly),
         ),
         caret: CaretSpec {
+            // `caret.width`, `caret.shape`, `caret.shown_in_read_only`: a bar two wide, and none in
+            // a field that cannot be edited (measured, measured/macos-rows.md MAC-60.11)
+            width: Some(CARET_WIDTH),
+            shape: Some(CaretShape::Bar),
+            shown_in_read_only: Some(false),
             blink_on_ms: Some(CARET_BLINK_ON_MS),
             blink_off_ms: Some(CARET_BLINK_OFF_MS),
             fade_ms: Some(CARET_FADE_MS),
@@ -4627,7 +4725,14 @@ fn roles(c: &SchemeColors, g: &Generation, palette: Option<&Palette>) -> ColorRo
         card: surface(|p| p.surface_bg),
         dialog: surface(|p| p.surface_bg),
         popover: surface(|p| p.surface_bg),
-        tooltip: surface(|p| p.tooltip_bg),
+        // the tooltip's own fill and text, a palette's where one is laid over `c`
+        tooltip: SurfaceColors::new(
+            Some(c.tooltip_background),
+            c.tooltip_foreground,
+            None,
+            None,
+            None,
+        ),
         osd: unstated,
         selection: SelectionColors::new(
             c.selection_background,
@@ -4677,6 +4782,7 @@ fn lay_border_over(c: &mut SchemeColors, border: Color) {
     // beside the field's fill, where the one read lies
     c.input_edge = FieldEdge::all(border);
     c.input_disabled_edge = None;
+    c.title_bar_line = border;
     for rim in [
         &mut c.window_rim,
         &mut c.window_inactive_rim,
@@ -5445,6 +5551,11 @@ fn button(
             g.button_padding_horizontal,
         )),
         PartProp::MinSize([Some(g.button_min_width), Some(g.button_min_height)]),
+        // `button.body.margin`: none: AppKit lays a push button out by the body it draws
+        // (measured, measured/macos-rows.md MAC-RDS-1.1, MAC-RDS-1.2)
+        PartProp::Margin(Edges::all(0.0)),
+        // `button.body.transition` (measured, measured/macos-rows.md MAC-60.9)
+        PartProp::Transition(Some(AT_ONCE)),
     ]);
     let sized = if c.button_shadow.is_some() {
         // The default button and a checked toggle of macOS 15 cast a shadow of their own, blue in
@@ -5693,6 +5804,9 @@ fn indicator(
             rest_edge.clone(),
             PartProp::MinSize([size; 2]),
             PartProp::MaxSize([size; 2]),
+            // `checkbox.indicator`, `radio.indicator`, transition (measured,
+            // measured/macos-rows.md MAC-60.10)
+            PartProp::Transition(Some(AT_ONCE)),
         ])
         .rule(
             if g.checked_shadow_unfitted {
@@ -5768,7 +5882,28 @@ fn check_label(roles: &ColorRoles, typography: &Typography) -> RuleBuilder<TextS
 
 /// The row of a check box or a radio button, its box and its label.
 fn check_row() -> RuleBuilder<PartStyle, PartProp> {
-    RuleBuilder::new(PartStyle::default()).base([PartProp::MinSize([None, Some(CHECK_ROW_HEIGHT)])])
+    RuleBuilder::new(PartStyle::default()).base([
+        PartProp::MinSize([None, Some(CHECK_ROW_HEIGHT)]),
+        // `checkbox.container`, `radio.container`, padding, corners: on macOS 26 the box stands at
+        // the control's own edges, and nothing is drawn round the two (measured,
+        // measured/macos-rows.md F2F-3.2, MAC-RDS-1.8)
+        PartProp::Padding(Edges::all(0.0)),
+        PartProp::Corners(Corners::uniform(0.0)),
+        // `checkbox.container`, `radio.container`, focus: the ring is round the box alone, not the
+        // label (measured, measured/macos-rows.md F2F-3.1, F2F-3.2)
+        PartProp::Focus(None),
+    ])
+}
+
+/// The room a list and a source list leave round their rows: 10 above the
+/// first, none at the sides; what is left below the last was not read
+/// (measured, measured/macos-rows.md MAC-60.14, whose table with a header
+/// leaves 5, for which the part has no variant).
+fn list_room() -> PartProp {
+    PartProp::PaddingSides(
+        Edges::new(LIST_PADDING_TOP, 0.0, 0.0, 0.0),
+        EdgeFlags::TOP | EdgeFlags::LEFT | EdgeFlags::RIGHT,
+    )
 }
 
 /// The check box: [`indicator`] with its own corners, a check mark in the
@@ -5871,6 +6006,8 @@ fn radio(
         fill(on_accent(c, roles)),
         PartProp::MinSize([dot_size; 2]),
         PartProp::MaxSize([dot_size; 2]),
+        // `radio.dot.transition` (measured, measured/macos-rows.md MAC-60.10)
+        PartProp::Transition(Some(AT_ONCE)),
     ]);
     let dot = g
         .check_sizes
@@ -5940,7 +6077,16 @@ fn list(
     units: FontUnits,
 ) -> ListWidget {
     let container = RuleBuilder::new(PartStyle::default())
-        .base([fill(c.list_background)])
+        .base([
+            fill(c.list_background),
+            // `list.container.shadows`: a table casts none on the window round it (measured,
+            // measured/macos-rows.md MAC-60.14)
+            PartProp::Shadows(None),
+            // `list.container.focus`: no ring, its selected row's colour shows the focus
+            // (measured, measured/macos-rows.md MAC-30.3, F2F-4.1)
+            PartProp::Focus(None),
+            list_room(),
+        ])
         .build();
     let alternate = RuleSelector::on(WidgetState::NONE).matcher(ListMatcher {
         variant: None,
@@ -5955,6 +6101,8 @@ fn list(
                 LIST_PADDING_VERTICAL,
                 LIST_HIGHLIGHT_INSET + LIST_LABEL_INSET,
             )),
+            // `list.row.focus` (measured, measured/macos-rows.md MAC-30.3)
+            PartProp::Focus(None),
         ])
         .rule(alternate, [fill(c.list_alternate)])
         .build();
@@ -5981,6 +6129,8 @@ fn list(
         .base([
             PartProp::Margin(Edges::symmetric(0.0, LIST_HIGHLIGHT_INSET)),
             PartProp::Corners(Corners::uniform(g.list_highlight_radius)),
+            // `list.highlight.stroke`: none (measured, macos.md 110)
+            PartProp::Stroke(Stroke::None),
         ])
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
@@ -6211,13 +6361,10 @@ fn tooltip(
         shadows(Some(c.tooltip_shadow)),
         PartProp::Corners(Corners::uniform(g.tooltip_corner_radius)),
         PartProp::MaxSize([Some(g.tooltip_max_width), None]),
-        g.tooltip_padding_horizontal.map_or(
-            PartProp::PaddingSides(
-                Edges::symmetric(g.tooltip_padding_vertical, 0.0),
-                EdgeFlags::TOP | EdgeFlags::BOTTOM,
-            ),
-            |h| PartProp::Padding(Edges::symmetric(g.tooltip_padding_vertical, h)),
-        ),
+        PartProp::Padding(Edges::symmetric(
+            g.tooltip_padding_vertical,
+            g.tooltip_padding_horizontal,
+        )),
     ]
     .into_iter()
     .chain(c.tooltip_rim.stroke())
@@ -6304,6 +6451,17 @@ fn window(
     let mut title_bar = PartStyle::default();
     title_bar.apply(&fill(title_bar_fill));
     title_bar.apply(&PartProp::MinSize([None, Some(g.title_bar_height)]));
+    title_bar.apply(&PartProp::Stroke(Stroke::sides(
+        StrokeSide::default(),
+        StrokeSide::default(),
+        StrokeSide {
+            // `window.title_bar.stroke`, its width: 1 (measured, measured/macos-rows.md MAC-60.12)
+            width: TITLE_BAR_LINE_WIDTH,
+            paint: Paint::Solid(c.title_bar_line),
+        },
+        StrokeSide::default(),
+        g.title_bar_line_align,
+    )));
     if let Some(color) = c.title_inactive.filter(|_| !ctx.window_active) {
         title.color = color;
         title.stated |= TextStated::COLOR;
@@ -6591,7 +6749,13 @@ fn slider(
     roles: &ColorRoles,
 ) -> SliderWidget {
     let track = across(
-        RuleBuilder::new(PartStyle::default()).base([fill(c.slider_track)]),
+        RuleBuilder::new(PartStyle::default()).base([
+            fill(c.slider_track),
+            // `slider.track`, `slider.active_track`, stroke, corners: no line; the groove's ends
+            // are half circles (measured, measured/macos-rows.md MAC-60.16)
+            PartProp::Stroke(Stroke::None),
+            PartProp::Corners(Corners::uniform(g.slider_track_height / 2.0)),
+        ]),
         g.slider_track_height,
     )
     .rules(
@@ -6601,7 +6765,11 @@ fn slider(
     )
     .build();
     let active_track = RuleBuilder::new(PartStyle::default())
-        .base([painted(&paints.slider)])
+        .base([
+            painted(&paints.slider),
+            PartProp::Stroke(Stroke::None),
+            PartProp::Corners(Corners::uniform(g.slider_fill_radius)),
+        ])
         .rules(
             paints
                 .slider_pressed
@@ -6623,7 +6791,15 @@ fn slider(
     let pressed_thumb = c.slider_thumb_pressed.or(rest_thumb);
     let edge = c.contrast_edges.slider_thumb;
     let thumb = square(
-        RuleBuilder::new(PartStyle::default()).base(rest_thumb.map(fill)),
+        RuleBuilder::new(PartStyle::default())
+            .base(rest_thumb.map(fill))
+            // `slider.thumb`, corners, stroke: a circle on macOS 15, a capsule on 26
+            // (platform-facts.md (§2.9)), and no line of its own, its edge its shadow's (measured,
+            // measured/macos-rows.md MAC-60.16)
+            .base([
+                PartProp::Corners(Corners::pill()),
+                PartProp::Stroke(Stroke::None),
+            ]),
         g.slider_thumb_diameter,
     )
     .rules(
@@ -6652,6 +6828,7 @@ fn slider(
     )
     .build();
     let tick = RuleBuilder::new(PartStyle::default())
+        .base([fill(c.slider_tick)])
         .rule(
             RuleSelector::on(WidgetState::NONE).orientation(Orientation::Horizontal),
             [PartProp::MinSize([Some(SLIDER_TICK_WIDTH), None])],
@@ -6699,7 +6876,19 @@ fn progress_bar(c: &SchemeColors, g: &Generation, paints: &AccentPaints) -> Prog
         .base(no_shadow(g.progress_bar_shadow_enabled))
         .build();
     let progress = RuleBuilder::new(PartStyle::default())
-        .base([painted(&paints.progress)])
+        .base([
+            painted(&paints.progress),
+            // `progress_bar.fill`, stroke, corners, min_size, max_size: no line, as high as the
+            // groove, round at both ends wherever it ends, and never shorter than its cap, which an
+            // empty bar shows (measured, measured/macos-rows.md MAC-60.17, MAC-CTL-9.3, 9.4)
+            PartProp::Stroke(Stroke::None),
+            PartProp::Corners(Corners::uniform(g.progress_bar_track_height / 2.0)),
+            PartProp::MinSize([
+                Some(g.progress_bar_cap_width),
+                Some(g.progress_bar_track_height),
+            ]),
+            PartProp::MaxSize([None, Some(g.progress_bar_track_height)]),
+        ])
         .build();
     let mut bar = ProgressBarWidget::new(
         WidgetOrigin::Native,
@@ -6824,6 +7013,9 @@ fn menu(
             )),
             PartProp::MinSize([None, Some(g.menu_row_height)]),
             PartProp::MaxSize([None, Some(g.menu_row_height)]),
+            // `menu.item.stroke`: the highlight is its fill alone (measured,
+            // measured/macos-rows.md MENUS-3.1)
+            PartProp::Stroke(Stroke::None),
         ])
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
@@ -6832,7 +7024,11 @@ fn menu(
         .build();
     let rest_label = laid_over(label(&typography.body, None), os, units);
     let heading = standing(rest_label.clone(), g.menu_heading_baseline);
-    let line = line_props(&rest_label);
+    // `menu.shortcut`, font: the menu's, 13 pt (measured, measured/macos-rows.md MENUS-2.3); its
+    // baseline is the label's (MAC-60.7)
+    let mut shortcut_font = rest_label.clone();
+    shortcut_font.color = TextStyle::default().color;
+    shortcut_font.stated = shortcut_font.stated.difference(TextStated::COLOR);
     let item_label = RuleBuilder::new(rest_label)
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
@@ -6844,14 +7040,33 @@ fn menu(
             [TextProp::Color(roles.disabled_text)],
         )
         .build();
-    let icon = RuleBuilder::new(IconStyle::default())
-        .base([IconProp::Size(g.menu_icon_size)])
-        .build();
+    // An icon and a mark are drawn in the item's label: at rest and hovered (measured,
+    // measured/macos-rows.md MAC-60.15, MENUS-4.2), disabled as the label (derived, MENUS-4.6).
+    let in_label = |icon: RuleBuilder<IconStyle, IconProp>| {
+        // `menu.icon.color`, `menu.check.color`: the label's (measured, measured/macos-rows.md
+        // MAC-60.15, MENUS-4.2)
+        icon.base(roles.window.foreground.map(IconProp::Color))
+            .rule(
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                [IconProp::Color(c.menu_hover_foreground)],
+            )
+            .rule(
+                RuleSelector::on(WidgetState::DISABLED),
+                // `menu.disabled_text_color`: platform-facts.md (§2.6, §2.1.3)
+                [IconProp::Color(roles.disabled_text)],
+            )
+            .build()
+    };
+    let icon = in_label(RuleBuilder::new(IconStyle::default()).base([
+        IconProp::Size(g.menu_icon_size),
+        // `menu.icon`, opacity, rendering_mode: one colour, at its full strength, 1 (measured,
+        // measured/macos-rows.md MAC-60.15)
+        IconProp::Opacity(1.0),
+        IconProp::RenderingMode(IconRenderingMode::Monochrome),
+    ]));
     // `menu.shortcut.color`: disabledControlTextColor at rest (measured, measured/macos.md A5,
-    // measured/macos-rows.md MENUS-4.1); on the hovered item it was not read; its baseline is the
-    // label's (MAC-60.7)
-    let shortcut = RuleBuilder::new(TextStyle::default())
-        .base(line)
+    // measured/macos-rows.md MENUS-4.1); on the hovered item it was not read
+    let shortcut = RuleBuilder::new(shortcut_font)
         .rules(
             [
                 RuleSelector::on(WidgetState::NONE).except(WidgetState::HOVER),
@@ -6875,6 +7090,7 @@ fn menu(
         .base([
             fill(c.menu_separator.unwrap_or(c.border)),
             PartProp::MinSize([None, Some(MENU_SEPARATOR_WIDTH)]),
+            PartProp::MaxSize([None, Some(MENU_SEPARATOR_WIDTH)]),
             PartProp::Margin(Edges::symmetric(
                 MENU_SEPARATOR_MARGIN,
                 g.menu_separator_inset,
@@ -6897,12 +7113,10 @@ fn menu(
     // `menu.check`: derived: the check box's mark (fits.md M9, M12) in the box's square, whose ink,
     // 9.4 x 9 (15) and 9.8 x 9.4 (26), is the 9 x 9 read in a menu at the same height
     // (measured/macos-rows.md MENUS-4.2); in the item's text colour, hovered too
-    menu.check = RuleBuilder::new(IconStyle::default())
-        .base([
-            IconProp::Size(g.checkbox_indicator_width),
-            IconProp::StrokeWidth(Some(MENU_CHECK_MARK_STROKE_WIDTH)),
-        ])
-        .build();
+    menu.check = in_label(RuleBuilder::new(IconStyle::default()).base([
+        IconProp::Size(g.checkbox_indicator_width),
+        IconProp::StrokeWidth(Some(MENU_CHECK_MARK_STROKE_WIDTH)),
+    ]));
     menu.submenu_offset = Some(MENU_SUBMENU_OFFSET);
     // `menu.section_label.color`: a disabled item's (measured, macos.md E31); its size and weight
     // are not known
@@ -6953,18 +7167,41 @@ fn tab(
     roles: &ColorRoles,
     typography: &Typography,
 ) -> TabWidget {
+    // `tab.bar`, stroke, padding: none: the tabs alone are drawn (measured, macos.md 109)
     let bar = RuleBuilder::new(PartStyle::default())
-        .base([PartProp::Fill(Paint::None)])
+        .base([
+            PartProp::Fill(Paint::None),
+            PartProp::Stroke(Stroke::None),
+            PartProp::Padding(Edges::all(0.0)),
+        ])
         .build();
     let tab = RuleBuilder::new(PartStyle::default())
         .base([
             fill(c.tab_fill),
+            // `tab.tab.margin`: none: a tab begins where the one before it ends (measured,
+            // macos.md 82)
+            PartProp::Margin(Edges::all(0.0)),
+            // `tab.tab.stroke`, `tab.tab.shadows`: an unselected tab has neither (measured,
+            // measured/macos-rows.md MAC-60.19)
+            PartProp::Stroke(Stroke::None),
+            PartProp::Shadows(None),
             PartProp::MinSize([None, Some(g.tab_min_height)]),
             PartProp::Padding(Edges::symmetric(
                 g.tab_padding_vertical,
                 g.tab_padding_horizontal,
             )),
         ])
+        .base(
+            g.tab_corner_radius
+                .map(|radius| PartProp::Corners(Corners::uniform(radius))),
+        )
+        // Selected, the selected segment's shadow, its pixels the same (measured,
+        // measured/macos-rows.md MAC-60.19).
+        .rules(
+            c.segment_shadow
+                .map(|_| RuleSelector::on(WidgetState::SELECTED)),
+            c.segment_shadow.map(|layers| shadows(Some(layers))),
+        )
         // Hovered, the fill as at rest (the label's measurement below), where 0.7.2
         // macos-monterey.toml states an uncited hover fill (#e8e8ed / #3a3a3c); an unselected tab
         // pressed, the measured fill.
@@ -7046,7 +7283,8 @@ fn tab(
         RuleBuilder::new(PartStyle::default()).build(),
         RuleBuilder::new(PartStyle::default()).build(),
         RuleBuilder::new(IconStyle::default()).build(),
-        None,
+        // `tab.item_gap`: none (measured, macos.md 82)
+        Some(0.0),
         None,
         None,
     )
@@ -7074,6 +7312,10 @@ fn sidebar(
         .base([
             fill(c.sidebar_background),
             PartProp::Stroke(Stroke::uniform(PANEL_LINE_WIDTH, c.border)),
+            // `sidebar.container.focus`: no ring, as the table's (measured,
+            // measured/macos-rows.md MAC-30.3, F2F-4.1)
+            PartProp::Focus(None),
+            list_room(),
         ])
         .build();
     // Hovered, transparent: the hovered source-list row differs from its normal capture in 0 pixels
@@ -7086,6 +7328,16 @@ fn sidebar(
         Color::TRANSPARENT
     };
     let item = RuleBuilder::new(PartStyle::default())
+        // `sidebar.item`, margin, corners, stroke, padding, min_size: the selection 10 in from the
+        // pane's sides and 24 high, with no line, the label 8 inside it (measured,
+        // measured/macos-rows.md MAC-60.14, MAC-CTL-12.1)
+        .base([
+            PartProp::Margin(Edges::symmetric(0.0, LIST_HIGHLIGHT_INSET)),
+            PartProp::Corners(Corners::uniform(g.list_highlight_radius)),
+            PartProp::Stroke(Stroke::None),
+            PartProp::Padding(Edges::symmetric(LIST_PADDING_VERTICAL, LIST_LABEL_INSET)),
+            PartProp::MinSize([None, Some(g.list_row_height)]),
+        ])
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(Color::TRANSPARENT)],
@@ -7143,6 +7395,9 @@ fn sidebar(
     // measured/macos-rows.md F2I-3.1)
     sidebar.interaction = Some(SidebarInteraction::NsOutlineView);
     sidebar.selects_at_press = Some(g.row_selected_at_press);
+    // `sidebar.item_gap`: a row begins where the one above it ends (measured,
+    // measured/macos-rows.md MAC-CTL-12.1, MAC-60.14)
+    sidebar.item_gap = Some(0.0);
     sidebar
 }
 
@@ -7360,14 +7615,29 @@ fn popover(
         fill(roles.popover.background.unwrap_or(c.popover_background)),
         shadows(Some(c.popover_shadow)),
         PartProp::Corners(Corners::uniform(g.popover_corner_radius)),
+        // `popover.panel.padding`: none, the content fills the panel (measured,
+        // measured/macos-rows.md MAC-60.18)
+        PartProp::Padding(Edges::all(0.0)),
     ]
     .into_iter()
     .chain(c.popover_rim.stroke())
     {
         panel.apply(&prop);
     }
+    // `popover.arrow`, fill, stroke, shadows: the panel's run on into it without a break
+    // (measured, measured/macos-rows.md MAC-60.18); its shadow is the panel's, no second one.
     let mut arrow = PartStyle::default();
-    arrow.apply(&PartProp::MinSize(g.popover_arrow.map(Some)));
+    for prop in [
+        // `popover.background_color`: platform-facts.md (§2.16)
+        fill(roles.popover.background.unwrap_or(c.popover_background)),
+        PartProp::Shadows(None),
+        PartProp::MinSize(g.popover_arrow.map(Some)),
+    ]
+    .into_iter()
+    .chain(c.popover_rim.stroke())
+    {
+        arrow.apply(&prop);
+    }
     PopoverWidget::new(
         WidgetOrigin::Native,
         panel,
@@ -7683,6 +7953,9 @@ fn combo_box(
         ),
         PartProp::MinSize([None, Some(g.combo_min_height)]),
         shadows(c.button_shadow),
+        // `combo_box.field.margin`: none, as the push button's (measured, measured/macos-rows.md
+        // MAC-RDS-1.3, MAC-RDS-1.4)
+        PartProp::Margin(Edges::all(0.0)),
     ]);
     let field = g
         .button_sizes
@@ -7867,21 +8140,30 @@ fn segmented_control(
     typography: &Typography,
     layout: &LayoutMetrics,
 ) -> SegmentedControlWidget {
-    // A hovered segment's stroke: none, as at rest, the line being the track's (os-probe run
-    // 45198750893, macOS 15 and 26, `*.hovered.segment` differs from the normal capture in 0
-    // pixels; under Increase Contrast too, measured/macos-rows.md MAC-CTC-5.1). A pressed one's:
-    // none where the track has none (macOS 26: the edge pixels are the fill, `*.pressed.segment`
-    // `edge_*`); where it has one, not stated, as macOS 15 draws it as a raised bezel whose top and
-    // bottom rows change apart, its sides the separators' (`*.pressed.segment` `edge_top`,
-    // `edge_bottom`; measured/macos-rows.md MAC-51.2).
-    let no_stroke = PartProp::Stroke(Stroke::None);
+    // A segment's stroke: none, the line being the track's (measured, measured/macos-rows.md
+    // MAC-60.19); hovered too (os-probe run 45198750893, macOS 15 and 26, `*.hovered.segment`
+    // differs from the normal capture in 0 pixels; under Increase Contrast too,
+    // measured/macos-rows.md MAC-CTC-5.1). Pressed, none on macOS 26 (the edge pixels are the
+    // fill, `*.pressed.segment` `edge_*`); macOS 15 changes the rows above and below it, the
+    // track's line, and the separators beside it (measured/macos-rows.md MAC-51.2), which are no
+    // stroke of the segment's either.
     let track_edge = c
         .segmented_rim
         // `segmented_control.border.line_width`: platform-facts.md (§2.25, §2.1.6)
-        .map_or(no_stroke.clone(), |rim| rim.stroke(layout.border_width));
+        .map_or(PartProp::Stroke(Stroke::None), |rim| {
+            rim.stroke(layout.border_width)
+        });
     let separator = RuleBuilder::new(PartStyle::default())
         .base([
-            PartProp::MinSize([None, Some(g.segment_separator_height)]),
+            PartProp::MinSize([
+                Some(g.segment_separator_width),
+                Some(g.segment_separator_height),
+            ]),
+            PartProp::MaxSize([
+                Some(g.segment_separator_width),
+                Some(g.segment_separator_height),
+            ]),
+            PartProp::Stroke(Stroke::None),
             fill(c.segment_separator),
         ])
         .build();
@@ -7891,6 +8173,9 @@ fn segmented_control(
             track_edge,
             // `segmented_control.border.corner_radius`: platform-facts.md (§2.25, §2.1.6)
             corners(layout),
+            // `segmented_control.track.padding`: none: the first segment begins where the control
+            // does (measured, measured/macos-rows.md MAC-60.19)
+            PartProp::Padding(Edges::all(0.0)),
         ])
         .base(no_shadow(g.segmented_shadow_enabled));
     let track = g
@@ -7918,12 +8203,25 @@ fn segmented_control(
         ),
     };
     let segment = g.segment_sizes.into_iter().fold(
-        RuleBuilder::new(PartStyle::default())
-            .base([PartProp::MinSize([None, Some(g.segment_height)])]),
-        |segment, (size, height, _)| {
+        RuleBuilder::new(PartStyle::default()).base([
+            PartProp::MinSize([None, Some(g.segment_height)]),
+            // `segmented_control.segment`, fill, stroke, shadows, margin: none of its own at rest,
+            // the track's fill shows; corners: the selected one's, which are the track's
+            // (measured, measured/macos-rows.md MAC-60.19)
+            PartProp::Fill(Paint::None),
+            PartProp::Stroke(Stroke::None),
+            PartProp::Shadows(None),
+            PartProp::Margin(Edges::all(0.0)),
+            // `segmented_control.border.corner_radius`: platform-facts.md (§2.25, §2.1.6)
+            corners(layout),
+            // `segmented_control.segment.transition` (measured, measured/macos-rows.md MAC-60.10)
+            PartProp::Transition(Some(AT_ONCE)),
+        ]),
+        |segment, (size, height, radius)| {
             segment.rule(
                 RuleSelector::on(WidgetState::NONE).size(size),
-                [PartProp::MinSize([None, Some(height)])],
+                std::iter::once(PartProp::MinSize([None, Some(height)]))
+                    .chain(radius.map(|radius| PartProp::Corners(Corners::uniform(radius)))),
             )
         },
     );
@@ -7941,20 +8239,6 @@ fn segmented_control(
                 .except(WidgetState::DISABLED)
                 .except(WidgetState::SELECTED),
             [fill(c.segment_pressed)],
-        )
-        .rules(
-            std::iter::once(
-                RuleSelector::on(WidgetState::HOVER)
-                    .except(WidgetState::PRESSED)
-                    .except(WidgetState::DISABLED)
-                    .except(WidgetState::SELECTED),
-            )
-            .chain(c.segmented_rim.is_none().then(|| {
-                RuleSelector::on(WidgetState::PRESSED)
-                    .except(WidgetState::DISABLED)
-                    .except(WidgetState::SELECTED)
-            })),
-            [no_stroke],
         )
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
@@ -8033,6 +8317,9 @@ fn box_frame(
         fill(roles.card.background.unwrap_or(c.card_fill)),
         PartProp::Stroke(stroke),
         PartProp::Corners(Corners::uniform(g.card_corner_radius)),
+        // `card.container.shadows`, `group_box.container.shadows`: none (measured,
+        // measured/macos-rows.md MAC-60.20)
+        PartProp::Shadows(None),
     ])
 }
 
@@ -8043,7 +8330,11 @@ fn box_frame(
 fn group_box(c: &SchemeColors, g: &Generation, roles: &ColorRoles) -> GroupBoxWidget {
     GroupBoxWidget::new(
         WidgetOrigin::Native,
-        box_frame(c, g, roles).build(),
+        // `group_box.container.padding`: 5, `NSBox.contentViewMargins` "By default, these are both
+        // 5.0" (documented, macos.md 96)
+        box_frame(c, g, roles)
+            .base([PartProp::Padding(Edges::all(GROUP_BOX_PADDING))])
+            .build(),
         RuleBuilder::new(TextStyle::default()).build(),
         None,
         None,
@@ -8066,29 +8357,47 @@ fn tag(c: &SchemeColors, typography: &Typography) -> TagWidget {
                 PartProp::MinSize([None, Some(TAG_HEIGHT)]),
             ])
             .build(),
-        RuleBuilder::new(TextStyle::default())
+        RuleBuilder::new(standing(
             // `tag.label.color`: labelColor: over each token's fill it gives the pixels read
-            // (derived, measured/macos-rows.md MAC-CTL-6.1)
-            .base([TextProp::Color(c.foreground)])
-            .base(line_props(&standing(typography.body.clone(), TAG_BASELINE)))
-            .build(),
+            // (derived, measured/macos-rows.md MAC-CTL-6.1); in the field's font, the UI font
+            // (measured, measured/macos-rows.md MAC-60.21)
+            label(&typography.body, Some(c.foreground)),
+            TAG_BASELINE,
+        ))
+        .build(),
     )
 }
 
-/// The path control: every item in the muted text, the last one too, and the
-/// room of its chevron (measured, measured/macos.md A17;
-/// measured/macos-rows.md MAC-CTL-7.1).
+/// The path control: every item in the UI font (MAC-60.21) and the muted
+/// text, the last one too, and the room of its chevron (measured,
+/// measured/macos.md A17; measured/macos-rows.md MAC-CTL-7.1).
 fn breadcrumb(roles: &ColorRoles, typography: &Typography) -> BreadcrumbWidget {
+    // `breadcrumb.container`, `breadcrumb.item`, fill, stroke, corners, shadows: the text and the
+    // chevrons alone are drawn (measured, measured/macos-rows.md MAC-60.20); the control 22 high,
+    // the whole room between two items its chevron's (MAC-CTL-7.1).
+    let no_frame = [
+        PartProp::Fill(Paint::None),
+        PartProp::Stroke(Stroke::None),
+        PartProp::Corners(Corners::uniform(0.0)),
+        PartProp::Shadows(None),
+        PartProp::Padding(Edges::all(0.0)),
+    ];
     BreadcrumbWidget::new(
         WidgetOrigin::Native,
-        RuleBuilder::new(PartStyle::default()).build(),
-        RuleBuilder::new(PartStyle::default()).build(),
-        RuleBuilder::new(TextStyle::default())
+        RuleBuilder::new(PartStyle::default())
+            .base(no_frame.clone())
+            .base([PartProp::MinSize([None, Some(BREADCRUMB_HEIGHT)])])
+            .build(),
+        RuleBuilder::new(PartStyle::default())
+            .base(no_frame)
+            .build(),
+        RuleBuilder::new(label(
+            &typography.body,
             // `defaults.muted_color`: platform-facts.md (§2.1.3), every item's (macos-rows.md
             // MAC-CTL-7.1)
-            .base(roles.window.foreground_muted.map(TextProp::Color))
-            .base(line_props(&typography.body))
-            .build(),
+            roles.window.foreground_muted,
+        ))
+        .build(),
         Some(BREADCRUMB_ARROW_ROOM),
     )
 }
@@ -8108,6 +8417,8 @@ fn breadcrumb(roles: &ColorRoles, typography: &Typography) -> BreadcrumbWidget {
 fn expander(c: &SchemeColors, g: &Generation, typography: &Typography) -> ExpanderWidget {
     let container = RuleBuilder::new(PartStyle::default())
         .base([
+            // `expander.container.fill`: none (measured, macos.md 47)
+            PartProp::Fill(Paint::None),
             PartProp::Stroke(Stroke::None),
             PartProp::Corners(Corners::uniform(0.0)),
         ])
