@@ -30302,6 +30302,6552 @@ at = "input.interaction"
 value = "q_line_edit"
 source = "kde-more.md K1163 (measured, the set-up of K1157, read in the light scheme alone: a Tab or Shift+Tab that lands on a QLineEdit already focused, its window's only focusable widget, keeps the caret and any selection); a behaviour of the toolkit, stated in InputInteraction::QLineEdit's doc (core round 80)"
 
+# 0.8.4, unit W3: what the Windows reader reads (windows.md, measured/windows-rows.md)
+
+[[entry]]
+row = "Windows V1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "SystemOverrides::ui_font"
+value = "the family alone, by WinUI's rule: for ja, ja-JP, ko and ko-KR the family of LanguageFontGroup, else Segoe UI Variable on Windows 11 where the language is written in Latin alone, else Segoe UI; no size and no weight"
+source = "windows.md V1; W-82 (927 locales, 37 of them of an unknown script and not Latin alone); GetDefaultFontNameString (microsoft-ui-xaml 2.7.2 PALFontAndScriptServices.cpp, as 2.5.1's)"
+test = "src/windows.rs::the_family_follows_winuis_rule_on_every_locale"
+
+[[entry]]
+row = "Windows V1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "SystemOverrides::ui_font"
+value = "the family alone, by WinUI's rule: for ja, ja-JP, ko and ko-KR the family of LanguageFontGroup, else Segoe UI Variable on Windows 11 where the language is written in Latin alone, else Segoe UI; no size and no weight"
+source = "windows.md V1; W-82 (927 locales, 37 of them of an unknown script and not Latin alone); GetDefaultFontNameString (microsoft-ui-xaml 2.7.2 PALFontAndScriptServices.cpp, as 2.5.1's)"
+test = "src/windows.rs::the_family_follows_winuis_rule_on_every_locale"
+
+[[entry]]
+row = "Windows V2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "SystemOverrides::title_bar_font"
+value = "not read: the preset's"
+source = "windows.md V2"
+test = "src/reader/windows/tests.rs::windows_own_settings_reach_their_slots"
+
+[[entry]]
+row = "Windows V2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "SystemOverrides::title_bar_font"
+value = "not read: the preset's"
+source = "windows.md V2"
+test = "src/reader/windows/tests.rs::windows_own_settings_reach_their_slots"
+
+[[entry]]
+row = "Windows V3"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "SystemOverrides::menu_font"
+value = "not read: the preset's"
+source = "windows.md V3"
+test = "src/reader/windows/tests.rs::windows_own_settings_reach_their_slots"
+
+[[entry]]
+row = "Windows V3"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "SystemOverrides::menu_font"
+value = "not read: the preset's"
+source = "windows.md V3"
+test = "src/reader/windows/tests.rs::windows_own_settings_reach_their_slots"
+
+[[entry]]
+row = "Windows V4"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "SystemOverrides::status_bar_font"
+value = "not read: the preset's"
+source = "windows.md V4"
+test = "src/reader/windows/tests.rs::windows_own_settings_reach_their_slots"
+
+[[entry]]
+row = "Windows V4"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "SystemOverrides::status_bar_font"
+value = "not read: the preset's"
+source = "windows.md V4"
+test = "src/reader/windows/tests.rs::windows_own_settings_reach_their_slots"
+
+[[entry]]
+row = "Windows V5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "SystemOverrides::scrollbar_width_px"
+value = "not read: the preset's"
+source = "windows.md V5"
+test = "src/reader/windows/tests.rs::windows_own_settings_reach_their_slots"
+
+[[entry]]
+row = "Windows V5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "SystemOverrides::scrollbar_width_px"
+value = "not read: the preset's"
+source = "windows.md V5"
+test = "src/reader/windows/tests.rs::windows_own_settings_reach_their_slots"
+
+[[entry]]
+row = "Windows V6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "SystemOverrides::scrollbar_min_thumb_length_px"
+value = "not read: the preset's"
+source = "windows.md V6"
+test = "src/reader/windows/tests.rs::windows_own_settings_reach_their_slots"
+
+[[entry]]
+row = "Windows V6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "SystemOverrides::scrollbar_min_thumb_length_px"
+value = "not read: the preset's"
+source = "windows.md V6"
+test = "src/reader/windows/tests.rs::windows_own_settings_reach_their_slots"
+
+[[entry]]
+row = "Windows V9"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "SystemOverrides::caret_blink_on_ms, caret_blink_off_ms, caret_blink_timeout_ms"
+value = "on and off the blink time, at most 10000 ms; the time-out the whole periods of two blink times that fit in 5 s, three where none fits (530 ms 4240, 1200 ms 4800, 2600 ms 15600); a caret that does not blink, by its time or by SM_CARETBLINKINGENABLED, an off time of 0 and no time-out"
+source = "windows.md V9 and D37; CTextBoxView::CheckCaretBlinkTimeout, CTextBoxHelpers::GetCaretBlinkingPeriod, m_rCaretBlinkTimeout (microsoft-ui-xaml 2.7.2, as 2.5.1's)"
+test = "src/windows.rs::a_blink_time_states_both_durations_and_the_whole_periods"
+
+[[entry]]
+row = "Windows V9"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "SystemOverrides::caret_blink_on_ms, caret_blink_off_ms, caret_blink_timeout_ms"
+value = "on and off the blink time, at most 10000 ms; the time-out the whole periods of two blink times that fit in 5 s, three where none fits (530 ms 4240, 1200 ms 4800, 2600 ms 15600); a caret that does not blink, by its time or by SM_CARETBLINKINGENABLED, an off time of 0 and no time-out"
+source = "windows.md V9 and D37; CTextBoxView::CheckCaretBlinkTimeout, CTextBoxHelpers::GetCaretBlinkingPeriod, m_rCaretBlinkTimeout (microsoft-ui-xaml 2.7.2, as 2.5.1's)"
+test = "src/windows.rs::a_blink_time_states_both_durations_and_the_whole_periods"
+
+[[entry]]
+row = "Windows V8"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.overlay_mode, from SystemOverrides::overlay_scrollbars"
+value = "UISettings.AutoHideScrollBars"
+source = "windows.md V8"
+test = "src/presets/windows/tests.rs::the_system_s_times_and_scroll_bars_reach_the_theme"
+
+[[entry]]
+row = "Windows V8"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.overlay_mode, from SystemOverrides::overlay_scrollbars"
+value = "UISettings.AutoHideScrollBars"
+source = "windows.md V8"
+test = "src/presets/windows/tests.rs::the_system_s_times_and_scroll_bars_reach_the_theme"
+
+[[entry]]
+row = "Windows V10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "timings.tooltip_show_ms and timings.tooltip_reshow_delay_ms, from the SystemOverrides fields of the same names"
+value = "twice UISettings.MouseHoverTime, and once"
+source = "windows.md V10; W-85 (MouseHoverTime is live); W-17"
+test = "src/presets/windows/tests.rs::the_system_s_times_and_scroll_bars_reach_the_theme"
+
+[[entry]]
+row = "Windows V10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "timings.tooltip_show_ms and timings.tooltip_reshow_delay_ms, from the SystemOverrides fields of the same names"
+value = "twice UISettings.MouseHoverTime, and once"
+source = "windows.md V10; W-85 (MouseHoverTime is live); W-17"
+test = "src/presets/windows/tests.rs::the_system_s_times_and_scroll_bars_reach_the_theme"
+
+[[entry]]
+row = "Windows V11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "every text's size s at the text scale f"
+value = "s + max(18 - e ln s, 0) (f - 1), s at least 1; the line the font's factor times that"
+source = "windows.md V11; W-43 (nine sizes at 150 %); TextFormatting::GetScaledFontSize (microsoft-ui-xaml 2.7.2, as 2.5.1's)"
+test = "src/presets/windows/tests.rs::at_150_percent_each_text_is_as_large_as_winuis"
+
+[[entry]]
+row = "Windows V11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "every text's size s at the text scale f"
+value = "s + max(18 - e ln s, 0) (f - 1), s at least 1; the line the font's factor times that"
+source = "windows.md V11; W-43 (nine sizes at 150 %); TextFormatting::GetScaledFontSize (microsoft-ui-xaml 2.7.2, as 2.5.1's)"
+test = "src/presets/windows/tests.rs::at_150_percent_each_text_is_as_large_as_winuis"
+
+[[entry]]
+row = "Windows V13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "window.title_bar(normal).fill and window.title(normal).color of an active window, from SystemOverrides::color_schemes"
+value = "with ColorPrevalence on, the accent under #ffffff; off or missing, and in an inactive window, the preset's"
+source = "windows.md V13; W-86 (light) and W-97 (dark)"
+test = "src/presets/windows/tests.rs::the_system_s_title_bar_is_an_active_window_s"
+
+[[entry]]
+row = "Windows V13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "window.title_bar(normal).fill and window.title(normal).color of an active window, from SystemOverrides::color_schemes"
+value = "with ColorPrevalence on, the accent under #ffffff; off or missing, and in an inactive window, the preset's"
+source = "windows.md V13; W-86 (light) and W-97 (dark)"
+test = "src/presets/windows/tests.rs::the_system_s_title_bar_is_an_active_window_s"
+
+[[entry]]
+row = "Windows E22"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "timings.menu_hover_open_ms and timings.menu_hover_close_ms, from SystemOverrides::menu_hover_open_ms"
+value = "MenuShowDelay, a whole number of milliseconds from 0; anything else is reported and the preset's 400 stands"
+source = "windows.md E22; W-5, W-47 and W-85"
+test = "src/presets/windows/tests.rs::the_system_s_times_and_scroll_bars_reach_the_theme"
+
+[[entry]]
+row = "Windows E22"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "timings.menu_hover_open_ms and timings.menu_hover_close_ms, from SystemOverrides::menu_hover_open_ms"
+value = "MenuShowDelay, a whole number of milliseconds from 0; anything else is reported and the preset's 400 stands"
+source = "windows.md E22; W-5, W-47 and W-85"
+test = "src/presets/windows/tests.rs::the_system_s_times_and_scroll_bars_reach_the_theme"
+
+# 0.8.4, units W1 and W2: Windows' values (windows.md, *Measured in December 2026*, measured/windows-rows.md)
+
+# windows.md, *Disputed values*
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "typography.body.family"
+value = "Segoe UI"
+source = "D1: the family without the system's setting (rationale C3); the reader raises it to Segoe UI Variable where Windows has it"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "typography.body.family"
+value = "Segoe UI"
+source = "D1: the family without the system's setting (rationale C3); the reader raises it to Segoe UI Variable where Windows has it"
+
+[[entry]]
+row = "Windows D2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "typography.caption.line_height"
+value = 15.9612
+source = "D2, R12, W-41: the line of Segoe UI at its natural height, 1.3301 times the size, 12 px"
+
+[[entry]]
+row = "Windows D2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "typography.caption.line_height"
+value = 15.9612
+source = "D2, R12, W-41: the line of Segoe UI at its natural height, 1.3301 times the size, 12 px"
+
+[[entry]]
+row = "Windows D2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "typography.body.line_height"
+value = 18.6214
+source = "D2, R12, W-41: the line of Segoe UI at its natural height, 1.3301 times the size, 14 px"
+
+[[entry]]
+row = "Windows D2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "typography.body.line_height"
+value = 18.6214
+source = "D2, R12, W-41: the line of Segoe UI at its natural height, 1.3301 times the size, 14 px"
+
+[[entry]]
+row = "Windows D2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "typography.headline.line_height"
+value = 26.602
+source = "D2, R12, W-41: the line of Segoe UI at its natural height, 1.3301 times the size, 20 px"
+
+[[entry]]
+row = "Windows D2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "typography.headline.line_height"
+value = 26.602
+source = "D2, R12, W-41: the line of Segoe UI at its natural height, 1.3301 times the size, 20 px"
+
+[[entry]]
+row = "Windows D2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "typography.title1.line_height"
+value = 37.2428
+source = "D2, R12, W-41: the line of Segoe UI at its natural height, 1.3301 times the size, 28 px"
+
+[[entry]]
+row = "Windows D2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "typography.title1.line_height"
+value = 37.2428
+source = "D2, R12, W-41: the line of Segoe UI at its natural height, 1.3301 times the size, 28 px"
+
+[[entry]]
+row = "Windows D2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "typography.display.line_height"
+value = 90.4468
+source = "D2, R12, W-41: the line of Segoe UI at its natural height, 1.3301 times the size, 68 px"
+
+[[entry]]
+row = "Windows D2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "typography.display.line_height"
+value = 90.4468
+source = "D2, R12, W-41: the line of Segoe UI at its natural height, 1.3301 times the size, 68 px"
+
+[[entry]]
+row = "Windows D2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "typography.monospace.line_height"
+value = 16.268
+source = "D2, W-61: the monospace line 1.162 times the size, 14 px"
+
+[[entry]]
+row = "Windows D2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "typography.monospace.line_height"
+value = 16.268
+source = "D2, W-61: the monospace line 1.162 times the size, 14 px"
+
+[[entry]]
+row = "Windows D3"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "button.body(NONE).min_size[0]"
+value = "unstated"
+source = "D3: a button has no least width, it is as wide as its content"
+
+[[entry]]
+row = "Windows D3"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "button.body(NONE).min_size[0]"
+value = "unstated"
+source = "D3: a button has no least width, it is as wide as its content"
+
+[[entry]]
+row = "Windows D4"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "button.body(NONE).min_size[1]"
+value = 32.0
+source = "D4: a button measures 32"
+
+[[entry]]
+row = "Windows D4"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "button.body(NONE).min_size[1]"
+value = 32.0
+source = "D4: a button measures 32"
+
+[[entry]]
+row = "Windows D5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "button.body(DISABLED).fill"
+value = "#f9f9f94d"
+source = "D5, D6: ControlFillColorDisabled, a translucent brush"
+
+[[entry]]
+row = "Windows D5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "button.body(DISABLED).fill"
+value = "#ffffff0b"
+source = "D5, D6: ControlFillColorDisabled, a translucent brush"
+
+[[entry]]
+row = "Windows D5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.field(DISABLED).fill"
+value = "#f9f9f94d"
+source = "D5, D6: ControlFillColorDisabled, a translucent brush"
+
+[[entry]]
+row = "Windows D5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.field(DISABLED).fill"
+value = "#ffffff0b"
+source = "D5, D6: ControlFillColorDisabled, a translucent brush"
+
+[[entry]]
+row = "Windows D5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.field(DISABLED).fill"
+value = "#f9f9f94d"
+source = "D5, D6: ControlFillColorDisabled, a translucent brush"
+
+[[entry]]
+row = "Windows D5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.field(DISABLED).fill"
+value = "#ffffff0b"
+source = "D5, D6: ControlFillColorDisabled, a translucent brush"
+
+[[entry]]
+row = "Windows D7"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.indicator(DISABLED).fill"
+value = "#ffffff00"
+source = "D7, E31: ControlAltFillColorDisabled is transparent"
+
+[[entry]]
+row = "Windows D7"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.indicator(DISABLED).fill"
+value = "#ffffff00"
+source = "D7, E31: ControlAltFillColorDisabled is transparent"
+
+[[entry]]
+row = "Windows D7"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "radio.indicator(DISABLED).fill"
+value = "#ffffff00"
+source = "D7, E31: ControlAltFillColorDisabled is transparent"
+
+[[entry]]
+row = "Windows D7"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "radio.indicator(DISABLED).fill"
+value = "#ffffff00"
+source = "D7, E31: ControlAltFillColorDisabled is transparent"
+
+[[entry]]
+row = "Windows D8"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.item_label(DISABLED).color"
+value = "#00000044"
+source = "D8, D9: a disabled item is drawn at opacity 0.3 over the text colour"
+
+[[entry]]
+row = "Windows D8"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.item_label(DISABLED).color"
+value = "#ffffff4d"
+source = "D8, D9: a disabled item is drawn at opacity 0.3 over the text colour"
+
+[[entry]]
+row = "Windows D10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.container(NONE).stroke"
+value = "none"
+source = "D10: a list view has no outline"
+
+[[entry]]
+row = "Windows D10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.container(NONE).stroke"
+value = "none"
+source = "D10: a list view has no outline"
+
+[[entry]]
+row = "Windows D10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.container(NONE).corners"
+value = "none"
+source = "D10: a list view has no rounded frame"
+
+[[entry]]
+row = "Windows D10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.container(NONE).corners"
+value = "none"
+source = "D10: a list view has no rounded frame"
+
+[[entry]]
+row = "Windows D11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(NONE).fill"
+value = "#00000072"
+source = "D11, D12: ControlStrongFillColorDefault in every state but disabled"
+
+[[entry]]
+row = "Windows D11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(NONE).fill"
+value = "#ffffff8b"
+source = "D11, D12: ControlStrongFillColorDefault in every state but disabled"
+
+[[entry]]
+row = "Windows D11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(HOVER).fill"
+value = "#00000072"
+source = "D11, D12: ControlStrongFillColorDefault in every state but disabled"
+
+[[entry]]
+row = "Windows D11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER).fill"
+value = "#ffffff8b"
+source = "D11, D12: ControlStrongFillColorDefault in every state but disabled"
+
+[[entry]]
+row = "Windows D11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(PRESSED).fill"
+value = "#00000072"
+source = "D11, D12: ControlStrongFillColorDefault in every state but disabled"
+
+[[entry]]
+row = "Windows D11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(PRESSED).fill"
+value = "#ffffff8b"
+source = "D11, D12: ControlStrongFillColorDefault in every state but disabled"
+
+[[entry]]
+row = "Windows D13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(DISABLED).fill"
+value = "#00000051"
+source = "D13, backlog 587: ControlStrongFillColorDisabled"
+
+[[entry]]
+row = "Windows D13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(DISABLED).fill"
+value = "#ffffff3f"
+source = "D13, backlog 587: ControlStrongFillColorDisabled"
+
+[[entry]]
+row = "Windows D14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.min_thumb_length"
+value = 30.0
+source = "D14: ScrollBarVerticalThumbMinHeight 30"
+
+[[entry]]
+row = "Windows D14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.min_thumb_length"
+value = 30.0
+source = "D14: ScrollBarVerticalThumbMinHeight 30"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(NONE; orientation=Vertical).min_size[0]"
+value = 2.0
+source = "D15, E32: the thumb while the pointer is away"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(NONE; orientation=Vertical).min_size[0]"
+value = 2.0
+source = "D15, E32: the thumb while the pointer is away"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(HOVER_WITHIN; orientation=Vertical).min_size[0]"
+value = 6.0
+source = "D15, E32: the thumb while the pointer is over the bar"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER_WITHIN; orientation=Vertical).min_size[0]"
+value = 6.0
+source = "D15, E32: the thumb while the pointer is over the bar"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(HOVER_WITHIN; orientation=Horizontal).min_size[1]"
+value = 6.0
+source = "D15, E32: the thumb while the pointer is over the bar"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER_WITHIN; orientation=Horizontal).min_size[1]"
+value = 6.0
+source = "D15, E32: the thumb while the pointer is over the bar"
+
+[[entry]]
+row = "Windows D16"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.overlay_mode"
+value = true
+source = "D16, A8: the bar lies over the content"
+
+[[entry]]
+row = "Windows D16"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.overlay_mode"
+value = true
+source = "D16, A8: the bar lies over the content"
+
+[[not_taken]]
+row = "Windows D18"
+reason = "no alternate-row colour in WinUI: the preset states no alternate rows, and its rule is taken out"
+
+[[entry]]
+row = "Windows D21"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.panel(NONE).fill"
+value = "#f9f9f9"
+source = "D21, A32: AcrylicInAppFillColorDefault, the fallback colour"
+
+[[entry]]
+row = "Windows D21"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.panel(NONE).fill"
+value = "#2c2c2c"
+source = "D21, A32: AcrylicInAppFillColorDefault, the fallback colour"
+
+[[entry]]
+row = "Windows D22"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.field(FOCUSED).fill"
+value = "#ffffff"
+source = "D22: ControlFillColorInputActive"
+
+[[entry]]
+row = "Windows D22"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.field(FOCUSED).fill"
+value = "#1e1e1eb3"
+source = "D22: ControlFillColorInputActive"
+
+[[entry]]
+row = "Windows D22"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.field(FOCUSED).stroke.bottom"
+value = { width = 2.0, paint = "#0067c0" }
+source = "D22, X12: the focused field has a 2 px accent line below, 1 px at the other sides"
+
+[[entry]]
+row = "Windows D22"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.field(FOCUSED).stroke.bottom"
+value = { width = 2.0, paint = "#4cc2ff" }
+source = "D22, X12: the focused field has a 2 px accent line below, 1 px at the other sides"
+
+[[entry]]
+row = "Windows D22"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.field(FOCUSED).stroke.top"
+value = { width = 1.0, paint = "#0000000f" }
+source = "D22, X12: ControlStrokeColorDefault, 1 px"
+
+[[entry]]
+row = "Windows D22"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.field(FOCUSED).stroke.top"
+value = { width = 1.0, paint = "#ffffff12" }
+source = "D22, X12: ControlStrokeColorDefault, 1 px"
+
+[[entry]]
+row = "Windows D22"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.field(FOCUS_VISIBLE).focus"
+value = "none"
+source = "X12: a text box draws no focus rectangle"
+
+[[entry]]
+row = "Windows D22"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.field(FOCUS_VISIBLE).focus"
+value = "none"
+source = "X12: a text box draws no focus rectangle"
+
+[[entry]]
+row = "Windows E4"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.field(HOVER).fill"
+value = "#f9f9f980"
+source = "E4: ControlFillColorSecondary"
+
+[[entry]]
+row = "Windows E4"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.field(HOVER).fill"
+value = "#ffffff15"
+source = "E4: ControlFillColorSecondary"
+
+[[entry]]
+row = "Windows D23"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "splitter.handle(HOVER).fill"
+value = "#0000000f"
+source = "D23: ControlAltFillColorTertiary"
+
+[[entry]]
+row = "Windows D23"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "splitter.handle(HOVER).fill"
+value = "#ffffff0b"
+source = "D23: ControlAltFillColorTertiary"
+
+[[entry]]
+row = "Windows D23"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "splitter.handle(PRESSED).fill"
+value = "#00000018"
+source = "D23: ControlAltFillColorQuarternary"
+
+[[entry]]
+row = "Windows D23"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "splitter.handle(PRESSED).fill"
+value = "#ffffff12"
+source = "D23: ControlAltFillColorQuarternary"
+
+[[entry]]
+row = "Windows U28"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "splitter.divider_width"
+value = 1.0
+source = "U28: the line is 1 px"
+
+[[entry]]
+row = "Windows U28"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "splitter.divider_width"
+value = 1.0
+source = "U28: the line is 1 px"
+
+[[entry]]
+row = "Windows D24"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "progress_bar.track(NONE).min_size[0]"
+value = "unstated"
+source = "D24: no least width"
+
+[[entry]]
+row = "Windows D24"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "progress_bar.track(NONE).min_size[0]"
+value = "unstated"
+source = "D24: no least width"
+
+[[entry]]
+row = "Windows D25"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "layout.widget_gap"
+value = 8.0
+source = "Windows' spacing guidance (Microsoft Learn, as the row names it)"
+
+[[entry]]
+row = "Windows D25"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "layout.widget_gap"
+value = 8.0
+source = "Windows' spacing guidance (Microsoft Learn, as the row names it)"
+
+[[entry]]
+row = "Windows D26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "layout.container_margin"
+value = 16.0
+source = "Windows' spacing guidance (Microsoft Learn, as the row names it)"
+
+[[entry]]
+row = "Windows D26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "layout.container_margin"
+value = 16.0
+source = "Windows' spacing guidance (Microsoft Learn, as the row names it)"
+
+[[entry]]
+row = "Windows D27"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "layout.window_margin"
+value = 24.0
+source = "Windows' spacing guidance (Microsoft Learn, as the row names it)"
+
+[[entry]]
+row = "Windows D27"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "layout.window_margin"
+value = 24.0
+source = "Windows' spacing guidance (Microsoft Learn, as the row names it)"
+
+[[entry]]
+row = "Windows D28"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "layout.section_gap"
+value = 12.0
+source = "Windows' spacing guidance (Microsoft Learn, as the row names it)"
+
+[[entry]]
+row = "Windows D28"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "layout.section_gap"
+value = 12.0
+source = "Windows' spacing guidance (Microsoft Learn, as the row names it)"
+
+[[entry]]
+row = "Windows D29"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "icons.sizes.dialog"
+value = "unstated"
+source = "D29: WinUI has no dialog icon"
+
+[[entry]]
+row = "Windows D29"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "icons.sizes.dialog"
+value = "unstated"
+source = "D29: WinUI has no dialog icon"
+
+[[entry]]
+row = "Windows D29"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "icons.sizes.panel"
+value = "unstated"
+source = "D29: WinUI has no panel icon size"
+
+[[entry]]
+row = "Windows D29"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "icons.sizes.panel"
+value = "unstated"
+source = "D29: WinUI has no panel icon size"
+
+[[entry]]
+row = "Windows D30"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "dialog.icon.size"
+value = "unstated"
+source = "D30: a ContentDialog has no icon"
+
+[[entry]]
+row = "Windows D30"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "dialog.icon.size"
+value = "unstated"
+source = "D30: a ContentDialog has no icon"
+
+[[entry]]
+row = "Windows D31"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.segment(NONE).min_size[1]"
+value = 32.0
+source = "D31, R7, W-53: the whole control and each segment 32"
+
+[[entry]]
+row = "Windows D31"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.segment(NONE).min_size[1]"
+value = 32.0
+source = "D31, R7, W-53: the whole control and each segment 32"
+
+[[entry]]
+row = "Windows D31"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.segment_gap"
+value = 1.0
+source = "W-53: 1 px between the segments"
+
+[[entry]]
+row = "Windows D31"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.segment_gap"
+value = 1.0
+source = "W-53: 1 px between the segments"
+
+[[entry]]
+row = "Windows D32"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.item(NONE).min_size[1]"
+value = 28.0
+source = "D32, W-45: 28 least, the margin outside it"
+
+[[entry]]
+row = "Windows D32"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.item(NONE).min_size[1]"
+value = 28.0
+source = "D32, W-45: 28 least, the margin outside it"
+
+[[entry]]
+row = "Windows D32"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.item(NONE).margin.top"
+value = 2.0
+source = "D32, R9: MenuFlyoutItemMargin 4,2,4,2"
+
+[[entry]]
+row = "Windows D32"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.item(NONE).margin.top"
+value = 2.0
+source = "D32, R9: MenuFlyoutItemMargin 4,2,4,2"
+
+[[entry]]
+row = "Windows D32"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.item(NONE).margin.right"
+value = 4.0
+source = "D32, R9: MenuFlyoutItemMargin 4,2,4,2"
+
+[[entry]]
+row = "Windows D32"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.item(NONE).margin.right"
+value = 4.0
+source = "D32, R9: MenuFlyoutItemMargin 4,2,4,2"
+
+[[entry]]
+row = "Windows D32"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.item(NONE).margin.bottom"
+value = 2.0
+source = "D32, R9: MenuFlyoutItemMargin 4,2,4,2"
+
+[[entry]]
+row = "Windows D32"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.item(NONE).margin.bottom"
+value = 2.0
+source = "D32, R9: MenuFlyoutItemMargin 4,2,4,2"
+
+[[entry]]
+row = "Windows D32"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.item(NONE).margin.left"
+value = 4.0
+source = "D32, R9: MenuFlyoutItemMargin 4,2,4,2"
+
+[[entry]]
+row = "Windows D32"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.item(NONE).margin.left"
+value = 4.0
+source = "D32, R9: MenuFlyoutItemMargin 4,2,4,2"
+
+[[entry]]
+row = "Windows D32"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.item(NONE).corners"
+value = 4.0
+source = "D32: ControlCornerRadius"
+
+[[entry]]
+row = "Windows D32"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.item(NONE).corners"
+value = 4.0
+source = "D32: ControlCornerRadius"
+
+[[entry]]
+row = "Windows D37"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "caret.blink_timeout_ms"
+value = 4240
+source = "D37: four blinks of 530 ms on and off, then the caret stays"
+
+[[entry]]
+row = "Windows D37"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "caret.blink_timeout_ms"
+value = 4240
+source = "D37: four blinks of 530 ms on and off, then the caret stays"
+
+[[entry]]
+row = "Windows D37"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "caret.blink_on_ms"
+value = 530
+source = "D37: GetCaretBlinkTime, its default"
+
+[[entry]]
+row = "Windows D37"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "caret.blink_on_ms"
+value = 530
+source = "D37: GetCaretBlinkTime, its default"
+
+[[entry]]
+row = "Windows D40"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "card.container(NONE).shadows"
+value = "none"
+source = "D40, U46: a card has no shadow"
+
+[[entry]]
+row = "Windows D40"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "card.container(NONE).shadows"
+value = "none"
+source = "D40, U46: a card has no shadow"
+
+# windows.md, *Unstated values*
+
+[[entry]]
+row = "Windows U19"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Vertical).min_size[0]"
+value = 12.0
+source = "U19: ScrollBarSize 12"
+
+[[entry]]
+row = "Windows U19"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Vertical).min_size[0]"
+value = 12.0
+source = "U19: ScrollBarSize 12"
+
+[[entry]]
+row = "Windows U24"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb(NONE).min_size"
+value = [22.0, 22.0]
+source = "U24, W-10: the outer thumb 22, its 1 px edge included"
+
+[[entry]]
+row = "Windows U24"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb(NONE).min_size"
+value = [22.0, 22.0]
+source = "U24, W-10: the outer thumb 22, its 1 px edge included"
+
+[[entry]]
+row = "Windows U31"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "spinner.stroke_width"
+value = 3.0
+source = "U31: a 32 px ring draws 3"
+
+[[entry]]
+row = "Windows U31"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "spinner.stroke_width"
+value = 3.0
+source = "U31: a 32 px ring draws 3"
+
+[[entry]]
+row = "Windows U43"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "card.container(NONE).corners"
+value = 4.0
+source = "U43: ControlCornerRadius"
+
+[[entry]]
+row = "Windows U43"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "card.container(NONE).corners"
+value = 4.0
+source = "U43: ControlCornerRadius"
+
+[[entry]]
+row = "Windows U44"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "card.container(NONE).padding.top"
+value = 16.0
+source = "U44: the 16 of SettingsCard"
+
+[[entry]]
+row = "Windows U44"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "card.container(NONE).padding.top"
+value = 16.0
+source = "U44: the 16 of SettingsCard"
+
+[[entry]]
+row = "Windows U44"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "card.container(NONE).padding.right"
+value = 16.0
+source = "U44: the 16 of SettingsCard"
+
+[[entry]]
+row = "Windows U44"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "card.container(NONE).padding.right"
+value = 16.0
+source = "U44: the 16 of SettingsCard"
+
+[[entry]]
+row = "Windows U44"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "card.container(NONE).padding.bottom"
+value = 16.0
+source = "U44: the 16 of SettingsCard"
+
+[[entry]]
+row = "Windows U44"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "card.container(NONE).padding.bottom"
+value = 16.0
+source = "U44: the 16 of SettingsCard"
+
+[[entry]]
+row = "Windows U44"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "card.container(NONE).padding.left"
+value = 16.0
+source = "U44: the 16 of SettingsCard"
+
+[[entry]]
+row = "Windows U44"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "card.container(NONE).padding.left"
+value = 16.0
+source = "U44: the 16 of SettingsCard"
+
+[[not_taken]]
+row = "Windows D19"
+reason = "the preset already holds the row; no value changes"
+
+[[not_taken]]
+row = "Windows D20"
+reason = "the preset already holds the row; no value changes"
+
+[[not_taken]]
+row = "Windows D36"
+reason = "the preset already holds the row; no value changes"
+
+[[not_taken]]
+row = "Windows U12"
+reason = "the preset already holds the row; no value changes"
+
+[[not_taken]]
+row = "Windows E23"
+reason = "stays unstated: Windows picks the fallback by script, and for Han by the language (W-42, W-61); the field is one ordered list, which would show one language's Han shapes to the readers of another, worse than the system's own choice; no connector reads it"
+
+[[not_taken]]
+row = "Windows V7"
+reason = "the reader already holds the row; no value changes"
+
+# windows.md, *More errors* and *Rows of the second reading*
+
+[[entry]]
+row = "Windows X1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "dialog.panel.stroke.color"
+value = "#75757566"
+source = "X1: SurfaceStrokeColorDefault"
+
+[[entry]]
+row = "Windows X1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "dialog.panel.stroke.color"
+value = "#75757566"
+source = "X1: SurfaceStrokeColorDefault"
+
+[[entry]]
+row = "Windows X2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "dialog.panel.fill"
+value = "#ffffff"
+source = "X2: SolidBackgroundFillColorBase under LayerFillColorAlt: the content area"
+
+[[entry]]
+row = "Windows X2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "dialog.panel.fill"
+value = "#2b2b2b"
+source = "X2: SolidBackgroundFillColorBase under LayerFillColorAlt: the content area"
+
+[[entry]]
+row = "Windows X2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "dialog.area_line.color"
+value = "#0000000f"
+source = "X2: CardStrokeColorDefault above the button row"
+
+[[entry]]
+row = "Windows X2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "dialog.area_line.color"
+value = "#00000019"
+source = "X2: CardStrokeColorDefault above the button row"
+
+[[entry]]
+row = "Windows X2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "dialog.area_line.width"
+value = 1.0
+source = "X2: 1 px"
+
+[[entry]]
+row = "Windows X2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "dialog.area_line.width"
+value = 1.0
+source = "X2: 1 px"
+
+[[entry]]
+row = "Windows X3"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tooltip.panel.stroke.color"
+value = "#0000000f"
+source = "X3: SurfaceStrokeColorFlyout"
+
+[[entry]]
+row = "Windows X3"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tooltip.panel.stroke.color"
+value = "#00000033"
+source = "X3: SurfaceStrokeColorFlyout"
+
+[[entry]]
+row = "Windows X4"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "separator.color"
+value = "#0000000f"
+source = "X4: DividerStrokeColorDefault"
+
+[[entry]]
+row = "Windows X4"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "separator.color"
+value = "#ffffff15"
+source = "X4: DividerStrokeColorDefault"
+
+[[entry]]
+row = "Windows X4"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.separator(NONE).fill"
+value = "#0000000f"
+source = "X4: DividerStrokeColorDefault"
+
+[[entry]]
+row = "Windows X4"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.separator(NONE).fill"
+value = "#ffffff15"
+source = "X4: DividerStrokeColorDefault"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.item(PRESSED).fill"
+value = "#00000006"
+source = "X5: SubtleFillColorTertiary"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.item(PRESSED).fill"
+value = "#ffffff0a"
+source = "X5: SubtleFillColorTertiary"
+
+[[entry]]
+row = "Windows X6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.container(NONE).stroke"
+value = "none"
+source = "X6: the pane has no outline"
+
+[[entry]]
+row = "Windows X6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.container(NONE).stroke"
+value = "none"
+source = "X6: the pane has no outline"
+
+[[entry]]
+row = "Windows X7"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.label(NONE).size_px"
+value = 12.0
+source = "X7: TabViewItemHeaderFontSize 12"
+
+[[entry]]
+row = "Windows X7"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.label(NONE).size_px"
+value = 12.0
+source = "X7: TabViewItemHeaderFontSize 12"
+
+[[entry]]
+row = "Windows X7"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "window.title(normal).size_px"
+value = 12.0
+source = "X7: the title bar text, caption style"
+
+[[entry]]
+row = "Windows X7"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "window.title(normal).size_px"
+value = 12.0
+source = "X7: the title bar text, caption style"
+
+[[entry]]
+row = "Windows X8"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "progress_bar.fill(NONE).corners"
+value = 1.5
+source = "X8: ProgressBarCornerRadius 1.5"
+
+[[entry]]
+row = "Windows X8"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "progress_bar.fill(NONE).corners"
+value = 1.5
+source = "X8: ProgressBarCornerRadius 1.5"
+
+[[entry]]
+row = "Windows X8"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "progress_bar.track(NONE).corners"
+value = 0.5
+source = "X8: ProgressBarTrackCornerRadius 0.5"
+
+[[entry]]
+row = "Windows X8"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "progress_bar.track(NONE).corners"
+value = 0.5
+source = "X8: ProgressBarTrackCornerRadius 0.5"
+
+[[entry]]
+row = "Windows X8"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "progress_bar.fill(NONE).min_size[1]"
+value = 3.0
+source = "X8: ProgressBarMinHeight 3"
+
+[[entry]]
+row = "Windows X8"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "progress_bar.fill(NONE).min_size[1]"
+value = 3.0
+source = "X8: ProgressBarMinHeight 3"
+
+[[entry]]
+row = "Windows X8"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "progress_bar.track(NONE).min_size[1]"
+value = 1.0
+source = "X8: ProgressBarTrackHeight 1"
+
+[[entry]]
+row = "Windows X8"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "progress_bar.track(NONE).min_size[1]"
+value = 1.0
+source = "X8: ProgressBarTrackHeight 1"
+
+[[entry]]
+row = "Windows X9"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "button.body(NONE).shadows"
+value = "none"
+source = "X9: no shadow"
+
+[[entry]]
+row = "Windows X9"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "button.body(NONE).shadows"
+value = "none"
+source = "X9: no shadow"
+
+[[entry]]
+row = "Windows X9"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.container(NONE).shadows"
+value = "none"
+source = "X9: no shadow"
+
+[[entry]]
+row = "Windows X9"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.container(NONE).shadows"
+value = "none"
+source = "X9: no shadow"
+
+[[entry]]
+row = "Windows X11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "button.body(HOVER; variant=Primary).fill"
+value = "#0067c0e6"
+source = "X11: AccentFillColorSecondary, the accent at 0.9"
+
+[[entry]]
+row = "Windows X11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "button.body(HOVER; variant=Primary).fill"
+value = "#4cc2ffe6"
+source = "X11: AccentFillColorSecondary, the accent at 0.9"
+
+[[entry]]
+row = "Windows X11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "button.body(PRESSED; variant=Primary).fill"
+value = "#0067c0cc"
+source = "X11: AccentFillColorTertiary, the accent at 0.8"
+
+[[entry]]
+row = "Windows X11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "button.body(PRESSED; variant=Primary).fill"
+value = "#4cc2ffcc"
+source = "X11: AccentFillColorTertiary, the accent at 0.8"
+
+[[entry]]
+row = "Windows X11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "button.body(DISABLED; variant=Primary).fill"
+value = "#00000037"
+source = "X11: AccentFillColorDisabled"
+
+[[entry]]
+row = "Windows X11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "button.body(DISABLED; variant=Primary).fill"
+value = "#ffffff28"
+source = "X11: AccentFillColorDisabled"
+
+[[entry]]
+row = "Windows X11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "button.label(DISABLED; variant=Primary).color"
+value = "#ffffff"
+source = "X11: TextOnAccentFillColorDisabled"
+
+[[entry]]
+row = "Windows X11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "button.label(DISABLED; variant=Primary).color"
+value = "#ffffff87"
+source = "X11: TextOnAccentFillColorDisabled"
+
+[[entry]]
+row = "Windows E1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "radio.dot(CHECKED).min_size"
+value = [12.0, 12.0]
+source = "E1, W-50: the dot at rest"
+
+[[entry]]
+row = "Windows E1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "radio.dot(CHECKED).min_size"
+value = [12.0, 12.0]
+source = "E1, W-50: the dot at rest"
+
+[[entry]]
+row = "Windows E1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "radio.dot(HOVER|CHECKED).min_size"
+value = [14.0, 14.0]
+source = "E1, W-50: the dot under the pointer"
+
+[[entry]]
+row = "Windows E1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "radio.dot(HOVER|CHECKED).min_size"
+value = [14.0, 14.0]
+source = "E1, W-50: the dot under the pointer"
+
+[[entry]]
+row = "Windows E1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "radio.dot(PRESSED|CHECKED).min_size"
+value = [10.0, 10.0]
+source = "E1, W-50: the dot pressed"
+
+[[entry]]
+row = "Windows E1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "radio.dot(PRESSED|CHECKED).min_size"
+value = [10.0, 10.0]
+source = "E1, W-50: the dot pressed"
+
+[[entry]]
+row = "Windows E1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "radio.dot(DISABLED|CHECKED).min_size"
+value = [14.0, 14.0]
+source = "E1: the dot disabled"
+
+[[entry]]
+row = "Windows E1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "radio.dot(DISABLED|CHECKED).min_size"
+value = [14.0, 14.0]
+source = "E1: the dot disabled"
+
+[[entry]]
+row = "Windows E2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.thumb(DISABLED).fill"
+value = "#0000005c"
+source = "E2, W-90: ToggleSwitchKnobFillOffDisabled, TextFillColorDisabled"
+
+[[entry]]
+row = "Windows E2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.thumb(DISABLED).fill"
+value = "#ffffff5d"
+source = "E2, W-90: ToggleSwitchKnobFillOffDisabled, TextFillColorDisabled"
+
+[[entry]]
+row = "Windows E2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.thumb(DISABLED|CHECKED).fill"
+value = "#ffffff"
+source = "E2, W-90: TextOnAccentFillColorDisabled"
+
+[[entry]]
+row = "Windows E2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.thumb(DISABLED|CHECKED).fill"
+value = "#ffffff87"
+source = "E2, W-90: TextOnAccentFillColorDisabled"
+
+[[entry]]
+row = "Windows E3"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.track(NONE).fill"
+value = "#ffffff00"
+source = "E3, R8: no track while the pointer is away"
+
+[[entry]]
+row = "Windows E3"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.track(NONE).fill"
+value = "#ffffff00"
+source = "E3, R8: no track while the pointer is away"
+
+[[entry]]
+row = "Windows E3"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.track(HOVER_WITHIN).fill"
+value = "#f9f9f9"
+source = "E3, R8: AcrylicInAppFillColorDefault, its fallback colour"
+
+[[entry]]
+row = "Windows E3"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.track(HOVER_WITHIN).fill"
+value = "#2c2c2c"
+source = "E3, R8: AcrylicInAppFillColorDefault, its fallback colour"
+
+[[entry]]
+row = "Windows E4"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "button.body(HOVER).fill"
+value = "#f9f9f980"
+source = "E4: ControlFillColorSecondary, a brush"
+
+[[entry]]
+row = "Windows E4"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "button.body(HOVER).fill"
+value = "#ffffff15"
+source = "E4: ControlFillColorSecondary, a brush"
+
+[[entry]]
+row = "Windows E4"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "button.body(PRESSED).fill"
+value = "#f9f9f94d"
+source = "E4: ControlFillColorTertiary, a brush"
+
+[[entry]]
+row = "Windows E4"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "button.body(PRESSED).fill"
+value = "#ffffff08"
+source = "E4: ControlFillColorTertiary, a brush"
+
+[[entry]]
+row = "Windows E4"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.field(HOVER).fill"
+value = "#f9f9f980"
+source = "E4: ControlFillColorSecondary, a brush"
+
+[[entry]]
+row = "Windows E4"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.field(HOVER).fill"
+value = "#ffffff15"
+source = "E4: ControlFillColorSecondary, a brush"
+
+[[entry]]
+row = "Windows E4"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.field(PRESSED).fill"
+value = "#f9f9f94d"
+source = "E4: ControlFillColorTertiary, a brush"
+
+[[entry]]
+row = "Windows E4"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.field(PRESSED).fill"
+value = "#ffffff08"
+source = "E4: ControlFillColorTertiary, a brush"
+
+[[entry]]
+row = "Windows E4"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.track(HOVER).fill"
+value = "#0000000f"
+source = "E4: ControlAltFillColorTertiary, a brush"
+
+[[entry]]
+row = "Windows E4"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.track(HOVER).fill"
+value = "#ffffff0b"
+source = "E4: ControlAltFillColorTertiary, a brush"
+
+[[entry]]
+row = "Windows E5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.tab(SELECTED).corners"
+value = { radius = { top_left = 8.0, top_right = 8.0, bottom_right = 0.0, bottom_left = 0.0 } }
+source = "E5: OverlayCornerRadius at the top"
+
+[[entry]]
+row = "Windows E5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.tab(SELECTED).corners"
+value = { radius = { top_left = 8.0, top_right = 8.0, bottom_right = 0.0, bottom_left = 0.0 } }
+source = "E5: OverlayCornerRadius at the top"
+
+[[entry]]
+row = "Windows E5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.tab(SELECTED).stroke"
+value = { top = { width = 1.0, paint = "#0000000f" }, right = { width = 1.0, paint = "#0000000f" }, bottom = { width = 0.0, paint = "none" }, left = { width = 1.0, paint = "#0000000f" } }
+source = "E5, E33: CardStrokeColorDefault 1 px, open to the page"
+
+[[entry]]
+row = "Windows E5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.tab(SELECTED).stroke"
+value = { top = { width = 1.0, paint = "#00000019" }, right = { width = 1.0, paint = "#00000019" }, bottom = { width = 0.0, paint = "none" }, left = { width = 1.0, paint = "#00000019" } }
+source = "E5, E33: CardStrokeColorDefault 1 px, open to the page"
+
+[[entry]]
+row = "Windows E5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.active_outward_corner_radius"
+value = 4.0
+source = "R6: the flares at the foot of the selected tab"
+
+[[entry]]
+row = "Windows E5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.active_outward_corner_radius"
+value = 4.0
+source = "R6: the flares at the foot of the selected tab"
+
+[[entry]]
+row = "Windows E5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.bar(NONE).stroke.bottom"
+value = { width = 1.0, paint = "#0000000f" }
+source = "E5: the strip's lower line"
+
+[[entry]]
+row = "Windows E5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.bar(NONE).stroke.bottom"
+value = { width = 1.0, paint = "#00000019" }
+source = "E5: the strip's lower line"
+
+[[entry]]
+row = "Windows E7"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.button_label(NONE).size_px"
+value = 12.0
+source = "E7, W-40: an AppBarButton's label"
+
+[[entry]]
+row = "Windows E7"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.button_label(NONE).size_px"
+value = 12.0
+source = "E7, W-40: an AppBarButton's label"
+
+[[entry]]
+row = "Windows E7"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.button(NONE).corners"
+value = 4.0
+source = "E7: ControlCornerRadius"
+
+[[entry]]
+row = "Windows E7"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.button(NONE).corners"
+value = 4.0
+source = "E7: ControlCornerRadius"
+
+[[entry]]
+row = "Windows E8"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "window.title(normal).color"
+value = "#000000"
+source = "E8: the title of the active window"
+
+[[entry]]
+row = "Windows E8"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "window.title(normal).color"
+value = "#ffffff"
+source = "E8: the title of the active window"
+
+[[entry]]
+row = "Windows E8"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "window.title(normal).color"
+value = "#919191"
+source = "E8: the title of an inactive window"
+context = { window_active = false }
+
+[[entry]]
+row = "Windows E8"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "window.title(normal).color"
+value = "#797979"
+source = "E8: the title of an inactive window"
+context = { window_active = false }
+
+[[entry]]
+row = "Windows E8"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.label(PRESSED).color"
+value = "#00000072"
+source = "E8: TextFillColorTertiary"
+
+[[entry]]
+row = "Windows E8"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.label(PRESSED).color"
+value = "#ffffff87"
+source = "E8: TextFillColorTertiary"
+
+[[entry]]
+row = "Windows E10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.highlight(HOVER|SELECTED).fill"
+value = "#00000006"
+source = "E10, W-24: SubtleFillColorTertiary"
+
+[[entry]]
+row = "Windows E10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.highlight(HOVER|SELECTED).fill"
+value = "#ffffff0a"
+source = "E10, W-24: SubtleFillColorTertiary"
+
+[[entry]]
+row = "Windows E10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.highlight(PRESSED|SELECTED).fill"
+value = "#00000009"
+source = "E10, W-24: SubtleFillColorSecondary"
+
+[[entry]]
+row = "Windows E10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.highlight(PRESSED|SELECTED).fill"
+value = "#ffffff0f"
+source = "E10, W-24: SubtleFillColorSecondary"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.highlight(SELECTED).corners"
+value = 4.0
+source = "E13, W-65: ListViewItemCornerRadius"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.highlight(SELECTED).corners"
+value = 4.0
+source = "E13, W-65: ListViewItemCornerRadius"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.highlight(SELECTED).margin.top"
+value = 2.0
+source = "E13, W-65: the highlight lies 4 in at the sides, 2 above and below"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.highlight(SELECTED).margin.top"
+value = 2.0
+source = "E13, W-65: the highlight lies 4 in at the sides, 2 above and below"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.highlight(SELECTED).margin.right"
+value = 4.0
+source = "E13, W-65: the highlight lies 4 in at the sides, 2 above and below"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.highlight(SELECTED).margin.right"
+value = 4.0
+source = "E13, W-65: the highlight lies 4 in at the sides, 2 above and below"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.highlight(SELECTED).margin.bottom"
+value = 2.0
+source = "E13, W-65: the highlight lies 4 in at the sides, 2 above and below"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.highlight(SELECTED).margin.bottom"
+value = 2.0
+source = "E13, W-65: the highlight lies 4 in at the sides, 2 above and below"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.highlight(SELECTED).margin.left"
+value = 4.0
+source = "E13, W-65: the highlight lies 4 in at the sides, 2 above and below"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.highlight(SELECTED).margin.left"
+value = 4.0
+source = "E13, W-65: the highlight lies 4 in at the sides, 2 above and below"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item_label(NONE).color"
+value = "#000000e4"
+source = "E11: the item's text"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item_label(NONE).color"
+value = "#ffffff"
+source = "E11: the item's text"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item(HOVER).fill"
+value = "#00000009"
+source = "E11: MenuBarItemBackground"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item(HOVER).fill"
+value = "#ffffff0f"
+source = "E11: MenuBarItemBackground"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item_label(HOVER).color"
+value = "#000000e4"
+source = "E11: the item's text"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item_label(HOVER).color"
+value = "#ffffff"
+source = "E11: the item's text"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item(PRESSED).fill"
+value = "#00000006"
+source = "E11: MenuBarItemBackground"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item(PRESSED).fill"
+value = "#ffffff0a"
+source = "E11: MenuBarItemBackground"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item_label(PRESSED).color"
+value = "#0000009e"
+source = "E11: the item's text"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item_label(PRESSED).color"
+value = "#ffffffc5"
+source = "E11: the item's text"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item(OPEN).fill"
+value = "#00000006"
+source = "E11: MenuBarItemBackground"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item(OPEN).fill"
+value = "#ffffff0a"
+source = "E11: MenuBarItemBackground"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item_label(OPEN).color"
+value = "#000000e4"
+source = "E11: the item's text"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item_label(OPEN).color"
+value = "#ffffff"
+source = "E11: the item's text"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.bar(NONE).min_size[1]"
+value = 40.0
+source = "E11: MenuBarHeight 40"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.bar(NONE).min_size[1]"
+value = 40.0
+source = "E11: MenuBarHeight 40"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item(NONE).min_size[1]"
+value = 32.0
+source = "E11: 40 less the margin of 4"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item(NONE).min_size[1]"
+value = 32.0
+source = "E11: 40 less the margin of 4"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item(NONE).padding.top"
+value = 4.0
+source = "E11: MenuBarItemButtonPadding 10,4,10,4"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item(NONE).padding.top"
+value = 4.0
+source = "E11: MenuBarItemButtonPadding 10,4,10,4"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item(NONE).padding.right"
+value = 10.0
+source = "E11: MenuBarItemButtonPadding 10,4,10,4"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item(NONE).padding.right"
+value = 10.0
+source = "E11: MenuBarItemButtonPadding 10,4,10,4"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item(NONE).padding.bottom"
+value = 4.0
+source = "E11: MenuBarItemButtonPadding 10,4,10,4"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item(NONE).padding.bottom"
+value = 4.0
+source = "E11: MenuBarItemButtonPadding 10,4,10,4"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item(NONE).padding.left"
+value = 10.0
+source = "E11: MenuBarItemButtonPadding 10,4,10,4"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item(NONE).padding.left"
+value = 10.0
+source = "E11: MenuBarItemButtonPadding 10,4,10,4"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item(NONE).corners"
+value = 4.0
+source = "E11: ControlCornerRadius"
+
+[[entry]]
+row = "Windows E11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item(NONE).corners"
+value = 4.0
+source = "E11: ControlCornerRadius"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.item(HOVER|SELECTED).fill"
+value = "#00000006"
+source = "E14: SubtleFillColorTertiary"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.item(HOVER|SELECTED).fill"
+value = "#ffffff0a"
+source = "E14: SubtleFillColorTertiary"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.item(SELECTED).fill"
+value = "#00000009"
+source = "E14: SubtleFillColorSecondary"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.item(SELECTED).fill"
+value = "#ffffff0f"
+source = "E14: SubtleFillColorSecondary"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.item(NONE).min_size[1]"
+value = 36.0
+source = "E14, W-23: NavigationViewItemOnLeftMinHeight 36"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.item(NONE).min_size[1]"
+value = 36.0
+source = "E14, W-23: NavigationViewItemOnLeftMinHeight 36"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.item(NONE).margin.top"
+value = 2.0
+source = "W-23: NavigationViewItemButtonMargin 4,2"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.item(NONE).margin.top"
+value = 2.0
+source = "W-23: NavigationViewItemButtonMargin 4,2"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.item(NONE).margin.right"
+value = 4.0
+source = "W-23: NavigationViewItemButtonMargin 4,2"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.item(NONE).margin.right"
+value = 4.0
+source = "W-23: NavigationViewItemButtonMargin 4,2"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.item(NONE).margin.bottom"
+value = 2.0
+source = "W-23: NavigationViewItemButtonMargin 4,2"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.item(NONE).margin.bottom"
+value = 2.0
+source = "W-23: NavigationViewItemButtonMargin 4,2"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.item(NONE).margin.left"
+value = 4.0
+source = "W-23: NavigationViewItemButtonMargin 4,2"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.item(NONE).margin.left"
+value = 4.0
+source = "W-23: NavigationViewItemButtonMargin 4,2"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.section_header(NONE).size_px"
+value = 14.0
+source = "W-66: the header 14 px"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.section_header(NONE).size_px"
+value = 14.0
+source = "W-66: the header 14 px"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.section_header(NONE).weight"
+value = 600
+source = "W-66: BodyStrong"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.section_header(NONE).weight"
+value = 600
+source = "W-66: BodyStrong"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.section_header(NONE).color"
+value = "#0000009e"
+source = "W-66: NavigationViewItemHeaderForeground"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.section_header(NONE).color"
+value = "#ffffffc5"
+source = "W-66: NavigationViewItemHeaderForeground"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.item_label(DISABLED).color"
+value = "#0000005c"
+source = "W-23: NavigationViewItemForegroundDisabled"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.item_label(DISABLED).color"
+value = "#ffffff5d"
+source = "W-23: NavigationViewItemForegroundDisabled"
+
+[[entry]]
+row = "Windows E17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.thumb(PRESSED).min_size"
+value = [17.0, 14.0]
+source = "E17: the pressed thumb is 17 by 14"
+
+[[entry]]
+row = "Windows E17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.thumb(PRESSED).min_size"
+value = [17.0, 14.0]
+source = "E17: the pressed thumb is 17 by 14"
+
+[[entry]]
+row = "Windows E34"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.thumb(HOVER).min_size"
+value = [14.0, 14.0]
+source = "E34: the hovered thumb is 14 by 14"
+
+[[entry]]
+row = "Windows E34"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.thumb(HOVER).min_size"
+value = [14.0, 14.0]
+source = "E34: the hovered thumb is 14 by 14"
+
+[[entry]]
+row = "Windows E18"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "dialog.exit_transition"
+value = { duration_ms = 167, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "E18: the closing ContentDialog scales for 167 ms on ControlFastOutSlowInKeySpline"
+
+[[entry]]
+row = "Windows E18"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "dialog.exit_transition"
+value = { duration_ms = 167, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "E18: the closing ContentDialog scales for 167 ms on ControlFastOutSlowInKeySpline"
+
+[[entry]]
+row = "Windows E18"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "dialog.entrance"
+value = "unstated"
+source = "R10: a dialog opens without an animation"
+
+[[entry]]
+row = "Windows E18"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "dialog.entrance"
+value = "unstated"
+source = "R10: a dialog opens without an animation"
+
+[[entry]]
+row = "Windows E19"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "colors.scrim"
+value = "#0000004d"
+source = "E19: SmokeFillColorDefault"
+
+[[entry]]
+row = "Windows E19"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "colors.scrim"
+value = "#0000004d"
+source = "E19: SmokeFillColorDefault"
+
+[[entry]]
+row = "Windows E20"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "timings.scrollbar_auto_hide_ms"
+value = 2000
+source = "E20: the bars leave 2 s after the pointer"
+
+[[entry]]
+row = "Windows E20"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "timings.scrollbar_auto_hide_ms"
+value = 2000
+source = "E20: the bars leave 2 s after the pointer"
+
+[[entry]]
+row = "Windows E21"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "timings.spin_repeat_delay_ms"
+value = 500
+source = "E21: RepeatButton Delay 500"
+
+[[entry]]
+row = "Windows E21"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "timings.spin_repeat_delay_ms"
+value = 500
+source = "E21: RepeatButton Delay 500"
+
+[[entry]]
+row = "Windows E21"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "timings.spin_repeat_interval_ms"
+value = 33
+source = "E21: RepeatButton Interval 33"
+
+[[entry]]
+row = "Windows E21"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "timings.spin_repeat_interval_ms"
+value = 33
+source = "E21: RepeatButton Interval 33"
+
+[[entry]]
+row = "Windows E24"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "typography.mnemonic_underline"
+value = "never"
+source = "E24: WinUI draws key tips, no underline"
+
+[[entry]]
+row = "Windows E24"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "typography.mnemonic_underline"
+value = "never"
+source = "E24: WinUI draws key tips, no underline"
+
+[[entry]]
+row = "Windows E25"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.close_button(NONE).min_size"
+value = [32.0, 24.0]
+source = "E25: TabViewItemHeaderCloseButton 32 by 24"
+
+[[entry]]
+row = "Windows E25"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.close_button(NONE).min_size"
+value = [32.0, 24.0]
+source = "E25: TabViewItemHeaderCloseButton 32 by 24"
+
+[[entry]]
+row = "Windows E25"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.close_icon(NONE).size"
+value = 12.0
+source = "E25: TabViewItemHeaderCloseFontSize 12"
+
+[[entry]]
+row = "Windows E25"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.close_icon(NONE).size"
+value = 12.0
+source = "E25: TabViewItemHeaderCloseFontSize 12"
+
+[[entry]]
+row = "Windows E25"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.close_button(HOVER).fill"
+value = "#00000009"
+source = "E25: SubtleFillColorSecondary"
+
+[[entry]]
+row = "Windows E25"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.close_button(HOVER).fill"
+value = "#ffffff0f"
+source = "E25: SubtleFillColorSecondary"
+
+[[entry]]
+row = "Windows E25"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.close_button(PRESSED).fill"
+value = "#00000006"
+source = "E25: SubtleFillColorTertiary"
+
+[[entry]]
+row = "Windows E25"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.close_button(PRESSED).fill"
+value = "#ffffff0a"
+source = "E25: SubtleFillColorTertiary"
+
+[[not_taken]]
+row = "Windows E27"
+reason = "the clear button of a text box is the input's, and no part of the model states one"
+
+[[not_taken]]
+row = "Windows E30"
+reason = "the buttons of a dialog are as wide as their content (85, 89 and 80 measured), 8 apart: the share the model can state, equal widths up to the natural one, is not WinUI's"
+
+[[not_taken]]
+row = "Windows E12"
+reason = "the looks of today and of a selected day have no part in the model: the calendar draws the list's highlight"
+
+# measured/windows-rows.md and windows.md, *Measured in December 2026*
+
+[[not_taken]]
+row = "Windows E26"
+reason = "the fill of an expander's content has no part in the model"
+
+[[entry]]
+row = "Windows E29"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.track(NONE).corners"
+value = 2.0
+source = "W-10: SliderTrackCornerRadius 2"
+
+[[entry]]
+row = "Windows E29"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.track(NONE).corners"
+value = 2.0
+source = "W-10: SliderTrackCornerRadius 2"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "message.container(NONE; kind=Error).fill"
+value = "#fde7e9"
+source = "W-64: the InfoBar's severity background"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "message.container(NONE; kind=Error).fill"
+value = "#442726"
+source = "W-64: the InfoBar's severity background"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "message.container(NONE; kind=Warning).fill"
+value = "#fff4ce"
+source = "W-64: the InfoBar's severity background"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "message.container(NONE; kind=Warning).fill"
+value = "#433519"
+source = "W-64: the InfoBar's severity background"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "message.container(NONE; kind=Success).fill"
+value = "#dff6dd"
+source = "W-64: the InfoBar's severity background"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "message.container(NONE; kind=Success).fill"
+value = "#393d1b"
+source = "W-64: the InfoBar's severity background"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "message.container(NONE; kind=Information).fill"
+value = "#f6f6f680"
+source = "W-64: the InfoBar's severity background"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "message.container(NONE; kind=Information).fill"
+value = "#ffffff08"
+source = "W-64: the InfoBar's severity background"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "message.container(NONE; kind=Information).stroke.color"
+value = "#0000000f"
+source = "W-19: CardStrokeColorDefault"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "message.container(NONE; kind=Information).stroke.color"
+value = "#00000019"
+source = "W-19: CardStrokeColorDefault"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "message.container(NONE; kind=Information).min_size[1]"
+value = 48.0
+source = "W-19: InfoBarMinHeight 48"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "message.container(NONE; kind=Information).min_size[1]"
+value = 48.0
+source = "W-19: InfoBarMinHeight 48"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "message.icon(NONE; kind=Information).size"
+value = 16.0
+source = "W-19: InfoBarIconFontSize 16"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "message.icon(NONE; kind=Information).size"
+value = 16.0
+source = "W-19: InfoBarIconFontSize 16"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "message.icon_text_gap"
+value = 14.0
+source = "W-19: InfoBarIconMargin 0,16,14,16"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "message.icon_text_gap"
+value = 14.0
+source = "W-19: InfoBarIconMargin 0,16,14,16"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "badge.container(NONE; kind=Information).fill"
+value = "#0067c0"
+source = "W-64: InfoBadgeBackground"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "badge.container(NONE; kind=Information).fill"
+value = "#4cc2ff"
+source = "W-64: InfoBadgeBackground"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "badge.container(NONE; kind=Information).min_size[1]"
+value = 16.0
+source = "W-20: an InfoBadge with a number is 16 high"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "badge.container(NONE; kind=Information).min_size[1]"
+value = 16.0
+source = "W-20: an InfoBadge with a number is 16 high"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "badge.label(NONE; kind=Information).size_px"
+value = 11.0
+source = "W-20: InfoBadgeValueFontSize 11"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "badge.label(NONE; kind=Information).size_px"
+value = 11.0
+source = "W-20: InfoBadgeValueFontSize 11"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "badge.label(NONE; kind=Information).color"
+value = "#ffffff"
+source = "W-64: TextOnAccentFillColorPrimary"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "badge.label(NONE; kind=Information).color"
+value = "#000000"
+source = "W-64: TextOnAccentFillColorPrimary"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "breadcrumb.item_label(NONE).color"
+value = "#000000e4"
+source = "W-63: TextFillColorPrimary"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "breadcrumb.item_label(NONE).color"
+value = "#ffffff"
+source = "W-63: TextFillColorPrimary"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "breadcrumb.item_label(HOVER).color"
+value = "#0000009e"
+source = "W-63: TextFillColorSecondary"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "breadcrumb.item_label(HOVER).color"
+value = "#ffffffc5"
+source = "W-63: TextFillColorSecondary"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "breadcrumb.item_label(PRESSED).color"
+value = "#00000072"
+source = "W-63: TextFillColorTertiary"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "breadcrumb.item_label(PRESSED).color"
+value = "#ffffff87"
+source = "W-63: TextFillColorTertiary"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "breadcrumb.item_label(DISABLED).color"
+value = "#0000005c"
+source = "W-63: TextFillColorDisabled"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "breadcrumb.item_label(DISABLED).color"
+value = "#ffffff5d"
+source = "W-63: TextFillColorDisabled"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "breadcrumb.arrow_room"
+value = 16.0
+source = "W-21: a 12 px chevron with 2 px at each side"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "breadcrumb.arrow_room"
+value = 16.0
+source = "W-21: a 12 px chevron with 2 px at each side"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.cell_min_height"
+value = 42.0
+source = "W-27: a day is 40 by 40 with 1 px round it"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.cell_min_height"
+value = 42.0
+source = "W-27: a day is 40 by 40 with 1 px round it"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.title.size_px"
+value = 14.0
+source = "W-27: the month's text"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.title.size_px"
+value = 14.0
+source = "W-27: the month's text"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.title.weight"
+value = 600
+source = "W-27: semibold"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.title.weight"
+value = 600
+source = "W-27: semibold"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.popup.fill"
+value = "#ffffff"
+source = "W-27: CalendarViewBackground, ControlFillColorInputActive"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.popup.fill"
+value = "#1e1e1eb3"
+source = "W-27: CalendarViewBackground, ControlFillColorInputActive"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.list(NONE).fill"
+value = "#f9f9f9"
+source = "W-58: AcrylicInAppFillColorDefault, its fallback colour"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.list(NONE).fill"
+value = "#2c2c2c"
+source = "W-58: AcrylicInAppFillColorDefault, its fallback colour"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.list(NONE).stroke.color"
+value = "#0000000f"
+source = "W-58: SurfaceStrokeColorFlyout"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.list(NONE).stroke.color"
+value = "#00000033"
+source = "W-58: SurfaceStrokeColorFlyout"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(HOVER).fill"
+value = "#00000009"
+source = "W-56: SubtleFillColorSecondary"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(HOVER).fill"
+value = "#ffffff0f"
+source = "W-56: SubtleFillColorSecondary"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(PRESSED).fill"
+value = "#00000006"
+source = "W-56: SubtleFillColorTertiary"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(PRESSED).fill"
+value = "#ffffff0a"
+source = "W-56: SubtleFillColorTertiary"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(SELECTED).fill"
+value = "#00000009"
+source = "W-56: SubtleFillColorSecondary"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(SELECTED).fill"
+value = "#ffffff0f"
+source = "W-56: SubtleFillColorSecondary"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(HOVER|SELECTED).fill"
+value = "#00000006"
+source = "W-56: SubtleFillColorTertiary"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(HOVER|SELECTED).fill"
+value = "#ffffff0a"
+source = "W-56: SubtleFillColorTertiary"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(NONE).corners"
+value = 3.0
+source = "W-56: ComboBoxItemCornerRadius 3"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(NONE).corners"
+value = 3.0
+source = "W-56: ComboBoxItemCornerRadius 3"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.shortcut(NONE).color"
+value = "#0000009e"
+source = "W-45: TextFillColorSecondary"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.shortcut(NONE).color"
+value = "#ffffffc5"
+source = "W-45: TextFillColorSecondary"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.shortcut(DISABLED).color"
+value = "#0000005c"
+source = "W-45: TextFillColorDisabled"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.shortcut(DISABLED).color"
+value = "#ffffff5d"
+source = "W-45: TextFillColorDisabled"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.shortcut(NONE).size_px"
+value = 12.0
+source = "W-45: CaptionTextBlockStyle"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.shortcut(NONE).size_px"
+value = 12.0
+source = "W-45: CaptionTextBlockStyle"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.shortcut_gap"
+value = 24.0
+source = "W-45: the shortcut's margin 24"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.shortcut_gap"
+value = 24.0
+source = "W-45: the shortcut's margin 24"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.submenu_arrow(NONE).size"
+value = 12.0
+source = "W-45: the chevron 12"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.submenu_arrow(NONE).size"
+value = 12.0
+source = "W-45: the chevron 12"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.item(OPEN).fill"
+value = "#00000009"
+source = "W-45: MenuFlyoutSubItemBackgroundSubMenuOpened"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.item(OPEN).fill"
+value = "#ffffff0f"
+source = "W-45: MenuFlyoutSubItemBackgroundSubMenuOpened"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.submenu_offset"
+value = [-4.0, 0.0]
+source = "W-45: the submenu overlaps its menu by 4"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.submenu_offset"
+value = [-4.0, 0.0]
+source = "W-45: the submenu overlaps its menu by 4"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.panel(NONE).stroke.color"
+value = "#0000000f"
+source = "W-45: SurfaceStrokeColorFlyout"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.panel(NONE).stroke.color"
+value = "#00000033"
+source = "W-45: SurfaceStrokeColorFlyout"
+
+[[entry]]
+row = "Windows E16"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.segment(SELECTED).corners"
+value = 4.0
+source = "E16, W-14: ControlCornerRadius"
+
+[[entry]]
+row = "Windows E16"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.segment(SELECTED).corners"
+value = 4.0
+source = "E16, W-14: ControlCornerRadius"
+
+[[entry]]
+row = "backlog 1555"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.button(HOVER|CHECKED).fill"
+value = "#0067c0e6"
+source = "backlog 1555: AccentFillColorSecondary"
+
+[[entry]]
+row = "backlog 1555"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.button(HOVER|CHECKED).fill"
+value = "#4cc2ffe6"
+source = "backlog 1555: AccentFillColorSecondary"
+
+[[entry]]
+row = "backlog 1555"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.button(PRESSED|CHECKED).fill"
+value = "#0067c0cc"
+source = "backlog 1555: AccentFillColorTertiary"
+
+[[entry]]
+row = "backlog 1555"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.button(PRESSED|CHECKED).fill"
+value = "#4cc2ffcc"
+source = "backlog 1555: AccentFillColorTertiary"
+
+[[entry]]
+row = "Windows U45"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.header(NONE).padding.right"
+value = 18.0
+source = "pending (564): the chevron's room: 20 and 8 of margin less the 10 of the glyph's air"
+
+[[entry]]
+row = "Windows U45"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.header(NONE).padding.right"
+value = 18.0
+source = "pending (564): the chevron's room: 20 and 8 of margin less the 10 of the glyph's air"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.container(NONE).min_size"
+value = [120.0, 32.0]
+source = "pending (522), W-8: CheckBoxMinWidth 120, CheckBoxHeight 32"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.container(NONE).min_size"
+value = [120.0, 32.0]
+source = "pending (522), W-8: CheckBoxMinWidth 120, CheckBoxHeight 32"
+
+[[entry]]
+row = "Windows D39"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "timings.tooltip_show_ms"
+value = 800
+source = "D39: twice the hover time of 400 ms"
+
+[[entry]]
+row = "Windows D39"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "timings.tooltip_show_ms"
+value = 800
+source = "D39: twice the hover time of 400 ms"
+
+[[entry]]
+row = "Windows E94"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "timings.tooltip_linger_ms"
+value = 200
+source = "windows.md, tooltips"
+
+[[entry]]
+row = "Windows E94"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "timings.tooltip_linger_ms"
+value = 200
+source = "windows.md, tooltips"
+
+[[entry]]
+row = "Windows E94"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "timings.tooltip_reshow_ms"
+value = 200
+source = "windows.md, tooltips: BETWEEN_SHOW_DELAY"
+
+[[entry]]
+row = "Windows E94"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "timings.tooltip_reshow_ms"
+value = 200
+source = "windows.md, tooltips: BETWEEN_SHOW_DELAY"
+
+[[entry]]
+row = "Windows E94"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "timings.tooltip_reshow_delay_ms"
+value = 400
+source = "windows.md, tooltips"
+
+[[entry]]
+row = "Windows E94"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "timings.tooltip_reshow_delay_ms"
+value = 400
+source = "windows.md, tooltips"
+
+[[entry]]
+row = "Windows E87"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "timings.double_click_ms"
+value = 500
+source = "W-31: GetDoubleClickTime, its default"
+
+[[entry]]
+row = "Windows E87"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "timings.double_click_ms"
+value = 500
+source = "W-31: GetDoubleClickTime, its default"
+
+[[entry]]
+row = "Windows E87"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "timings.drag_threshold_px"
+value = 4.0
+source = "W-31: SM_CXDRAG 4"
+
+[[entry]]
+row = "Windows E87"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "timings.drag_threshold_px"
+value = 4.0
+source = "W-31: SM_CXDRAG 4"
+
+[[entry]]
+row = "Windows E22"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "timings.menu_hover_open_ms"
+value = 400
+source = "W-31, W-85: MenuShowDelay 400"
+
+[[entry]]
+row = "Windows E22"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "timings.menu_hover_open_ms"
+value = 400
+source = "W-31, W-85: MenuShowDelay 400"
+
+[[entry]]
+row = "Windows D37"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "caret.width"
+value = 1.0
+source = "W-31: SPI_GETCARETWIDTH 1"
+
+[[entry]]
+row = "Windows D37"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "caret.width"
+value = 1.0
+source = "W-31: SPI_GETCARETWIDTH 1"
+
+[[entry]]
+row = "backlog 5798"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "colors.info.fill"
+value = "#0078d4"
+source = "W-64: SystemFillColorAttention is the accent"
+
+[[entry]]
+row = "backlog 5798"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "colors.info.fill"
+value = "#4cc2ff"
+source = "W-64: SystemFillColorAttention is the accent"
+
+[[entry]]
+row = "backlog 5798"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "colors.info.origin"
+value = "custom"
+source = "an explicit accent sets the role"
+test = "src/presets/windows/tests.rs::an_explicit_accent_is_written_as_given"
+
+[[entry]]
+row = "backlog 5798"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "colors.info.origin"
+value = "custom"
+source = "an explicit accent sets the role"
+test = "src/presets/windows/tests.rs::an_explicit_accent_is_written_as_given"
+
+# windows.md, *Readings of unit F1* (E35 to E102)
+
+[[entry]]
+row = "Windows E74"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.exit_transition"
+value = { duration_ms = 83, delay_ms = 0, timing = "linear" }
+source = "the menu fades out in 83 ms"
+
+[[entry]]
+row = "Windows E74"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.exit_transition"
+value = { duration_ms = 83, delay_ms = 0, timing = "linear" }
+source = "the menu fades out in 83 ms"
+
+[[entry]]
+row = "Windows E75"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.list_exit_transition"
+value = { duration_ms = 83, delay_ms = 84, timing = "linear" }
+source = "the list stays 84 ms and fades in 83"
+
+[[entry]]
+row = "Windows E75"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.list_exit_transition"
+value = { duration_ms = 83, delay_ms = 84, timing = "linear" }
+source = "the list stays 84 ms and fades in 83"
+
+[[entry]]
+row = "Windows E80"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "layout.overscroll"
+value = false
+source = "E80: by wheel and touch pad the content stops at its end"
+
+[[entry]]
+row = "Windows E80"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "layout.overscroll"
+value = false
+source = "E80: by wheel and touch pad the content stops at its end"
+
+[[entry]]
+row = "Windows E81"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "layout.scroll_edge_fade"
+value = false
+source = "E81: no template fades an edge"
+
+[[entry]]
+row = "Windows E81"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "layout.scroll_edge_fade"
+value = false
+source = "E81: no template fades an edge"
+
+[[entry]]
+row = "Windows E85"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "card.container(NONE).min_size"
+value = [148.0, 68.0]
+source = "E85: SettingsCardMinWidth 148, SettingsCardMinHeight 68"
+
+[[entry]]
+row = "Windows E85"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "card.container(NONE).min_size"
+value = [148.0, 68.0]
+source = "E85: SettingsCardMinWidth 148, SettingsCardMinHeight 68"
+
+[[entry]]
+row = "Windows E85"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "card.container(NONE).stroke.color"
+value = "#0000000f"
+source = "E85: CardStrokeColorDefault"
+
+[[entry]]
+row = "Windows E85"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "card.container(NONE).stroke.color"
+value = "#00000019"
+source = "E85: CardStrokeColorDefault"
+
+[[entry]]
+row = "Windows E86"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "group_box.container(NONE).stroke"
+value = "none"
+source = "E86: a headered control has no line"
+
+[[entry]]
+row = "Windows E86"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "group_box.container(NONE).stroke"
+value = "none"
+source = "E86: a headered control has no line"
+
+[[entry]]
+row = "Windows E88"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.popup.corners"
+value = 8.0
+source = "E88: OverlayCornerRadius"
+
+[[entry]]
+row = "Windows E88"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.popup.corners"
+value = 8.0
+source = "E88: OverlayCornerRadius"
+
+[[entry]]
+row = "Windows E97"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.show_state_glyphs"
+value = false
+source = "E97: the template holds track, line and knob alone"
+
+[[entry]]
+row = "Windows E97"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.show_state_glyphs"
+value = false
+source = "E97: the template holds track, line and knob alone"
+
+[[entry]]
+row = "Windows E101"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.exit_transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "E101: with Animation effects off a change ends at once"
+context = { motion = "reduced" }
+
+[[entry]]
+row = "Windows E101"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.exit_transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "E101: with Animation effects off a change ends at once"
+context = { motion = "reduced" }
+
+# windows.md, *High contrast*, and backlog 1636, unit W2: the themes High Contrast White (light) and Black (dark)
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.item_label(NONE).color"
+value = "#202020"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.item_label(NONE).color"
+value = "#ffffff"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.highlight(HOVER).fill"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.highlight(HOVER).fill"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.highlight(PRESSED).fill"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.highlight(PRESSED).fill"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.item_label(HOVER).color"
+value = "#fff5e3"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.item_label(HOVER).color"
+value = "#263b50"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.item_label(PRESSED).color"
+value = "#fff5e3"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.item_label(PRESSED).color"
+value = "#263b50"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.item_label(NONE).color"
+value = "#202020"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.item_label(NONE).color"
+value = "#ffffff"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.shortcut(NONE).color"
+value = "#3d3d3d"
+source = "D33: the system colour window text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.shortcut(NONE).color"
+value = "#ffffff"
+source = "D33: the system colour window text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.panel(NONE).stroke.color"
+value = "#3d3d3d"
+source = "D33: the system colour window text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.panel(NONE).stroke.color"
+value = "#ffffff"
+source = "D33: the system colour window text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.separator(NONE).fill"
+value = "#3d3d3d"
+source = "D33: the system colour window text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.separator(NONE).fill"
+value = "#ffffff"
+source = "D33: the system colour window text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.item_label(OPEN).color"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.item_label(OPEN).color"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.submenu_arrow(OPEN).color"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.submenu_arrow(OPEN).color"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.item(HOVER).fill"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.item(HOVER).fill"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.item(PRESSED).fill"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.item(PRESSED).fill"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.item_label(HOVER).color"
+value = "#fff5e3"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.item_label(HOVER).color"
+value = "#263b50"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.item_label(PRESSED).color"
+value = "#fff5e3"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.item_label(PRESSED).color"
+value = "#263b50"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.shortcut(HOVER).color"
+value = "#fff5e3"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.shortcut(HOVER).color"
+value = "#263b50"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.shortcut(PRESSED).color"
+value = "#fff5e3"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.shortcut(PRESSED).color"
+value = "#263b50"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item_label(NONE).color"
+value = "#202020"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item_label(NONE).color"
+value = "#ffffff"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item_label(HOVER).color"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item_label(HOVER).color"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item_label(PRESSED).color"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item_label(PRESSED).color"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.section_header(NONE).color"
+value = "#202020"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.section_header(NONE).color"
+value = "#ffffff"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.item(HOVER).fill"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.item(HOVER).fill"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.item(PRESSED).fill"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.item(PRESSED).fill"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.item(SELECTED).fill"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.item(SELECTED).fill"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.item_label(HOVER).color"
+value = "#fff5e3"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.item_label(HOVER).color"
+value = "#263b50"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.item_label(PRESSED).color"
+value = "#fff5e3"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.item_label(PRESSED).color"
+value = "#263b50"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.item_label(SELECTED).color"
+value = "#fff5e3"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.item_label(SELECTED).color"
+value = "#263b50"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.field(NONE).fill"
+value = "#fffaef"
+source = "D33: the system colour face"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.field(NONE).fill"
+value = "#202020"
+source = "D33: the system colour face"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.field(HOVER).fill"
+value = "#fffaef"
+source = "D33: the system colour window"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.field(HOVER).fill"
+value = "#202020"
+source = "D33: the system colour window"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.field(PRESSED).fill"
+value = "#fffaef"
+source = "D33: the system colour face"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.field(PRESSED).fill"
+value = "#202020"
+source = "D33: the system colour face"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.list(NONE).fill"
+value = "#fffaef"
+source = "D33: the system colour face"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.list(NONE).fill"
+value = "#202020"
+source = "D33: the system colour face"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.list(NONE).stroke.color"
+value = "#202020"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.list(NONE).stroke.color"
+value = "#ffffff"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(HOVER).fill"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(HOVER).fill"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(PRESSED).fill"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(PRESSED).fill"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(SELECTED).fill"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(SELECTED).fill"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item_label(HOVER).color"
+value = "#fff5e3"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item_label(HOVER).color"
+value = "#263b50"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item_label(PRESSED).color"
+value = "#fff5e3"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item_label(PRESSED).color"
+value = "#263b50"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item_label(SELECTED).color"
+value = "#fff5e3"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item_label(SELECTED).color"
+value = "#263b50"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows E9"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.panel(NONE).stroke.width"
+value = 2.0
+source = "E9: MenuFlyoutPresenterBorderThemeThickness 2 under high contrast"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows E9"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.panel(NONE).stroke.width"
+value = 2.0
+source = "E9: MenuFlyoutPresenterBorderThemeThickness 2 under high contrast"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows E9"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.panel(NONE).shadows"
+value = "none"
+source = "E9, W-57: no popup has a shadow under high contrast"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows E9"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.panel(NONE).shadows"
+value = "none"
+source = "E9, W-57: no popup has a shadow under high contrast"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.track(NONE).fill"
+value = "#fffaef"
+source = "D33: the system colour face"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.track(NONE).fill"
+value = "#202020"
+source = "D33: the system colour face"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.track(NONE).stroke.color"
+value = "#202020"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.track(NONE).stroke.color"
+value = "#ffffff"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.thumb(NONE).fill"
+value = "#202020"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.thumb(NONE).fill"
+value = "#ffffff"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.track(DISABLED).fill"
+value = "#fffaef"
+source = "D33: the system colour window"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.track(DISABLED).fill"
+value = "#202020"
+source = "D33: the system colour window"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.track(DISABLED).stroke.color"
+value = "#676767"
+source = "D33: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.track(DISABLED).stroke.color"
+value = "#a6a6a6"
+source = "D33: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.thumb(DISABLED).fill"
+value = "#676767"
+source = "D33: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.thumb(DISABLED).fill"
+value = "#a6a6a6"
+source = "D33: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.track(CHECKED).stroke.color"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.track(CHECKED).stroke.color"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.thumb(CHECKED).fill"
+value = "#fff5e3"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.thumb(CHECKED).fill"
+value = "#263b50"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.track(CHECKED|DISABLED).fill"
+value = "#fffaef"
+source = "D33: the system colour window"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.track(CHECKED|DISABLED).fill"
+value = "#202020"
+source = "D33: the system colour window"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.track(CHECKED|DISABLED).stroke.color"
+value = "#676767"
+source = "D33: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.track(CHECKED|DISABLED).stroke.color"
+value = "#a6a6a6"
+source = "D33: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.thumb(CHECKED|DISABLED).fill"
+value = "#676767"
+source = "D33: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.thumb(CHECKED|DISABLED).fill"
+value = "#a6a6a6"
+source = "D33: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.track(NONE).fill"
+value = "#202020"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.track(NONE).fill"
+value = "#ffffff"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.track(DISABLED).fill"
+value = "#676767"
+source = "D33: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.track(DISABLED).fill"
+value = "#a6a6a6"
+source = "D33: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.active_track(DISABLED).fill"
+value = "#676767"
+source = "D33: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.active_track(DISABLED).fill"
+value = "#a6a6a6"
+source = "D33: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb(NONE).fill"
+value = "#202020"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb(NONE).fill"
+value = "#ffffff"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(NONE).fill"
+value = "#202020"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(NONE).fill"
+value = "#ffffff"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(DISABLED).fill"
+value = "#676767"
+source = "D33: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(DISABLED).fill"
+value = "#a6a6a6"
+source = "D33: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.track(HOVER).fill"
+value = "#fff5e3"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.track(HOVER).fill"
+value = "#263b50"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.track(PRESSED).fill"
+value = "#fff5e3"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.track(PRESSED).fill"
+value = "#263b50"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.track(HOVER).stroke.color"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.track(HOVER).stroke.color"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.track(PRESSED).stroke.color"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.track(PRESSED).stroke.color"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.thumb(HOVER).fill"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.thumb(HOVER).fill"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.thumb(PRESSED).fill"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.thumb(PRESSED).fill"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.track(HOVER|CHECKED).fill"
+value = "#fffaef"
+source = "D33: the system colour face"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.track(HOVER|CHECKED).fill"
+value = "#202020"
+source = "D33: the system colour face"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.track(PRESSED|CHECKED).fill"
+value = "#fffaef"
+source = "D33: the system colour face"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.track(PRESSED|CHECKED).fill"
+value = "#202020"
+source = "D33: the system colour face"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.track(HOVER|CHECKED).stroke.color"
+value = "#202020"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.track(HOVER|CHECKED).stroke.color"
+value = "#ffffff"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.track(PRESSED|CHECKED).stroke.color"
+value = "#202020"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.track(PRESSED|CHECKED).stroke.color"
+value = "#ffffff"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.thumb(HOVER|CHECKED).fill"
+value = "#202020"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.thumb(HOVER|CHECKED).fill"
+value = "#ffffff"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.thumb(PRESSED|CHECKED).fill"
+value = "#202020"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.thumb(PRESSED|CHECKED).fill"
+value = "#ffffff"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.track(NONE).min_size[1]"
+value = 2.0
+source = "D33: SliderTrackThemeHeight 2 under high contrast"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.track(NONE).min_size[1]"
+value = 2.0
+source = "D33: SliderTrackThemeHeight 2 under high contrast"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.tab(NONE).fill"
+value = "#fffaef"
+source = "D33: the system colour face"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.tab(NONE).fill"
+value = "#202020"
+source = "D33: the system colour face"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.label(NONE).color"
+value = "#3d3d3d"
+source = "D33: the system colour window text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.label(NONE).color"
+value = "#ffffff"
+source = "D33: the system colour window text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.tab(SELECTED).fill"
+value = "#fffaef"
+source = "D33: the system colour window"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.tab(SELECTED).fill"
+value = "#202020"
+source = "D33: the system colour window"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.label(SELECTED).color"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.label(SELECTED).color"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.tab(HOVER).fill"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.tab(HOVER).fill"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.tab(PRESSED).fill"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.tab(PRESSED).fill"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.label(HOVER).color"
+value = "#fff5e3"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.label(HOVER).color"
+value = "#263b50"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.label(PRESSED).color"
+value = "#fff5e3"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.label(PRESSED).color"
+value = "#263b50"
+source = "D33: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.header(NONE).fill"
+value = "#fffaef"
+source = "D33: the system colour face"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.header(NONE).fill"
+value = "#202020"
+source = "D33: the system colour face"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.header_label(NONE).color"
+value = "#202020"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.header_label(NONE).color"
+value = "#ffffff"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.container(NONE).stroke.color"
+value = "#202020"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.container(NONE).stroke.color"
+value = "#ffffff"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.header_label(DISABLED).color"
+value = "#676767"
+source = "D33: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.header_label(DISABLED).color"
+value = "#a6a6a6"
+source = "D33: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.container(DISABLED).stroke.color"
+value = "#676767"
+source = "D33: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.container(DISABLED).stroke.color"
+value = "#a6a6a6"
+source = "D33: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.header_label(HOVER).color"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.header_label(HOVER).color"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.header_label(PRESSED).color"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.header_label(PRESSED).color"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.container(HOVER).stroke.color"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.container(HOVER).stroke.color"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.container(PRESSED).stroke.color"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.container(PRESSED).stroke.color"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.button(HOVER).fill"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.button(HOVER).fill"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.button(PRESSED).fill"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.button(PRESSED).fill"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.container(NONE).stroke.width"
+value = 2.0
+source = "D33: ExpanderHeaderBorderThickness 2 under high contrast"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.container(NONE).stroke.width"
+value = 2.0
+source = "D33: ExpanderHeaderBorderThickness 2 under high contrast"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D34"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "link.label(HOVER).color"
+value = "#3d3d3d"
+source = "D34: the system colour window text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D34"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "link.label(HOVER).color"
+value = "#ffffff"
+source = "D34: the system colour window text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D34"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "link.label(PRESSED).color"
+value = "#903909"
+source = "D34: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D34"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "link.label(PRESSED).color"
+value = "#8ee3f0"
+source = "D34: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D35"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.field(DISABLED).stroke.color"
+value = "#676767"
+source = "D35: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D35"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.field(DISABLED).stroke.color"
+value = "#a6a6a6"
+source = "D35: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D35"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.text(DISABLED).color"
+value = "#676767"
+source = "D35: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D35"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.text(DISABLED).color"
+value = "#a6a6a6"
+source = "D35: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "backlog 1636"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.segment(HOVER).fill"
+value = "#903909"
+source = "backlog 1636: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "backlog 1636"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.segment(HOVER).fill"
+value = "#8ee3f0"
+source = "backlog 1636: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "backlog 1636"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.segment(PRESSED).fill"
+value = "#903909"
+source = "backlog 1636: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "backlog 1636"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.segment(PRESSED).fill"
+value = "#8ee3f0"
+source = "backlog 1636: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "backlog 1636"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.segment(SELECTED).fill"
+value = "#903909"
+source = "backlog 1636: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "backlog 1636"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.segment(SELECTED).fill"
+value = "#8ee3f0"
+source = "backlog 1636: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "backlog 1636"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.label(HOVER).color"
+value = "#fff5e3"
+source = "backlog 1636: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "backlog 1636"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.label(HOVER).color"
+value = "#263b50"
+source = "backlog 1636: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "backlog 1636"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.label(PRESSED).color"
+value = "#fff5e3"
+source = "backlog 1636: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "backlog 1636"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.label(PRESSED).color"
+value = "#263b50"
+source = "backlog 1636: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "backlog 1636"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.label(SELECTED).color"
+value = "#fff5e3"
+source = "backlog 1636: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "backlog 1636"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.label(SELECTED).color"
+value = "#263b50"
+source = "backlog 1636: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "backlog 1636"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.label(NONE).color"
+value = "#202020"
+source = "backlog 1636: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "backlog 1636"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.label(NONE).color"
+value = "#ffffff"
+source = "backlog 1636: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "backlog 1636"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.label(DISABLED).color"
+value = "#676767"
+source = "backlog 1636: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "backlog 1636"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.label(DISABLED).color"
+value = "#a6a6a6"
+source = "backlog 1636: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "message.container(NONE; kind=Error).fill"
+value = "#fffaef"
+source = "W-19: the system colour window"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "message.container(NONE; kind=Error).fill"
+value = "#202020"
+source = "W-19: the system colour window"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "message.container(NONE; kind=Error).stroke.color"
+value = "#202020"
+source = "W-19: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "message.container(NONE; kind=Error).stroke.color"
+value = "#ffffff"
+source = "W-19: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "message.icon(NONE; kind=Error).color"
+value = "#903909"
+source = "W-19: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "message.icon(NONE; kind=Error).color"
+value = "#8ee3f0"
+source = "W-19: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "badge.container(NONE; kind=Information).fill"
+value = "#903909"
+source = "W-64: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "badge.container(NONE; kind=Information).fill"
+value = "#8ee3f0"
+source = "W-64: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "badge.label(NONE; kind=Information).color"
+value = "#fff5e3"
+source = "W-64: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "badge.label(NONE; kind=Information).color"
+value = "#263b50"
+source = "W-64: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "breadcrumb.item_label(NONE).color"
+value = "#202020"
+source = "W-63: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "breadcrumb.item_label(NONE).color"
+value = "#ffffff"
+source = "W-63: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "breadcrumb.item_label(HOVER).color"
+value = "#903909"
+source = "W-63: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "breadcrumb.item_label(HOVER).color"
+value = "#8ee3f0"
+source = "W-63: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "breadcrumb.item_label(PRESSED).color"
+value = "#903909"
+source = "W-63: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
+
+[[entry]]
+row = "Windows E96"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "breadcrumb.item_label(PRESSED).color"
+value = "#8ee3f0"
+source = "W-63: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
+
+[[not_taken]]
+row = "Windows E98"
+reason = "WinUI itself does not differ on Windows 10; what the preset says of it is in limits.md, L152"
+
 # native-theme 0.8.4, unit A1: the icon of a row of a combo box's open list (K1282, K993)
 
 [[entry]]
@@ -30429,3 +36975,1265 @@ scheme = "dark"
 at = "combo_box.item_icon(SELECTED).color"
 value = "unstated"
 source = "kde-more.md K1282 and K993 (measured): every row but a disabled one, current and hovered too, draws QIcon's Normal pixmap, unchanged"
+
+# native-theme 0.8.4, units W1 and W2: Windows' parts of spec 2.1, its fitted shadows and marks
+
+# the shadows, fitted to the captures; black at the stated alpha, rounded to 8 bits
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tooltip.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 3.8, blur = 6.0, spread = -0.6, color = "#00000021", inset = false }]
+source = "fits.md S5"
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tooltip.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 3.8, blur = 6.0, spread = -0.6, color = "#0000003d", inset = false }]
+source = "fits.md S5"
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.panel(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = 8.7, blur = 12.0, spread = -1.8, color = "#00000024", inset = false }]
+source = "fits.md S6"
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.panel(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = 8.7, blur = 12.0, spread = -1.8, color = "#00000045", inset = false }]
+source = "fits.md S6"
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.list(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = 8.7, blur = 12.0, spread = -1.8, color = "#00000024", inset = false }]
+source = "fits.md S6"
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.list(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = 8.7, blur = 12.0, spread = -1.8, color = "#00000045", inset = false }]
+source = "fits.md S6"
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "popover.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 7.8, blur = 11.4, spread = -1.1, color = "#00000024", inset = false }]
+source = "fits.md S7"
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "popover.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 7.8, blur = 11.4, spread = -1.1, color = "#00000042", inset = false }]
+source = "fits.md S7"
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.popup.shadows"
+value = [{ offset_x = 0.0, offset_y = 7.8, blur = 11.4, spread = -1.1, color = "#00000024", inset = false }]
+source = "fits.md S7"
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.popup.shadows"
+value = [{ offset_x = 0.0, offset_y = 7.8, blur = 11.4, spread = -1.1, color = "#00000042", inset = false }]
+source = "fits.md S7"
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "dialog.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 3.0, blur = 12.0, spread = 1.8, color = "#00000018", inset = false }, { offset_x = 0.0, offset_y = 37.0, blur = 39.0, spread = -1.4, color = "#00000021", inset = false }]
+source = "fits.md S8"
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "dialog.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 2.3, blur = 12.0, spread = 2.0, color = "#00000038", inset = false }, { offset_x = 0.0, offset_y = 36.0, blur = 38.0, spread = -1.4, color = "#00000045", inset = false }]
+source = "fits.md S8"
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "colors.shadow"
+value = "#00000024"
+source = "fits.md S6: the menu's layer"
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "colors.shadow"
+value = "#00000045"
+source = "fits.md S6: the menu's layer"
+
+# the marks, each in its square of 12
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "marks.check"
+value = { lines = [[[0.12, 0.557], [0.376, 0.803], [0.885, 0.3]]], round = true }
+source = "fits.md M5, the points with round corners: the glyph E73E"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "marks.check"
+value = { lines = [[[0.12, 0.557], [0.376, 0.803], [0.885, 0.3]]], round = true }
+source = "fits.md M5, the points with round corners: the glyph E73E"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.checkmark(CHECKED).size"
+value = 12.0
+source = "W-7: the glyph at 12"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.checkmark(CHECKED).size"
+value = 12.0
+source = "W-7: the glyph at 12"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.checkmark(CHECKED).stroke_width"
+value = 1.23
+source = "fits.md M5"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.checkmark(CHECKED).stroke_width"
+value = 1.23
+source = "fits.md M5"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "marks.mixed"
+value = { boxes = [[0.156, 0.448, 0.692, 0.104]], corner_radius = 0.052 }
+source = "fits.md M7: the glyph E9AE"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "marks.mixed"
+value = { boxes = [[0.156, 0.448, 0.692, 0.104]], corner_radius = 0.052 }
+source = "fits.md M7: the glyph E9AE"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "marks.arrow"
+value = { lines = [[[0.213, 0.359], [0.5, 0.644], [0.787, 0.359]]], round = true }
+source = "fits.md M8, the points with round ends and corners, nearer to the capture than square ones: the glyph E70D"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "marks.arrow"
+value = { lines = [[[0.213, 0.359], [0.5, 0.644], [0.787, 0.359]]], round = true }
+source = "fits.md M8, the points with round ends and corners, nearer to the capture than square ones: the glyph E70D"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow(NONE).stroke_width"
+value = 1.0
+source = "fits.md M8"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow(NONE).stroke_width"
+value = 1.0
+source = "fits.md M8"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.chevron(NONE).stroke_width"
+value = 1.0
+source = "fits.md M8"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.chevron(NONE).stroke_width"
+value = 1.0
+source = "fits.md M8"
+
+# the focus rings round whole controls: the outer edge 7 px out at the sides, 3 above and below, a slider's 0
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.container(NONE).focus.offset"
+value = 1.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.container(NONE).focus.offset"
+value = 1.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.container(NONE).focus.offset_sides"
+value = 5.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.container(NONE).focus.offset_sides"
+value = 5.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "radio.container(NONE).focus.offset"
+value = 1.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "radio.container(NONE).focus.offset"
+value = 1.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "radio.container(NONE).focus.offset_sides"
+value = 5.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "radio.container(NONE).focus.offset_sides"
+value = 5.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.container(NONE).focus.offset"
+value = -2.0
+source = "E6, W-51: FocusVisualMargin -7,0,-7,0, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.container(NONE).focus.offset"
+value = -2.0
+source = "E6, W-51: FocusVisualMargin -7,0,-7,0, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.container(NONE).focus.offset_sides"
+value = 5.0
+source = "E6, W-51: FocusVisualMargin -7,0,-7,0, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.container(NONE).focus.offset_sides"
+value = 5.0
+source = "E6, W-51: FocusVisualMargin -7,0,-7,0, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.container(NONE; orientation=Horizontal).min_size[1]"
+value = 32.0
+source = "W-10: SliderHorizontalHeight 32"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.container(NONE; orientation=Horizontal).min_size[1]"
+value = 32.0
+source = "W-10: SliderHorizontalHeight 32"
+
+# the dot in the slider's handle
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(NONE).min_size"
+value = [10.3, 10.3]
+source = "X10: 12 at 0.86"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(NONE).min_size"
+value = [10.3, 10.3]
+source = "X10: 12 at 0.86"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(HOVER).min_size"
+value = [14.0, 14.0]
+source = "X10: 12 at 1.167"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(HOVER).min_size"
+value = [14.0, 14.0]
+source = "X10: 12 at 1.167"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(PRESSED).min_size"
+value = [8.5, 8.5]
+source = "X10: 12 at 0.71"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(PRESSED).min_size"
+value = [8.5, 8.5]
+source = "X10: 12 at 0.71"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(DISABLED).min_size"
+value = [14.0, 14.0]
+source = "W-10: 12 at 1.167"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(DISABLED).min_size"
+value = [14.0, 14.0]
+source = "W-10: 12 at 1.167"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(NONE).fill"
+value = "#0067c0"
+source = "X10: AccentFillColorDefault"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(NONE).fill"
+value = "#4cc2ff"
+source = "X10: AccentFillColorDefault"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(HOVER).fill"
+value = "#0067c0e6"
+source = "X10: AccentFillColorSecondary"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(HOVER).fill"
+value = "#4cc2ffe6"
+source = "X10: AccentFillColorSecondary"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(PRESSED).fill"
+value = "#0067c0cc"
+source = "X10: AccentFillColorTertiary"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(PRESSED).fill"
+value = "#4cc2ffcc"
+source = "X10: AccentFillColorTertiary"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(DISABLED).fill"
+value = "#00000037"
+source = "X10: AccentFillColorDisabled"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(DISABLED).fill"
+value = "#ffffff28"
+source = "X10: AccentFillColorDisabled"
+
+# the dialog's button row
+
+[[entry]]
+row = "Windows X2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "dialog.button_row.fill"
+value = "#f3f3f3"
+source = "X2: ContentDialogBackground behind the buttons, the window's background"
+
+[[entry]]
+row = "Windows X2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "dialog.button_row.fill"
+value = "#202020"
+source = "X2: ContentDialogBackground behind the buttons, the window's background"
+
+# the bar at a selected item
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.selection_indicator(SELECTED).fill"
+value = "#0067c0"
+source = "W-65"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.selection_indicator(SELECTED).fill"
+value = "#4cc2ff"
+source = "W-65"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.selection_indicator(SELECTED|DISABLED).fill"
+value = "#00000037"
+source = "ListViewItemSelectionIndicatorDisabledBrush: #b8b8b8 and #4e4e4e over the window"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.selection_indicator(SELECTED|DISABLED).fill"
+value = "#ffffff28"
+source = "ListViewItemSelectionIndicatorDisabledBrush: #b8b8b8 and #4e4e4e over the window"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.selection_indicator(SELECTED).fill"
+value = "#0067c0"
+source = "W-23"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.selection_indicator(SELECTED).fill"
+value = "#4cc2ff"
+source = "W-23"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.selection_indicator(SELECTED).fill"
+value = "#0067c0"
+source = "W-11"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.selection_indicator(SELECTED).fill"
+value = "#4cc2ff"
+source = "W-11"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.selection_indicator(SELECTED).min_size"
+value = [3.0, 16.0]
+source = "W-65, W-23, W-11: 3 x 16"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.selection_indicator(SELECTED).min_size"
+value = [3.0, 16.0]
+source = "W-65, W-23, W-11: 3 x 16"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.selection_indicator(SELECTED).corners"
+value = 1.5
+source = "the corner radius of the indicator, W-65, W-23, W-11"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.selection_indicator(SELECTED).corners"
+value = 1.5
+source = "the corner radius of the indicator, W-65, W-23, W-11"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.selection_indicator(SELECTED).min_size"
+value = [3.0, 16.0]
+source = "W-65, W-23, W-11: 3 x 16"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.selection_indicator(SELECTED).min_size"
+value = [3.0, 16.0]
+source = "W-65, W-23, W-11: 3 x 16"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.selection_indicator(SELECTED).corners"
+value = 2.0
+source = "the corner radius of the indicator, W-65, W-23, W-11"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.selection_indicator(SELECTED).corners"
+value = 2.0
+source = "the corner radius of the indicator, W-65, W-23, W-11"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.selection_indicator(SELECTED).min_size"
+value = [3.0, 16.0]
+source = "W-65, W-23, W-11: 3 x 16"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.selection_indicator(SELECTED).min_size"
+value = [3.0, 16.0]
+source = "W-65, W-23, W-11: 3 x 16"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.selection_indicator(SELECTED).corners"
+value = 1.5
+source = "the corner radius of the indicator, W-65, W-23, W-11"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.selection_indicator(SELECTED).corners"
+value = 1.5
+source = "the corner radius of the indicator, W-65, W-23, W-11"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.selection_indicator(SELECTED|PRESSED).min_size"
+value = [3.0, 10.0]
+source = "W-11: least scale 0.625"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.selection_indicator(SELECTED|PRESSED).min_size"
+value = [3.0, 10.0]
+source = "W-11: least scale 0.625"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.indicator(SELECTED).fill"
+value = "#0067c0"
+source = "W-14: AccentFillColorDefault"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.indicator(SELECTED).fill"
+value = "#4cc2ff"
+source = "W-14: AccentFillColorDefault"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.indicator(SELECTED|HOVER).fill"
+value = "#0067c0e6"
+source = "W-14: Secondary"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.indicator(SELECTED|HOVER).fill"
+value = "#4cc2ffe6"
+source = "W-14: Secondary"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.indicator(SELECTED|PRESSED).fill"
+value = "#0067c0cc"
+source = "W-14: Tertiary"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.indicator(SELECTED|PRESSED).fill"
+value = "#4cc2ffcc"
+source = "W-14: Tertiary"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.indicator(SELECTED|DISABLED).fill"
+value = "#00000037"
+source = "W-14: AccentFillColorDisabled"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.indicator(SELECTED|DISABLED).fill"
+value = "#ffffff28"
+source = "W-14: AccentFillColorDisabled"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.indicator(SELECTED).min_size"
+value = [16.0, 3.0]
+source = "W-14: 4 x 3 scaled 4"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.indicator(SELECTED).min_size"
+value = [16.0, 3.0]
+source = "W-14: 4 x 3 scaled 4"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.indicator(SELECTED|PRESSED).min_size"
+value = [8.0, 3.0]
+source = "W-14: 4 x 3 scaled 2"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.indicator(SELECTED|PRESSED).min_size"
+value = [8.0, 3.0]
+source = "W-14: 4 x 3 scaled 2"
+
+# the line between two tabs
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.separator(NONE).fill"
+value = "#0000000f"
+source = "TabViewItemSeparator = DividerStrokeColorDefault"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.separator(NONE).fill"
+value = "#ffffff15"
+source = "TabViewItemSeparator = DividerStrokeColorDefault"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.separator(NONE).min_size[0]"
+value = 1.0
+source = "TabSeparator 1 wide"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.separator(NONE).min_size[0]"
+value = 1.0
+source = "TabSeparator 1 wide"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.separator(NONE).margin.top"
+value = 8.0
+source = "TabViewItemSeparatorMargin 0,8,0,8"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.separator(NONE).margin.top"
+value = 8.0
+source = "TabViewItemSeparatorMargin 0,8,0,8"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.separator(NONE).margin.bottom"
+value = 8.0
+source = "TabViewItemSeparatorMargin 0,8,0,8"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.separator(NONE).margin.bottom"
+value = 8.0
+source = "TabViewItemSeparatorMargin 0,8,0,8"
+
+# the box round an expander's arrow
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow_button(NONE).min_size"
+value = [32.0, 32.0]
+source = "ExpanderChevronButtonSize 32"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow_button(NONE).min_size"
+value = [32.0, 32.0]
+source = "ExpanderChevronButtonSize 32"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow_button(NONE).corners"
+value = 4.0
+source = "ControlCornerRadius"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow_button(NONE).corners"
+value = 4.0
+source = "ControlCornerRadius"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow_button(HOVER).fill"
+value = "#00000009"
+source = "SubtleFillColorSecondary"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow_button(HOVER).fill"
+value = "#ffffff0f"
+source = "SubtleFillColorSecondary"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow_button(PRESSED).fill"
+value = "#00000006"
+source = "SubtleFillColorTertiary"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow_button(PRESSED).fill"
+value = "#ffffff0a"
+source = "SubtleFillColorTertiary"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow_button(NONE).margin.right"
+value = 8.0
+source = "ExpanderChevronMargin 20,0,8,0"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow_button(NONE).margin.right"
+value = 8.0
+source = "ExpanderChevronMargin 20,0,8,0"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow_gap"
+value = 20.0
+source = "ExpanderChevronMargin 20,0,8,0"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow_gap"
+value = 20.0
+source = "ExpanderChevronMargin 20,0,8,0"
+
+# the side bar's width, the tool bar button's focus, the drag rule
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.width.fixed"
+value = 320.0
+source = "W-23: OpenPaneLength 320"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.width.fixed"
+value = 320.0
+source = "W-23: OpenPaneLength 320"
+
+[[entry]]
+row = "backlog 2214"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.button_focus"
+value = "tab"
+source = "W-67"
+
+[[entry]]
+row = "backlog 2214"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.button_focus"
+value = "tab"
+source = "W-67"
+
+[[entry]]
+row = "Windows E87"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "timings.drag_rule"
+value = "per_axis"
+source = "E87"
+
+[[entry]]
+row = "Windows E87"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "timings.drag_rule"
+value = "per_axis"
+source = "E87"
+
+# the splitter's grip, the Toolkit's sizer
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "splitter.grab_width"
+value = 12.0
+source = "E84: a strip 12 wide"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "splitter.grab_width"
+value = 12.0
+source = "E84: a strip 12 wide"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "splitter.grip(NONE).fill"
+value = "#00000072"
+source = "E84: ControlStrongFillColorDefault"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "splitter.grip(NONE).fill"
+value = "#ffffff8b"
+source = "E84: ControlStrongFillColorDefault"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "splitter.grip(NONE).min_size"
+value = [4.0, 24.0]
+source = "E84: 4 x 24"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "splitter.grip(NONE).min_size"
+value = [4.0, 24.0]
+source = "E84: 4 x 24"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "splitter.grip(NONE).corners"
+value = 2.0
+source = "E84: corners 2"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "splitter.grip(NONE).corners"
+value = 2.0
+source = "E84: corners 2"
+
+# under contrast themes: the tooltip casts no shadow, a submenu arrow and the scroll thumb keep their colours
+
+[[entry]]
+row = "Windows E9"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tooltip.panel.shadows"
+value = "none"
+source = "E9, W-57: no popup has a shadow"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows E9"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tooltip.panel.shadows"
+value = "none"
+source = "E9, W-57: no popup has a shadow"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.submenu_arrow(PRESSED).color"
+value = "#0000009e"
+source = "W-76: held pressed as at rest"
+test = "src/presets/windows/tests.rs::a_pressed_submenu_arrow_keeps_its_colour"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.submenu_arrow(PRESSED).color"
+value = "#ffffffc5"
+source = "W-76: held pressed as at rest"
+test = "src/presets/windows/tests.rs::a_pressed_submenu_arrow_keeps_its_colour"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(HOVER).fill"
+value = "#202020"
+source = "D13, D33: the system colour button text; the thumb has no state for either"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER).fill"
+value = "#ffffff"
+source = "D13, D33: the system colour button text; the thumb has no state for either"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(PRESSED).fill"
+value = "#202020"
+source = "D13, D33: the system colour button text; the thumb has no state for either"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(PRESSED).fill"
+value = "#ffffff"
+source = "D13, D33: the system colour button text; the thumb has no state for either"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"

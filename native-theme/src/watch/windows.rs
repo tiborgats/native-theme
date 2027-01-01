@@ -3,12 +3,13 @@
 //! Creates a background thread with COM STA initialization and a
 //! `GetMessageW`/`DispatchMessageW` message pump. The WinRT events
 //! `UISettings::ColorValuesChanged`, `TextScaleFactorChanged`,
-//! `AnimationsEnabledChanged` and `AdvancedEffectsEnabledChanged` fire
-//! whenever the user changes the system colours, the text scale, the
-//! animations or the transparency effects; their handlers post a thread
-//! message to the pump, which fires the callback on the watcher thread.
-//! `AccessibilitySettings::HighContrastChanged` is subscribed too where
-//! Windows accepts it, but outside UWP it does not fire (see
+//! `AdvancedEffectsEnabledChanged` and `AutoHideScrollBarsChanged` fire
+//! whenever the user changes the system colours (a contrast theme among
+//! them), the text scale, the transparency effects or the hiding of scroll
+//! bars; their handlers post a thread message to the pump, which fires the
+//! callback on the watcher thread. `AnimationsEnabledChanged` and
+//! `AccessibilitySettings::HighContrastChanged` are subscribed too where
+//! Windows accepts them, but do not fire in an unpackaged process (see
 //! [`watch_windows`]). Shutdown is handled by posting
 //! `WM_QUIT` to the watcher thread via `PostThreadMessageW` from the
 //! `ThemeSubscription` Drop handler.
@@ -18,11 +19,13 @@
 #![allow(unsafe_code)]
 
 use std::marker::PhantomData;
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
 
 use ::windows::Foundation::TypedEventHandler;
 use ::windows::UI::ViewManagement::{
     AccessibilitySettings, UISettings, UISettingsAnimationsEnabledChangedEventArgs,
+    UISettingsAutoHideScrollBarsChangedEventArgs,
 };
 use ::windows::Win32::Foundation::{LPARAM, WPARAM};
 use ::windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
@@ -36,15 +39,16 @@ use ::windows::core::{IInspectable, Ref};
 use super::ThemeChangeEvent;
 
 /// The WinRT events the watcher subscribes to: the Windows reader's sources
-/// (`windows.rs`, "Sources"), and high contrast's where Windows accepts it
-/// (`windows.rs`, "Sources not watched").
+/// (`windows.rs`, "Sources"), and the two that do not fire in an unpackaged
+/// process ([`watch_windows`]).
 #[cfg(test)]
-pub(super) const SUBSCRIBED_EVENTS: [&str; 5] = [
+pub(super) const SUBSCRIBED_EVENTS: [&str; 6] = [
     COLOR_VALUES_CHANGED,
     TEXT_SCALE_FACTOR_CHANGED,
     HIGH_CONTRAST_CHANGED,
     ANIMATIONS_ENABLED_CHANGED,
     ADVANCED_EFFECTS_ENABLED_CHANGED,
+    AUTO_HIDE_SCROLL_BARS_CHANGED,
 ];
 
 /// `UISettings::ColorValuesChanged`, for `UISettings.GetColorValue`.
@@ -63,8 +67,28 @@ const ANIMATIONS_ENABLED_CHANGED: &str = "AnimationsEnabledChanged";
 
 /// `UISettings::AdvancedEffectsEnabledChanged`, for
 /// `UISettings.AdvancedEffectsEnabled`.
-#[cfg(test)]
 const ADVANCED_EFFECTS_ENABLED_CHANGED: &str = "AdvancedEffectsEnabledChanged";
+
+/// `UISettings::AutoHideScrollBarsChanged`, for
+/// `UISettings.AutoHideScrollBars`.
+const AUTO_HIDE_SCROLL_BARS_CHANGED: &str = "AutoHideScrollBarsChanged";
+
+/// The token of the subscription to `event`, without which the watcher starts
+/// too: where Windows refused it, `None`, and an entry of `refused` says so.
+fn token_or_entry<T>(
+    subscribed: ::windows::core::Result<T>,
+    event: &str,
+    refused: &mut Vec<crate::DiagnosticEntry>,
+) -> Option<T> {
+    subscribed
+        .map_err(|err| {
+            refused.push(crate::DiagnosticEntry::new(
+                crate::reader_names::WINDOWS_WATCHER,
+                format!("{event} is not reported: {err}"),
+            ));
+        })
+        .ok()
+}
 
 /// The thread message an event handler posts to the watcher thread.
 const WM_THEME_CHANGED: u32 = WM_APP;
@@ -98,30 +122,40 @@ impl Drop for ComGuard {
 /// Spawn a background thread that watches for Windows theme changes.
 ///
 /// Initializes COM as STA, subscribes to `UISettings::ColorValuesChanged`,
-/// `TextScaleFactorChanged`, `AnimationsEnabledChanged` and
-/// `AdvancedEffectsEnabledChanged`, and runs a
+/// `TextScaleFactorChanged`, `AdvancedEffectsEnabledChanged` and
+/// `AutoHideScrollBarsChanged`, and runs a
 /// `GetMessageW`/`DispatchMessageW` message pump. The callback fires on the
 /// background thread, once per burst of events, 300ms after the last of them
 /// and at the latest 2000ms after the first ([`super::burst_wait`]; a thread
 /// timer the pump receives), whenever the system colours change
 /// (e.g. the user switches between light and dark mode or picks an accent
-/// colour), or the text scale, the animations setting or the transparency
-/// effects setting does.
+/// colour), or the text scale, the transparency effects setting or the hiding
+/// of scroll bars does.
 ///
-/// `AnimationsEnabledChanged` (Windows 10 2004 and later),
-/// `AdvancedEffectsEnabledChanged` (Windows 10 1703 and later) and
-/// `AccessibilitySettings::HighContrastChanged` are subscribed where Windows
-/// accepts them, and the watcher starts without those it refuses. Outside UWP
-/// `HighContrastChanged` "never fires", as it relies on the `CoreWindow` a
-/// Win32 process does not have (Windows App SDK,
-/// <https://github.com/microsoft/WindowsAppSDK/blob/main/specs/themes/ThemeSettings.md>),
-/// and GitHub's `windows-latest` image refuses its registration with
-/// "Element not found" (0x80070490). A change of high contrast is announced
-/// to top-level windows only, which the watcher has none of: the Windows App
-/// SDK's replacement, `ThemeSettings`, listens for `WM_THEMECHANGED` on a
-/// top-level window the application passes it (`CreateForWindowId`), and .NET's
-/// `SystemEvents` creates a top-level window of its own for it (the same spec,
-/// "Why does this API require a WindowId?" and "Similar APIs").
+/// Every event but the first two is subscribed where Windows accepts it
+/// (`AdvancedEffectsEnabledChanged` is Windows 10 1703's), and the watcher
+/// starts without those it refuses, each named in the subscription's
+/// [`diagnostics`](super::ThemeSubscription::diagnostics). That
+/// `AutoHideScrollBarsChanged` comes in an unpackaged process is not verified
+/// (`tests/windows_settings.rs`), so the setting is one of
+/// [`UnwatchedSettings`](super::UnwatchedSettings)' too. Two more are
+/// subscribed that an unpackaged process does not get, their refusal no
+/// diagnostic as nothing is lost by it:
+///
+/// - `AnimationsEnabledChanged` (Windows 10 2004 and later): the switch
+///   turned, it did not come on either image measured, while Windows announced
+///   the change to top-level windows (row W-100 of the 0.8.3 facts'
+///   `measured/windows-rows.md`). The switch is one of
+///   [`UnwatchedSettings`](super::UnwatchedSettings)'.
+/// - `AccessibilitySettings::HighContrastChanged`: outside UWP it "never
+///   fires", as it relies on the `CoreWindow` a Win32 process does not have
+///   (Windows App SDK,
+///   <https://github.com/microsoft/WindowsAppSDK/blob/main/specs/themes/ThemeSettings.md>),
+///   and GitHub's `windows-latest` image refuses its registration with
+///   "Element not found" (0x80070490). High contrast reaches the callback
+///   nevertheless, 0.6 to 1.5 s after the switch (W-100), by
+///   `ColorValuesChanged` as far as can be told: a contrast theme changes the
+///   system's colours.
 ///
 /// Returns once the thread has its message queue and the subscriptions are
 /// in place, or with `Error::ReaderFailed` when COM, `UISettings`,
@@ -131,9 +165,14 @@ pub(crate) fn watch_windows(
 ) -> crate::Result<super::ThemeSubscription> {
     let (shutdown_tx, _shutdown_rx) = mpsc::channel::<()>();
 
-    // Channel for the background thread to send back its OS thread ID, or
-    // the setup step that failed.
-    let (ready_tx, ready_rx) = mpsc::channel::<crate::Result<u32>>();
+    // Channel for the background thread to send back its OS thread ID and the
+    // events Windows refused, or the setup step that failed.
+    let (ready_tx, ready_rx) = mpsc::channel::<crate::Result<(u32, Vec<crate::DiagnosticEntry>)>>();
+
+    // Set before WM_QUIT is posted, and read after each message: a full queue
+    // refuses the WM_QUIT, but then messages wait that wake the pump.
+    let stopped = Arc::new(AtomicBool::new(false));
+    let stop = Arc::clone(&stopped);
 
     let thread = std::thread::spawn(move || {
         let setup_failed = |step: &str, err: ::windows::core::Error| crate::Error::ReaderFailed {
@@ -201,6 +240,13 @@ pub(crate) fn watch_windows(
                 Ok(())
             },
         );
+        let scroll_bars_handler = TypedEventHandler::new(
+            move |_: Ref<'_, UISettings>,
+                  _: Ref<'_, UISettingsAutoHideScrollBarsChangedEventArgs>| {
+                post_theme_changed(thread_id);
+                Ok(())
+            },
+        );
 
         let color_token = match settings.ColorValuesChanged(&color_handler) {
             Ok(t) => t,
@@ -217,31 +263,30 @@ pub(crate) fn watch_windows(
                 return;
             }
         };
-        // Outside UWP the event "never fires": it relies on the `CoreWindow`
-        // to handle `WM_THEMECHANGED`, and a Win32 process has none (Windows
-        // App SDK, `specs/themes/ThemeSettings.md`). On GitHub's
-        // `windows-latest` image the registration fails with "Element not
-        // found" (0x80070490). Subscribed where Windows accepts it, and the
-        // watcher starts without it; high contrast counts as not watched
-        // (`windows.rs`, "Sources not watched").
+        // Neither of the next two fires in an unpackaged process (this
+        // function's documentation); Windows refuses the first on GitHub's
+        // `windows-latest` image, and before 10 2004 lacks the second
+        // (`IUISettings6`).
         let high_contrast_token = accessibility
             .as_ref()
             .and_then(|a| a.HighContrastChanged(&high_contrast_handler).ok());
-        // For `SPI_GETCLIENTAREAANIMATION`: no Microsoft page says
-        // `UISettings.AnimationsEnabled` is the same setting, but the two read
-        // the same on the three Windows probe images (`docs/platform-facts.md`,
-        // `reduce_motion`; probe.toml:682, :745 of the 2026-10-11 run), an
-        // agreement, not a documented identity. Windows before 10 2004 lacks
-        // the event (`IUISettings6`); the watcher then does without it, as the
-        // other sources are still watched.
         let animations_token = settings.AnimationsEnabledChanged(&animations_handler).ok();
         // Windows before 10 1703 lacks the event (`IUISettings4`), and the
         // property with it.
-        let advanced_effects_token = settings
-            .AdvancedEffectsEnabledChanged(&advanced_effects_handler)
-            .ok();
+        let mut refused = Vec::new();
+        let advanced_effects_token = token_or_entry(
+            settings.AdvancedEffectsEnabledChanged(&advanced_effects_handler),
+            ADVANCED_EFFECTS_ENABLED_CHANGED,
+            &mut refused,
+        );
+        // `IUISettings5`, as the property.
+        let scroll_bars_token = token_or_entry(
+            settings.AutoHideScrollBarsChanged(&scroll_bars_handler),
+            AUTO_HIDE_SCROLL_BARS_CHANGED,
+            &mut refused,
+        );
 
-        if ready_tx.send(Ok(thread_id)).is_ok() {
+        if ready_tx.send(Ok((thread_id, refused))).is_ok() {
             // The thread timer of the pending burst, 0 for none.
             let mut timer: usize = 0;
             // When the pending burst's first event arrived; `None` for none.
@@ -250,7 +295,8 @@ pub(crate) fn watch_windows(
             // arrives. When WM_QUIT is posted (via PostThreadMessageW from
             // the shutdown closure), GetMessageW returns FALSE (0), breaking
             // the loop; it returns -1 on an error, which ends the loop too
-            // instead of spinning on it.
+            // instead of spinning on it. `stopped` ends it where WM_QUIT
+            // could not be posted.
             // SAFETY: GetMessageW and DispatchMessageW are standard Win32
             // message pump functions. We pass None for HWND (thread
             // messages), 0 for filter range (all messages). SetTimer and
@@ -258,7 +304,7 @@ pub(crate) fn watch_windows(
             // this thread, whose WM_TIMER comes with no window and its ID in
             // `wParam` (https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-settimer).
             unsafe {
-                while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
+                while GetMessageW(&mut msg, None, 0, 0).0 > 0 && !stopped.load(Ordering::SeqCst) {
                     let thread_message = msg.hwnd.is_invalid();
                     if thread_message && msg.message == WM_THEME_CHANGED {
                         // Restart the window: the callback fires once, after
@@ -318,11 +364,14 @@ pub(crate) fn watch_windows(
         if let Some(token) = advanced_effects_token {
             let _ = settings.RemoveAdvancedEffectsEnabledChanged(token);
         }
+        if let Some(token) = scroll_bars_token {
+            let _ = settings.RemoveAutoHideScrollBarsChanged(token);
+        }
     });
 
     // Receive the thread ID, or the setup error, from the background thread.
-    let thread_id = match ready_rx.recv() {
-        Ok(Ok(thread_id)) => thread_id,
+    let (thread_id, refused) = match ready_rx.recv() {
+        Ok(Ok(ready)) => ready,
         Ok(Err(err)) => {
             let _ = thread.join();
             return Err(err);
@@ -339,6 +388,7 @@ pub(crate) fn watch_windows(
     // Build the platform shutdown closure: posts WM_QUIT to the watcher
     // thread's message queue, causing GetMessageW to return FALSE.
     let platform_shutdown = Box::new(move || {
+        stop.store(true, Ordering::SeqCst);
         // SAFETY: PostThreadMessageW is safe to call from any thread. The
         // thread has its message queue and runs the pump until this WM_QUIT
         // arrives, and we call this before joining the thread.
@@ -347,9 +397,8 @@ pub(crate) fn watch_windows(
         }
     });
 
-    Ok(super::ThemeSubscription::new(
-        shutdown_tx,
-        thread,
-        Some(platform_shutdown),
-    ))
+    Ok(
+        super::ThemeSubscription::new(shutdown_tx, thread, Some(platform_shutdown))
+            .with_diagnostics(refused),
+    )
 }
