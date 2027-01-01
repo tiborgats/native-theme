@@ -53097,7 +53097,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "typography.composition_underline"
-value = "unstated"
+value = { kind = "none", color = "unstated", thickness = "unstated" }
 source = "gnome.md E70: measured/gnome-rows.md GN-75: the session's input method draws its text plain"
 
 [[entry]]
@@ -53106,7 +53106,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "typography.composition_underline"
-value = "unstated"
+value = { kind = "none", color = "unstated", thickness = "unstated" }
 source = "gnome.md E70: measured/gnome-rows.md GN-75: the session's input method draws its text plain"
 
 [[entry]]

@@ -2840,7 +2840,13 @@ fn typography(c: &SchemeColors, system: Option<&SystemOverrides>, text_scale: f3
         fallbacks: Arc::from([]),
         emoji_family: None,
         rendering: TextRendering::default(),
-        composition_underline: None,
+        // gnome.md E70; gnome-rows.md GN-75 (measured): the session's input method draws its text
+        // plain
+        composition_underline: Some(TextDecoration {
+            kind: DecorationKind::None,
+            color: None,
+            thickness: None,
+        }),
         // gnome.md E26; gnome-rows.md GN-35 (measured): shown while Alt is held, a tap shows none
         mnemonic_underline: Some(MnemonicUnderline::WhileAltHeld),
         font_dpi: dpi,

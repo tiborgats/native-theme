@@ -506,6 +506,16 @@ fn the_marks_are_the_fitted_ones() {
     );
 }
 
+/// Text an input method is composing has no line, and the preset says so (gnome.md E70; GN-75):
+/// unstated, a connector kept its toolkit's own underline.
+#[test]
+fn text_being_composed_is_plain() {
+    for theme in both_schemes() {
+        let line = theme.typography.composition_underline;
+        assert_eq!(line.map(|line| line.kind), Some(DecorationKind::None));
+    }
+}
+
 /// GNOME's keys and presses are GTK's own widgets' (gnome.md E35), and a dialog and a calendar
 /// state none; with the gaps, the bar's text and the document's blocks (GN-83.2, GN-83.13,
 /// GN-83.16, GN-44). Unstated, a connector kept its own toolkit's.
