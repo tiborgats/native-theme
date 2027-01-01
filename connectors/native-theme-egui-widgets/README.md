@@ -831,7 +831,10 @@ egui_extras' own `TableBuilder::striped`.
   key between drops it (windows.md E144). egui does not tell the keypad's minus from the
   other one (egui-winit 0.38.1, `key_from_key_code`), so either unchecks a focused check
   box; its plus it tells, and that one alone checks. Not read, and chosen here: a group of
-  radio buttons with none chosen has its Tab stop at the first. The focus a press gives
+  radio buttons with none chosen has its Tab stop at the first. Radio buttons outside any
+  `RadioButton::group` have egui's own arrows, which move the focus to the nearest widget that
+  way, of whatever kind, and choose nothing: WinUI's go round among the buttons of one parent or
+  `GroupName`, which egui does not know. The focus a press gives
   shows a ring where the theme states one for any focus, and none where it states one for
   the keyboard's, as windows-11 does.
 - Where it states `ns_button`, which key works a focused control, and whether at its press or
@@ -843,8 +846,8 @@ egui_extras' own `TableBuilder::striped`.
   which the application adds, take it still, and so does an expander where the theme states
   none of `expander.arrow_side`, `arrow_gap`, `content_indent`, `frame_enabled` and a box
   round its arrow.
-- A slider under `ns_slider` has egui's own Up and Down, Home and End, and press on its groove,
-  none of which was measured. One under `gtk_scale` lacks the slower drag of a knob held still
+- A slider under `ns_slider` has egui's own Left, Up and Down, Home and End, and press on its
+  groove, none of which was measured. One under `gtk_scale` lacks the slower drag of a knob held still
   for over a second, of which GN-93.3 measured no rule, and a touchpad's scrolling over it goes to
   the view round it; an upright one has its least value at the bottom, as every slider of this
   crate, where GTK's has it at the top.
