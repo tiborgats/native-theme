@@ -162,6 +162,7 @@ impl ComboBox {
             }
             let modifier = self.popup_style.or_else(|| {
                 native_theme_egui::role_modifier(ui, list_role(r), RoleVariant::Normal)
+                    .map(|list| scope::with_stated_edge_fade(ui.ctx(), list))
             });
             let list_style = modifier.as_ref().map(|modifier| {
                 let mut style = (*ctx.global_style()).clone();
@@ -191,7 +192,6 @@ impl ComboBox {
             let clicked = list.show(|ui| {
                 register_popup(ui, Role::ComboBoxList);
                 let list = |ui: &mut egui::Ui, area: egui::ScrollArea| {
-                    scope::stated_edge_fade(ui);
                     ui.native_scroll(area, true, |ui| {
                         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                         rows(ui, &items, chosen, qt)
