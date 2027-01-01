@@ -2589,6 +2589,28 @@ mod t6_fonts {
         Ok(())
     }
 
+    /// An expander's title in the body's face stays in it under a theme whose button label has a
+    /// face of its own, though the title is written in the same `TextStyle::Button` slot: without
+    /// its chain it was lettered in the button's.
+    #[test]
+    fn an_expander_title_in_the_bodys_face_is_not_drawn_in_the_buttons()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let patch = "[[widgets.button.rules]]\nstates = []\nlabel.family = \"Hack\"\n";
+        let themes = breeze_with(patch)?;
+        let (ctx, atlas) = installed(&themes, plan_with_hack(&themes[0])?)?;
+        let scheme = atlas.scheme(egui::Theme::Light);
+        let slot = |style: &egui::Style| style.text_styles.get(&TextStyle::Button).cloned();
+        let button = slot(&scheme.base).ok_or("a Button slot")?;
+        assert!(
+            draws_as_hack(&ctx, &button),
+            "the button's label: {button:?}"
+        );
+        let title = slot(scheme.cell(Role::Expander, RoleVariant::Normal)).ok_or("a title")?;
+        assert_eq!(title.family, FontFamily::Proportional);
+        assert!(!draws_as_hack(&ctx, &title), "the title: {title:?}");
+        Ok(())
+    }
+
     /// T6 (f), E2, backlog 5654:a dark theme whose body is of another family than the light one's is
     /// drawn in it.
     #[test]
