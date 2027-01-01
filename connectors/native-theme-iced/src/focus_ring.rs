@@ -80,6 +80,7 @@ pub struct RingLook {
 
 /// A side of a field's part.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(feature = "widgets"), allow(dead_code))]
 pub(crate) enum Side {
     Left,
     Right,
