@@ -15,7 +15,8 @@ use crate::plugin::is_modifier;
 /// The times a caret's blink counts from, in egui's seconds (`InputState::time`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct BlinkTimes {
-    /// When the blink last started, shown: its phase and its fades count from here.
+    /// When the blink last started, shown: its phase and its fades count from here. Ahead of now
+    /// where a key started it, the caret shown until then ([`CaretBlink::after_key`]).
     pub(crate) started: f64,
     /// What last kept it going: its time-out counts from here.
     pub(crate) kept: f64,
@@ -48,15 +49,26 @@ struct Happened {
     changed: bool,
     /// The pointer held on the field.
     pointer: bool,
+    /// An arrow key's press.
+    arrow: bool,
+    /// A press of the pointer on the field, in this pass alone, let go in it or not.
+    click: bool,
+    /// A change of the selection.
+    moved: bool,
 }
 
 impl BlinkTimes {
     /// The times of a caret that answers the keys as `typing` says, after `what` happened at
     /// `now`, of the blink `blink`. `None` is egui's own caret.
     ///
-    /// Under [`CaretTyping::Unaffected`] a key puts the time-out off and leaves the phase, and
-    /// starts the blink again, shown, once the time-out has ended it: GTK's entry blinks through
-    /// keys that come after it (gnome-rows.md GN-74).
+    /// Under [`CaretTyping::Unaffected`] a letter leaves the phase and the time-out as they are,
+    /// and starts the blink again once the time-out has ended it, as a press of the pointer does.
+    /// An arrow starts it again whenever it comes, as every key does under
+    /// [`CaretTyping::RestartsAtPress`], and the caret is then shown until a whole cycle less a
+    /// fade after the key ([`CaretBlink::after_key`]). Under both a press of the pointer leaves the
+    /// phase and puts the time-out off; once that has ended the blink one starts it again where it
+    /// moves the caret, in a text area at the caret's own place too (gnome-rows.md GN-74, GN-86.5
+    /// to GN-86.7).
     fn answered(
         self,
         typing: Option<CaretTyping>,
@@ -68,21 +80,37 @@ impl BlinkTimes {
             started: now,
             kept: now,
         };
+        let by_key = Self {
+            started: blink.after_key(now),
+            kept: now,
+        };
         let typed = what.pressed || what.changed;
+        let keyed = what.pressed || (what.changed && !what.pointer && !what.click);
+        let ended = blink.ended(now - self.kept);
         match typing {
+            Some(CaretTyping::Unaffected) if what.arrow => by_key,
+            Some(CaretTyping::Unaffected) if keyed && ended => again,
+            Some(CaretTyping::RestartsAtPress) if keyed => by_key,
+            Some(CaretTyping::Unaffected | CaretTyping::RestartsAtPress) if what.click => {
+                let area = typing == Some(CaretTyping::RestartsAtPress);
+                match ended {
+                    false => Self { kept: now, ..self },
+                    true if what.moved || area => again,
+                    true => self,
+                }
+            }
             Some(CaretTyping::SolidUntilRelease) if typed || what.released => again,
-            Some(CaretTyping::ShownAtPress | CaretTyping::Unaffected) if what.pointer => again,
+            Some(CaretTyping::ShownAtPress) if what.pointer => again,
             // shown until the blink's next turn, where it hides
             Some(CaretTyping::ShownAtPress) if typed => Self {
                 started: blink.shown_by(now, self.started),
                 kept: now,
             },
-            Some(CaretTyping::Unaffected) if typed && blink.ended(now - self.kept) => again,
-            Some(CaretTyping::Unaffected) if typed => Self { kept: now, ..self },
             Some(
                 CaretTyping::SolidUntilRelease
                 | CaretTyping::ShownAtPress
-                | CaretTyping::Unaffected,
+                | CaretTyping::Unaffected
+                | CaretTyping::RestartsAtPress,
             ) => self,
             _ if what.changed => again,
             _ => self,
@@ -192,7 +220,7 @@ pub(crate) fn keep_clock(
     let (key, pass) = (clock_key_of(ctx.viewport_id()), ctx.cumulative_pass_nr());
     let range = egui::TextEdit::load_state(ctx, field).and_then(|s| s.cursor.char_range());
     let rect = ctx.viewport(|v| v.this_pass.widgets.get(field).map(|w| w.interact_rect));
-    let (now, modifiers, pressed, released, pointer, deleted) = ctx.input(|i| {
+    let (now, modifiers, pressed, released, pointer, deleted, arrow, click) = ctx.input(|i| {
         let key = |down: bool| {
             i.events.iter().any(|event| {
                 matches!(event, egui::Event::Key { key, pressed, .. }
@@ -206,7 +234,32 @@ pub(crate) fn keep_clock(
                 .is_some_and(|(at, rect)| rect.contains(at));
         // a deletion after the cursor leaves it where it was
         let deleted = i.key_pressed(egui::Key::Delete);
-        (i.time, i.modifiers, key(true), key(false), held, deleted)
+        let arrow = [
+            egui::Key::ArrowLeft,
+            egui::Key::ArrowRight,
+            egui::Key::ArrowUp,
+            egui::Key::ArrowDown,
+        ]
+        .into_iter()
+        .any(|arrow| {
+            i.events.iter().any(
+                |event| matches!(event, egui::Event::Key { key, pressed: true, .. } if *key == arrow),
+            )
+        });
+        let click = i.events.iter().any(|event| {
+            matches!(event, egui::Event::PointerButton { pos, pressed: true, .. }
+                if rect.is_some_and(|rect| rect.contains(*pos)))
+        });
+        (
+            i.time,
+            i.modifiers,
+            key(true),
+            key(false),
+            held,
+            deleted,
+            arrow,
+            click,
+        )
     });
     let last = ctx
         .data(|d| d.get_temp::<Clock>(key))
@@ -215,6 +268,7 @@ pub(crate) fn keep_clock(
         started: now,
         kept: now,
     };
+    let ends = |range: CCursorRange| (range.primary.index, range.secondary.index);
     let times = last.map_or(new, |last| {
         let was = last.modifiers;
         let what = Happened {
@@ -226,6 +280,9 @@ pub(crate) fn keep_clock(
                 || (was.mac_cmd && !modifiers.mac_cmd),
             changed: last.range != range || pointer || deleted,
             pointer,
+            arrow,
+            click,
+            moved: last.range.map(ends) != range.map(ends),
         };
         last.times.answered(typing, what, now, blink)
     });

@@ -4705,6 +4705,70 @@ verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; the current row pressed (the 0.8.3 spec's E3)"
 sinks   = [{ path = "visuals.widgets.active.bg_stroke.width", scope = "combo_box.list" }]
 
+["combo_box.item(NONE).margin.bottom"]
+verdict = "derived"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; an open list's row's margin on its bottom side, with its padding there from the row's outer edge to its text, by the pair rule"
+sinks   = [
+  { path = "spacing.button_padding.y", scope = "combo_box.list", when = "combo_box.row_padding is unstated (mapping::build::combo_box_list)" },
+  { path = "spacing.interact_size.y", scope = "combo_box.list", when = "combo_box.row_padding is unstated: a row as tall as its padding and its Body text (style::roles::list_row)" },
+  { path = "spacing.combo_height", scope = "combo_box", when = "combo_box.max_rows is stated and combo_box.row_padding is not (style::roles::list_row)" },
+]
+
+["combo_box.item(NONE).margin.left"]
+verdict = "derived"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; an open list's row's margin on its left side, with its padding there from the row's outer edge to its text, by the pair rule"
+sinks   = [
+  { path = "spacing.button_padding.x", scope = "combo_box.list", when = "combo_box.row_padding is unstated (mapping::build::combo_box_list)" },
+]
+
+["combo_box.item(NONE).margin.right"]
+verdict = "derived"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; an open list's row's margin on its right side, with its padding there from the row's outer edge to its text, by the pair rule"
+sinks   = [
+  { path = "spacing.button_padding.x", scope = "combo_box.list", when = "combo_box.row_padding is unstated (mapping::build::combo_box_list)" },
+]
+
+["combo_box.item(NONE).margin.top"]
+verdict = "derived"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; an open list's row's margin on its top side, with its padding there from the row's outer edge to its text, by the pair rule"
+sinks   = [
+  { path = "spacing.button_padding.y", scope = "combo_box.list", when = "combo_box.row_padding is unstated (mapping::build::combo_box_list)" },
+  { path = "spacing.interact_size.y", scope = "combo_box.list", when = "combo_box.row_padding is unstated: a row as tall as its padding and its Body text (style::roles::list_row)" },
+  { path = "spacing.combo_height", scope = "combo_box", when = "combo_box.max_rows is stated and combo_box.row_padding is not (style::roles::list_row)" },
+]
+
+["combo_box.item(NONE).padding.bottom"]
+verdict = "derived"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; an open list's row's padding on its bottom side, with its margin there from the row's outer edge to its text, by the pair rule"
+sinks   = [
+  { path = "spacing.button_padding.y", scope = "combo_box.list", when = "combo_box.row_padding is unstated (mapping::build::combo_box_list)" },
+  { path = "spacing.interact_size.y", scope = "combo_box.list", when = "combo_box.row_padding is unstated: a row as tall as its padding and its Body text (style::roles::list_row)" },
+  { path = "spacing.combo_height", scope = "combo_box", when = "combo_box.max_rows is stated and combo_box.row_padding is not (style::roles::list_row)" },
+]
+
+["combo_box.item(NONE).padding.left"]
+verdict = "derived"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; an open list's row's padding on its left side, with its margin there from the row's outer edge to its text, by the pair rule"
+sinks   = [
+  { path = "spacing.button_padding.x", scope = "combo_box.list", when = "combo_box.row_padding is unstated (mapping::build::combo_box_list)" },
+]
+
+["combo_box.item(NONE).padding.right"]
+verdict = "derived"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; an open list's row's padding on its right side, with its margin there from the row's outer edge to its text, by the pair rule"
+sinks   = [
+  { path = "spacing.button_padding.x", scope = "combo_box.list", when = "combo_box.row_padding is unstated (mapping::build::combo_box_list)" },
+]
+
+["combo_box.item(NONE).padding.top"]
+verdict = "derived"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; an open list's row's padding on its top side, with its margin there from the row's outer edge to its text, by the pair rule"
+sinks   = [
+  { path = "spacing.button_padding.y", scope = "combo_box.list", when = "combo_box.row_padding is unstated (mapping::build::combo_box_list)" },
+  { path = "spacing.interact_size.y", scope = "combo_box.list", when = "combo_box.row_padding is unstated: a row as tall as its padding and its Body text (style::roles::list_row)" },
+  { path = "spacing.combo_height", scope = "combo_box", when = "combo_box.max_rows is stated and combo_box.row_padding is not (style::roles::list_row)" },
+]
+
 ["combo_box.item_check(NONE).color"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no mark; the chosen row's, at the row's state; unstated, the row's text's colour"
@@ -4854,7 +4918,7 @@ probe   = 4
 
 ["combo_box.row_padding.bottom"]
 verdict = "derived"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; from a row's outer edge to its text (kde-more.md K132), into button_padding by the pair rule, list.row(NONE)'s padding where unstated (the 0.8.3 spec's E3)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; from a row's outer edge to its text (kde-more.md K132), into button_padding by the pair rule, where unstated the margin and padding combo_box.item(NONE) states, else list.row(NONE)'s padding (the 0.8.3 spec's E3)"
 sinks   = [
   { path = "spacing.button_padding.y", scope = "combo_box.list" },
   { path = "spacing.interact_size.y", scope = "combo_box.list" },
@@ -5574,9 +5638,9 @@ verdict = "scoped"
 note    = "a table's cells take the padding of the table's own rows, `list.row(NONE; variant=Table)`, which a theme may state apart from the plain list's, as kde-breeze does"
 sinks   = [
   { path = "visuals.table.cell_margin.bottom", scope = "list" },
-  { path = "spacing.button_padding.y", scope = "combo_box.list", when = "combo_box.row_padding is unstated (mapping::build::combo_box_list), by the pair rule" },
-  { path = "spacing.interact_size.y", scope = "combo_box.list", when = "combo_box.row_padding is unstated: a row as tall as its padding and its Body text (style::roles::list_row)" },
-  { path = "spacing.combo_height", scope = "combo_box", when = "combo_box.max_rows is stated and combo_box.row_padding is not (style::roles::list_row)" },
+  { path = "spacing.button_padding.y", scope = "combo_box.list", when = "neither combo_box.row_padding nor combo_box.item(NONE)'s margin or padding is stated (mapping::build::combo_box_list), by the pair rule" },
+  { path = "spacing.interact_size.y", scope = "combo_box.list", when = "neither combo_box.row_padding nor combo_box.item(NONE)'s margin or padding is stated: a row as tall as its padding and its Body text (style::roles::list_row)" },
+  { path = "spacing.combo_height", scope = "combo_box", when = "combo_box.max_rows is stated and neither combo_box.row_padding nor combo_box.item(NONE)'s margin or padding is (style::roles::list_row)" },
 ]
 
 ["list.row(NONE).padding.left"]
@@ -5585,7 +5649,7 @@ verdict = "scoped"
 note    = "a table's cells take the padding of the table's own rows, `list.row(NONE; variant=Table)`, which a theme may state apart from the plain list's, as kde-breeze does"
 sinks   = [
   { path = "visuals.table.cell_margin.left", scope = "list" },
-  { path = "spacing.button_padding.x", scope = "combo_box.list", when = "combo_box.row_padding is unstated (mapping::build::combo_box_list), by the pair rule" },
+  { path = "spacing.button_padding.x", scope = "combo_box.list", when = "neither combo_box.row_padding nor combo_box.item(NONE)'s margin or padding is stated (mapping::build::combo_box_list), by the pair rule" },
 ]
 
 ["list.row(NONE).padding.right"]
@@ -5594,7 +5658,7 @@ verdict = "scoped"
 note    = "a table's cells take the padding of the table's own rows, `list.row(NONE; variant=Table)`, which a theme may state apart from the plain list's, as kde-breeze does"
 sinks   = [
   { path = "visuals.table.cell_margin.right", scope = "list" },
-  { path = "spacing.button_padding.x", scope = "combo_box.list", when = "combo_box.row_padding is unstated (mapping::build::combo_box_list), by the pair rule" },
+  { path = "spacing.button_padding.x", scope = "combo_box.list", when = "neither combo_box.row_padding nor combo_box.item(NONE)'s margin or padding is stated (mapping::build::combo_box_list), by the pair rule" },
 ]
 
 ["list.row(NONE).padding.top"]
@@ -5603,9 +5667,9 @@ verdict = "scoped"
 note    = "a table's cells take the padding of the table's own rows, `list.row(NONE; variant=Table)`, which a theme may state apart from the plain list's, as kde-breeze does"
 sinks   = [
   { path = "visuals.table.cell_margin.top", scope = "list" },
-  { path = "spacing.button_padding.y", scope = "combo_box.list", when = "combo_box.row_padding is unstated (mapping::build::combo_box_list), by the pair rule" },
-  { path = "spacing.interact_size.y", scope = "combo_box.list", when = "combo_box.row_padding is unstated: a row as tall as its padding and its Body text (style::roles::list_row)" },
-  { path = "spacing.combo_height", scope = "combo_box", when = "combo_box.max_rows is stated and combo_box.row_padding is not (style::roles::list_row)" },
+  { path = "spacing.button_padding.y", scope = "combo_box.list", when = "neither combo_box.row_padding nor combo_box.item(NONE)'s margin or padding is stated (mapping::build::combo_box_list), by the pair rule" },
+  { path = "spacing.interact_size.y", scope = "combo_box.list", when = "neither combo_box.row_padding nor combo_box.item(NONE)'s margin or padding is stated: a row as tall as its padding and its Body text (style::roles::list_row)" },
+  { path = "spacing.combo_height", scope = "combo_box", when = "combo_box.max_rows is stated and neither combo_box.row_padding nor combo_box.item(NONE)'s margin or padding is (style::roles::list_row)" },
 ]
 
 ["list.row(NONE; alternate=true).fill"]

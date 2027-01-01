@@ -213,10 +213,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 519, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 527, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1171,
+        1179,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -538,7 +538,7 @@ fn verdict_totals_match_the_specification() {
         [29, 3, 52, 20],
         [8, 76, 53, 92],
         [15, 150, 46, 90],
-        [3, 86, 49, 80],
+        [3, 86, 57, 80],
         [5, 30, 29, 68],
         [0, 98, 39, 50],
     ];
@@ -1594,10 +1594,11 @@ const HOMES: &[&str] = &[
 /// thirteen small parts of its unit K1, unmappable widgets-crate: the bar beside a selected row,
 /// item or entry, a slider's dot, a dialog's button row, a drop-down's own chevron and its box, an
 /// expander's own arrow and its box, the lines between two segments, under the chosen one, between
-/// two tabs and along a tab bar; and the thirty-four of 0.8.4's unit B2: what shows a scroll bar, derived, and unmappable
-/// (widgets-crate) a dialog's own buttons, their row and its texts' place, a menu's and a
-/// drop-down row's mark, a drop-down's greatest height, a spinner's greatest size and its line's,
-/// and the margins a tab's and a segment's box is drawn by. Each row has no `leaf` and notes why.
+/// two tabs and along a tab bar; the margin and padding of a drop-down's row, derived; and the
+/// thirty-four of 0.8.4's unit B2: what shows a scroll bar, derived, and unmappable (widgets-crate)
+/// a dialog's own buttons, their row and its texts' place, a menu's and a drop-down row's mark, a
+/// drop-down's greatest height, a spinner's greatest size and its line's, and the margins a tab's
+/// and a segment's box is drawn by. Each row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
@@ -1820,6 +1821,14 @@ const MODEL_ONLY: &[&str] = &[
     "combo_box.item(HOVER|PRESSED).fill",
     "combo_box.item(HOVER|PRESSED).stroke.color",
     "combo_box.item(HOVER|PRESSED).stroke.width",
+    "combo_box.item(NONE).margin.bottom",
+    "combo_box.item(NONE).margin.left",
+    "combo_box.item(NONE).margin.right",
+    "combo_box.item(NONE).margin.top",
+    "combo_box.item(NONE).padding.bottom",
+    "combo_box.item(NONE).padding.left",
+    "combo_box.item(NONE).padding.right",
+    "combo_box.item(NONE).padding.top",
     "combo_box.item_label(SELECTED).color",
     "combo_box.list(NONE).corners",
     "combo_box.list(NONE).fill",

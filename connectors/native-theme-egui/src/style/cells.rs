@@ -109,8 +109,8 @@ pub(crate) struct ComboBoxListCell {
     pub pressed: RowLook,
     /// The chosen row's text: `combo_box.item_label(SELECTED)`'s colour where a rule states it.
     pub selection_text: Option<Rgba>,
-    /// From a row's outer edge to its text: `combo_box.row_padding`, else `list.row(NONE)`'s
-    /// padding, each side.
+    /// From a row's outer edge to its text: `combo_box.row_padding`, else the margin and padding
+    /// `combo_box.item(NONE)` states, else `list.row(NONE)`'s padding, each side.
     pub padding: Sides,
     /// `combo_box.max_rows`.
     pub max_rows: Option<u32>,

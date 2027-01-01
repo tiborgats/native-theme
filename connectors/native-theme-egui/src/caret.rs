@@ -85,6 +85,13 @@ impl CaretBlink {
         }
     }
 
+    /// Where the phase of a blink a key starts at `now` counts from: from the key its next fade is
+    /// a whole cycle less that fade away, the caret whole until then (GTK: 900 ms at a cycle of
+    /// 1200 and a fade of 300, gnome-rows.md GN-86.7).
+    pub(crate) fn after_key(&self, now: f64) -> f64 {
+        now + self.off
+    }
+
     /// The caret's opacity at `now` where its blink counts from `times`, and in how many seconds
     /// it changes next: 0 while it fades, `None` once the time-out stopped it.
     pub(crate) fn at(&self, now: f64, times: BlinkTimes) -> (f32, Option<f64>) {
@@ -93,9 +100,13 @@ impl CaretBlink {
             return (1.0, None);
         }
         let to_end = self.timeout.map(|timeout| timeout - quiet);
-        let phase = (now - times.started)
-            .max(0.0)
-            .rem_euclid(self.on + self.off);
+        let since = now - times.started;
+        // shown ahead of its start ([`CaretBlink::after_key`])
+        let phase = if since < 0.0 {
+            since
+        } else {
+            since.rem_euclid(self.on + self.off)
+        };
         let is_on = phase < self.on;
         let (left, half) = if is_on {
             (self.on - phase, self.on)

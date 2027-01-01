@@ -260,6 +260,27 @@ fn sides(part: &PartStyle, paths: [&'static str; 4]) -> Sides {
     }
 }
 
+/// A part's margin and padding together, each side where either is stated, with `paths`, the
+/// padding's homes; `None` where no side states one.
+fn outer_sides(part: &PartStyle, paths: [&'static str; 4]) -> Option<Sides> {
+    let margin = |bit: PartStated, v: f32| part.stated.contains(bit).then_some(v);
+    let m = &part.margin;
+    let [top, right, bottom, left] = padding_of(part);
+    let both = |margin: Option<f32>, padding: Option<f32>| {
+        margin.into_iter().chain(padding).reduce(|a, b| a + b)
+    };
+    let values = [
+        both(margin(PartStated::MARGIN_TOP, m.top), top),
+        both(margin(PartStated::MARGIN_RIGHT, m.right), right),
+        both(margin(PartStated::MARGIN_BOTTOM, m.bottom), bottom),
+        both(margin(PartStated::MARGIN_LEFT, m.left), left),
+    ];
+    values
+        .iter()
+        .any(Option::is_some)
+        .then_some(Sides { values, paths })
+}
+
 /// A part's padding above and below, each with its home, where stated.
 fn row_padding(part: &PartStyle, [top, bottom]: [&'static str; 2]) -> [Read<f32>; 2] {
     let [above, _, below, _] = padding_of(part);
@@ -950,7 +971,8 @@ const POPOVER_PANEL_HOMES: [&str; 8] = [
 /// frame, each property and side `menu.panel`'s, then `popover.panel`'s, where the list states
 /// none; the current row's look, `combo_box.item(HOVER)`, pressed `(HOVER|PRESSED)`, each
 /// property where a rule states it for the state (kde-more.md K132); the padding
-/// `combo_box.row_padding`, else `list.row(NONE)`'s, each side; and `combo_box.max_rows`.
+/// `combo_box.row_padding`, else the margin and padding `combo_box.item(NONE)` states, else
+/// `list.row(NONE)`'s, each side; and `combo_box.max_rows`.
 fn combo_box_list(r: &ResolvedTheme, notes: &mut Vec<Note>) -> ComboBoxListCell {
     use WidgetState as S;
     let cb = &r.combo_box;
@@ -1008,15 +1030,26 @@ fn combo_box_list(r: &ResolvedTheme, notes: &mut Vec<Note>) -> ComboBoxListCell 
                 "combo_box.row_padding.left",
             ],
         },
-        None => sides(
-            &r.list.row(S::NONE),
+        None => outer_sides(
+            &cb.item(S::NONE),
             [
-                "list.row(NONE).padding.top",
-                "list.row(NONE).padding.right",
-                "list.row(NONE).padding.bottom",
-                "list.row(NONE).padding.left",
+                "combo_box.item(NONE).padding.top",
+                "combo_box.item(NONE).padding.right",
+                "combo_box.item(NONE).padding.bottom",
+                "combo_box.item(NONE).padding.left",
             ],
-        ),
+        )
+        .unwrap_or_else(|| {
+            sides(
+                &r.list.row(S::NONE),
+                [
+                    "list.row(NONE).padding.top",
+                    "list.row(NONE).padding.right",
+                    "list.row(NONE).padding.bottom",
+                    "list.row(NONE).padding.left",
+                ],
+            )
+        }),
     };
     ComboBoxListCell {
         own,

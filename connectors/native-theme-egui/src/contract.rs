@@ -1167,12 +1167,22 @@ fn padded(c: &Combination, scope: Option<&str>) -> Result<[Option<f32>; 4], Stri
 }
 
 /// The padding of a row of the drop-down's open list, each side: `combo_box.row_padding` where
-/// stated, else `list.row(NONE)`'s (`mapping::build::combo_box_list`).
+/// stated, else `combo_box.item(NONE)`'s margin and padding where it states either, else
+/// `list.row(NONE)`'s (`mapping::build::combo_box_list`).
 fn list_padding(c: &Combination) -> Result<[Option<f32>; 4], String> {
-    match c.resolved.combo_box.row_padding {
-        Some(e) => Ok([Some(e.top), Some(e.right), Some(e.bottom), Some(e.left)]),
-        None => sides_at(c, "list.row(NONE)"),
+    if let Some(e) = c.resolved.combo_box.row_padding {
+        return Ok([Some(e.top), Some(e.right), Some(e.bottom), Some(e.left)]);
     }
+    let mut item = sides_at(c, "combo_box.item(NONE)")?;
+    for (at, side) in item.iter_mut().zip(["top", "right", "bottom", "left"]) {
+        if let Some(margin) = number_at(c, &format!("combo_box.item(NONE).margin.{side}"))? {
+            *at = Some(at.map_or(margin, |padding| margin + padding));
+        }
+    }
+    if item == [None; 4] {
+        return sides_at(c, "list.row(NONE)");
+    }
+    Ok(item)
 }
 
 /// The height of a row of the drop-down's open list (`style::roles::list_row`): its top and

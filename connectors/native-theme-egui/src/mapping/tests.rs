@@ -797,6 +797,33 @@ fn patched_light(
     atlas_of(&Theme::preset(preset).with_patch(ThemePatch::from_toml(patch)?))
 }
 
+/// A row of a drop-down's open list whose theme states no `combo_box.row_padding` is padded by the
+/// margin and the padding `combo_box.item(NONE)` states, 14 each side across and 3 and 7 above and
+/// below, 5 by the pair rule; one stated goes before them, and the list row's own padding is taken
+/// where the item states neither. Without the item's the list row's 20 is taken in the first case.
+#[test]
+fn a_drop_downs_row_takes_its_items_margin_and_padding() -> Result<(), Box<dyn std::error::Error>> {
+    let list = "[[widgets.list.rules]]\n\
+                row.padding = { top = 20.0, right = 20.0, bottom = 20.0, left = 20.0 }\n";
+    let item = "[[widgets.combo_box.rules]]\n\
+                item.margin = { top = 1.0, right = 3.0, bottom = 3.0, left = 5.0 }\n\
+                item.padding = { top = 2.0, right = 11.0, bottom = 4.0, left = 9.0 }\n";
+    let row = "[widgets.combo_box]\n\
+               row_padding = { top = 8.0, right = 8.0, bottom = 8.0, left = 8.0 }\n";
+    for (patch, want) in [
+        (format!("{list}{item}"), egui::vec2(14.0, 5.0)),
+        (format!("{row}{list}{item}"), egui::Vec2::splat(8.0)),
+        (list.to_owned(), egui::Vec2::splat(20.0)),
+    ] {
+        let atlas = patched_light(Preset::Ios13, &patch)?;
+        let cell = atlas
+            .scheme(egui::Theme::Light)
+            .cell(crate::Role::ComboBoxList, crate::RoleVariant::Normal);
+        assert_eq!(cell.spacing.button_padding, want, "{patch}");
+    }
+    Ok(())
+}
+
 /// The atlas `to_theme` builds from `theme`, light and dark.
 fn atlas_of(theme: &Theme) -> Result<crate::ThemeAtlas, Box<dyn std::error::Error>> {
     let [light, light_inactive, dark, dark_inactive] = [
