@@ -1713,14 +1713,16 @@ let controls: Column<'_, Message> = column![
   where `dialog.default_button` states none (kde-breeze, K377), the first
   of the role it names (K374), else the one the application marks
   (`DialogButton::default_where_unstated`). In a column an accepting button
-  is uppermost and a rejecting one lowest. Each is drawn by
+  is uppermost and a rejecting one lowest, in one of three or more with
+  `dialog.button_stack_cancel_gap` over it where the theme states it. Each is drawn by
   `dialog_button_theme(r)`, the theme with what `dialog.button` states in the
   place of `button.body`'s; make the buttons of `Dialog::footer` with it. The
   title stands along the dialog as `dialog.text_align` states;
-  `dialog_text_align(r, has_body_text)` gives the same place for the content's own text and
+  `dialog_text_align(r, holds)` gives the same place for the content's own text and
   icon, which are the application's widgets. `StartWithBody` asks whether the dialog has a body text, or the check
-  box that keeps it from being shown again: the application says so, there and by `Dialog::has_body_text`; where it does
-  not, a dialog whose content takes no room has neither, and every other one has.
+  box that keeps it from being shown again, and `StartWithContent` how many lines that text has and whether the dialog
+  holds another control: the application says so in a `DialogHolds`, there and by `Dialog::holds`; where it does
+  not, a dialog whose content takes no room has none of them, and every other one has all.
 - `dialog_button_icon(r, accept)` — the icon of a dialog's accepting or
   cancelling button (`dialog-ok`, `dialog-cancel` of the icon theme) where
   `dialog.button_icons` states one; `Ok(None)` elsewhere, and

@@ -47,6 +47,9 @@ pub(super) struct Footer<'a, Message, Renderer> {
     narrow: Narrow,
     /// The buttons of a column from top to bottom, as indices.
     column: Vec<usize>,
+    /// The first of the column's buttons that cancels, where the dialog
+    /// knows which one does.
+    cancel: Option<usize>,
 }
 
 /// What the theme states of the buttons' row and of the column they stand
@@ -57,6 +60,9 @@ pub(super) struct Rules {
     pub(super) gap: f32,
     /// The room between two buttons of a column.
     pub(super) stack_gap: f32,
+    /// The room over the button that cancels in a column of three or more,
+    /// where stated.
+    pub(super) cancel_gap: Option<f32>,
     /// The most buttons of one row, where stated: more stand in a column.
     pub(super) most: Option<u32>,
 }
@@ -140,7 +146,14 @@ where
             rules,
             narrow,
             column,
+            cancel: None,
         }
+    }
+
+    /// This footer, whose button `cancel`, an index, is the first of its
+    /// column that cancels.
+    pub(super) fn cancelled_by(self, cancel: Option<usize>) -> Self {
+        Self { cancel, ..self }
     }
 
     /// Whether each child is a button: not a space that fills and only
@@ -228,6 +241,7 @@ where
         };
         let widths: Vec<_> = needs.iter().map(|need| need.map(|_| width)).collect();
         let mut nodes = self.as_wide(trees, renderer, &widths, room.height);
+        let cancel_gap = (self.rules.cancel_gap).filter(|_| needs.iter().flatten().count() > 2);
         let (mut top, mut is_first) = (0.0, true);
         for &at in &self.column {
             if widths.get(at).is_none_or(Option::is_none) {
@@ -235,7 +249,10 @@ where
             }
             if let Some(node) = nodes.get_mut(at) {
                 if !is_first {
-                    top += self.rules.stack_gap;
+                    top += match cancel_gap {
+                        Some(gap) if self.cancel == Some(at) => gap,
+                        _ => self.rules.stack_gap,
+                    };
                 }
                 is_first = false;
                 node.move_to_mut(Point::new(0.0, top));

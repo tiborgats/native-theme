@@ -15,6 +15,7 @@ fn laid(needs: &[f32], min_shares: u32) -> Result<Vec<[f32; 2]>, Box<dyn std::er
     let rules = Rules {
         gap: 8.0,
         stack_gap: 8.0,
+        cancel_gap: None,
         most: None,
     };
     let narrow = Narrow::Equal {

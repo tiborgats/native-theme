@@ -22672,7 +22672,8 @@ fn role_dialog<'a>(state: &'a State, window: Element<'a, Message>) -> Element<'a
         .body(r);
         // The body stands where `dialog.text_align` puts it: in the middle
         // of the dialog only as wide as its room.
-        let line = match native_theme_iced::widgets::dialog_text_align(r, true) {
+        let holds = stated_rows::ROLE_DIALOG_HOLDS;
+        let line = match native_theme_iced::widgets::dialog_text_align(r, holds) {
             Some(align @ iced::alignment::Horizontal::Center) => line.width(Fill).align_x(align),
             Some(align) => line.align_x(align),
             None => line,
@@ -22702,6 +22703,7 @@ fn role_dialog<'a>(state: &'a State, window: Element<'a, Message>) -> Element<'a
         Ok(dialog) => {
             let dialog = dialog
                 .title("Dialog")
+                .holds(stated_rows::ROLE_DIALOG_HOLDS)
                 .on_dismiss(Message::CloseRoleDialog)
                 .open(state.role_dialog);
             role_dialog_buttons_tagged(r, dialog.into())

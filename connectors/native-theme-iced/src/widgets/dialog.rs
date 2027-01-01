@@ -361,6 +361,7 @@ pub(crate) fn dialog_look(r: &ResolvedTheme) -> Mapped<DialogLook> {
         buttons: Rules {
             gap: d.button_gap,
             stack_gap: d.button_stack_gap.unwrap_or(d.button_gap),
+            cancel_gap: d.button_stack_cancel_gap,
             most: d.button_row_max,
         },
         text_align: d.text_align,
@@ -400,13 +401,29 @@ pub(super) fn title_half_up(r: &ResolvedTheme) -> bool {
     )
 }
 
+/// What a dialog holds under its title, by which the theme says where its
+/// title, its body text and its icon stand (`dialog.text_align`). An icon is
+/// none of it. The default is a dialog of its title alone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct DialogHolds {
+    /// The lines of its body text, as it is broken in the dialog; 0 without
+    /// one.
+    pub body_lines: u32,
+    /// Whether it holds the check box that keeps it from being shown again.
+    pub check_box: bool,
+    /// Whether it holds another control of the application's.
+    pub control: bool,
+}
+
 /// Whether `align` centres the title, body text and icon of a dialog that
-/// has a body text, or the check box that keeps it from being shown again,
-/// where `has_body_text`.
-fn centres_text(align: Option<DialogTextAlign>, has_body_text: bool) -> bool {
+/// holds `holds`.
+fn centres_text(align: Option<DialogTextAlign>, holds: DialogHolds) -> bool {
     match align {
         Some(DialogTextAlign::Center) => true,
-        Some(DialogTextAlign::StartWithBody) => !has_body_text,
+        Some(DialogTextAlign::StartWithBody) => holds.body_lines == 0 && !holds.check_box,
+        Some(DialogTextAlign::StartWithContent { body_lines }) => {
+            !holds.control && !holds.check_box && holds.body_lines < body_lines.max(1)
+        }
         _ => false,
     }
 }
@@ -414,20 +431,19 @@ fn centres_text(align: Option<DialogTextAlign>, has_body_text: bool) -> bool {
 /// Where a dialog's body text and its icon stand along the dialog
 /// (`dialog.text_align`), for `text(..).align_x(..)` of a text as wide as
 /// its room and for a container's `align_x`: `None` where the theme states
-/// none. `has_body_text` says whether the dialog has a body text under its
-/// title, or the check box that keeps it from being shown again, as
-/// [`Dialog::has_body_text`]; an icon or another control does not count. The
+/// none. `holds` says what the dialog holds under its title, as
+/// [`Dialog::holds`]. The
 /// start is the right side under a right-to-left theme. A [`Dialog`] puts
 /// its title there itself; its content is the application's widget, whose
 /// lines iced lets nothing outside it place.
 #[must_use]
 pub fn dialog_text_align(
     r: &ResolvedTheme,
-    has_body_text: bool,
+    holds: DialogHolds,
 ) -> Option<iced_core::alignment::Horizontal> {
     use iced_core::alignment::Horizontal;
     let align = r.dialog.text_align?;
-    Some(if centres_text(Some(align), has_body_text) {
+    Some(if centres_text(Some(align), holds) {
         Horizontal::Center
     } else if r.context.direction == Direction::Rtl {
         Horizontal::Right
@@ -574,10 +590,9 @@ pub struct Dialog<'a, Message, Renderer> {
     /// The theme of the close button still to be made, where it states one.
     close: Option<Box<ResolvedTheme>>,
     has_title: bool,
-    /// Whether the content is, or has, a body text or the check box that
-    /// keeps the dialog from being shown again ([`Dialog::has_body_text`]);
-    /// `None` where the application has not said.
-    has_body_text: Option<bool>,
+    /// What the content is ([`Dialog::holds`]); `None` where the application
+    /// has not said.
+    holds: Option<DialogHolds>,
     has_close: bool,
     has_footer: bool,
     id: Option<widget::Id>,
@@ -635,7 +650,7 @@ where
                 .color_maybe(text_color_of(&r.dialog.title)),
             close,
             has_title: false,
-            has_body_text: None,
+            holds: None,
             has_close: false,
             has_footer: false,
             id: None,
@@ -647,7 +662,7 @@ where
     /// The title, in `dialog.title` on one line, its end "…" where it is
     /// wider than the panel: at the header's leading end, or in the middle
     /// of the panel, clear of the close button, as `dialog.text_align`
-    /// states ([`Self::has_body_text`]).
+    /// states ([`Self::holds`]).
     #[must_use]
     pub fn title(mut self, title: impl Into<String>) -> Self {
         let [_, _, slot, _, _] = &mut self.parts;
@@ -656,19 +671,21 @@ where
         self
     }
 
-    /// Whether the content has a body text under the title, or the check box
-    /// that keeps the dialog from being shown again: where the theme states
-    /// `dialog.text_align` `StartWithBody` the title stands at the header's
-    /// leading end with one and in the middle without. An icon or another
-    /// control in the content is neither.
+    /// What the content is: where the theme states `dialog.text_align`
+    /// `StartWithBody` the title stands at the header's leading end with a
+    /// body text or the check box that keeps the dialog from being shown
+    /// again and in the middle without, and where it states
+    /// `StartWithContent` at the leading end with that check box, another
+    /// control or a body text of as many lines as it names, and in the middle
+    /// without.
     ///
-    /// Where the application does not say, any content counts as text, as
-    /// the dialog sees its size and not what it holds: one that takes no
-    /// room is none, every other one is. A dialog whose content is without a
-    /// text (an icon, a field) says `false`.
+    /// Where the application does not say, the content counts as all of
+    /// these, as the dialog sees its size and not what it holds: one that
+    /// takes no room is none of them. A dialog whose content is without a
+    /// text (an icon, a field), or holds a short one alone, says so.
     #[must_use]
-    pub fn has_body_text(mut self, has_body_text: bool) -> Self {
-        self.has_body_text = Some(has_body_text);
+    pub fn holds(mut self, holds: DialogHolds) -> Self {
+        self.holds = Some(holds);
         self
     }
 
@@ -699,20 +716,22 @@ where
         let buttons: Vec<Element<'a, Message, Theme, Renderer>> =
             buttons.into_iter().map(Into::into).collect();
         let column = (0..buttons.len()).collect();
-        self.footer_of(buttons, narrow, column)
+        self.footer_of(buttons, narrow, column, None)
     }
 
     /// [`Self::footer`], its buttons laid as `narrow` says, those of a
-    /// column in the order of `column`, indices into `buttons`.
+    /// column in the order of `column`, indices into `buttons`, `cancel` the
+    /// first of them that cancels.
     fn footer_of(
         mut self,
         buttons: Vec<Element<'a, Message, Theme, Renderer>>,
         narrow: Narrow,
         column: Vec<usize>,
+        cancel: Option<usize>,
     ) -> Self {
         let [_, _, _, slot, _] = &mut self.parts;
         let footer = Footer::new(buttons.into_iter(), self.look.buttons, narrow, column);
-        *slot = Element::new(footer);
+        *slot = Element::new(footer.cancelled_by(cancel));
         self.has_footer = true;
         self
     }
@@ -746,7 +765,9 @@ where
     ///
     /// Where the buttons stand in a column ([`Self::footer`]) an accepting
     /// one is uppermost, a rejecting one lowest and the others stand between
-    /// them in the application's order; Tab meets them from top to bottom.
+    /// them in the application's order, a column of three or more with
+    /// `dialog.button_stack_cancel_gap` over the rejecting one where the
+    /// theme states it; Tab meets them from top to bottom.
     /// What the theme states of `dialog.button` stands in the place of
     /// `button.body`'s on each ([`dialog_button_theme`]).
     ///
@@ -807,7 +828,9 @@ where
         let narrow = if has_own { own } else { standard };
         let mut column: Vec<usize> = (0..row.len()).collect();
         column.sort_by_key(|at| heights.get(*at).copied());
-        Ok(self.footer_of(row, narrow, column))
+        let cancels = |at: &usize| heights.get(*at).is_some_and(|(height, _)| *height == 2);
+        let cancel = column.iter().copied().find(cancels);
+        Ok(self.footer_of(row, narrow, column, cancel))
     }
 
     /// The message the close button beside the title sends, where the theme
@@ -1233,9 +1256,15 @@ where
             above.top + title_down(head - above.y() - part, odd_above, half_up)
         };
         let natural = self.natural.get();
-        let has_body_text =
-            (self.has_body_text).unwrap_or(natural.width > 0.0 && natural.height > 0.0);
-        let title_x = if centres_text(look.text_align, has_body_text) {
+        let holds = self.holds.unwrap_or_else(|| {
+            let any = natural.width > 0.0 && natural.height > 0.0;
+            DialogHolds {
+                body_lines: any.into(),
+                check_box: any,
+                control: any,
+            }
+        });
+        let title_x = if centres_text(look.text_align, holds) {
             let wide = title.size().width;
             let (before, after) = if look.rtl {
                 (above.left + beside, above.right)

@@ -103,8 +103,8 @@ pub fn calendar_days(r: &ResolvedTheme) -> String {
 }
 
 /// How a dialog's row shares its room among its buttons
-/// (`dialog.button_row_shares`, `button_row_max`, `button_stack_gap`) and
-/// whose look they have (`dialog.button`).
+/// (`dialog.button_row_shares`, `button_row_max`, `button_stack_gap`,
+/// `button_stack_cancel_gap`) and whose look they have (`dialog.button`).
 pub fn dialog_row(r: &ResolvedTheme) -> String {
     let d = &r.dialog;
     let silent = d.button.stated.is_empty()
@@ -122,10 +122,16 @@ pub fn dialog_row(r: &ResolvedTheme) -> String {
     let most = match d.button_row_max {
         Some(most) => format!(
             "a column where there are more than {most} (dialog.button_row_max){}",
-            match d.button_stack_gap {
-                Some(gap) => format!(", {} apart (dialog.button_stack_gap)", px(gap)),
-                None => String::new(),
-            }
+            [
+                (d.button_stack_gap, "apart (dialog.button_stack_gap)"),
+                (
+                    d.button_stack_cancel_gap,
+                    "over the one that cancels (dialog.button_stack_cancel_gap)",
+                ),
+            ]
+            .into_iter()
+            .filter_map(|(gap, says)| Some(format!(", {} {says}", px(gap?))))
+            .collect::<String>()
         ),
         None => "no count makes a column (dialog.button_row_max unstated)".to_owned(),
     };
@@ -141,10 +147,19 @@ fn side(align: Horizontal) -> &'static str {
     }
 }
 
-/// Where the title and the body text of a dialog with one stand
+/// What the page's dialog of roles holds: a body text alone, one sentence,
+/// which a dialog as narrow as macOS' alert breaks into some three lines.
+pub const ROLE_DIALOG_HOLDS: widgets::DialogHolds = widgets::DialogHolds {
+    body_lines: 3,
+    check_box: false,
+    control: false,
+};
+
+/// Where the title and the body text of the page's dialog of roles stand
 /// (`dialog.text_align`).
 pub fn dialog_text(r: &ResolvedTheme) -> String {
-    match (r.dialog.text_align, widgets::dialog_text_align(r, true)) {
+    let body = widgets::dialog_text_align(r, ROLE_DIALOG_HOLDS);
+    match (r.dialog.text_align, body) {
         (Some(align), Some(body)) => format!(
             "dialog.text_align {align:?}: the title by widgets::Dialog, the body {} \
              (widgets::dialog_text_align)",

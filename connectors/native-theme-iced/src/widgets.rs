@@ -115,7 +115,7 @@ pub use combo_box::ComboBox;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use dialog::dialog_look;
 pub use dialog::{
-    Dialog, DialogButton, dialog_button_icon, dialog_button_theme, dialog_text_align,
+    Dialog, DialogButton, DialogHolds, dialog_button_icon, dialog_button_theme, dialog_text_align,
 };
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use drop_down::drop_down_look;
