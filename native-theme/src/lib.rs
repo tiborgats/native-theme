@@ -292,7 +292,7 @@ pub(crate) use error::reader_names;
 pub use error::{Error, ErrorKind, Result};
 pub use geometry::{
     ComplexStroke, CornerCurve, CornerRadius, Corners, Cursor, Edges, ShadowLayer, Stroke,
-    StrokeAlign, StrokeSide, Transform,
+    StrokeAlign, StrokeSide, Transform, continuous_corner,
 };
 pub use icons::{IconSizes, IconThemeSpec};
 pub use layout::{

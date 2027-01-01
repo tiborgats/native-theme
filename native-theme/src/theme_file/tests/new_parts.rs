@@ -657,6 +657,28 @@ a_field_is_read_back! {
 }
 
 a_field_is_read_back! {
+    /// `list.selects_at_press`, a stated `false` included; the focus at a
+    /// press states none.
+    a_list_s_selection_at_a_press_is_read_back:
+    list.selects_at_press = false;
+    ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().list(ListPatch::new().selects_at_press(false)));
+    "[widgets.list]\nselects_at_press = false\n";
+    "[widgets.list]\ntakes_focus_at_press = false\n"
+}
+
+a_field_is_read_back! {
+    /// `sidebar.selects_at_press`, a stated `false` included; a list's states
+    /// none for the sidebar.
+    a_sidebar_s_selection_at_a_press_is_read_back:
+    sidebar.selects_at_press = false;
+    ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().sidebar(SidebarPatch::new().selects_at_press(false)));
+    "[widgets.sidebar]\nselects_at_press = false\n";
+    "[widgets.list]\nselects_at_press = false\n"
+}
+
+a_field_is_read_back! {
     /// `combo_box.item_icon_text_gap`; the list's gap states none.
     a_combo_box_s_icon_gap_is_read_back:
     combo_box.item_icon_text_gap = 6.0;

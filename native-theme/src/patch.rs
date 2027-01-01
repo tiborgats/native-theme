@@ -1501,6 +1501,7 @@ widget_patch! {
             header_min_section_size: f32 => size,
             interaction: ListInteraction => none,
             takes_focus_at_press: bool => none,
+            selects_at_press: bool => none,
         }
     }
 }
@@ -1524,6 +1525,7 @@ widget_patch! {
             icon_text_gap: f32 => size,
             icon_room: f32 => size,
             interaction: SidebarInteraction => none,
+            selects_at_press: bool => none,
         }
     }
 }

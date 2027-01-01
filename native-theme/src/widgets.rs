@@ -1365,6 +1365,10 @@ pub struct ListWidget {
     /// rows. `Some(false)`: the focus stays where it was and the press still
     /// selects. `None` where no source states it (the toolkit's own).
     pub takes_focus_at_press: Option<bool>,
+    /// Whether a row is chosen when it is pressed. `Some(false)`: the held
+    /// row is drawn as at rest and is chosen at the release over the same
+    /// row. `None` where no source states it (as [`Self::interaction`] says).
+    pub selects_at_press: Option<bool>,
     pub(crate) container: PartRules<ListMatcher>,
     pub(crate) row: PartRules<ListMatcher>,
     pub(crate) highlight: PartRules<ListMatcher>,
@@ -1453,6 +1457,7 @@ impl ListWidget {
             header_min_section_size: None,
             interaction: None,
             takes_focus_at_press: None,
+            selects_at_press: None,
             container,
             row,
             highlight,
