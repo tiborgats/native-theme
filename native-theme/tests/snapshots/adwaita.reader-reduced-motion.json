@@ -276,14 +276,17 @@
     },
     "inner_stroke": "none",
     "offset": -2.0,
+    "offset_sides": null,
     "corners": null,
-    "trigger": null
+    "trigger": null,
+    "timeout_ms": null
   },
   "caret": {
     "width": null,
     "blink_on_ms": 600,
     "blink_off_ms": 600,
     "blink_timeout_ms": 10000,
+    "fade_ms": null,
     "shape": null,
     "shown_in_read_only": null,
     "direction_mark": null
@@ -468,8 +471,10 @@
               },
               "inner_stroke": "none",
               "offset": 1.0,
+              "offset_sides": null,
               "corners": null,
-              "trigger": null
+              "trigger": null,
+              "timeout_ms": null
             }
           }
         },
@@ -1295,8 +1300,10 @@
           },
           "inner_stroke": "none",
           "offset": 1.0,
+          "offset_sides": null,
           "corners": null,
-          "trigger": null
+          "trigger": null,
+          "timeout_ms": null
         }
       },
       "rules": [
@@ -1516,8 +1523,10 @@
           },
           "inner_stroke": "none",
           "offset": 0.0,
+          "offset_sides": null,
           "corners": null,
-          "trigger": null
+          "trigger": null,
+          "timeout_ms": null
         }
       },
       "rules": [
@@ -2735,8 +2744,10 @@
           },
           "inner_stroke": "none",
           "offset": 0.0,
+          "offset_sides": null,
           "corners": null,
-          "trigger": null
+          "trigger": null,
+          "timeout_ms": null
         }
       },
       "rules": [
@@ -2900,8 +2911,10 @@
           },
           "inner_stroke": "none",
           "offset": -1.0,
+          "offset_sides": null,
           "corners": null,
-          "trigger": null
+          "trigger": null,
+          "timeout_ms": null
         }
       },
       "rules": [

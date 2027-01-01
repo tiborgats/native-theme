@@ -1,5 +1,5 @@
 //! [`List`]: a list view's keys and its selection (kde-more.md K271, K275, K277, K300; probe
-//! Q77's rows KQ-77.1 to KQ-77.12; KQ-72.1, KQ-72.2).
+//! Q77's rows K1258 to K1269; K1218, K1219).
 
 use super::*;
 
@@ -231,7 +231,7 @@ fn a_disabled_target_stops_the_lists_jumps() -> TestResult {
     Ok(())
 }
 
-/// Review AV, M1 (K275 (2), KQ-77.12): a scrolling list knows the disabled rows it is given
+/// Review AV, M1 (K275 (2), K1269): a scrolling list knows the disabled rows it is given
 /// before it lays them: Down from the last row laid passes over the two disabled rows after it,
 /// the second not laid when the Down comes (the scroll that shows the last row whole lays part
 /// of the first: review AW, MINOR 3), End onto the disabled last row does nothing, and Ctrl+A
@@ -286,7 +286,7 @@ fn a_scrolling_list_knows_its_disabled_rows_out_of_view() -> TestResult {
     Ok(())
 }
 
-/// KQ-77.1, KQ-77.3, KQ-77.12: a list keeping several rows: a Ctrl+click adds, Shift+Down
+/// K1258, K1260, K1269: a list keeping several rows: a Ctrl+click adds, Shift+Down
 /// extends from the anchor, Ctrl+Space turns the current row over, Ctrl+A selects every row,
 /// a plain Down its row alone.
 #[test]
@@ -318,8 +318,8 @@ fn a_column_mode_selects_rows() -> TestResult {
     Ok(())
 }
 
-/// KQ-65.3 (kde-more.md K1184): a list that selects nothing moves its current row and selects none; the Menu key
-/// asks for the menu at the current row's centre (K300, KQ-72.1).
+/// kde-more.md K1184: a list that selects nothing moves its current row and selects none; the Menu key
+/// asks for the menu at the current row's centre (K300, K1218).
 #[test]
 fn a_list_that_selects_nothing_still_moves_and_asks_for_its_menu() -> TestResult {
     use egui::{Key, Modifiers as M};
@@ -342,7 +342,7 @@ fn a_list_that_selects_nothing_still_moves_and_asks_for_its_menu() -> TestResult
     Ok(())
 }
 
-/// KQ-77.5: several rows selected, the current row removed, the row above is current and
+/// K1262: several rows selected, the current row removed, the row above is current and
 /// unselected; one row at a time, the next row is current and selected (K275 (7)).
 #[test]
 fn removing_the_current_row() -> TestResult {

@@ -23,6 +23,8 @@ use crate::style::{
 };
 use crate::widgets::{BevelFrame, ColorSwatch, MenuSection, ProgressStripes, SpinnerKind};
 
+mod new_parts;
+
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 const RED: Color = Color::rgb(1.0, 0.0, 0.0);

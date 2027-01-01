@@ -279,14 +279,17 @@
       "color": "#ffffffb3"
     },
     "offset": 1.0,
+    "offset_sides": null,
     "corners": null,
-    "trigger": "keyboard_only"
+    "trigger": "keyboard_only",
+    "timeout_ms": null
   },
   "caret": {
     "width": null,
     "blink_on_ms": 530,
     "blink_off_ms": 530,
     "blink_timeout_ms": null,
+    "fade_ms": null,
     "shape": null,
     "shown_in_read_only": null,
     "direction_mark": null
@@ -2466,8 +2469,10 @@
             "color": "#ffffffb3"
           },
           "offset": -3.0,
+          "offset_sides": null,
           "corners": null,
-          "trigger": "keyboard_only"
+          "trigger": "keyboard_only",
+          "timeout_ms": null
         }
       },
       "rules": [

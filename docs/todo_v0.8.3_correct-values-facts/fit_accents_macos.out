@@ -1,0 +1,1007 @@
+== Parts of one colour: every formula, greatest difference in 1/255 over all accents ==
+macos-15 light | checkbox.indicator(CHECKED|DISABLED) | checkbox_disabled_on: no accent, #f2f2f280
+macos-15 light | radio.indicator(CHECKED|DISABLED) | radio_disabled_on: no accent, #f3f3f380
+macos-15 light | slider.active_track | slider_fill, alpha ff
+    reported                                                            greatest  37
+    shared mix     t 0.025 to black                                     greatest  35
+    mix            t 0.106 to black                                     greatest  32  left out 34 (purple) | graphite apart: t 0.106 to black greatest 32 left out 34 (purple)
+    one line       s 1.040 o -14.9                                      greatest  25  left out 31 (purple) | graphite apart: s 1.040 o -14.9 greatest 25 left out 31 (purple)
+    line a channel r 1.020 -11.5 g 1.101 -21.8 b 1.364 -50.5            greatest  22  left out 40 (green) | graphite apart: r 1.020 -11.5 g 1.101 -21.8 b 1.364 -50.5 greatest 22 left out 40 (green)
+    taken: table
+macos-15 light | slider.active_track(PRESSED) | slider_fill_pressed, alpha ff
+    reported                                                            greatest  37
+    shared mix     t 0.12 to black                                      greatest  34
+    mix            t 0.106 to black                                     greatest  32  left out 34 (purple) | graphite apart: t 0.106 to black greatest 32 left out 34 (purple)
+    one line       s 1.040 o -14.9                                      greatest  25  left out 31 (purple) | graphite apart: s 1.040 o -14.9 greatest 25 left out 31 (purple)
+    line a channel r 1.020 -11.5 g 1.101 -21.8 b 1.364 -50.5            greatest  22  left out 40 (green) | graphite apart: r 1.020 -11.5 g 1.101 -21.8 b 1.364 -50.5 greatest 22 left out 40 (green)
+    taken: table
+macos-15 light | progress_bar.fill | progress_fill, alpha ff
+    reported                                                            greatest  37
+    mix            t 0.096 to black                                     greatest  32  left out 35 (purple) | graphite apart: t 0.096 to black greatest 32 left out 35 (purple)
+    one line       s 1.040 o -13.9                                      greatest  26  left out 32 (purple) | graphite apart: s 1.040 o -13.9 greatest 26 left out 32 (purple)
+    line a channel r 1.020 -10.5 g 1.101 -21.8 b 1.352 -48.3            greatest  22  left out 41 (green) | graphite apart: r 1.020 -10.5 g 1.101 -21.8 b 1.352 -48.3 greatest 22 left out 41 (green)
+    taken: table
+macos-15 light | segmented_control.segment(SELECTED) | segment_selected: no accent, #ffffff
+macos-15 light | segmented_control.segment(SELECTED|PRESSED) | segment_selected_pressed: no accent, #f0f0f0
+macos-15 light | toolbar.button(CHECKED) | toolbar_toggle_on: no accent, #dfdfdf
+macos-15 light | toolbar.button(CHECKED), an icon alone | toolbar_image_on: no accent, #dfdfdf
+macos-15 light | toolbar.button(CHECKED|PRESSED) | toolbar_toggle_on_pressed: no accent, #b9b9b9
+macos-15 light | toolbar.button(CHECKED|PRESSED), an icon alone | toolbar_image_on_pressed: no accent, #b9b9b9
+macos-15 light | menu.item(HOVER) | menu_row_highlighted, alpha bf (bf to d8)
+    reported                                                            greatest  27 (straight 37)
+    mix            t 0.101 to black                                     greatest  33 (straight 31)  left out 33 (graphite) | graphite apart: t 0.101 to black greatest 23 left out 25 (purple)
+    one line       s 1.033 o -14.2                                      greatest  29 (straight 25)  left out 29 (graphite) | graphite apart: s 1.033 o -14.2 greatest 18 left out 24 (purple)
+    line a channel r 1.020 -11.0 g 1.101 -21.8 b 1.352 -49.3            greatest  28 (straight 22)  left out 31 (green) | graphite apart: r 1.020 -11.0 g 1.101 -21.8 b 1.352 -49.3 greatest 17 left out 31 (green)
+    taken: table
+macos-15 dark | checkbox.indicator(CHECKED|DISABLED) | checkbox_disabled_on: no accent, #ffffff21
+macos-15 dark | radio.indicator(CHECKED|DISABLED) | radio_disabled_on: no accent, #ffffff20
+macos-15 dark | slider.active_track | slider_fill, alpha ff (8d to ff)
+    reported                                                            greatest 115
+    shared mix     t 0.025 to white                                     greatest 112
+    mix            t 0.257 to white                                     greatest  86  left out 113 (graphite) | graphite apart: t 0.019 to white greatest 37 left out 57 (purple)
+    one line       s 1.046 o +35.5                                      greatest  73  left out 112 (graphite) | graphite apart: s 1.046 o -3.1 greatest 35 left out 57 (purple)
+    line a channel r 1.006 +45.7 g 1.102 +29.3 b 1.004 +43.6            greatest  71  left out 128 (graphite) | graphite apart: r 1.006 +7.7 g 1.102 -26.8 b 1.004 +4.1 greatest 31 left out 64 (purple)
+    taken: table
+macos-15 dark | slider.active_track(PRESSED) | slider_fill_pressed, alpha ff (8d to ff)
+    reported                                                            greatest 115
+    shared mix     t 0.12 to white                                      greatest 101
+    mix            t 0.257 to white                                     greatest  86  left out 113 (graphite) | graphite apart: t 0.019 to white greatest 37 left out 57 (purple)
+    one line       s 1.046 o +35.5                                      greatest  73  left out 112 (graphite) | graphite apart: s 1.046 o -3.1 greatest 35 left out 57 (purple)
+    line a channel r 1.006 +45.7 g 1.102 +29.3 b 1.004 +43.6            greatest  71  left out 128 (graphite) | graphite apart: r 1.006 +7.7 g 1.102 -26.8 b 1.004 +4.1 greatest 31 left out 64 (purple)
+    taken: table
+macos-15 dark | progress_bar.fill | progress_fill, alpha ff (8d to ff)
+    reported                                                            greatest 115
+    mix            t 0.257 to white                                     greatest  86  left out 112 (graphite) | graphite apart: t 0.023 to white greatest 39 left out 57 (purple)
+    one line       s 1.051 o +34.8                                      greatest  74  left out 111 (graphite) | graphite apart: s 1.051 o -3.3 greatest 36 left out 57 (purple)
+    line a channel r 1.006 +45.7 g 1.102 +29.3 b 1.009 +43.3            greatest  72  left out 128 (graphite) | graphite apart: r 1.006 +8.2 g 1.102 -26.8 b 1.009 +4.1 greatest 32 left out 65 (purple)
+    taken: table
+macos-15 dark | segmented_control.segment(SELECTED) | segment_selected: no accent, #e3e3e35a
+macos-15 dark | segmented_control.segment(SELECTED|PRESSED) | segment_selected_pressed: no accent, #fdfdfd65
+macos-15 dark | toolbar.button(CHECKED) | toolbar_toggle_on: no accent, #414141
+macos-15 dark | toolbar.button(CHECKED), an icon alone | toolbar_image_on: no accent, #414141
+macos-15 dark | toolbar.button(CHECKED|PRESSED) | toolbar_toggle_on_pressed: no accent, #676767
+macos-15 dark | toolbar.button(CHECKED|PRESSED), an icon alone | toolbar_image_on_pressed: no accent, #676767
+macos-15 dark | menu.item(HOVER) | menu_row_highlighted, alpha bf (bf to d2)
+    reported                                                            greatest  29 (straight 39)
+    mix            t 0.015 to white                                     greatest  30 (straight 38)  left out 43 (purple) | graphite apart: t 0.015 to white greatest 29 left out 43 (purple)
+    one line       s 1.046 o -3.6                                       greatest  31 (straight 35)  left out 43 (purple) | graphite apart: s 1.046 o -3.6 greatest 26 left out 43 (purple)
+    line a channel r 1.035 +1.7 g 1.110 -28.1 b 1.000 +4.5              greatest  34 (straight 32)  left out 47 (purple) | graphite apart: r 1.006 +7.7 g 1.110 -28.1 b 1.000 +4.5 greatest 24 left out 47 (purple)
+    taken: table
+macos-26 light | button.body(DEFAULT) | default_button, alpha ff
+    reported                                                            greatest   0
+    mix            t 0.000 to white                                     greatest   0  left out 0 (yellow)
+    one line       s 1.000 o -0.0                                       greatest   0  left out 0 (yellow)
+    line a channel r 1.000 -0.0 g 1.000 -0.0 b 1.000 -0.0               greatest   0  left out 0 (yellow)
+    taken: reported 
+macos-26 light | button.body(DEFAULT|PRESSED) | default_button_pressed, alpha ff
+    reported                                                            greatest  25
+    mix            t 0.099 to black                                     greatest   0  left out 0 (yellow)
+    one line       s 0.902 o -0.2                                       greatest   0  left out 0 (yellow)
+    line a channel r 0.906 -0.8 g 0.902 -0.2 b 0.902 -0.2               greatest   0  left out 1 (yellow)
+    taken: mix t 0.099 to black
+macos-26 light | checkbox.indicator(CHECKED) | checkbox_on, alpha ff
+    reported                                                            greatest   6
+    shared mix     t 0.025 to black                                     greatest   1
+    mix            t 0.024 to black                                     greatest   1  left out 1 (red)
+    one line       s 0.976 o -0.0                                       greatest   1  left out 1 (red)
+    line a channel r 0.976 -0.1 g 0.976 +0.1 b 0.977 -0.3               greatest   0  left out 1 (purple)
+    taken: shared mix t 0.025 to black
+macos-26 light | checkbox.indicator(INDETERMINATE) | checkbox_mixed, alpha ff
+    reported                                                            greatest   6
+    shared mix     t 0.025 to black                                     greatest   1
+    mix            t 0.024 to black                                     greatest   1  left out 1 (red)
+    one line       s 0.976 o -0.0                                       greatest   1  left out 1 (red)
+    line a channel r 0.976 -0.1 g 0.976 +0.1 b 0.977 -0.3               greatest   0  left out 1 (purple)
+    taken: shared mix t 0.025 to black
+macos-26 light | radio.indicator(CHECKED) | radio_on, alpha ff
+    reported                                                            greatest   6
+    shared mix     t 0.025 to black                                     greatest   1
+    mix            t 0.024 to black                                     greatest   1  left out 1 (red)
+    one line       s 0.976 o -0.0                                       greatest   1  left out 1 (red)
+    line a channel r 0.976 -0.1 g 0.976 +0.1 b 0.977 -0.3               greatest   0  left out 1 (purple)
+    taken: shared mix t 0.025 to black
+macos-26 light | checkbox.indicator(CHECKED|PRESSED) | checkbox_on_pressed, alpha ff
+    reported                                                            greatest  30
+    shared mix     t 0.12 to black                                      greatest   1
+    mix            t 0.120 to black                                     greatest   1  left out 1 (yellow)
+    one line       s 0.880 o -0.0                                       greatest   1  left out 1 (yellow)
+    line a channel r 0.879 +0.1 g 0.877 +0.4 b 0.885 -1.1               greatest   1  left out 2 (green)
+    taken: shared mix t 0.12 to black
+macos-26 light | checkbox.indicator(INDETERMINATE|PRESSED) | checkbox_mixed_pressed, alpha ff
+    reported                                                            greatest  30
+    shared mix     t 0.12 to black                                      greatest   1
+    mix            t 0.120 to black                                     greatest   1  left out 1 (yellow)
+    one line       s 0.880 o -0.0                                       greatest   1  left out 1 (yellow)
+    line a channel r 0.879 +0.1 g 0.877 +0.4 b 0.885 -1.1               greatest   1  left out 2 (green)
+    taken: shared mix t 0.12 to black
+macos-26 light | radio.indicator(CHECKED|PRESSED) | radio_on_pressed, alpha ff
+    reported                                                            greatest  30
+    shared mix     t 0.12 to black                                      greatest   1
+    mix            t 0.120 to black                                     greatest   1  left out 1 (yellow)
+    one line       s 0.880 o -0.0                                       greatest   1  left out 1 (yellow)
+    line a channel r 0.879 +0.1 g 0.877 +0.4 b 0.885 -1.1               greatest   1  left out 2 (green)
+    taken: shared mix t 0.12 to black
+macos-26 light | checkbox.indicator(CHECKED|DISABLED) | checkbox_disabled_on, alpha 70 (70 to 71)
+    reported                                                            greatest   6 (straight 13)
+    shared mix     t 0.04 to black                                      greatest   2 (straight 3)
+    mix            t 0.040 to black                                     greatest   2 (straight 3)  left out 2 (yellow)
+    one line       s 0.946 o +1.9                                       greatest   2 (straight 2)  left out 2 (green)
+    line a channel r 0.953 -0.2 g 0.953 +0.4 b 0.941 +2.6               greatest   1 (straight 2)  left out 2 (green)
+    taken: shared mix t 0.04 to black
+macos-26 light | radio.indicator(CHECKED|DISABLED) | radio_disabled_on, alpha 70 (70 to 71)
+    reported                                                            greatest   6 (straight 13)
+    shared mix     t 0.04 to black                                      greatest   2 (straight 3)
+    mix            t 0.040 to black                                     greatest   2 (straight 3)  left out 2 (yellow)
+    one line       s 0.946 o +1.9                                       greatest   2 (straight 2)  left out 2 (green)
+    line a channel r 0.953 -0.2 g 0.953 +0.4 b 0.941 +2.6               greatest   1 (straight 2)  left out 2 (green)
+    taken: shared mix t 0.04 to black
+macos-26 light | switch.track(CHECKED) | switch_on, alpha ff
+    reported                                                            greatest   8
+    shared mix     t 0.025 to black                                     greatest   2
+    mix            t 0.028 to black                                     greatest   1  left out 1 (yellow)
+    one line       s 0.968 o +0.5                                       greatest   2  left out 2 (red)
+    line a channel r 0.968 +0.4 g 0.964 +1.0 b 0.972 -0.4               greatest   1  left out 2 (green)
+    taken: shared mix t 0.025 to black
+macos-26 light | switch.track(CHECKED|PRESSED) | switch_on_pressed, alpha ff
+    reported                                                            greatest  32
+    shared mix     t 0.12 to black                                      greatest   2
+    mix            t 0.124 to black                                     greatest   1  left out 1 (yellow)
+    one line       s 0.872 o +0.5                                       greatest   2  left out 2 (red)
+    line a channel r 0.873 +0.4 g 0.863 +1.8 b 0.880 -1.1               greatest   2  left out 3 (green)
+    taken: shared mix t 0.12 to black
+macos-26 light | switch.track(CHECKED|DISABLED) | switch_disabled_on, alpha 72 (72 to 73)
+    reported                                                            greatest   8 (straight 19)
+    shared mix     t 0.04 to black                                      greatest   4 (straight 9)
+    mix            t 0.049 to black                                     greatest   3 (straight 7)  left out 3 (yellow) | graphite apart: t 0.049 to black greatest 3 left out 3 (yellow)
+    one line       s 0.933 o +2.3                                       greatest   2 (straight 4)  left out 2 (red)
+    line a channel r 0.943 -0.8 g 0.925 +2.6 b 0.920 +3.9               greatest   2 (straight 4)  left out 2 (purple)
+    taken: one line s 0.933 o +2.3
+macos-26 light | slider.active_track | slider_fill, alpha ff
+    reported                                                            greatest   6
+    shared mix     t 0.025 to black                                     greatest   1
+    mix            t 0.028 to black                                     greatest   1  left out 1 (yellow)
+    one line       s 0.977 o -0.5                                       greatest   1  left out 2 (orange)
+    line a channel r 0.976 -0.1 g 0.972 +0.1 b 0.982 -0.9               greatest   1  left out 1 (yellow)
+    taken: shared mix t 0.025 to black
+macos-26 light | slider.active_track(PRESSED) | slider_fill_pressed, alpha ff
+    reported                                                            greatest  30
+    shared mix     t 0.12 to black                                      greatest   1
+    mix            t 0.121 to black                                     greatest   1  left out 1 (yellow)
+    one line       s 0.878 o +0.2                                       greatest   1  left out 2 (purple)
+    line a channel r 0.877 +0.5 g 0.872 +0.5 b 0.885 -1.1               greatest   1  left out 1 (yellow)
+    taken: shared mix t 0.12 to black
+macos-26 light | progress_bar.fill | progress_fill, alpha ff
+    reported                                                            greatest   0
+    mix            t 0.000 to white                                     greatest   0  left out 0 (yellow)
+    one line       s 1.000 o -0.0                                       greatest   0  left out 0 (yellow)
+    line a channel r 1.000 -0.0 g 1.000 -0.0 b 1.000 -0.0               greatest   0  left out 0 (yellow)
+    taken: reported 
+macos-26 light | segmented_control.segment(SELECTED) | segment_selected, alpha ff
+    reported                                                            greatest   6
+    shared mix     t 0.025 to black                                     greatest   1
+    mix            t 0.024 to black                                     greatest   1  left out 1 (red)
+    one line       s 0.976 o -0.0                                       greatest   1  left out 1 (red)
+    line a channel r 0.976 -0.1 g 0.976 +0.1 b 0.977 -0.3               greatest   0  left out 1 (purple)
+    taken: shared mix t 0.025 to black
+macos-26 light | segmented_control.segment(SELECTED|PRESSED) | segment_selected_pressed, alpha ff
+    reported                                                            greatest  30
+    shared mix     t 0.12 to black                                      greatest   1
+    mix            t 0.120 to black                                     greatest   1  left out 1 (yellow)
+    one line       s 0.880 o -0.0                                       greatest   1  left out 1 (yellow)
+    line a channel r 0.879 +0.1 g 0.877 +0.4 b 0.885 -1.1               greatest   1  left out 2 (green)
+    taken: shared mix t 0.12 to black
+macos-26 light | toolbar.button(CHECKED) | toolbar_toggle_on, alpha ff
+    reported                                                            greatest   0
+    mix            t 0.000 to white                                     greatest   0  left out 0 (yellow)
+    one line       s 1.000 o -0.0                                       greatest   0  left out 0 (yellow)
+    line a channel r 1.000 -0.0 g 1.000 -0.0 b 1.000 -0.0               greatest   0  left out 0 (yellow)
+    taken: reported 
+macos-26 light | toolbar.button(CHECKED), an icon alone | toolbar_image_on, alpha ff
+    reported                                                            greatest   0
+    mix            t 0.000 to white                                     greatest   0  left out 0 (yellow)
+    one line       s 1.000 o -0.0                                       greatest   0  left out 0 (yellow)
+    line a channel r 1.000 -0.0 g 1.000 -0.0 b 1.000 -0.0               greatest   0  left out 0 (yellow)
+    taken: reported 
+macos-26 light | toolbar.button(CHECKED|PRESSED) | toolbar_toggle_on_pressed, alpha ff
+    reported                                                            greatest  25
+    mix            t 0.177 to black                                     greatest  20  left out 20 (yellow) | graphite apart: t 0.177 to black greatest 20 left out 20 (yellow)
+    one line       s 1.000 o -25.0                                      greatest   0  left out 0 (yellow)
+    line a channel r 1.000 -25.0 g 1.000 -25.0 b 1.000 -25.0            greatest   0  left out 0 (yellow)
+    taken: one line s 1.000 o -25.0
+macos-26 light | toolbar.button(CHECKED|PRESSED), an icon alone | toolbar_image_on_pressed, alpha ff
+    reported                                                            greatest  25
+    mix            t 0.177 to black                                     greatest  20  left out 20 (yellow) | graphite apart: t 0.177 to black greatest 20 left out 20 (yellow)
+    one line       s 1.000 o -25.0                                      greatest   0  left out 0 (yellow)
+    line a channel r 1.000 -25.0 g 1.000 -25.0 b 1.000 -25.0            greatest   0  left out 0 (yellow)
+    taken: one line s 1.000 o -25.0
+macos-26 light | combo_box.arrow_area | popup_arrow_cell: no accent, #000000db
+macos-26 light | menu.item(HOVER) | menu_row_highlighted, alpha bf (bf to d7)
+    reported                                                            greatest  27 (straight 37)
+    mix            t 0.101 to black                                     greatest  34 (straight 31)  left out 34 (graphite) | graphite apart: t 0.101 to black greatest 23 left out 25 (purple)
+    one line       s 1.033 o -14.2                                      greatest  30 (straight 25)  left out 30 (graphite) | graphite apart: s 1.033 o -14.2 greatest 18 left out 24 (purple)
+    line a channel r 1.020 -11.0 g 1.101 -21.8 b 1.352 -49.3            greatest  29 (straight 22)  left out 31 (green) | graphite apart: r 1.020 -11.0 g 1.101 -21.8 b 1.352 -49.3 greatest 17 left out 31 (green)
+    taken: table
+macos-26 dark | button.body(DEFAULT) | default_button, alpha ff
+    reported                                                            greatest   0
+    mix            t 0.000 to white                                     greatest   0  left out 0 (yellow)
+    one line       s 1.000 o -0.0                                       greatest   0  left out 0 (yellow)
+    line a channel r 1.000 -0.0 g 1.000 -0.0 b 1.000 -0.0               greatest   0  left out 0 (yellow)
+    taken: reported 
+macos-26 dark | button.body(DEFAULT|PRESSED) | default_button_pressed, alpha ff
+    reported                                                            greatest  25
+    mix            t 0.097 to white                                     greatest   0  left out 1 (pink)
+    one line       s 0.904 o +24.6                                      greatest   0  left out 1 (pink)
+    line a channel r 0.903 +24.8 g 0.905 +24.5 b 0.904 +24.6            greatest   0  left out 1 (yellow)
+    taken: mix t 0.097 to white
+macos-26 dark | checkbox.indicator(CHECKED) | checkbox_on, alpha ff
+    reported                                                            greatest   7
+    shared mix     t 0.025 to white                                     greatest   1
+    mix            t 0.024 to white                                     greatest   1  left out 1 (red)
+    one line       s 0.976 o +6.2                                       greatest   1  left out 1 (red)
+    line a channel r 0.976 +6.2 g 0.971 +6.7 b 0.976 +5.7               greatest   1  left out 3 (blue)
+    taken: shared mix t 0.025 to white
+macos-26 dark | checkbox.indicator(INDETERMINATE) | checkbox_mixed, alpha ff
+    reported                                                            greatest   7
+    shared mix     t 0.025 to white                                     greatest   1
+    mix            t 0.024 to white                                     greatest   1  left out 1 (red)
+    one line       s 0.976 o +6.2                                       greatest   1  left out 1 (red)
+    line a channel r 0.976 +6.2 g 0.971 +6.7 b 0.976 +5.7               greatest   1  left out 3 (blue)
+    taken: shared mix t 0.025 to white
+macos-26 dark | radio.indicator(CHECKED) | radio_on, alpha ff
+    reported                                                            greatest   7
+    shared mix     t 0.025 to white                                     greatest   1
+    mix            t 0.024 to white                                     greatest   1  left out 1 (red)
+    one line       s 0.976 o +6.2                                       greatest   1  left out 1 (red)
+    line a channel r 0.976 +6.2 g 0.971 +6.7 b 0.976 +5.7               greatest   1  left out 3 (blue)
+    taken: shared mix t 0.025 to white
+macos-26 dark | checkbox.indicator(CHECKED|PRESSED) | checkbox_on_pressed, alpha ff
+    reported                                                            greatest  31
+    shared mix     t 0.12 to white                                      greatest   1
+    mix            t 0.121 to white                                     greatest   1  left out 1 (yellow)
+    one line       s 0.880 o +30.6                                      greatest   1  left out 1 (yellow)
+    line a channel r 0.883 +30.2 g 0.877 +31.0 b 0.881 +30.0            greatest   1  left out 3 (blue)
+    taken: shared mix t 0.12 to white
+macos-26 dark | checkbox.indicator(INDETERMINATE|PRESSED) | checkbox_mixed_pressed, alpha ff
+    reported                                                            greatest  31
+    shared mix     t 0.12 to white                                      greatest   1
+    mix            t 0.121 to white                                     greatest   1  left out 1 (yellow)
+    one line       s 0.880 o +30.6                                      greatest   1  left out 1 (yellow)
+    line a channel r 0.883 +30.2 g 0.877 +31.0 b 0.881 +30.0            greatest   1  left out 3 (blue)
+    taken: shared mix t 0.12 to white
+macos-26 dark | radio.indicator(CHECKED|PRESSED) | radio_on_pressed, alpha ff
+    reported                                                            greatest  31
+    shared mix     t 0.12 to white                                      greatest   1
+    mix            t 0.121 to white                                     greatest   1  left out 1 (yellow)
+    one line       s 0.880 o +30.6                                      greatest   1  left out 1 (yellow)
+    line a channel r 0.883 +30.2 g 0.877 +31.0 b 0.881 +30.0            greatest   1  left out 3 (blue)
+    taken: shared mix t 0.12 to white
+macos-26 dark | checkbox.indicator(CHECKED|DISABLED) | checkbox_disabled_on, alpha 70 (70 to 71)
+    reported                                                            greatest   4 (straight 9)
+    shared mix     t 0.04 to white                                      greatest   2 (straight 3)
+    mix            t 0.045 to white                                     greatest   2 (straight 2)  left out 2 (pink)
+    one line       s 0.961 o +10.5                                      greatest   1 (straight 2)  left out 2 (pink)
+    line a channel r 0.966 +8.9 g 0.961 +11.2 b 0.956 +10.6             greatest   1 (straight 2)  left out 2 (pink)
+    taken: shared mix t 0.04 to white
+macos-26 dark | radio.indicator(CHECKED|DISABLED) | radio_disabled_on, alpha 70 (70 to 71)
+    reported                                                            greatest   4 (straight 9)
+    shared mix     t 0.04 to white                                      greatest   2 (straight 3)
+    mix            t 0.045 to white                                     greatest   2 (straight 2)  left out 2 (pink)
+    one line       s 0.961 o +10.5                                      greatest   1 (straight 2)  left out 2 (pink)
+    line a channel r 0.966 +8.9 g 0.961 +11.2 b 0.956 +10.6             greatest   1 (straight 2)  left out 2 (pink)
+    taken: shared mix t 0.04 to white
+macos-26 dark | switch.track(CHECKED) | switch_on, alpha ff
+    reported                                                            greatest   7
+    shared mix     t 0.025 to white                                     greatest   2
+    mix            t 0.022 to white                                     greatest   2  left out 2 (yellow)
+    one line       s 0.970 o +6.4                                       greatest   1  left out 1 (yellow)
+    line a channel r 0.972 +6.0 g 0.962 +7.3 b 0.970 +5.9               greatest   1  left out 3 (blue)
+    taken: shared mix t 0.025 to white
+macos-26 dark | switch.track(CHECKED|PRESSED) | switch_on_pressed, alpha ff
+    reported                                                            greatest  31
+    shared mix     t 0.12 to white                                      greatest   3
+    mix            t 0.116 to white                                     greatest   3  left out 3 (yellow) | graphite apart: t 0.116 to white greatest 3 left out 3 (yellow)
+    one line       s 0.874 o +30.8                                      greatest   2  left out 2 (yellow)
+    line a channel r 0.879 +30.0 g 0.868 +31.5 b 0.875 +30.2            greatest   1  left out 2 (green)
+    taken: one line s 0.874 o +30.8
+macos-26 dark | switch.track(CHECKED|DISABLED) | switch_disabled_on, alpha 72 (71 to 73)
+    reported                                                            greatest   5 (straight 9)
+    shared mix     t 0.04 to white                                      greatest   3 (straight 5)
+    mix            t 0.030 to white                                     greatest   3 (straight 5)  left out 3 (yellow) | graphite apart: t 0.030 to white greatest 3 left out 3 (yellow)
+    one line       s 0.943 o +11.5                                      greatest   2 (straight 3)  left out 2 (yellow)
+    line a channel r 0.953 +9.2 g 0.934 +13.6 b 0.943 +10.5             greatest   2 (straight 2)  left out 2 (yellow)
+    taken: one line s 0.943 o +11.5
+macos-26 dark | slider.active_track | slider_fill, alpha ff
+    reported                                                            greatest   6
+    shared mix     t 0.025 to white                                     greatest   2
+    mix            t 0.022 to white                                     greatest   1  left out 1 (red)
+    one line       s 0.978 o +5.7                                       greatest   1  left out 1 (red)
+    line a channel r 0.980 +5.2 g 0.966 +7.2 b 0.976 +5.3               greatest   1  left out 2 (blue)
+    taken: shared mix t 0.025 to white
+macos-26 dark | slider.active_track(PRESSED) | slider_fill_pressed, alpha ff
+    reported                                                            greatest  30
+    shared mix     t 0.12 to white                                      greatest   2
+    mix            t 0.117 to white                                     greatest   1  left out 2 (pink)
+    one line       s 0.881 o +30.1                                      greatest   1  left out 2 (purple)
+    line a channel r 0.887 +29.4 g 0.869 +31.8 b 0.881 +29.6            greatest   1  left out 2 (blue)
+    taken: shared mix t 0.12 to white
+macos-26 dark | progress_bar.fill | progress_fill, alpha ff
+    reported                                                            greatest   0
+    mix            t 0.000 to white                                     greatest   0  left out 0 (yellow)
+    one line       s 1.000 o -0.0                                       greatest   0  left out 0 (yellow)
+    line a channel r 1.000 -0.0 g 1.000 -0.0 b 1.000 -0.0               greatest   0  left out 0 (yellow)
+    taken: reported 
+macos-26 dark | segmented_control.segment(SELECTED) | segment_selected, alpha ff
+    reported                                                            greatest   7
+    shared mix     t 0.025 to white                                     greatest   1
+    mix            t 0.024 to white                                     greatest   1  left out 1 (red)
+    one line       s 0.976 o +6.2                                       greatest   1  left out 1 (red)
+    line a channel r 0.976 +6.2 g 0.971 +6.7 b 0.976 +5.7               greatest   1  left out 3 (blue)
+    taken: shared mix t 0.025 to white
+macos-26 dark | segmented_control.segment(SELECTED|PRESSED) | segment_selected_pressed, alpha ff
+    reported                                                            greatest  31
+    shared mix     t 0.12 to white                                      greatest   1
+    mix            t 0.121 to white                                     greatest   1  left out 1 (yellow)
+    one line       s 0.880 o +30.6                                      greatest   1  left out 1 (yellow)
+    line a channel r 0.883 +30.2 g 0.877 +31.0 b 0.881 +30.0            greatest   1  left out 3 (blue)
+    taken: shared mix t 0.12 to white
+macos-26 dark | toolbar.button(CHECKED) | toolbar_toggle_on, alpha ff
+    reported                                                            greatest   0
+    mix            t 0.000 to white                                     greatest   0  left out 0 (yellow)
+    one line       s 1.000 o -0.0                                       greatest   0  left out 0 (yellow)
+    line a channel r 1.000 -0.0 g 1.000 -0.0 b 1.000 -0.0               greatest   0  left out 0 (yellow)
+    taken: reported 
+macos-26 dark | toolbar.button(CHECKED), an icon alone | toolbar_image_on, alpha ff
+    reported                                                            greatest   0
+    mix            t 0.000 to white                                     greatest   0  left out 0 (yellow)
+    one line       s 1.000 o -0.0                                       greatest   0  left out 0 (yellow)
+    line a channel r 1.000 -0.0 g 1.000 -0.0 b 1.000 -0.0               greatest   0  left out 0 (yellow)
+    taken: reported 
+macos-26 dark | toolbar.button(CHECKED|PRESSED) | toolbar_toggle_on_pressed, alpha ff
+    reported                                                            greatest  35
+    mix            t 0.224 to white                                     greatest  22  left out 23 (yellow) | graphite apart: t 0.224 to white greatest 22 left out 23 (yellow)
+    one line       s 1.000 o +35.0                                      greatest   0  left out 0 (yellow)
+    line a channel r 1.000 +35.0 g 1.000 +35.0 b 1.000 +35.0            greatest   0  left out 0 (yellow)
+    taken: one line s 1.000 o +35.0
+macos-26 dark | toolbar.button(CHECKED|PRESSED), an icon alone | toolbar_image_on_pressed, alpha ff
+    reported                                                            greatest  35
+    mix            t 0.224 to white                                     greatest  22  left out 23 (yellow) | graphite apart: t 0.224 to white greatest 22 left out 23 (yellow)
+    one line       s 1.000 o +35.0                                      greatest   0  left out 0 (yellow)
+    line a channel r 1.000 +35.0 g 1.000 +35.0 b 1.000 +35.0            greatest   0  left out 0 (yellow)
+    taken: one line s 1.000 o +35.0
+macos-26 dark | combo_box.arrow_area | popup_arrow_cell: no accent, #ffffffdb
+macos-26 dark | menu.item(HOVER) | menu_row_highlighted, alpha bf (bf to d2)
+    reported                                                            greatest  29 (straight 39)
+    mix            t 0.015 to white                                     greatest  29 (straight 38)  left out 43 (purple) | graphite apart: t 0.015 to white greatest 29 left out 43 (purple)
+    one line       s 1.057 o -5.0                                       greatest  30 (straight 35)  left out 43 (purple) | graphite apart: s 1.057 o -5.0 greatest 26 left out 43 (purple)
+    line a channel r 1.017 +5.3 g 0.963 -16.5 b 1.009 +3.6              greatest  34 (straight 31)  left out 47 (purple) | graphite apart: r 1.006 +7.7 g 0.963 -16.5 b 1.009 +3.6 greatest 23 left out 47 (purple)
+    taken: table
+macos-27 light | button.body(DEFAULT) | default_button, alpha ff
+    reported                                                            greatest   0
+    mix            t 0.000 to white                                     greatest   0  left out 0 (yellow)
+    one line       s 1.000 o -0.0                                       greatest   0  left out 0 (yellow)
+    line a channel r 1.000 -0.0 g 1.000 -0.0 b 1.000 -0.0               greatest   0  left out 0 (yellow)
+    taken: reported 
+macos-27 light | button.body(DEFAULT|PRESSED) | default_button_pressed, alpha ff
+    reported                                                            greatest  25
+    mix            t 0.099 to black                                     greatest   0  left out 0 (yellow)
+    one line       s 0.902 o -0.2                                       greatest   0  left out 0 (yellow)
+    line a channel r 0.906 -0.8 g 0.902 -0.2 b 0.902 -0.2               greatest   0  left out 1 (yellow)
+    taken: mix t 0.099 to black
+macos-27 light | checkbox.indicator(CHECKED) | checkbox_on, alpha ff
+    reported                                                            greatest   6
+    shared mix     t 0.025 to black                                     greatest   1
+    mix            t 0.024 to black                                     greatest   1  left out 1 (red)
+    one line       s 0.975 o +0.1                                       greatest   1  left out 1 (red)
+    line a channel r 0.975 +0.1 g 0.971 +0.5 b 0.976 +0.1               greatest   1  left out 1 (yellow)
+    taken: shared mix t 0.025 to black
+macos-27 light | checkbox.indicator(INDETERMINATE) | checkbox_mixed, alpha ff
+    reported                                                            greatest   6
+    shared mix     t 0.025 to black                                     greatest   1
+    mix            t 0.024 to black                                     greatest   1  left out 1 (red)
+    one line       s 0.975 o +0.1                                       greatest   1  left out 1 (red)
+    line a channel r 0.975 +0.1 g 0.971 +0.5 b 0.976 +0.1               greatest   1  left out 1 (yellow)
+    taken: shared mix t 0.025 to black
+macos-27 light | radio.indicator(CHECKED) | radio_on, alpha ff
+    reported                                                            greatest   6
+    shared mix     t 0.025 to black                                     greatest   1
+    mix            t 0.024 to black                                     greatest   1  left out 1 (red)
+    one line       s 0.975 o +0.1                                       greatest   1  left out 1 (red)
+    line a channel r 0.975 +0.1 g 0.971 +0.5 b 0.976 +0.1               greatest   1  left out 1 (yellow)
+    taken: shared mix t 0.025 to black
+macos-27 light | checkbox.indicator(CHECKED|PRESSED) | checkbox_on_pressed, alpha ff
+    reported                                                            greatest  30
+    shared mix     t 0.12 to black                                      greatest   1
+    mix            t 0.120 to black                                     greatest   1  left out 1 (yellow)
+    one line       s 0.880 o -0.0                                       greatest   1  left out 1 (yellow)
+    line a channel r 0.879 +0.1 g 0.877 +0.4 b 0.881 -0.2               greatest   1  left out 2 (green)
+    taken: shared mix t 0.12 to black
+macos-27 light | checkbox.indicator(INDETERMINATE|PRESSED) | checkbox_mixed_pressed, alpha ff
+    reported                                                            greatest  30
+    shared mix     t 0.12 to black                                      greatest   1
+    mix            t 0.120 to black                                     greatest   1  left out 1 (yellow)
+    one line       s 0.880 o -0.0                                       greatest   1  left out 1 (yellow)
+    line a channel r 0.879 +0.1 g 0.877 +0.4 b 0.881 -0.2               greatest   1  left out 2 (green)
+    taken: shared mix t 0.12 to black
+macos-27 light | radio.indicator(CHECKED|PRESSED) | radio_on_pressed, alpha ff
+    reported                                                            greatest  30
+    shared mix     t 0.12 to black                                      greatest   1
+    mix            t 0.120 to black                                     greatest   1  left out 1 (yellow)
+    one line       s 0.880 o -0.0                                       greatest   1  left out 1 (yellow)
+    line a channel r 0.879 +0.1 g 0.877 +0.4 b 0.881 -0.2               greatest   1  left out 2 (green)
+    taken: shared mix t 0.12 to black
+macos-27 light | checkbox.indicator(CHECKED|DISABLED) | checkbox_disabled_on: no accent, #00000013
+macos-27 light | radio.indicator(CHECKED|DISABLED) | radio_disabled_on: no accent, #00000013
+macos-27 light | switch.track(CHECKED) | switch_on, alpha ff
+    reported                                                            greatest   8
+    shared mix     t 0.025 to black                                     greatest   2
+    mix            t 0.028 to black                                     greatest   2  left out 2 (red)
+    one line       s 0.968 o +0.5                                       greatest   2  left out 2 (green)
+    line a channel r 0.968 +0.4 g 0.959 +1.8 b 0.969 +0.3               greatest   2  left out 2 (red)
+    taken: shared mix t 0.025 to black
+macos-27 light | switch.track(CHECKED|PRESSED) | switch_on_pressed, alpha ff
+    reported                                                            greatest  32
+    shared mix     t 0.12 to black                                      greatest   3
+    mix            t 0.124 to black                                     greatest   2  left out 2 (green)
+    one line       s 0.872 o +0.5                                       greatest   2  left out 2 (green)
+    line a channel r 0.873 +0.4 g 0.863 +1.8 b 0.876 -0.2               greatest   2  left out 3 (green)
+    taken: mix t 0.124 to black
+macos-27 light | switch.track(CHECKED|DISABLED) | switch_disabled_on, alpha b4 (b4 to b5)
+    reported                                                            greatest  11 (straight 15)
+    shared mix     t 0.04 to black                                      greatest   4 (straight 5)
+    mix            t 0.051 to black                                     greatest   2 (straight 3)  left out 2 (yellow)
+    one line       s 0.947 o +0.1                                       greatest   2 (straight 2)  left out 2 (yellow)
+    line a channel r 0.953 -0.9 g 0.942 +1.0 b 0.945 +0.3               greatest   2 (straight 3)  left out 2 (yellow)
+    taken: mix t 0.051 to black
+macos-27 light | slider.active_track | slider_fill, alpha ff
+    reported                                                            greatest   6
+    shared mix     t 0.025 to black                                     greatest   1
+    mix            t 0.024 to black                                     greatest   1  left out 1 (red)
+    one line       s 0.975 o +0.1                                       greatest   1  left out 1 (red)
+    line a channel r 0.975 +0.1 g 0.971 +0.5 b 0.976 +0.1               greatest   1  left out 1 (yellow)
+    taken: shared mix t 0.025 to black
+macos-27 light | slider.active_track(PRESSED) | slider_fill_pressed, alpha ff
+    reported                                                            greatest  30
+    shared mix     t 0.12 to black                                      greatest   1
+    mix            t 0.120 to black                                     greatest   1  left out 1 (yellow)
+    one line       s 0.880 o -0.0                                       greatest   1  left out 1 (yellow)
+    line a channel r 0.879 +0.1 g 0.877 +0.4 b 0.881 -0.2               greatest   1  left out 2 (green)
+    taken: shared mix t 0.12 to black
+macos-27 light | progress_bar.fill | progress_fill, alpha ff
+    reported                                                            greatest   0
+    mix            t 0.000 to white                                     greatest   0  left out 0 (yellow)
+    one line       s 1.000 o -0.0                                       greatest   0  left out 0 (yellow)
+    line a channel r 1.000 -0.0 g 1.000 -0.0 b 1.000 -0.0               greatest   0  left out 0 (yellow)
+    taken: reported 
+macos-27 light | segmented_control.segment(SELECTED) | segment_selected, alpha ff
+    reported                                                            greatest   6
+    shared mix     t 0.025 to black                                     greatest   1
+    mix            t 0.024 to black                                     greatest   1  left out 1 (red)
+    one line       s 0.975 o +0.1                                       greatest   1  left out 1 (red)
+    line a channel r 0.975 +0.1 g 0.971 +0.5 b 0.976 +0.1               greatest   1  left out 1 (yellow)
+    taken: shared mix t 0.025 to black
+macos-27 light | segmented_control.segment(SELECTED|PRESSED) | segment_selected_pressed, alpha ff
+    reported                                                            greatest  30
+    shared mix     t 0.12 to black                                      greatest   1
+    mix            t 0.120 to black                                     greatest   1  left out 1 (yellow)
+    one line       s 0.880 o -0.0                                       greatest   1  left out 1 (yellow)
+    line a channel r 0.879 +0.1 g 0.877 +0.4 b 0.881 -0.2               greatest   1  left out 2 (green)
+    taken: shared mix t 0.12 to black
+macos-27 light | toolbar.button(CHECKED) | toolbar_toggle_on, alpha ff
+    reported                                                            greatest   0
+    mix            t 0.000 to white                                     greatest   0  left out 0 (yellow)
+    one line       s 1.000 o -0.0                                       greatest   0  left out 0 (yellow)
+    line a channel r 1.000 -0.0 g 1.000 -0.0 b 1.000 -0.0               greatest   0  left out 0 (yellow)
+    taken: reported 
+macos-27 light | toolbar.button(CHECKED), an icon alone | toolbar_image_on, alpha ff
+    reported                                                            greatest   0
+    mix            t 0.000 to white                                     greatest   0  left out 0 (yellow)
+    one line       s 1.000 o -0.0                                       greatest   0  left out 0 (yellow)
+    line a channel r 1.000 -0.0 g 1.000 -0.0 b 1.000 -0.0               greatest   0  left out 0 (yellow)
+    taken: reported 
+macos-27 light | toolbar.button(CHECKED|PRESSED) | toolbar_toggle_on_pressed, alpha ff
+    reported                                                            greatest  20
+    mix            t 0.142 to black                                     greatest  16  left out 16 (yellow) | graphite apart: t 0.142 to black greatest 16 left out 16 (yellow)
+    one line       s 1.000 o -20.0                                      greatest   0  left out 0 (yellow)
+    line a channel r 1.000 -20.0 g 1.000 -20.0 b 1.000 -20.0            greatest   0  left out 0 (yellow)
+    taken: one line s 1.000 o -20.0
+macos-27 light | toolbar.button(CHECKED|PRESSED), an icon alone | toolbar_image_on_pressed, alpha ff
+    reported                                                            greatest  20
+    mix            t 0.142 to black                                     greatest  16  left out 16 (yellow) | graphite apart: t 0.142 to black greatest 16 left out 16 (yellow)
+    one line       s 1.000 o -20.0                                      greatest   0  left out 0 (yellow)
+    line a channel r 1.000 -20.0 g 1.000 -20.0 b 1.000 -20.0            greatest   0  left out 0 (yellow)
+    taken: one line s 1.000 o -20.0
+macos-27 light | combo_box.arrow_area | popup_arrow_cell: no accent, #000000db
+macos-27 light | menu.item(HOVER) | menu_row_highlighted, alpha ff
+    reported                                                            greatest   0
+    mix            t 0.000 to white                                     greatest   0  left out 0 (yellow)
+    one line       s 1.000 o -0.0                                       greatest   0  left out 0 (yellow)
+    line a channel r 1.000 -0.0 g 1.000 -0.0 b 1.000 -0.0               greatest   0  left out 0 (yellow)
+    taken: reported 
+macos-27 dark | button.body(DEFAULT) | default_button, alpha ff
+    reported                                                            greatest   0
+    mix            t 0.000 to white                                     greatest   0  left out 0 (yellow)
+    one line       s 1.000 o -0.0                                       greatest   0  left out 0 (yellow)
+    line a channel r 1.000 -0.0 g 1.000 -0.0 b 1.000 -0.0               greatest   0  left out 0 (yellow)
+    taken: reported 
+macos-27 dark | button.body(DEFAULT|PRESSED) | default_button_pressed, alpha ff
+    reported                                                            greatest  25
+    mix            t 0.097 to white                                     greatest   0  left out 1 (pink)
+    one line       s 0.904 o +24.6                                      greatest   0  left out 1 (pink)
+    line a channel r 0.903 +24.8 g 0.905 +24.5 b 0.904 +24.6            greatest   0  left out 1 (yellow)
+    taken: mix t 0.097 to white
+macos-27 dark | checkbox.indicator(CHECKED) | checkbox_on, alpha ff
+    reported                                                            greatest   6
+    shared mix     t 0.025 to white                                     greatest   1
+    mix            t 0.024 to white                                     greatest   0  left out 0 (yellow)
+    one line       s 0.977 o +6.0                                       greatest   0  left out 0 (yellow)
+    line a channel r 0.976 +6.2 g 0.975 +6.3 b 0.977 +5.9               greatest   0  left out 1 (yellow)
+    taken: shared mix t 0.025 to white
+macos-27 dark | checkbox.indicator(INDETERMINATE) | checkbox_mixed, alpha ff
+    reported                                                            greatest   6
+    shared mix     t 0.025 to white                                     greatest   1
+    mix            t 0.024 to white                                     greatest   0  left out 0 (yellow)
+    one line       s 0.977 o +6.0                                       greatest   0  left out 0 (yellow)
+    line a channel r 0.976 +6.2 g 0.975 +6.3 b 0.977 +5.9               greatest   0  left out 1 (yellow)
+    taken: shared mix t 0.025 to white
+macos-27 dark | radio.indicator(CHECKED) | radio_on, alpha ff
+    reported                                                            greatest   6
+    shared mix     t 0.025 to white                                     greatest   1
+    mix            t 0.024 to white                                     greatest   0  left out 0 (yellow)
+    one line       s 0.977 o +6.0                                       greatest   0  left out 0 (yellow)
+    line a channel r 0.976 +6.2 g 0.975 +6.3 b 0.977 +5.9               greatest   0  left out 1 (yellow)
+    taken: shared mix t 0.025 to white
+macos-27 dark | checkbox.indicator(CHECKED|PRESSED) | checkbox_on_pressed, alpha ff
+    reported                                                            greatest  30
+    shared mix     t 0.12 to white                                      greatest   1
+    mix            t 0.119 to white                                     greatest   1  left out 1 (yellow)
+    one line       s 0.879 o +30.8                                      greatest   1  left out 1 (yellow)
+    line a channel r 0.883 +30.3 g 0.874 +31.7 b 0.880 +30.4            greatest   1  left out 1 (yellow)
+    taken: shared mix t 0.12 to white
+macos-27 dark | checkbox.indicator(INDETERMINATE|PRESSED) | checkbox_mixed_pressed, alpha ff
+    reported                                                            greatest  30
+    shared mix     t 0.12 to white                                      greatest   1
+    mix            t 0.119 to white                                     greatest   1  left out 1 (yellow)
+    one line       s 0.879 o +30.8                                      greatest   1  left out 1 (yellow)
+    line a channel r 0.883 +30.3 g 0.874 +31.7 b 0.880 +30.4            greatest   1  left out 1 (yellow)
+    taken: shared mix t 0.12 to white
+macos-27 dark | radio.indicator(CHECKED|PRESSED) | radio_on_pressed, alpha ff
+    reported                                                            greatest  30
+    shared mix     t 0.12 to white                                      greatest   1
+    mix            t 0.119 to white                                     greatest   1  left out 1 (yellow)
+    one line       s 0.879 o +30.8                                      greatest   1  left out 1 (yellow)
+    line a channel r 0.883 +30.3 g 0.874 +31.7 b 0.880 +30.4            greatest   1  left out 1 (yellow)
+    taken: shared mix t 0.12 to white
+macos-27 dark | checkbox.indicator(CHECKED|DISABLED) | checkbox_disabled_on: no accent, #ffffff13
+macos-27 dark | radio.indicator(CHECKED|DISABLED) | radio_disabled_on: no accent, #ffffff13
+macos-27 dark | switch.track(CHECKED) | switch_on, alpha ff
+    reported                                                            greatest   6
+    shared mix     t 0.025 to white                                     greatest   3
+    mix            t 0.015 to white                                     greatest   3  left out 3 (yellow) | graphite apart: t 0.015 to white greatest 3 left out 3 (yellow)
+    one line       s 0.969 o +6.0                                       greatest   1  left out 1 (yellow)
+    line a channel r 0.968 +6.3 g 0.966 +6.5 b 0.971 +5.5               greatest   1  left out 2 (yellow)
+    taken: one line s 0.969 o +6.0
+macos-27 dark | switch.track(CHECKED|PRESSED) | switch_on_pressed, alpha ff
+    reported                                                            greatest  30
+    shared mix     t 0.12 to white                                      greatest   3
+    mix            t 0.109 to white                                     greatest   3  left out 3 (yellow) | graphite apart: t 0.109 to white greatest 3 left out 3 (yellow)
+    one line       s 0.869 o +30.8                                      greatest   1  left out 1 (yellow)
+    line a channel r 0.874 +30.4 g 0.866 +31.3 b 0.875 +30.1            greatest   1  left out 2 (yellow)
+    taken: one line s 0.869 o +30.8
+macos-27 dark | switch.track(CHECKED|DISABLED) | switch_disabled_on, alpha b5 (b4 to b5)
+    reported                                                            greatest   8 (straight 11)
+    shared mix     t 0.04 to white                                      greatest   3 (straight 5)
+    mix            t 0.027 to white                                     greatest   4 (straight 5)  left out 4 (orange) | graphite apart: t 0.027 to white greatest 4 left out 4 (orange)
+    one line       s 0.938 o +11.7                                      greatest   2 (straight 2)  left out 2 (red)
+    line a channel r 0.944 +10.4 g 0.925 +13.3 b 0.943 +10.8            greatest   2 (straight 2)  left out 3 (blue)
+    taken: one line s 0.938 o +11.7
+macos-27 dark | slider.active_track | slider_fill, alpha ff
+    reported                                                            greatest   6
+    shared mix     t 0.025 to white                                     greatest   1
+    mix            t 0.024 to white                                     greatest   0  left out 0 (yellow)
+    one line       s 0.977 o +6.0                                       greatest   0  left out 0 (yellow)
+    line a channel r 0.976 +6.2 g 0.975 +6.3 b 0.977 +5.9               greatest   0  left out 1 (yellow)
+    taken: shared mix t 0.025 to white
+macos-27 dark | slider.active_track(PRESSED) | slider_fill_pressed, alpha ff
+    reported                                                            greatest  30
+    shared mix     t 0.12 to white                                      greatest   1
+    mix            t 0.119 to white                                     greatest   1  left out 1 (yellow)
+    one line       s 0.879 o +30.8                                      greatest   1  left out 1 (yellow)
+    line a channel r 0.883 +30.3 g 0.874 +31.7 b 0.880 +30.4            greatest   1  left out 1 (yellow)
+    taken: shared mix t 0.12 to white
+macos-27 dark | progress_bar.fill | progress_fill, alpha ff
+    reported                                                            greatest   0
+    mix            t 0.000 to white                                     greatest   0  left out 0 (yellow)
+    one line       s 1.000 o -0.0                                       greatest   0  left out 0 (yellow)
+    line a channel r 1.000 -0.0 g 1.000 -0.0 b 1.000 -0.0               greatest   0  left out 0 (yellow)
+    taken: reported 
+macos-27 dark | segmented_control.segment(SELECTED) | segment_selected, alpha ff
+    reported                                                            greatest   6
+    shared mix     t 0.025 to white                                     greatest   1
+    mix            t 0.024 to white                                     greatest   0  left out 0 (yellow)
+    one line       s 0.977 o +6.0                                       greatest   0  left out 0 (yellow)
+    line a channel r 0.976 +6.2 g 0.975 +6.3 b 0.977 +5.9               greatest   0  left out 1 (yellow)
+    taken: shared mix t 0.025 to white
+macos-27 dark | segmented_control.segment(SELECTED|PRESSED) | segment_selected_pressed, alpha ff
+    reported                                                            greatest  30
+    shared mix     t 0.12 to white                                      greatest   1
+    mix            t 0.119 to white                                     greatest   1  left out 1 (yellow)
+    one line       s 0.879 o +30.8                                      greatest   1  left out 1 (yellow)
+    line a channel r 0.883 +30.3 g 0.874 +31.7 b 0.880 +30.4            greatest   1  left out 1 (yellow)
+    taken: shared mix t 0.12 to white
+macos-27 dark | toolbar.button(CHECKED) | toolbar_toggle_on, alpha ff
+    reported                                                            greatest   0
+    mix            t 0.000 to white                                     greatest   0  left out 0 (yellow)
+    one line       s 1.000 o -0.0                                       greatest   0  left out 0 (yellow)
+    line a channel r 1.000 -0.0 g 1.000 -0.0 b 1.000 -0.0               greatest   0  left out 0 (yellow)
+    taken: reported 
+macos-27 dark | toolbar.button(CHECKED), an icon alone | toolbar_image_on, alpha ff
+    reported                                                            greatest   0
+    mix            t 0.000 to white                                     greatest   0  left out 0 (yellow)
+    one line       s 1.000 o -0.0                                       greatest   0  left out 0 (yellow)
+    line a channel r 1.000 -0.0 g 1.000 -0.0 b 1.000 -0.0               greatest   0  left out 0 (yellow)
+    taken: reported 
+macos-27 dark | toolbar.button(CHECKED|PRESSED) | toolbar_toggle_on_pressed, alpha ff
+    reported                                                            greatest  20
+    mix            t 0.128 to white                                     greatest  13  left out 13 (yellow) | graphite apart: t 0.128 to white greatest 13 left out 13 (yellow)
+    one line       s 1.000 o +20.0                                      greatest   0  left out 0 (yellow)
+    line a channel r 1.000 +20.0 g 1.000 +20.0 b 1.000 +20.0            greatest   0  left out 0 (yellow)
+    taken: one line s 1.000 o +20.0
+macos-27 dark | toolbar.button(CHECKED|PRESSED), an icon alone | toolbar_image_on_pressed, alpha ff
+    reported                                                            greatest  20
+    mix            t 0.128 to white                                     greatest  13  left out 13 (yellow) | graphite apart: t 0.128 to white greatest 13 left out 13 (yellow)
+    one line       s 1.000 o +20.0                                      greatest   0  left out 0 (yellow)
+    line a channel r 1.000 +20.0 g 1.000 +20.0 b 1.000 +20.0            greatest   0  left out 0 (yellow)
+    taken: one line s 1.000 o +20.0
+macos-27 dark | combo_box.arrow_area | popup_arrow_cell: no accent, #ffffffdb
+macos-27 dark | menu.item(HOVER) | menu_row_highlighted, alpha ff
+    reported                                                            greatest   0
+    mix            t 0.000 to white                                     greatest   0  left out 0 (yellow)
+    one line       s 1.000 o -0.0                                       greatest   0  left out 0 (yellow)
+    line a channel r 1.000 -0.0 g 1.000 -0.0 b 1.000 -0.0               greatest   0  left out 0 (yellow)
+    taken: reported 
+
+== NSColors, macOS 15 (26 and 27 report the same) ==
+macos-15 light | selection.background | selectedContentBackgroundColor, alpha ff
+    reported                                                            greatest  30
+    mix            t 0.167 to black                                     greatest  13  left out 13 (yellow) | graphite apart: t 0.167 to black greatest 13 left out 13 (yellow)
+    one line       s 0.941 o -15.0                                      greatest   0  left out 0 (yellow)
+    line a channel r 0.940 -14.8 g 0.939 -15.0 b 0.943 -15.1            greatest   0  left out 0 (yellow)
+    taken: one line s 0.941 o -15.0
+macos-15 light | text_selection.background | selectedTextBackgroundColor, alpha ff
+    reported                                                            greatest 179
+    mix            t 0.702 to white                                     greatest   0  left out 1 (pink)
+    one line       s 0.298 o +179.0                                     greatest   0  left out 1 (red)
+    line a channel r 0.300 +178.7 g 0.295 +179.3 b 0.300 +178.7         greatest   0  left out 1 (graphite)
+    taken: mix t 0.702 to white
+macos-15 light | focus_ring | keyboardFocusIndicatorColor, alpha 7f (7f to ff)
+    reported                                                            greatest  82 (straight 25)
+    mix            t 0.106 to black                                     greatest  90 (straight 22)  left out 92 (graphite) | graphite apart: t 0.128 to black greatest 11 left out 11 (yellow)
+    one line       s 1.062 o -15.2                                      greatest  85 (straight 12)  left out 91 (graphite) | graphite apart: s 1.062 o -26.5 greatest 0 left out 1 (red)
+    line a channel r 1.056 -16.4 g 1.065 -18.1 b 1.062 -15.2            greatest  85 (straight 12)  left out 91 (graphite) | graphite apart: r 1.060 -26.2 g 1.065 -26.8 b 1.062 -26.6 greatest 0 left out 1 (orange)
+    taken: table
+macos-15 light | the caret | textInsertionPointColor, alpha ff
+    reported                                                            greatest   0
+    mix            t 0.000 to white                                     greatest   0  left out 0 (yellow)
+    one line       s 1.000 o -0.0                                       greatest   0  left out 0 (yellow)
+    line a channel r 1.000 -0.0 g 1.000 -0.0 b 1.000 -0.0               greatest   0  left out 0 (yellow)
+    taken: reported 
+macos-15 dark | selection.background | selectedContentBackgroundColor, alpha ff
+    reported                                                            greatest  46
+    mix            t 0.248 to black                                     greatest  17  left out 18 (orange) | graphite apart: t 0.248 to black greatest 17 left out 18 (orange)
+    one line       s 0.900 o -20.7                                      greatest   1  left out 1 (red)
+    line a channel r 0.900 -20.9 g 0.898 -20.3 b 0.907 -21.9            greatest   0  left out 1 (yellow)
+    taken: one line s 0.900 o -20.7
+macos-15 dark | text_selection.background | selectedTextBackgroundColor, alpha ff
+    reported                                                            greatest 116
+    mix            t 0.208 to black                                     greatest  63  left out 63 (yellow) | graphite apart: t 0.208 to black greatest 63 left out 63 (yellow)
+    one line       s 0.298 o +63.0                                      greatest   0  left out 1 (red)
+    line a channel r 0.299 +62.9 g 0.295 +63.2 b 0.298 +63.1            greatest   0  left out 1 (pink)
+    taken: one line s 0.298 o +63.0
+macos-15 dark | focus_ring | keyboardFocusIndicatorColor, alpha 7f
+    reported                                                            greatest  29 (straight 59)
+    mix            t 0.266 to white                                     greatest  21 (straight 42)  left out 21 (yellow) | graphite apart: t 0.266 to white greatest 21 left out 21 (yellow)
+    one line       s 1.178 o +27.7                                      greatest   1 (straight 2)  left out 2 (graphite)
+    line a channel r 1.179 +27.7 g 1.188 +26.4 b 1.175 +28.1            greatest   1 (straight 2)  left out 3 (green)
+    taken: one line s 1.178 o +27.7
+macos-15 dark | the caret | textInsertionPointColor, alpha ff
+    reported                                                            greatest   0
+    mix            t 0.000 to white                                     greatest   0  left out 0 (yellow)
+    one line       s 1.000 o -0.0                                       greatest   0  left out 0 (yellow)
+    line a channel r 1.000 -0.0 g 1.000 -0.0 b 1.000 -0.0               greatest   0  left out 0 (yellow)
+    taken: reported 
+
+== macOS 15's gradients: the stops of each accent, top to bottom ==
+macos-15 light | default_button, checkbox_on, checkbox_mixed, radio_on, popup_arrow_cell: greatest 2
+    graphite  0 #8f8f8f, 1 #7b7b7b  1
+    red       0 #e23f45, 1 #db171d  2
+    orange    0 #f68522, 0.76 #f67100, 1 #f66b00  2
+    yellow    0 #f3be26, 0.79 #f0b400, 1 #efb100  2
+    green     0 #5dbb40, 1 #3aab18  2
+    blue      0 #2c93ff, 0.98 #0079ff, 1 #0079ff  2
+    purple    0 #b03bb3, 1 #9f12a2  2
+    pink      0 #ed69a7, 1 #ea4a94  2
+    the first stop from the accent: mix t 0.086 to white: 22, left out 24 (blue); one line s 0.900 o +22.5: 22, left out 28 (purple); line a channel r 0.886 +25.1 g 0.923 +18.5 b 0.963 +15.5: 19, left out 29 (purple)
+    the last stop from the accent: mix t 0.142 to black: 36, left out 38 (blue); one line s 1.162 o -34.8: 23, left out 26 (green); line a channel r 1.153 -33.9 g 1.152 -34.7 b 1.207 -39.8: 21, left out 36 (green)
+macos-15 light | switch_on: greatest 1
+    graphite  0 #797979, 1 #8f8f8f  1
+    red       0 #db1319, 1 #e13e45  1
+    orange    0 #f56900, 0.32 #f67200, 1 #f78422  1
+    yellow    0 #f0b000, 0.28 #f1b400, 1 #f2be25  1
+    green     0 #37aa13, 1 #5dba3f  1
+    blue      0 #0078ff, 0.1 #007aff, 1 #2b93ff  1
+    purple    0 #9d0d9f, 1 #af3bb3  1
+    pink      0 #ea4792, 1 #ed69a6  1
+    the first stop from the accent: mix t 0.157 to black: 40, left out 43 (blue); one line s 1.195 o -42.4: 22, left out 25 (green); line a channel r 1.178 -39.5 g 1.181 -40.7 b 1.244 -47.8: 21, left out 37 (green)
+    the last stop from the accent: mix t 0.082 to white: 22, left out 24 (blue); one line s 0.907 o +21.3: 22, left out 28 (purple); line a channel r 0.886 +24.6 g 0.923 +18.5 b 0.976 +13.7: 19, left out 29 (purple)
+macos-15 light | default_button_pressed, checkbox_on_pressed, checkbox_mixed_pressed, radio_on_pressed: greatest 2
+    graphite  0 #7b7b7b, 1 #676767  1
+    red       0 #cd2930, 0.6 #ca141a  2
+    orange    0 #e26e0d, 0.35 #e26800, 0.6 #e26300  2
+    yellow    0 #dea810, 0.39 #dda600, 1 #dca300  2
+    green     0 #48a528, 0.6 #369e15  2
+    blue      0 #177feb, 0.55 #0071eb, 1 #0065eb  2
+    purple    0 #9a259d, 0.6 #931096  2
+    pink      0 #da5392, 0.65 #d74388  2
+    the first stop from the accent: mix t 0.100 to black: 23, left out 27 (green); one line s 0.893 o +0.2: 23, left out 27 (purple); line a channel r 0.879 +4.4 g 0.945 -4.5 b 1.012 -12.8: 19, left out 28 (purple)
+    the last stop from the accent: mix t 0.212 to black: 34, left out 36 (blue); one line s 1.000 o -24.5: 25, left out 30 (purple); line a channel r 0.907 -11.6 g 0.956 -25.4 b 1.000 -24.5: 25, left out 39 (purple)
+macos-15 light | switch_on_pressed: greatest 2
+    graphite  0 #656565, 1 #7b7b7b  1
+    red       0.35 #ca1419, 1 #cc242c  2
+    orange    0 #e36000, 0.7 #e36700, 1 #e36a0a  2
+    yellow    0 #dea300, 0.64 #dea500, 1 #dda60d  2
+    green     0.4 #349e14, 1 #45a527  2
+    blue      0 #0064eb, 0.51 #0072eb, 1 #187feb  1
+    purple    0.4 #931095, 1 #97219e  2
+    pink      0.3 #d74287, 1 #d95090  2
+    the first stop from the accent: mix t 0.215 to black: 35, left out 36 (green); one line s 0.988 o -24.2: 25, left out 31 (purple); line a channel r 0.907 -12.6 g 0.934 -24.4 b 0.988 -24.2: 25, left out 41 (purple)
+    the last stop from the accent: mix t 0.100 to black: 24, left out 26 (green); one line s 0.893 o +0.2: 24, left out 29 (purple); line a channel r 0.852 +4.7 g 0.964 -8.2 b 1.024 -14.2: 19, left out 30 (purple)
+macos-15 dark | default_button, popup_arrow_cell: greatest 2
+    graphite  #ffffff80, no gradient
+    red       0 #f24045, 1 #d4383c  2
+    orange    0 #f87400, 1 #d96600  2
+    yellow    0 #edb304, 1 #d09c04  2
+    green     0 #4cb42d, 1 #439d28  1
+    blue      0 #187ce8, 1 #146ccc  2
+    purple    0 #cf2ece, 1 #b528b4  2
+    pink      0 #ea4c93, 1 #cc4281  2
+    the first stop from the accent: mix t 0.030 to white: 39, left out 58 (purple); one line s 1.063 o -3.7: 35, left out 58 (purple); line a channel r 1.025 +6.6 g 1.116 -27.7 b 1.018 +4.3: 32, left out 65 (purple)
+    the last stop from the accent: mix t 0.098 to black: 32, left out 50 (purple); one line s 0.937 o -4.3: 31, left out 50 (purple); line a channel r 0.898 +5.9 g 0.977 -24.7 b 0.895 +3.2: 27, left out 57 (purple)
+macos-15 dark | checkbox_on, checkbox_mixed, radio_on: greatest 2
+    graphite  #ffffff80, no gradient
+    red       0 #f24245, 1 #d4383c  2
+    orange    0 #f87500, 1 #d96500  2
+    yellow    0 #eeb305, 1 #cf9b03  2
+    green     0 #4db42d, 1 #429d28  1
+    blue      0 #176cea, 1 #145dcc  2
+    purple    0 #cf2fce, 1 #b528b4  2
+    pink      0 #ea4c94, 1 #cc4381  2
+    the first stop from the accent: mix t 0.034 to white: 39, left out 58 (purple); one line s 1.069 o -3.9: 35, left out 57 (purple); line a channel r 1.025 +7.1 g 0.972 -15.8 b 1.026 +3.4: 31, left out 65 (purple)
+    the last stop from the accent: mix t 0.098 to black: 32, left out 50 (purple); one line s 0.937 o -4.3: 31, left out 50 (purple); line a channel r 0.898 +5.4 g 0.841 -13.4 b 0.895 +3.2: 27, left out 56 (purple)
+macos-15 dark | switch_on: greatest 2
+    graphite  #ffffff80, no gradient
+    red       0 #d1383c, 1 #f14045  1
+    orange    0 #d66500, 1 #f77400  1
+    yellow    0 #cd9c04, 1 #ebb104  1
+    green     0 #429b27, 1 #4cb32d  1
+    blue      0 #145cca, 1 #176be9  2
+    purple    0 #b328b1, 1 #cd2ece  1
+    pink      0 #c9417f, 1 #e84c93  1
+    the first stop from the accent: mix t 0.106 to black: 32, left out 50 (purple); one line s 0.926 o -3.9: 30, left out 50 (purple); line a channel r 0.885 +6.1 g 0.841 -14.4 b 0.886 +2.6: 27, left out 56 (purple)
+    the last stop from the accent: mix t 0.023 to white: 38, left out 56 (purple); one line s 1.069 o -5.4: 34, left out 56 (purple); line a channel r 1.013 +7.3 g 0.963 -15.5 b 1.022 +3.9: 31, left out 65 (purple)
+macos-15 dark | default_button_pressed, checkbox_on_pressed, checkbox_mixed_pressed, radio_on_pressed: greatest 2
+    graphite  #ffffff9e, no gradient
+    red       0 #ff4f57, 1 #ef464d  2
+    orange    0 #ff7d00, 0.38 #ff7900, 1 #f37300  2
+    yellow    0 #fabb12, 1 #e9ad0d  2
+    green     0 #5dc23c, 1 #53b333  2
+    blue      0 #257df6, 1 #1e71e5  2
+    purple    0 #d93cdb, 1 #cb34cd  2
+    pink      0 #f75aa4, 1 #e65197  2
+    the first stop from the accent: mix t 0.079 to white: 45, left out 55 (orange); one line s 1.079 o +4.9: 34, left out 65 (purple); line a channel r 1.000 +23.5 g 0.972 -2.3 b 1.079 +4.8: 34, left out 68 (purple)
+    the last stop from the accent: mix t 0.035 to white: 35, left out 37 (purple); one line s 1.011 o +3.6: 33, left out 58 (purple); line a channel r 0.955 +17.4 g 0.916 -6.3 b 1.004 +5.1: 32, left out 65 (purple)
+macos-15 dark | switch_on_pressed: greatest 2
+    graphite  #ffffff9e, no gradient
+    red       0 #ed464d, 1 #fe4e56  1
+    orange    0 #f27300, 0.7 #ff7900, 1 #ff7c00  1
+    yellow    0 #e8ad0d, 1 #f9bb10  2
+    green     0 #53b234, 1 #5cc13b  2
+    blue      0 #1f71e4, 1 #247bf5  1
+    purple    0 #ca35ca, 1 #d73adc  1
+    pink      0 #e55096, 1 #f659a4  1
+    the first stop from the accent: mix t 0.031 to white: 34, left out 36 (purple); one line s 1.000 o +5.0: 32, left out 57 (purple); line a channel r 0.949 +17.7 g 0.916 -6.3 b 1.000 +4.0: 31, left out 62 (purple)
+    the last stop from the accent: mix t 0.082 to white: 46, left out 54 (orange); one line s 1.075 o +5.8: 35, left out 66 (purple); line a channel r 1.000 +22.0 g 0.972 -3.8 b 1.075 +5.8: 35, left out 68 (purple)
+macos-15 light | switch_disabled_on: switch_on's stops at alpha 80, greatest 2
+macos-15 dark | switch_disabled_on: switch_on's stops at alpha 80, greatest 2; graphite #ffffff40
+
+== Tables: the measured colour of each accent where no formula holds ==
+macos-15 light | slider_fill: graphite #969696, red #dd2128, orange #f67100, yellow #f0b402, green #43af21, blue #0a82ff, purple #a21ca6, pink #eb5199
+macos-15 light | slider_fill_pressed: graphite #969696, red #dd2128, orange #f67100, yellow #f0b402, green #43af21, blue #0a82ff, purple #a21ca6, pink #eb5199
+macos-15 light | progress_fill: graphite #969696, red #de2128, orange #f67100, yellow #f1b403, green #44af22, blue #0b82ff, purple #a31ca7, pink #ec5199
+macos-15 light | menu_row_highlighted: graphite #a1a1a1d8, red #dc2028bf, orange #f67100bf, yellow #f0b403bf, green #43af21bf, blue #0b82ffbf, purple #a31ca6bf, pink #eb5198bf
+macos-15 dark | slider_fill: graphite #ffffff8d, red #ee4044, orange #f47300, yellow #eab004, green #4cb12d, blue #177be5, purple #cc2ecb, pink #e64b91
+macos-15 dark | slider_fill_pressed: graphite #ffffff8d, red #ee4044, orange #f47300, yellow #eab004, green #4cb12d, blue #177be5, purple #cc2ecb, pink #e64b91
+macos-15 dark | progress_fill: graphite #ffffff8d, red #ef4045, orange #f57300, yellow #eab005, green #4cb22e, blue #187be6, purple #cd2ecc, pink #e64b92
+macos-15 dark | menu_row_highlighted: graphite #737373d2, red #ef4044bf, orange #f47300bf, yellow #eab004bf, green #4cb22dbf, blue #177be4bf, purple #cc2dcbbf, pink #e64b92bf
+macos-26 light | menu_row_highlighted: graphite #a2a2a2d7, red #dc2028bf, orange #f67100bf, yellow #f0b403bf, green #43af21bf, blue #0b82ffbf, purple #a31ca6bf, pink #eb5198bf
+macos-26 dark | menu_row_highlighted: graphite #757575d2, red #ef4044bf, orange #f47300bf, yellow #eab004bf, green #4cb22dbf, blue #1769e6bf, purple #cc2dcbbf, pink #e64b92bf
+all light | keyboardFocusIndicatorColor: graphite #99999e, red #d321277f, orange #ec70027f, yellow #f4b90e7f, green #4eab307f, blue #0067f47f, purple #8426857f, pink #ec398d7f
+macos-15 light slider_fill_pressed    colour against slider_fill's: graphite 0, red 0, orange 0, yellow 0, green 0, blue 0, purple 0, pink 0
+macos-15 light progress_fill          colour against slider_fill's: graphite 0, red 1, orange 1, yellow 1, green 1, blue 1, purple 1, pink 1
+macos-15 light menu_row_highlighted   colour against slider_fill's: graphite 11, red 1, orange 0, yellow 1, green 0, blue 1, purple 1, pink 1
+macos-26 light menu_row_highlighted   colour against slider_fill's: graphite 12, red 1, orange 0, yellow 1, green 0, blue 1, purple 1, pink 1
+macos-15 dark  slider_fill_pressed    colour against slider_fill's: graphite 0, red 0, orange 0, yellow 0, green 0, blue 0, purple 0, pink 0
+macos-15 dark  progress_fill          colour against slider_fill's: graphite 0, red 1, orange 1, yellow 1, green 1, blue 1, purple 1, pink 1
+macos-15 dark  menu_row_highlighted   colour against slider_fill's: graphite 140, red 1, orange 0, yellow 0, green 1, blue 1, purple 1, pink 1
+macos-26 dark  menu_row_highlighted   colour against slider_fill's: graphite 138, red 1, orange 0, yellow 0, green 1, blue 18, purple 1, pink 1
+
+macos-15 dark | the unchecked box's fill (L191)
+    #ffffff21 at 0, #ffffff49 at 1, greatest difference 2; the first row reads #ffffff2e, a lighter line, and is left out
+macos-15 dark | the rim round the box as one shadow layer (L196), without and with a spread
+    offset_y 0.3, blur 1.3, spread 0, #00000066: greatest difference 2.7; above 13, 1 (16, 0), beside 25, 2 (22, 0), below 40, 5 (41, 6)
+    offset_y 0.3, blur 1.6, spread -0.3, #0000008c: greatest difference 2.4; above 14, 1 (16, 0), beside 24, 2 (22, 0), below 39, 5 (41, 6)
+
+== macOS 27 with what is taken for 26 ==
+light default_button                   greatest 0
+light default_button_pressed           greatest 0
+light checkbox_on                      greatest 1
+light checkbox_mixed                   greatest 1
+light radio_on                         greatest 1
+light checkbox_on_pressed              greatest 1
+light checkbox_mixed_pressed           greatest 1
+light radio_on_pressed                 greatest 1
+light checkbox_disabled_on             greatest 108
+light radio_disabled_on                greatest 108
+light switch_on                        greatest 2
+light switch_on_pressed                greatest 3
+light switch_disabled_on               greatest 67
+light slider_fill                      greatest 1
+light slider_fill_pressed              greatest 1
+light progress_fill                    greatest 0
+light segment_selected                 greatest 1
+light segment_selected_pressed         greatest 1
+light toolbar_toggle_on                greatest 0
+light toolbar_image_on                 greatest 0
+light toolbar_toggle_on_pressed        greatest 5
+light toolbar_image_on_pressed         greatest 5
+dark  default_button                   greatest 0
+dark  default_button_pressed           greatest 0
+dark  checkbox_on                      greatest 1
+dark  checkbox_mixed                   greatest 1
+dark  radio_on                         greatest 1
+dark  checkbox_on_pressed              greatest 1
+dark  checkbox_mixed_pressed           greatest 1
+dark  radio_on_pressed                 greatest 1
+dark  checkbox_disabled_on             greatest 108
+dark  radio_disabled_on                greatest 108
+dark  switch_on                        greatest 3
+dark  switch_on_pressed                greatest 2
+dark  switch_disabled_on               greatest 67
+dark  slider_fill                      greatest 1
+dark  slider_fill_pressed              greatest 1
+dark  progress_fill                    greatest 0
+dark  segment_selected                 greatest 1
+dark  segment_selected_pressed         greatest 1
+dark  toolbar_toggle_on                greatest 0
+dark  toolbar_image_on                 greatest 0
+dark  toolbar_toggle_on_pressed        greatest 15
+dark  toolbar_image_on_pressed         greatest 15
+A line with s < 1 and o > 0 as `Color::mix_srgb` with a grey, t = 1 - s, the grey o / t rounded:
+macos-26 light switch_disabled_on           t 0.067 to #222222, alpha 72: greatest 2
+macos-26 dark  switch_on_pressed            t 0.126 to #f4f4f4, alpha ff: greatest 2
+macos-26 dark  switch_disabled_on           t 0.057 to #cacaca, alpha 72: greatest 2
+macos-27 dark  switch_on                    t 0.031 to #c2c2c2, alpha ff: greatest 1
+macos-27 dark  switch_on_pressed            t 0.131 to #ebebeb, alpha ff: greatest 1
+macos-27 dark  switch_disabled_on           t 0.062 to #bdbdbd, alpha b5: greatest 2
+all dark  selectedTextBackgroundColor  t 0.702 to #5a5a5a, alpha ff: greatest 1
+
+The switch with one set for both:
+light switch_on          mix t 0.025 to black: greatest 2 on 26, 2 on 27
+light switch_on_pressed  mix t 0.124 to black: greatest 1 on 26, 2 on 27
+dark  switch_on          one line s 0.969 o +6.0: greatest 2 on 26, 1 on 27
+dark  switch_on_pressed  one line s 0.874 o +30.8: greatest 2 on 26, 2 on 27
+
+== Summary: what is taken ==
+macos-15 light slider_fill                      table
+macos-15 light slider_fill_pressed              table
+macos-15 light progress_fill                    table
+macos-15 light menu_row_highlighted             table
+macos-15 dark  slider_fill                      table
+macos-15 dark  slider_fill_pressed              table
+macos-15 dark  progress_fill                    table
+macos-15 dark  menu_row_highlighted             table
+macos-26 light default_button                   reported, alpha ff, greatest 0
+macos-26 light default_button_pressed           mix t 0.099 to black, alpha ff, greatest 0, left out 0
+macos-26 light checkbox_on                      shared mix t 0.025 to black, alpha ff, greatest 1
+macos-26 light checkbox_mixed                   shared mix t 0.025 to black, alpha ff, greatest 1
+macos-26 light radio_on                         shared mix t 0.025 to black, alpha ff, greatest 1
+macos-26 light checkbox_on_pressed              shared mix t 0.12 to black, alpha ff, greatest 1
+macos-26 light checkbox_mixed_pressed           shared mix t 0.12 to black, alpha ff, greatest 1
+macos-26 light radio_on_pressed                 shared mix t 0.12 to black, alpha ff, greatest 1
+macos-26 light checkbox_disabled_on             shared mix t 0.04 to black, alpha 70, greatest 2
+macos-26 light radio_disabled_on                shared mix t 0.04 to black, alpha 70, greatest 2
+macos-26 light switch_on                        shared mix t 0.025 to black, alpha ff, greatest 2
+macos-26 light switch_on_pressed                shared mix t 0.12 to black, alpha ff, greatest 2
+macos-26 light switch_disabled_on               one line s 0.933 o +2.3, alpha 72, greatest 2, left out 2
+macos-26 light slider_fill                      shared mix t 0.025 to black, alpha ff, greatest 1
+macos-26 light slider_fill_pressed              shared mix t 0.12 to black, alpha ff, greatest 1
+macos-26 light progress_fill                    reported, alpha ff, greatest 0
+macos-26 light segment_selected                 shared mix t 0.025 to black, alpha ff, greatest 1
+macos-26 light segment_selected_pressed         shared mix t 0.12 to black, alpha ff, greatest 1
+macos-26 light toolbar_toggle_on                reported, alpha ff, greatest 0
+macos-26 light toolbar_image_on                 reported, alpha ff, greatest 0
+macos-26 light toolbar_toggle_on_pressed        one line s 1.000 o -25.0, alpha ff, greatest 0, left out 0
+macos-26 light toolbar_image_on_pressed         one line s 1.000 o -25.0, alpha ff, greatest 0, left out 0
+macos-26 light menu_row_highlighted             table
+macos-26 dark  default_button                   reported, alpha ff, greatest 0
+macos-26 dark  default_button_pressed           mix t 0.097 to white, alpha ff, greatest 0, left out 1
+macos-26 dark  checkbox_on                      shared mix t 0.025 to white, alpha ff, greatest 1
+macos-26 dark  checkbox_mixed                   shared mix t 0.025 to white, alpha ff, greatest 1
+macos-26 dark  radio_on                         shared mix t 0.025 to white, alpha ff, greatest 1
+macos-26 dark  checkbox_on_pressed              shared mix t 0.12 to white, alpha ff, greatest 1
+macos-26 dark  checkbox_mixed_pressed           shared mix t 0.12 to white, alpha ff, greatest 1
+macos-26 dark  radio_on_pressed                 shared mix t 0.12 to white, alpha ff, greatest 1
+macos-26 dark  checkbox_disabled_on             shared mix t 0.04 to white, alpha 70, greatest 2
+macos-26 dark  radio_disabled_on                shared mix t 0.04 to white, alpha 70, greatest 2
+macos-26 dark  switch_on                        shared mix t 0.025 to white, alpha ff, greatest 2
+macos-26 dark  switch_on_pressed                one line s 0.874 o +30.8, alpha ff, greatest 2, left out 2
+macos-26 dark  switch_disabled_on               one line s 0.943 o +11.5, alpha 72, greatest 2, left out 2
+macos-26 dark  slider_fill                      shared mix t 0.025 to white, alpha ff, greatest 2
+macos-26 dark  slider_fill_pressed              shared mix t 0.12 to white, alpha ff, greatest 2
+macos-26 dark  progress_fill                    reported, alpha ff, greatest 0
+macos-26 dark  segment_selected                 shared mix t 0.025 to white, alpha ff, greatest 1
+macos-26 dark  segment_selected_pressed         shared mix t 0.12 to white, alpha ff, greatest 1
+macos-26 dark  toolbar_toggle_on                reported, alpha ff, greatest 0
+macos-26 dark  toolbar_image_on                 reported, alpha ff, greatest 0
+macos-26 dark  toolbar_toggle_on_pressed        one line s 1.000 o +35.0, alpha ff, greatest 0, left out 0
+macos-26 dark  toolbar_image_on_pressed         one line s 1.000 o +35.0, alpha ff, greatest 0, left out 0
+macos-26 dark  menu_row_highlighted             table
+macos-27 light default_button                   reported, alpha ff, greatest 0
+macos-27 light default_button_pressed           mix t 0.099 to black, alpha ff, greatest 0, left out 0
+macos-27 light checkbox_on                      shared mix t 0.025 to black, alpha ff, greatest 1
+macos-27 light checkbox_mixed                   shared mix t 0.025 to black, alpha ff, greatest 1
+macos-27 light radio_on                         shared mix t 0.025 to black, alpha ff, greatest 1
+macos-27 light checkbox_on_pressed              shared mix t 0.12 to black, alpha ff, greatest 1
+macos-27 light checkbox_mixed_pressed           shared mix t 0.12 to black, alpha ff, greatest 1
+macos-27 light radio_on_pressed                 shared mix t 0.12 to black, alpha ff, greatest 1
+macos-27 light switch_on                        shared mix t 0.025 to black, alpha ff, greatest 2
+macos-27 light switch_on_pressed                mix t 0.124 to black, alpha ff, greatest 2, left out 2
+macos-27 light switch_disabled_on               mix t 0.051 to black, alpha b4, greatest 2, left out 2
+macos-27 light slider_fill                      shared mix t 0.025 to black, alpha ff, greatest 1
+macos-27 light slider_fill_pressed              shared mix t 0.12 to black, alpha ff, greatest 1
+macos-27 light progress_fill                    reported, alpha ff, greatest 0
+macos-27 light segment_selected                 shared mix t 0.025 to black, alpha ff, greatest 1
+macos-27 light segment_selected_pressed         shared mix t 0.12 to black, alpha ff, greatest 1
+macos-27 light toolbar_toggle_on                reported, alpha ff, greatest 0
+macos-27 light toolbar_image_on                 reported, alpha ff, greatest 0
+macos-27 light toolbar_toggle_on_pressed        one line s 1.000 o -20.0, alpha ff, greatest 0, left out 0
+macos-27 light toolbar_image_on_pressed         one line s 1.000 o -20.0, alpha ff, greatest 0, left out 0
+macos-27 light menu_row_highlighted             reported, alpha ff, greatest 0
+macos-27 dark  default_button                   reported, alpha ff, greatest 0
+macos-27 dark  default_button_pressed           mix t 0.097 to white, alpha ff, greatest 0, left out 1
+macos-27 dark  checkbox_on                      shared mix t 0.025 to white, alpha ff, greatest 1
+macos-27 dark  checkbox_mixed                   shared mix t 0.025 to white, alpha ff, greatest 1
+macos-27 dark  radio_on                         shared mix t 0.025 to white, alpha ff, greatest 1
+macos-27 dark  checkbox_on_pressed              shared mix t 0.12 to white, alpha ff, greatest 1
+macos-27 dark  checkbox_mixed_pressed           shared mix t 0.12 to white, alpha ff, greatest 1
+macos-27 dark  radio_on_pressed                 shared mix t 0.12 to white, alpha ff, greatest 1
+macos-27 dark  switch_on                        one line s 0.969 o +6.0, alpha ff, greatest 1, left out 1
+macos-27 dark  switch_on_pressed                one line s 0.869 o +30.8, alpha ff, greatest 1, left out 1
+macos-27 dark  switch_disabled_on               one line s 0.938 o +11.7, alpha b5, greatest 2, left out 2
+macos-27 dark  slider_fill                      shared mix t 0.025 to white, alpha ff, greatest 1
+macos-27 dark  slider_fill_pressed              shared mix t 0.12 to white, alpha ff, greatest 1
+macos-27 dark  progress_fill                    reported, alpha ff, greatest 0
+macos-27 dark  segment_selected                 shared mix t 0.025 to white, alpha ff, greatest 1
+macos-27 dark  segment_selected_pressed         shared mix t 0.12 to white, alpha ff, greatest 1
+macos-27 dark  toolbar_toggle_on                reported, alpha ff, greatest 0
+macos-27 dark  toolbar_image_on                 reported, alpha ff, greatest 0
+macos-27 dark  toolbar_toggle_on_pressed        one line s 1.000 o +20.0, alpha ff, greatest 0, left out 0
+macos-27 dark  toolbar_image_on_pressed         one line s 1.000 o +20.0, alpha ff, greatest 0, left out 0
+macos-27 dark  menu_row_highlighted             reported, alpha ff, greatest 0
+all light selectedContentBackgroundColor   one line s 0.941 o -15.0, alpha ff, greatest 0, left out 0
+all light selectedTextBackgroundColor      mix t 0.702 to white, alpha ff, greatest 0, left out 1
+all light keyboardFocusIndicatorColor      table
+all light textInsertionPointColor          reported, alpha ff, greatest 0
+all dark  selectedContentBackgroundColor   one line s 0.900 o -20.7, alpha ff, greatest 1, left out 1
+all dark  selectedTextBackgroundColor      one line s 0.298 o +63.0, alpha ff, greatest 0, left out 1
+all dark  keyboardFocusIndicatorColor      one line s 1.178 o +27.7, alpha 7f, greatest 1, left out 2
+all dark  textInsertionPointColor          reported, alpha ff, greatest 0

@@ -130,7 +130,7 @@ pub struct SidebarResponse {
     pub double_clicked: Option<(usize, egui::PointerButton)>,
     /// The point, in points in the window, at which the Menu key pressed in this pass on the
     /// focused side bar asks for its context menu, as KDE's list sends it
-    /// ([`views::menu_key_point`]; kde-more.md KQ-72.1 to KQ-72.4): the centre of the current
+    /// ([`views::menu_key_point`]; kde-more.md K1218 to K1221): the centre of the current
     /// item's row as Qt's `QRect::center` gives it, wherever it lies, the view not scrolled to
     /// it; with no current item, `(width / 2, (height − 1) / 2)` of the side bar's view, rounded
     /// down; none at Shift+F10. An application opens its menu there
@@ -468,7 +468,7 @@ impl<'a> Sidebar<'a> {
         let held = ui.memory(|m| m.has_focus(id));
         // the Menu key on the focused side bar: its context menu at the current item's centre,
         // or the view's middle with none, the view being the part of the side bar shown
-        // (kde-more.md KQ-72.1 to KQ-72.3)
+        // (kde-more.md K1218 to K1220)
         let menu_key = (qt && held && views::menu_key_taken(ui.ctx())).then(|| {
             let current = moved.or(current).and_then(|at| laid.items.get(at).copied());
             let view = rect.intersect(ui.clip_rect());

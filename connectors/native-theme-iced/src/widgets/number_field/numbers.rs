@@ -1,8 +1,10 @@
 //! The numbers a [`NumberField`](super::NumberField) goes through: its
 //! range, its step, and how a number is written and read, typed text
-//! judged as Qt's spin boxes were read to judge it: K336 measured a letter
-//! after a number refused ("4x" keeps "4"); the rest of the rule is not
-//! measured (the `[measure 0.8.3]` entry of claims read in Qt's code).
+//! judged as Qt's spin boxes judge it: a letter after a number refused
+//! ("4x" keeps "4", K336), the group separators (kde-more.md K827, K1082,
+//! K1083) and a digit past the decimals (K1078) are measured; the signs, an
+//! exponent and an unfinished text were read in Qt's code, not measured
+//! (the `(KDE K243)` entry).
 
 use std::fmt::Display;
 use std::str::FromStr;
@@ -33,8 +35,7 @@ pub trait Counted: Copy + PartialOrd + Display + FromStr {
 }
 
 /// How far from zero a range reaches where Qt's spin box reads typed text
-/// with group separators in it, as Qt was read to; not measured (the
-/// `[measure 0.8.3]` entry of claims read in Qt's code).
+/// with group separators in it (kde-more.md K1082).
 pub(super) const GROUPED_FROM: i16 = 1000;
 
 macro_rules! integers {
@@ -392,7 +393,7 @@ impl<T: FieldNumber> Numbers<T> {
     }
 
     /// `text` read as a decimal number, as KDE's spin box reads one (not
-    /// measured: the `[measure 0.8.3] (KDE K243)` entry, item 1): an
+    /// measured: the `(KDE K243)` entry, item 1): an
     /// optional `+` or `-`, digits, and the separator with digits
     /// after it, a digit at least; then an exponent where one is written,
     /// `e` or `E`, an optional sign and a digit at least.
@@ -672,7 +673,7 @@ mod tests {
     }
 
     /// A float reads an exponent, as `decimal` states (not measured: the
-    /// `[measure 0.8.3] (KDE K243)` entry, item 1): a
+    /// `(KDE K243)` entry, item 1): a
     /// pasted `1e2` in a range holding 100 is 100, `1E+2` and `+1e2` too;
     /// typed key by key it is refused at `1e`, which no rule keeps
     /// unfinished, as are `1e+` and `e2`, and so is a number beyond the

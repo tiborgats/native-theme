@@ -301,14 +301,17 @@
     },
     "inner_stroke": "none",
     "offset": -1.0,
+    "offset_sides": null,
     "corners": null,
-    "trigger": "keyboard_only"
+    "trigger": "keyboard_only",
+    "timeout_ms": null
   },
   "caret": {
     "width": 1.0,
     "blink_on_ms": 500,
     "blink_off_ms": 500,
     "blink_timeout_ms": null,
+    "fade_ms": null,
     "shape": "bar",
     "shown_in_read_only": false,
     "direction_mark": "qt_flag"
@@ -917,8 +920,10 @@
           },
           "inner_stroke": "none",
           "offset": 0.0,
+          "offset_sides": null,
           "corners": 5.0,
-          "trigger": "keyboard_only"
+          "trigger": "keyboard_only",
+          "timeout_ms": null
         },
         "transition": {
           "duration_ms": 0,
@@ -1459,8 +1464,10 @@
           },
           "inner_stroke": "none",
           "offset": -1.0,
+          "offset_sides": null,
           "corners": 5.0,
-          "trigger": "keyboard_only"
+          "trigger": "keyboard_only",
+          "timeout_ms": null
         },
         "transition": {
           "duration_ms": 0,
@@ -1741,8 +1748,10 @@
           },
           "inner_stroke": "none",
           "offset": -1.0,
+          "offset_sides": null,
           "corners": 5.0,
-          "trigger": "keyboard_only"
+          "trigger": "keyboard_only",
+          "timeout_ms": null
         },
         "transition": {
           "duration_ms": 0,
@@ -1969,8 +1978,10 @@
           },
           "inner_stroke": "none",
           "offset": 0.0,
+          "offset_sides": null,
           "corners": 5.0,
-          "trigger": "keyboard_only"
+          "trigger": "keyboard_only",
+          "timeout_ms": null
         },
         "transition": {
           "duration_ms": 0,
@@ -2219,8 +2230,10 @@
           },
           "inner_stroke": "none",
           "offset": 2.0,
+          "offset_sides": null,
           "corners": null,
-          "trigger": "always"
+          "trigger": "always",
+          "timeout_ms": null
         },
         "fades": [
           {
@@ -2283,8 +2296,10 @@
           },
           "inner_stroke": "none",
           "offset": 0.0,
+          "offset_sides": null,
           "corners": 8.0,
-          "trigger": "keyboard_only"
+          "trigger": "keyboard_only",
+          "timeout_ms": null
         },
         "transition": {
           "duration_ms": 0,
@@ -2484,8 +2499,10 @@
           },
           "inner_stroke": "none",
           "offset": 2.0,
+          "offset_sides": null,
           "corners": null,
-          "trigger": "always"
+          "trigger": "always",
+          "timeout_ms": null
         },
         "fades": [
           {
@@ -2921,8 +2938,10 @@
           },
           "inner_stroke": "none",
           "offset": -0.5005,
+          "offset_sides": null,
           "corners": 8.4995,
-          "trigger": "keyboard_only"
+          "trigger": "keyboard_only",
+          "timeout_ms": null
         },
         "transition": {
           "duration_ms": 0,
@@ -3769,8 +3788,10 @@
               },
               "inner_stroke": "none",
               "offset": 2.0,
+              "offset_sides": null,
               "corners": null,
-              "trigger": "always"
+              "trigger": "always",
+              "timeout_ms": null
             }
           }
         },
@@ -7101,8 +7122,10 @@
       },
       "inner_stroke": "none",
       "offset": -1.0,
+      "offset_sides": null,
       "corners": 5.0,
-      "trigger": "keyboard_only"
+      "trigger": "keyboard_only",
+      "timeout_ms": null
     },
     "interaction": "q_combo_box",
     "field": {
@@ -7156,8 +7179,10 @@
           },
           "inner_stroke": "none",
           "offset": 0.0,
+          "offset_sides": null,
           "corners": 5.0,
-          "trigger": "keyboard_only"
+          "trigger": "keyboard_only",
+          "timeout_ms": null
         },
         "transition": {
           "duration_ms": 0,
@@ -7878,8 +7903,10 @@
           },
           "inner_stroke": "none",
           "offset": 2.0,
+          "offset_sides": null,
           "corners": null,
-          "trigger": "keyboard_only"
+          "trigger": "keyboard_only",
+          "timeout_ms": null
         }
       },
       "rules": [
