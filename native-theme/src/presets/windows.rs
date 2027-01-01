@@ -211,7 +211,9 @@ use std::sync::Arc;
 
 use crate::IconSet;
 use crate::color::Color;
-use crate::geometry::{CornerCurve, CornerRadius, Corners, Edges, Stroke, StrokeAlign, StrokeSide};
+use crate::geometry::{
+    CornerCurve, CornerRadius, Corners, Edges, ShadowLayer, Stroke, StrokeAlign, StrokeSide,
+};
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{
     ArrowSide, DialogButtonOrder, DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
@@ -348,6 +350,12 @@ struct SchemeColors {
     warning_background: Color,
     success_background: Color,
     info_background: Color,
+    tooltip_shadow: [ShadowLayer; 1],
+    /// The menu's and the combo box's open list's.
+    menu_shadow: [ShadowLayer; 1],
+    /// The popover's and the calendar's popup's.
+    flyout_shadow: [ShadowLayer; 1],
+    dialog_shadow: [ShadowLayer; 2],
 }
 
 /// The light scheme's constants.
@@ -515,11 +523,9 @@ const LIGHT: SchemeColors = SchemeColors {
     // `link.disabled_text_color`: HyperlinkButtonForegroundDisabled = AccentTextFillColorDisabled
     // #5C000000 (HyperlinkButton_themeresources.xaml:23)
     link_disabled: srgb8(0x0000_005c),
-    // `defaults.shadow_color`: no source ❓: platform-facts.md gives Windows the ambient layer
-    // alone, 14% (#00000024) on Fluent 2's low ramp (command dropdowns, tooltips) and 20%
-    // (#00000033) on the high one (dialogs); the connectors draw popup and window shadows in this
-    // one colour, so no layer is the source
-    shadow: srgb8(0x0000_0018),
+    // `defaults.shadow_color`: the menu's layer (windows.md D17, fits.md S6); a popup that states
+    // its layers does not read it
+    shadow: srgb8(0x0000_0024),
     // `defaults.danger_color`: SystemFillColorCritical #C42B1C (Common_themeresources_any.xaml:372,
     // :282 at microsoft-ui-xaml 2.5.1)
     error: srgb8(0xc42b_1cff),
@@ -767,6 +773,15 @@ const LIGHT: SchemeColors = SchemeColors {
     warning_background: srgb8(0xfff4_ceff),
     success_background: srgb8(0xdff6_ddff),
     info_background: srgb8(0xf6f6_f680),
+    // fitted to the captures (fits.md S5 to S8); WinUI casts them from its elevations, whose
+    // layers no source states
+    tooltip_shadow: [shadow(3.8, 6.0, -0.6, srgb8(0x0000_0021))],
+    menu_shadow: [shadow(8.7, 12.0, -1.8, srgb8(0x0000_0024))],
+    flyout_shadow: [shadow(7.8, 11.4, -1.1, srgb8(0x0000_0024))],
+    dialog_shadow: [
+        shadow(3.0, 12.0, 1.8, srgb8(0x0000_0018)),
+        shadow(37.0, 39.0, -1.4, srgb8(0x0000_0021)),
+    ],
 };
 
 /// The dark scheme's constants.
@@ -931,9 +946,8 @@ const DARK: SchemeColors = SchemeColors {
     // `link.disabled_text_color`: HyperlinkButtonForegroundDisabled = AccentTextFillColorDisabled
     // #5DFFFFFF (HyperlinkButton_themeresources.xaml:8)
     link_disabled: srgb8(0xffff_ff5d),
-    // `defaults.shadow_color`: no source ❓: as the light variant; platform-facts.md's dark ambient
-    // layer is 14% (#00000024) low and 20% (#00000033) high
-    shadow: srgb8(0x0000_0040),
+    // `defaults.shadow_color`: the menu's layer, as the light variant
+    shadow: srgb8(0x0000_0045),
     // `defaults.danger_color`: SystemFillColorCritical #FF99A4 (Common_themeresources_any.xaml:168,
     // :78 at microsoft-ui-xaml 2.5.1)
     error: srgb8(0xff99_a4ff),
@@ -1181,6 +1195,14 @@ const DARK: SchemeColors = SchemeColors {
     warning_background: srgb8(0x4335_19ff),
     success_background: srgb8(0x393d_1bff),
     info_background: srgb8(0xffff_ff08),
+    // as the light variant (fits.md S5 to S8)
+    tooltip_shadow: [shadow(3.8, 6.0, -0.6, srgb8(0x0000_003d))],
+    menu_shadow: [shadow(8.7, 12.0, -1.8, srgb8(0x0000_0045))],
+    flyout_shadow: [shadow(7.8, 11.4, -1.1, srgb8(0x0000_0042))],
+    dialog_shadow: [
+        shadow(2.3, 12.0, 2.0, srgb8(0x0000_0038)),
+        shadow(36.0, 38.0, -1.4, srgb8(0x0000_0045)),
+    ],
 };
 
 // SubtleFillColorTransparent, #00FFFFFF (Common_themeresources_any.xaml:229, :25 at
@@ -1835,6 +1857,18 @@ const fn srgb8(rgba: u32) -> Color {
     )
 }
 
+/// A shadow's layer in `color`, `down` below its part, right under it.
+const fn shadow(down: f32, blur: f32, spread: f32, color: Color) -> ShadowLayer {
+    ShadowLayer {
+        offset_x: 0.0,
+        offset_y: down,
+        blur,
+        spread,
+        color,
+        inset: false,
+    }
+}
+
 // ---------------------------------------------------------------------------
 // The builder
 // ---------------------------------------------------------------------------
@@ -2045,7 +2079,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         sidebar: sidebar(c, &hc, &typography, &layout),
         toolbar: toolbar(c, &hc, &colors, &typography, units, &layout, direction),
         status_bar: status_bar(&colors, &typography, units, fonts.status_bar),
-        tooltip: tooltip(c, &colors, &typography, units, &layout, fonts.tooltip),
+        tooltip: tooltip(c, &hc, &colors, &typography, units, &layout, fonts.tooltip),
         window: window(
             c,
             &colors,
@@ -4054,13 +4088,14 @@ fn scrollbar(
 }
 
 /// The tooltip: the tooltip's colours in the flyout's outline (windows.md X3)
-/// at the default radius and width (`resolve_border_inheritance`; the default
-/// shadow, which is on), padded and of a greatest width; its text in the UI
+/// at the default radius and width (`resolve_border_inheritance`), with its
+/// shadow, under high contrast none, padded and of a greatest width; its text in the UI
 /// font at its own size, with the system's tooltip font `os` laid over it
 /// (0.7.2's `tooltip.font`), in the tooltip's text (the window's text, under
 /// high contrast the window text, [`roles`]).
 fn tooltip(
     c: &SchemeColors,
+    hc: &HighContrast,
     roles: &ColorRoles,
     typography: &Typography,
     units: FontUnits,
@@ -4078,6 +4113,7 @@ fn tooltip(
         )),
         PartProp::MaxSize([Some(TOOLTIP_MAX_WIDTH), None]),
         stroke(layout.border_width, c.flyout_stroke),
+        popup_shadows(hc, &c.tooltip_shadow),
     ]) {
         panel.apply(&prop);
     }
@@ -4527,8 +4563,8 @@ fn menu(
             stroke(popup_border_width(hc, layout), c.flyout_stroke),
             corners(layout.corner_radius_lg),
             PartProp::Padding(MENU_PANEL_PADDING),
+            popup_shadows(hc, &c.menu_shadow),
         ])
-        .base(popup_shadows(hc))
         .build();
     // Pressed, MenuFlyoutItemBackgroundPressed = SubtleFillColorTertiary (windows.md X5); with its
     // submenu open, MenuFlyoutSubItemBackgroundSubMenuOpened = SubtleFillColorSecondary, under high
@@ -4679,9 +4715,10 @@ fn no_fill_in_high_contrast(hc: &HighContrast, color: Color) -> PartProp {
     })
 }
 
-/// Under high contrast no popup has a shadow (windows.md E9, W-57).
-fn popup_shadows(hc: &HighContrast) -> Option<PartProp> {
-    hc.active().then_some(PartProp::Shadows(None))
+/// A popup's shadow of `layers`, under high contrast none (windows.md E9,
+/// W-57).
+fn popup_shadows(hc: &HighContrast, layers: &[ShadowLayer]) -> PartProp {
+    PartProp::Shadows((!hc.active()).then(|| Arc::from(layers)))
 }
 
 /// The menu bar (MenuBar; windows.md E11, W-6, W-48, W-76): the toolbar's
@@ -5226,8 +5263,8 @@ fn sidebar(
 /// The popover: the in-app acrylic's fallback colour in the flyout's
 /// outline at the default border width, the large corners (0.7.2:
 /// `popover.border.corner_radius` is `defaults.border.corner_radius_lg`
-/// where unstated, `resolve_border_inheritance`; the default shadow, which is
-/// on), padded; its text in the window's. A palette's popover background
+/// where unstated, `resolve_border_inheritance`), its shadow, padded; its text
+/// in the window's. A palette's popover background
 /// (`surface_bg`) stands in place of the acrylic's colour. Under high contrast
 /// its outline is thicker and it has no shadow (windows.md, *High contrast*).
 fn popover(
@@ -5248,10 +5285,8 @@ fn popover(
             POPOVER_PADDING_BOTTOM,
             POPOVER_PADDING_HORIZONTAL,
         )),
-    ]
-    .into_iter()
-    .chain(popup_shadows(hc))
-    {
+        popup_shadows(hc, &c.flyout_shadow),
+    ] {
         panel.apply(&prop);
     }
     PopoverWidget::new(
@@ -5445,8 +5480,8 @@ fn switch_label(
 /// The dialog (ContentDialog; windows.md X1, X2, W-16, W-39, W-59): its panel
 /// in the dialog's background where a palette states it (`surface_bg`), else
 /// the content area's, in the surface's outline at the default width, the
-/// large corners (`resolve_border_inheritance`; the default shadow, which is
-/// on, under high contrast none in a thicker outline), its size limits; the
+/// large corners (`resolve_border_inheritance`), its shadow, under high
+/// contrast none in a thicker outline, its size limits; the
 /// title's, the content's and the button row's padding, and the line above the
 /// row; centred; its title in the UI font at its own size and weight, its body
 /// in the UI font (0.7.2: `dialog.title_font` and `body_font` are
@@ -5475,10 +5510,8 @@ fn dialog(
         )),
         PartProp::MinSize([Some(DIALOG_MIN_WIDTH), Some(DIALOG_MIN_HEIGHT)]),
         PartProp::MaxSize([Some(DIALOG_MAX_WIDTH), Some(DIALOG_MAX_HEIGHT)]),
-    ]
-    .into_iter()
-    .chain(popup_shadows(hc))
-    {
+        popup_shadows(hc, &c.dialog_shadow),
+    ] {
         panel.apply(&prop);
     }
     let mut title = sized(
@@ -5528,6 +5561,10 @@ fn dialog(
 /// fills of [`item_fills`]; it leaves by its opacity (E75). Under high contrast
 /// the field is the button face, hovered the window colour, and the list the
 /// button face in the button text (windows.md D33).
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the colours, the high-contrast ones and the palette over them, the typography, the layout, and the direction and the motion its padding and its list's exit follow"
+)]
 fn combo_box(
     c: &SchemeColors,
     hc: &HighContrast,
@@ -5659,8 +5696,8 @@ fn combo_box(
             corners(layout.corner_radius_lg),
             PartProp::Padding(COMBO_BOX_LIST_PADDING),
             PartProp::MinSize([Some(COMBO_BOX_LIST_MIN_WIDTH), None]),
+            popup_shadows(hc, &c.menu_shadow),
         ])
-        .base(popup_shadows(hc))
         .build();
     let item = item_fills(
         RuleBuilder::new(PartStyle::default()).base([
@@ -6107,10 +6144,8 @@ fn calendar(
         ),
         corners(layout.corner_radius_lg),
         PartProp::Padding(Edges::ZERO),
-    ]
-    .into_iter()
-    .chain(popup_shadows(hc))
-    {
+        popup_shadows(hc, &c.flyout_shadow),
+    ] {
         calendar.popup.apply(&prop);
     }
     calendar

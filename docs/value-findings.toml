@@ -31496,10 +31496,6 @@ reason = "what the running system says: laid by unit W3"
 row = "Windows V11"
 reason = "what the running system says: laid by unit W3"
 
-[[not_taken]]
-row = "Windows D17"
-reason = "the shadows wait for the fit of unit F5"
-
 # windows.md, *More errors* and *Rows of the second reading*
 
 [[entry]]
@@ -36781,3 +36777,133 @@ scheme = "dark"
 at = "combo_box.item_icon(SELECTED).color"
 value = "unstated"
 source = "kde-more.md K1282 and K993 (measured): every row but a disabled one, current and hovered too, draws QIcon's Normal pixmap, unchanged"
+
+# native-theme 0.8.4, units W1 and W2: Windows' parts of spec 2.1, its fitted shadows and marks
+
+# the shadows, fitted to the captures; black at the stated alpha, rounded to 8 bits
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tooltip.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 3.8, blur = 6.0, spread = -0.6, color = "#00000021", inset = false }]
+source = "fits.md S5"
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tooltip.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 3.8, blur = 6.0, spread = -0.6, color = "#0000003d", inset = false }]
+source = "fits.md S5"
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.panel(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = 8.7, blur = 12.0, spread = -1.8, color = "#00000024", inset = false }]
+source = "fits.md S6"
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.panel(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = 8.7, blur = 12.0, spread = -1.8, color = "#00000045", inset = false }]
+source = "fits.md S6"
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.list(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = 8.7, blur = 12.0, spread = -1.8, color = "#00000024", inset = false }]
+source = "fits.md S6"
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.list(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = 8.7, blur = 12.0, spread = -1.8, color = "#00000045", inset = false }]
+source = "fits.md S6"
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "popover.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 7.8, blur = 11.4, spread = -1.1, color = "#00000024", inset = false }]
+source = "fits.md S7"
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "popover.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 7.8, blur = 11.4, spread = -1.1, color = "#00000042", inset = false }]
+source = "fits.md S7"
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.popup.shadows"
+value = [{ offset_x = 0.0, offset_y = 7.8, blur = 11.4, spread = -1.1, color = "#00000024", inset = false }]
+source = "fits.md S7"
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.popup.shadows"
+value = [{ offset_x = 0.0, offset_y = 7.8, blur = 11.4, spread = -1.1, color = "#00000042", inset = false }]
+source = "fits.md S7"
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "dialog.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 3.0, blur = 12.0, spread = 1.8, color = "#00000018", inset = false }, { offset_x = 0.0, offset_y = 37.0, blur = 39.0, spread = -1.4, color = "#00000021", inset = false }]
+source = "fits.md S8"
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "dialog.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 2.3, blur = 12.0, spread = 2.0, color = "#00000038", inset = false }, { offset_x = 0.0, offset_y = 36.0, blur = 38.0, spread = -1.4, color = "#00000045", inset = false }]
+source = "fits.md S8"
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "colors.shadow"
+value = "#00000024"
+source = "fits.md S6: the menu's layer"
+
+[[entry]]
+row = "Windows D17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "colors.shadow"
+value = "#00000045"
+source = "fits.md S6: the menu's layer"
