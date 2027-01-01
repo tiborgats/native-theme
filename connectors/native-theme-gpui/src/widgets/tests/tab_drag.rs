@@ -444,6 +444,160 @@ fn a_move_the_application_does_not_make_ends_the_drag(cx: &mut TestAppContext) {
     assert!((left_of(cx, "drag1") - f32::from(second.left())).abs() < 0.01);
 }
 
+/// A tab closed or added while another is dragged ends the drag: every tab
+/// in its slot, and the pointer moved on with the button held moves none.
+/// Kept, the drag would go on with slots that are no longer the bar's.
+#[gpui::test]
+fn a_tab_closed_or_added_under_a_drag_ends_it(cx: &mut TestAppContext) {
+    for added in [false, true] {
+        let tabs = Tabs::of(&["drag0", "drag1", "drag2"]);
+        let cx = drag_window(cx, Preset::KdeBreeze, &tabs);
+        let second = bounds(cx, "drag1");
+        let at = second.center();
+        press(cx, at);
+        drag_to(cx, point(at.x - px(20.0), at.y));
+        assert!(
+            (left_of(cx, "drag1") - f32::from(second.left()) + 20.0).abs() < 0.01,
+            "precondition: dragged"
+        );
+        if added {
+            tabs.order.borrow_mut().push("drag3");
+        } else {
+            tabs.order.borrow_mut().pop();
+        }
+        repaint(cx);
+        for back in [0.0, f32::from(second.size.width)] {
+            drag_to(cx, point(at.x - px(20.0 + back), at.y));
+            assert!(
+                (left_of(cx, "drag1") - f32::from(second.left())).abs() < 0.01,
+                "added {added}: in its slot, the pointer {back} on"
+            );
+        }
+        assert!(tabs.moves.borrow().is_empty(), "added {added}");
+        release(cx, at);
+    }
+}
+
+/// A release the window never heard, seen as a move without the button,
+/// releases the tab: it slides into its slot and follows the pointer no
+/// more.
+#[gpui::test]
+fn a_move_without_the_button_releases_the_tab(cx: &mut TestAppContext) {
+    let tabs = Tabs::new(true);
+    let cx = drag_window(cx, Preset::KdeBreeze, &tabs);
+    let second = bounds(cx, "drag1");
+    let at = second.center();
+    press(cx, at);
+    drag_to(cx, point(at.x - px(20.0), at.y));
+    for back in [22.0, f32::from(second.size.width)] {
+        cx.simulate_mouse_move(
+            point(at.x - px(back), at.y),
+            None::<MouseButton>,
+            Modifiers::default(),
+        );
+        repaint(cx);
+        after(cx, slide_ms() as u64);
+        assert!(
+            (left_of(cx, "drag1") - f32::from(second.left())).abs() < 0.01,
+            "in its slot, the pointer {back} away"
+        );
+    }
+    assert!(tabs.moves.borrow().is_empty());
+}
+
+/// One fast move past two neighbours swaps the tab with each in turn, a
+/// move told for each, and every tab ends in its slot.
+#[gpui::test]
+fn a_fast_move_swaps_past_every_tab_on_its_way(cx: &mut TestAppContext) {
+    let tabs = Tabs::of(&["drag0", "drag1", "drag2"]);
+    let cx = drag_window(cx, Preset::KdeBreeze, &tabs);
+    let (first, last) = (bounds(cx, "drag0"), bounds(cx, "drag2"));
+    let at = first.center();
+    press(cx, at);
+    let pointer = point(at.x + (last.right() - first.right()), at.y);
+    drag_to(cx, pointer);
+    assert_eq!(*tabs.moves.borrow(), vec![(0, 1), (1, 2)]);
+    assert_eq!(*tabs.order.borrow(), vec!["drag1", "drag2", "drag0"]);
+    assert_eq!(tabs.selected.get(), 2, "the current tab moved with it");
+    release(cx, pointer);
+    after(cx, slide_ms() as u64);
+    let [one, two, three] = ["drag1", "drag2", "drag0"].map(|name| bounds(cx, name));
+    for (left, slot) in [
+        (one.left(), first.left()),
+        (two.left(), one.right()),
+        (three.right(), last.right()),
+    ] {
+        assert!(
+            (f32::from(left) - f32::from(slot)).abs() <= 1.0,
+            "{one:?}, {two:?}, {three:?}"
+        );
+    }
+}
+
+/// Right to left the next tab lies to the left: the first one dragged left
+/// swaps with the second and ends in the second's old place. Read left to
+/// right, the bar would look for a tab before the first.
+#[gpui::test]
+fn right_to_left_a_drag_to_the_left_goes_to_the_next_tab(cx: &mut TestAppContext) {
+    cx.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+    let tabs = Tabs::new(true);
+    let cx = drag_window(cx, Preset::KdeBreeze, &tabs);
+    let (first, second) = (bounds(cx, "drag0"), bounds(cx, "drag1"));
+    assert!(second.left() < first.left(), "precondition: right to left");
+    let at = first.center();
+    press(cx, at);
+    let pointer = point(at.x - (first.left() - second.left()), at.y);
+    drag_to(cx, pointer);
+    assert_eq!(*tabs.moves.borrow(), vec![(0, 1)]);
+    release(cx, pointer);
+    after(cx, slide_ms() as u64);
+    let drawn = left_of(cx, "drag0");
+    assert!(
+        (drawn - f32::from(second.left())).abs() <= 1.0,
+        "in the second's place: {drawn}"
+    );
+}
+
+/// In a strip scrolled to its last tab a drag swaps that tab by the places
+/// the tabs are seen at, and the strip stays where it is: the current
+/// tab's new index scrolls nothing.
+#[gpui::test]
+fn a_drag_in_a_scrolled_strip_leaves_the_strip(cx: &mut TestAppContext) {
+    let tabs = Tabs {
+        // Less than the five tabs' 400.
+        wide: Some(240.0),
+        ..Tabs::of(&["drag0", "drag1", "drag2", "drag3", "drag4"])
+    };
+    tabs.selected.set(4);
+    let cx = drag_window(cx, Preset::KdeBreeze, &tabs);
+    repaint(cx);
+    repaint(cx);
+    let bar = bounds(cx, "native-tab-bar");
+    let (zero, before, last) = (
+        bounds(cx, "drag0"),
+        bounds(cx, "drag3"),
+        bounds(cx, "drag4"),
+    );
+    assert!(zero.left() < bar.left(), "precondition: scrolled");
+    let seen = tabs.seen.borrow()[4].expect("the bar told what the strip shows");
+    assert!(seen.size.width > px(4.0), "precondition: {seen:?}");
+    let at = seen.center();
+    press(cx, at);
+    let pointer = point(at.x - (last.left() - before.center().x) - px(2.0), at.y);
+    drag_to(cx, pointer);
+    assert_eq!(*tabs.moves.borrow(), vec![(4, 3)]);
+    repaint(cx);
+    assert!(
+        (left_of(cx, "drag0") - f32::from(zero.left())).abs() < 0.01,
+        "the strip stays"
+    );
+    release(cx, pointer);
+    after(cx, slide_ms() as u64);
+    let place = left_of(cx, "drag4") - left_of(cx, "drag0");
+    let slot = f32::from(before.left()) - f32::from(zero.left());
+    assert!((place - slot).abs() <= 1.0, "at {place}, its slot {slot}");
+}
+
 /// The dragged tab is cut at the strip's end, as the tabs in their slots
 /// are: dragged far past the bar, no part of it shows. gpui's own `deferred`
 /// drops the strip's mask, so it would be drawn over what stands beside the
@@ -500,11 +654,12 @@ fn under_qtabbar_a_press_makes_the_tab_current_on_every_bar(cx: &mut TestAppCont
 /// `TabBar::on_click` say; under a theme that states none, one is.
 #[gpui::test]
 fn a_click_on_the_selected_tab_is_handed_where_the_release_chooses(cx: &mut TestAppContext) {
-    for (preset, movable, clicks) in [
-        (Preset::KdeBreeze, false, vec![]),
-        (Preset::KdeBreeze, true, vec![]),
-        (Preset::Material3, false, vec![0]),
-    ] {
+    let cases: [(Preset, bool, &[usize]); 3] = [
+        (Preset::KdeBreeze, false, &[]),
+        (Preset::KdeBreeze, true, &[]),
+        (Preset::Material3, false, &[0]),
+    ];
+    for (preset, movable, clicks) in cases {
         let tabs = Tabs {
             movable,
             ..Tabs::new(true)
@@ -513,7 +668,11 @@ fn a_click_on_the_selected_tab_is_handed_where_the_release_chooses(cx: &mut Test
         let first = bounds(cx, "drag0").center();
         press(cx, first);
         release(cx, first);
-        assert_eq!(*tabs.clicks.borrow(), clicks, "{preset:?}, {movable}");
+        assert_eq!(
+            tabs.clicks.borrow().as_slice(),
+            clicks,
+            "{preset:?}, {movable}"
+        );
     }
 }
 
