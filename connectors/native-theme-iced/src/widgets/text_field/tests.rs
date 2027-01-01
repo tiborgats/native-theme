@@ -642,14 +642,17 @@ fn a_fields_fill_and_line_are_iceds_one_quad() -> TestResult {
 }
 
 /// `element`, focused (its cursor at the end of its value), the graphemes
-/// `selected` selected, and redrawn now, drawn at `scale`.
+/// `selected` selected, and redrawn `after` it took the focus, drawn at
+/// `scale`.
 fn focused_shot(
     element: El<'_>,
     selected: Option<(usize, usize)>,
+    after: Duration,
     scale: f32,
 ) -> Result<Vec<u8>, String> {
     let mut window = Window::new(element, SIZE)?;
     window.focus(ID);
+    let focused = Instant::now();
     if let Some((start, end)) = selected {
         window.operate(&mut text_operation::select_range(
             widget::Id::new(ID),
@@ -657,7 +660,7 @@ fn focused_shot(
             end,
         ));
     }
-    let _ = window.redraw_at(Instant::now());
+    let _ = window.redraw_at(focused + after);
     Ok(window.shot(scale))
 }
 
@@ -990,13 +993,16 @@ fn ctrl_insert_shift_insert_and_shift_delete_copy_paste_and_cut() -> TestResult 
 /// text's: the same pixels for a short value, one longer than the field
 /// (scrolled, the cursor at its end), one aligned right, a secure one, and
 /// a selection in the middle of a short and of a scrolled value (the text
-/// drawn in three pieces), at scales 1 and 2.
+/// drawn in three pieces), at scales 1 and 2, on a line of whole pixels. The
+/// carets of the scrolled value and the one aligned right, which iced draws
+/// across two columns and the field on whole ones
+/// ([`field_caret_covers_whole_device_columns`]), are hidden by their blink.
 #[test]
 fn text_and_caret_at_icy_pixels() -> TestResult {
     let mut r = kde();
-    let text = r.input.text(WidgetState::NONE).color;
-    r.colors.caret = text;
-    r.colors.text_selection.foreground = text;
+    let color = r.input.text(WidgetState::NONE).color;
+    r.colors.caret = color;
+    r.colors.text_selection.foreground = color;
     type Change<T> = fn(T) -> T;
     type Case = (
         &'static str,
@@ -1026,10 +1032,17 @@ fn text_and_caret_at_icy_pixels() -> TestResult {
         ("selected", "Hello world again", Some((6, 11)), |f| f, |i| i),
         ("selected, scrolled", long, Some((30, 44)), |f| f, |i| i),
     ];
+    let line = text::LineHeight::Absolute(Pixels(18.0));
     for (name, value, selected, field, input) in cases {
+        let after = match name {
+            "scrolled" | "right-aligned" => Duration::from_millis(750),
+            _ => Duration::ZERO,
+        };
         for scale in [1.0, 2.0] {
-            let theirs = focused_shot(icy(&r, value, input)?, selected, scale)?;
-            let mine = focused_shot(ours(&r, value, field)?, selected, scale)?;
+            let theirs = icy(&r, value, |i| input(i).line_height(line))?;
+            let theirs = focused_shot(theirs, selected, after, scale)?;
+            let mine = ours(&r, value, |f| field(f).line_height(line))?;
+            let mine = focused_shot(mine, selected, after, scale)?;
             let differing = theirs
                 .chunks(4)
                 .zip(mine.chunks(4))
@@ -1148,8 +1161,11 @@ fn rows_differing(
 }
 
 /// A field as high as the theme states (`input.field`'s least height): its
-/// caret and its selection are as high as the text's own line (K73), in the
-/// middle of the text box, however high that is.
+/// caret and its selection are as many device pixels high as the text's own
+/// line (K73) is nearest to, each row as full of their colour as the middle
+/// one, in the middle of the text box, however high that is, also where the
+/// field lies between two device pixels. Laid at the line's own height they
+/// touch one row more, their first and last partly covered.
 #[test]
 fn caret_and_selection_are_as_high_as_the_texts_line() -> TestResult {
     const TALL: Size = Size::new(200.0, 80.0);
@@ -1158,21 +1174,31 @@ fn caret_and_selection_are_as_high_as_the_texts_line() -> TestResult {
         let mut r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
         r.caret.blink_on_ms = Some(500);
         r.caret.blink_off_ms = Some(500);
+        r.caret.fade_ms = None;
         let line = theme_text_line(&r).ok_or("no size")?;
         let padding = crate::input_padding(&r)?;
-        for scale in [1.0, 1.25, 1.5, 2.0] {
-            let what = format!("{preset:?} at {scale}");
+        let scales = [1.0, 1.25, 1.5, 2.0];
+        for (scale, lowered) in scales
+            .into_iter()
+            .flat_map(|scale| [(scale, 0.0), (scale, 0.3)])
+        {
+            let what = format!("{preset:?} at {scale}, {lowered} down");
             let field: El<'_> = TextField::new(&r, "", "  ")?
                 .in_theme_text(&r, padding)
                 .on_input(|_| ())
                 .id(ID)
                 .width(160.0)
                 .into();
-            let scaled = crate::widgets::window_scale(Some(scale), field);
+            let lower = iced_widget::container(field).padding(Padding {
+                top: lowered,
+                ..Padding::ZERO
+            });
+            let scaled = crate::widgets::window_scale(Some(scale), Element::from(lower));
             let mut window = Window::new(scaled, TALL)?;
             let text = Layout::new(&window.node)
                 .children()
                 .next()
+                .and_then(|field| field.children().next())
                 .ok_or("no text box")?
                 .bounds();
             window.focus(ID);
@@ -1186,15 +1212,31 @@ fn caret_and_selection_are_as_high_as_the_texts_line() -> TestResult {
             let _ = window.redraw_at(now + Duration::from_millis(1750));
             let selected = window.shot(scale);
             let selection = rows_differing(&window, (&selected, &hidden), scale, text);
-            for (part, rows) in [("caret", caret), ("selection", selection)] {
+            let want = (line.min(text.height) * scale + crate::scale::WHOLE).round();
+            for (part, rows, on) in [
+                ("caret", caret, &shown),
+                ("selection", selection, &selected),
+            ] {
                 let (top, bottom) = rows.ok_or(format!("{what}: no {part}"))?;
-                let high = (bottom - top) as f32;
-                // A strip that starts inside a device row touches one more.
-                assert!(
-                    (high - line.min(text.height) * scale).abs() < 2.0,
-                    "{what}: the {part} {high} rows high, the line {line}, the box {}",
+                assert_eq!(
+                    (bottom - top) as f32,
+                    want,
+                    "{what}: the {part}'s rows, the line {line}, the box {}",
                     text.height
                 );
+                let pixel = |shot: &[u8], x, y| window.pixel(shot, scale, x, y);
+                let middle = top.midpoint(bottom);
+                let across: Vec<u32> = (0..(TALL.width * scale) as u32)
+                    .filter(|&x| pixel(on, x, middle) != pixel(&hidden, x, middle))
+                    .collect();
+                let x = *across.get(across.len() / 2).ok_or("no column")?;
+                for y in top..bottom {
+                    assert_eq!(
+                        pixel(on, x, y),
+                        pixel(on, x, middle),
+                        "{what}: the {part}'s row {y} of {top} to {bottom}"
+                    );
+                }
                 let (above, below) = (
                     top as f32 - text.y * scale,
                     (text.y + text.height) * scale - bottom as f32,
@@ -1210,6 +1252,69 @@ fn caret_and_selection_are_as_high_as_the_texts_line() -> TestResult {
         }
     }
     assert!(!raised.is_empty(), "no preset raises the line");
+    Ok(())
+}
+
+/// The field's caret fills whole device pixels across, as the area's
+/// (`area_caret_covers_whole_device_columns`): `caret.width` 1 is one column
+/// at 1, 1.25 and, its half rounded up, two at 1.5 and 2, each in
+/// `colors.caret`, the first the one the end of the text lies in, also where
+/// the text is moved by its alignment or its scroll. Placed at a whole
+/// logical pixel and then moved it covers two columns in part at 1.25, and
+/// at 1 in a field aligned right.
+#[test]
+fn field_caret_covers_whole_device_columns() -> TestResult {
+    let mut r = kde();
+    r.colors.caret = r.input.text(WidgetState::NONE).color;
+    let caret = text_look(&r)?.caret;
+    let long = "A value much longer than the field shows at once";
+    let (left, right) = (alignment::Horizontal::Left, alignment::Horizontal::Right);
+    for (value, align) in ["", "i", "il", "ilt", "iltf", "iltfr", long]
+        .into_iter()
+        .flat_map(|value| [(value, left), (value, right)])
+    {
+        for (scale, columns) in [(1.0_f32, 1), (1.25, 1), (1.5, 2), (2.0, 2)] {
+            let what = format!("{value:?} {align:?} at {scale}");
+            let field = ours(&r, value, |field| field.align_x(align))?;
+            let scaled = crate::widgets::window_scale(Some(scale), field);
+            let mut window = Window::new(scaled, SIZE)?;
+            window.focus(ID);
+            let now = Instant::now();
+            let _ = window.redraw_at(now + Duration::from_millis(1250));
+            let shown = window.shot(scale);
+            let _ = window.redraw_at(now + Duration::from_millis(1750));
+            let hidden = window.shot(scale);
+            let text = Layout::new(&window.node)
+                .children()
+                .next()
+                .ok_or("no text box")?
+                .bounds();
+            let state = state_of::<State<Paragraph>>(&window.tree).ok_or("no state")?;
+            let (end, scroll) = caret_and_scroll(state.value.raw(), text.width, value.len());
+            let long = state.value.min_width();
+            let at = text.x + end + alignment_offset(text.width, long, align) - scroll;
+            let y = (text.center_y() * scale) as u32;
+            let drawn: Vec<(u32, [u8; 3])> = (0..(SIZE.width * scale) as u32)
+                .filter_map(|x| {
+                    let [on, off] = [&shown, &hidden].map(|s| window.pixel(s, scale, x, y));
+                    (on != off).then_some((x, on?))
+                })
+                .collect();
+            assert_eq!(drawn.len(), columns, "{what}: {drawn:?}");
+            let first = drawn.first().ok_or("no column")?.0 as f32;
+            assert!(
+                (-0.01..1.01).contains(&(at * scale - first)),
+                "{what}: from column {first}, the text's end at {}",
+                at * scale
+            );
+            for (x, pixel) in drawn {
+                assert!(
+                    between(pixel, caret, caret, 2.0),
+                    "{what}: column {x}: {pixel:?}"
+                );
+            }
+        }
+    }
     Ok(())
 }
 

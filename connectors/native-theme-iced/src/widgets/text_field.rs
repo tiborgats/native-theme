@@ -24,6 +24,7 @@ use super::baseline::FieldText;
 use super::blink::{Blink, Typed};
 use super::caret_flag::{caret_flag, draw_flag};
 use super::tab_moves::TabFocus;
+use super::text_area::on_device_columns;
 use crate::LineAlign;
 use crate::fade::{Fades, FlagRuns, MIXED, faded_look};
 use crate::focus_ring::{FocusRing, RingLook};
@@ -388,7 +389,8 @@ where
 /// `colors.text_selection.background` (the run drawn apart from the rest,
 /// so no dark edge of the unselected glyphs shows round the light ones), and
 /// the caret `caret.width` wide (iced's 1 where unstated) in `colors.caret`,
-/// both as high as the text's line, whatever the field's least height,
+/// both as high as the text's line to the nearest device pixel, whatever
+/// the field's least height, and on whole device pixels as the caret is across,
 /// blinking by `caret.blink_on_ms` and `blink_off_ms` (iced's 500 ms each
 /// where unstated) from the last change of text, cursor or focus, steady
 /// where `blink_off_ms` is 0, and shown for good once `blink_timeout_ms`
@@ -730,19 +732,23 @@ where
     Renderer: text::Renderer,
 {
     /// The top and the height of the caret and the selection in the text box
-    /// `bounds`: the text's own line ([`Self::own_line`]), no higher than the
-    /// box, in its middle, its top on a whole device pixel of the room above
-    /// it.
+    /// `bounds`, on whole device pixels of the window at the scale
+    /// [`crate::window_scale`] states (1 where it states none): as many of
+    /// them as the text's own line ([`Self::own_line`]), no higher than the
+    /// box, is nearest to, in the box's middle, an odd one left over below
+    /// them, and none above the box's first.
     fn text_rows(&self, renderer: &Renderer, bounds: Rectangle) -> (f32, f32) {
+        use crate::scale::WHOLE;
         let size = self.size.unwrap_or_else(|| renderer.default_size()).0;
-        match self.own_line.map(|line| line * size) {
-            Some(own) if own > 0.0 && own < bounds.height => {
-                let scale = crate::scale::current();
-                let above = ((bounds.height - own) / 2.0 * scale).floor() / scale;
-                (bounds.y + above, own)
-            }
-            _ => (bounds.y, bounds.height),
-        }
+        let own = (self.own_line.map(|line| line * size))
+            .filter(|own| *own > 0.0 && *own < bounds.height)
+            .unwrap_or(bounds.height);
+        let (scale, scrolled) = (crate::scale::current(), crate::scale::scrolled());
+        let rows = (own * scale + WHOLE).round().max(1.0);
+        let device = |y: f32| (y - scrolled) * scale + WHOLE;
+        let first = (device(bounds.center_y()) - rows / 2.0).floor();
+        let first = first.max(device(bounds.y).floor());
+        (first / scale + scrolled, rows / scale)
     }
 
     /// The text iced lays out and draws: the value, its secure form where
@@ -1320,7 +1326,15 @@ where
 
         match caret {
             cursor::State::Selection { start, end } if focused => {
-                renderer.with_layer(clip, |renderer| {
+                // The selection's rows reach up to a device pixel past a
+                // text box that lies between two.
+                let layer_top = clip.y.min(rows_top);
+                let layer = Rectangle {
+                    y: layer_top,
+                    height: (clip.y + clip.height).max(rows_top + rows) - layer_top,
+                    ..clip
+                };
+                renderer.with_layer(layer, |renderer| {
                     let (from, to) = (column(start.min(end)), column(start.max(end)));
                     renderer.with_translation(Vector::new(shift, 0.0), |renderer| {
                         renderer.fill_quad(
@@ -1354,34 +1368,31 @@ where
             // clipped to the text box and the caret not, which at the end of
             // text aligned right lies just past the box.
             cursor::State::Index(index) if caret_shown => {
-                // Placed as iced places its own: at a whole logical pixel,
-                // then moved by the shift (a quad snaps to the pixel grid
-                // before the move).
-                // In a line of both directions under `caret.direction_mark`
-                // `QtFlag`, where Qt stands it, flagged (K808).
+                // On whole device pixels where it is drawn, the shift in it,
+                // as the text area's. In a line of both directions under
+                // `caret.direction_mark` `QtFlag`, where Qt stands it,
+                // flagged (K808).
                 let flag = caret_flag(self.look.direction_mark, raw, index);
-                let from_start = match flag {
-                    Some((at, _)) => at,
-                    None => caret_and_scroll(raw, bounds.width, index).0,
+                let x = match flag {
+                    Some((from_start, _)) => (bounds.x + from_start).floor() + shift,
+                    None => column(index),
                 };
-                let stem = Rectangle {
-                    x: (bounds.x + from_start).floor(),
+                let stem = on_device_columns(Rectangle {
+                    x: x + crate::scale::WHOLE,
                     y: rows_top,
                     width: self.look.caret_width,
                     height: rows,
-                };
-                renderer.with_translation(Vector::new(shift, 0.0), |renderer| {
-                    renderer.fill_quad(
-                        Quad {
-                            bounds: stem,
-                            ..Quad::default()
-                        },
-                        ink(caret_color),
-                    );
-                    if let Some((_, left)) = flag {
-                        draw_flag(renderer, stem, left, caret_color, crate::scale::current());
-                    }
                 });
+                renderer.fill_quad(
+                    Quad {
+                        bounds: stem,
+                        ..Quad::default()
+                    },
+                    ink(caret_color),
+                );
+                if let Some((_, left)) = flag {
+                    draw_flag(renderer, stem, left, caret_color, crate::scale::current());
+                }
                 draw_text(renderer);
             }
             cursor::State::Index(_) | cursor::State::Selection { .. } => draw_text(renderer),
