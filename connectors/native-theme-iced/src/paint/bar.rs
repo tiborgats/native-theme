@@ -124,7 +124,17 @@ impl Bar {
     /// Its box in the middle of `part`; `None` where a dimension is not
     /// stated.
     pub(crate) fn centred(&self, part: Rectangle) -> Option<Rectangle> {
-        let [Some(width), Some(height)] = self.size else {
+        Self::in_middle(self.size, part)
+    }
+
+    /// [`Self::centred`] with its width and height changed about.
+    pub(crate) fn centred_turned(&self, part: Rectangle) -> Option<Rectangle> {
+        let [width, height] = self.size;
+        Self::in_middle([height, width], part)
+    }
+
+    fn in_middle(size: [Option<f32>; 2], part: Rectangle) -> Option<Rectangle> {
+        let [Some(width), Some(height)] = size else {
             return None;
         };
         let (x, width) = whole_span((part.x + (part.width - width) / 2.0, width), false);
