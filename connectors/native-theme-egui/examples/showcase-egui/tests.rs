@@ -1312,8 +1312,10 @@ fn a_press_on_the_side_bars_resize_corner_keeps_its_width() -> Result<(), String
     Ok(())
 }
 
-/// The rows of the Overlays page's menu "With icon" touch, as a menu's, and their texts start at
-/// one place, over every preset the menu is shown under.
+/// The rows of the Overlays page's menu "With icon" stand as a menu's, the margins
+/// `menu.item(NONE)` states under the one and over the next between them (windows-11's 2 and 2),
+/// touching where it states none, and their texts start at one place, over every preset the menu
+/// is shown under.
 #[cfg(feature = "material-icons")]
 #[test]
 fn the_icon_menus_rows_stand_as_a_menus() -> Result<(), String> {
@@ -1355,8 +1357,15 @@ fn the_icon_menus_rows_stand_as_a_menus() -> Result<(), String> {
             .zip(rows.iter().skip(1))
             .map(|(a, b)| b.top() - a.bottom())
             .collect();
-        if gaps.iter().any(|gap| gap.abs() > 0.6) {
-            wrong.push(format!("{preset}: the rows {gaps:?} apart"));
+        let want = harness
+            .state()
+            .atlas
+            .resolved(egui::Theme::Light)
+            .map(|r| r.menu.item(native_theme::WidgetState::NONE).margin)
+            .map(|margin| margin.bottom + margin.top)
+            .ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?;
+        if gaps.iter().any(|gap| (gap - want).abs() > 0.6) {
+            wrong.push(format!("{preset}: the rows {gaps:?} apart, not {want}"));
         }
         if (a.left() - b.left()).abs() > 0.6 || (a.left() - c.left()).abs() > 0.6 {
             wrong.push(format!("{preset}: the texts at {a:?}, {b:?}, {c:?}"));
@@ -2253,7 +2262,7 @@ fn the_switches_icons_keep_a_colour_stated_at_rest() {
 }
 
 /// The side-panel toggle while the panel is open, under a theme that states no checked flat
-/// fill or label (macos-monterey light states neither), is egui's own selected button
+/// fill or label ([`unchecked`]), is egui's own selected button
 /// (`Button::selected`, 0.8.0 spec §10, rule 0a): its frame is filled as the suggested-action
 /// button beside the Basic page's toggle, egui's selected one too, not in the flat button's pressed
 /// fill, and its Widget Info names egui's own under *Not themeable*.
@@ -2261,19 +2270,15 @@ fn the_switches_icons_keep_a_colour_stated_at_rest() {
 fn an_unstated_checked_toggle_is_egui_s_selected_button_not_the_pressed_one() -> Result<(), String>
 {
     use crate::pages::basic::{ToggleOn, toggle_on_at};
-    use native_theme::{ButtonQuery, WidgetState};
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "macos-monterey");
+    use native_theme::{ButtonQuery, ButtonVariant, WidgetState};
+    let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, UNCHECKED, |r| {
+        Some(unchecked(r, ButtonVariant::Flat, ButtonQuery::flat()))
+    })?;
     harness.run_steps(SETTLE);
     assert!(
         harness.state().side_panel_visible,
         "the side panel opens shown"
     );
-    let r = harness
-        .state()
-        .atlas
-        .resolved(egui::Theme::Light)
-        .ok_or("no 0.8.0 theme is installed")?
-        .clone();
     let flat = |state| ButtonQuery::flat().with_state(state);
     assert_eq!(
         toggle_on_at(Some(&r), flat(WidgetState::CHECKED)),
@@ -2281,7 +2286,7 @@ fn an_unstated_checked_toggle_is_egui_s_selected_button_not_the_pressed_one() ->
             fill: None,
             text: None
         },
-        "macos-monterey light states a checked flat colour, so this proves nothing"
+        "the theme states a checked flat colour, so this proves nothing"
     );
     let (selected, _) = button_paint(
         &harness,
@@ -2455,8 +2460,8 @@ fn toggle_on_takes_no_other_pen() -> Result<(), String> {
 /// The side-panel toggle while the panel is open letters its label in
 /// `button.label(CHECKED; variant=Flat).color` where a rule states it, and in egui's own selected
 /// button's text colour, the suggested-action button's, where none does, never the flat button's
-/// pressed label (0.8.0 spec §10, rule 0a): on macos-monterey light, which states no checked flat
-/// colour, unpatched and with that label patched to the theme's `colors.window.border`. A
+/// pressed label (0.8.0 spec §10, rule 0a): on a theme that states no checked flat colour
+/// ([`unchecked`]), and with that label patched to the theme's `colors.window.border`. A
 /// freedesktop icon theme no host has ([`ABSENT_ICON_THEME`]) has the toggle show its label.
 #[cfg(all(target_os = "linux", feature = "system-icons"))]
 #[test]
@@ -2479,9 +2484,7 @@ fn the_open_toggle_letters_its_label_in_the_checked_or_the_selected_colour() -> 
 #[cfg(all(target_os = "linux", feature = "system-icons"))]
 fn open_toggle_letters_its_label() -> Result<(), String> {
     use crate::pages::basic::toggle_on_at;
-    use native_theme::{
-        ButtonQuery, ButtonRule, ButtonVariant, TextPatch, ThemePatch, WidgetState,
-    };
+    use native_theme::{ButtonQuery, ButtonRule, ButtonVariant, TextPatch, WidgetState};
     const LABEL: &str = "Toggle Side Panel";
     const ID: &str = "chrome.status_bar.toggle";
     let flat = |state| ButtonQuery::flat().with_state(state);
@@ -2494,18 +2497,14 @@ fn open_toggle_letters_its_label() -> Result<(), String> {
             "the side panel opens shown"
         );
     };
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "macos-monterey");
+    let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, UNCHECKED, |r| {
+        Some(unchecked(r, ButtonVariant::Flat, ButtonQuery::flat()))
+    })?;
     labelled(&mut harness);
-    let r = harness
-        .state()
-        .atlas
-        .resolved(egui::Theme::Light)
-        .ok_or("no 0.8.0 theme is installed")?
-        .clone();
     assert_eq!(
         toggle_on_at(Some(&r), flat(WidgetState::CHECKED)).text,
         None,
-        "macos-monterey light states a checked flat label, so this proves nothing"
+        "the theme states a checked flat label, so this proves nothing"
     );
     let (_, selected) = button_paint(
         &harness,
@@ -2525,9 +2524,9 @@ fn open_toggle_letters_its_label() -> Result<(), String> {
         Some(selected),
         "unstated, the open toggle's label is not egui's selected button's"
     );
-    let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, "macos-monterey", |r| {
+    let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, UNCHECKED, |r| {
         Some(
-            ThemePatch::new().button(
+            unchecked(r, ButtonVariant::Flat, ButtonQuery::flat()).button(
                 ButtonRule::new()
                     .variant(ButtonVariant::Flat)
                     .states(WidgetState::CHECKED)
@@ -3124,14 +3123,13 @@ fn the_pointer_moves_the_palettes_highlight() {
     };
     let filled = |harness: &Harness<'_, App>| -> Vec<usize> {
         let rows = rows(harness);
+        // a row's fill is its own box's; what the page behind the palette fills lies elsewhere
+        let shapes = flat_shapes(harness);
         let fills = |row: &egui::Rect| {
-            (flat_shapes(harness).iter()).any(|shape| match shape {
-                egui::Shape::Rect(s) => {
-                    s.fill.a() > 0
-                        && s.rect.contains(row.center())
-                        && s.rect.height() < 1.5 * row.height()
-                }
-                _ => false,
+            (shapes.iter().filter_map(as_rect_shape)).any(|(s, _)| {
+                s.fill.a() > 0
+                    && s.rect.expand(0.6).contains_rect(*row)
+                    && row.expand(0.6).contains_rect(s.rect)
             })
         };
         let marked = |(i, row)| (fills(row)).then_some(i);
@@ -4555,46 +4553,68 @@ fn toggle_on(r: Option<&native_theme::ResolvedTheme>) -> crate::pages::basic::To
     crate::pages::basic::toggle_on_at(r, ButtonQuery::new(WidgetState::CHECKED))
 }
 
-/// The first bundled preset whose 0.8.0 theme, light, states neither checked colour of the
-/// toggle (`pages::basic::toggle_on_at`), with that theme.
-fn unchecked_preset() -> Result<(&'static str, native_theme::ResolvedTheme), String> {
-    use crate::pages::basic::ToggleOn;
-    use native_theme::{Preset, Theme, ThemeContext};
-    let none = ToggleOn {
-        fill: None,
-        text: None,
-    };
-    Preset::ALL
-        .iter()
-        .find_map(|preset| {
-            let r = Theme::preset(*preset).resolve(&ThemeContext::light());
-            (toggle_on(Some(&r)) == none).then_some((preset.as_str(), r))
-        })
-        .ok_or_else(|| "every preset offered here states a checked fill or label colour".to_owned())
+/// A patch under which `r` states no fill and no label colour for a button of `variant`, which
+/// `query` asks, while on; every bundled preset states both. The resting ones are stated again
+/// for every state, which takes the place of a rule for `CHECKED`
+/// (`PartStyle::from_state`), and then `r`'s own of the pointer over it, pressed and disabled.
+fn unchecked(
+    r: &native_theme::ResolvedTheme,
+    variant: native_theme::ButtonVariant,
+    query: native_theme::ButtonQuery,
+) -> native_theme::ThemePatch {
+    use native_theme::{ButtonRule, PartPatch, TextPatch, ThemePatch, WidgetState};
+    [
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::PRESSED,
+        WidgetState::DISABLED,
+    ]
+    .into_iter()
+    .fold(ThemePatch::new(), |patch, state| {
+        let query = query.with_state(state);
+        patch.button(
+            ButtonRule::new()
+                .variant(variant)
+                .states(state)
+                .body(PartPatch::new().fill(r.button.body(query).fill.clone()))
+                .label(TextPatch::new().color(r.button.label(query).color)),
+        )
+    })
 }
 
-/// Under a preset whose 0.8.0 theme states no checked colours (`button.body(CHECKED).fill`,
-/// `button.label(CHECKED).color`), the Basic page's "On" toggle is egui's own selected button
-/// (`pages::basic::toggle_on_at`, 0.8.0 spec §10 rules 0 and 0a): painted in the fill and the label
+/// [`unchecked`] for the Basic page's toggle, a push button.
+fn unchecked_push(r: &native_theme::ResolvedTheme) -> native_theme::ThemePatch {
+    use native_theme::{ButtonQuery, ButtonVariant, WidgetState};
+    unchecked(
+        r,
+        ButtonVariant::Standard,
+        ButtonQuery::new(WidgetState::NONE),
+    )
+}
+
+/// The preset the toggles' tests lay [`unchecked`] over: a primary button of one plain fill,
+/// another than every fill of the standard and of the flat button.
+const UNCHECKED: &str = "material-3";
+
+/// Under a theme that states no checked colours (`button.body(CHECKED).fill`,
+/// `button.label(CHECKED).color`; [`unchecked`]), the Basic page's "On" toggle is
+/// egui's own selected button (`pages::basic::toggle_on_at`, 0.8.0 spec §10 rules 0 and 0a): painted in the fill and the label
 /// colour of the suggested-action button beside it, egui's selected one too, not in another
 /// state's colours, and its Widget Info names egui's own under *Not themeable* (M9-111).
 #[test]
 fn the_toggle_that_is_on_names_the_home_its_fill_is_drawn_in() -> Result<(), String> {
     use crate::pages::basic::ToggleOn;
     use native_theme::WidgetState;
-    let (key, r) = unchecked_preset()?;
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, key);
-    let installed = harness
-        .state()
-        .atlas
-        .resolved(egui::Theme::Light)
-        .map(|r| toggle_on(Some(r)));
+    let key = UNCHECKED;
+    let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, key, |r| {
+        Some(unchecked_push(r))
+    })?;
     assert_eq!(
-        installed,
-        Some(ToggleOn {
+        toggle_on(Some(&r)),
+        ToggleOn {
             fill: None,
             text: None
-        }),
+        },
         "{key}: the installed theme's toggle"
     );
     let on = button_paint(
@@ -4658,8 +4678,8 @@ fn the_toggle_that_is_on_names_the_home_its_fill_is_drawn_in() -> Result<(), Str
 /// `toggle_on_at` asks each home with the checked flag alone and takes no other state's colours:
 /// without a 0.8.0 theme, and under a theme stating no checked colour, nothing (egui's own
 /// selected button); under a patched `button.body(CHECKED).fill` and `button.label(CHECKED)
-/// .color`, magenta, on a preset stating no checked colour, the Basic page's "On" toggle is
-/// painted in them and its Widget Info names no fallback; with the fill alone patched, the fill is the
+/// .color`, magenta, on a theme stating no checked colour ([`unchecked`]), the Basic page's "On"
+/// toggle is painted in them and its Widget Info names no fallback; with the fill alone patched, the fill is the
 /// patched one and the label egui's selected button's, the suggested-action button's beside it.
 #[test]
 fn the_toggle_takes_the_checked_colours_alone() -> Result<(), String> {
@@ -4680,7 +4700,7 @@ fn the_toggle_takes_the_checked_colours_alone() -> Result<(), String> {
 /// [`the_toggle_takes_the_checked_colours_alone`]'s body.
 fn toggle_takes_the_checked_colours_alone() -> Result<(), String> {
     use crate::pages::basic::ToggleOn;
-    use native_theme::{ButtonRule, Paint, PartPatch, TextPatch, ThemePatch, WidgetState};
+    use native_theme::{ButtonRule, Paint, PartPatch, TextPatch, WidgetState};
     assert_eq!(
         toggle_on(None),
         ToggleOn {
@@ -4690,9 +4710,9 @@ fn toggle_takes_the_checked_colours_alone() -> Result<(), String> {
     );
     let magenta = native_theme::Color::from_srgb8(255, 0, 255, 255);
     let want = egui::Color32::from_rgb(255, 0, 255);
-    let both = |_: &native_theme::ResolvedTheme| {
+    let both = |r: &native_theme::ResolvedTheme| {
         Some(
-            ThemePatch::new().button(
+            unchecked_push(r).button(
                 ButtonRule::new()
                     .states(WidgetState::CHECKED)
                     .body(PartPatch::new().fill(Paint::Solid(magenta)))
@@ -4700,7 +4720,7 @@ fn toggle_takes_the_checked_colours_alone() -> Result<(), String> {
             ),
         )
     };
-    let (key, _) = unchecked_preset()?;
+    let key = UNCHECKED;
     let (harness, r) = open_patched(Page::Basic, egui::Theme::Light, key, both)?;
     assert_eq!(
         toggle_on(Some(&r)),
@@ -4725,9 +4745,9 @@ fn toggle_takes_the_checked_colours_alone() -> Result<(), String> {
         "a stated checked colour is named as unstated: {notes:?}"
     );
 
-    let fill_only = |_: &native_theme::ResolvedTheme| {
+    let fill_only = |r: &native_theme::ResolvedTheme| {
         Some(
-            ThemePatch::new().button(
+            unchecked_push(r).button(
                 ButtonRule::new()
                     .states(WidgetState::CHECKED)
                     .body(PartPatch::new().fill(Paint::Solid(magenta))),
@@ -6278,7 +6298,7 @@ fn every_record_notes(harness: &Harness<'_, App>, id: &str, parts: &[&str]) -> b
 }
 
 /// F rows 3, 4, 6 and 7 (M9-134's egui half): under macos-tahoe, which states no toolbar or
-/// status-bar padding, no toolbar item gap and no `layout.container_margin`, the chrome bars are
+/// status-bar padding and no `layout.container_margin`, the chrome bars are
 /// padded as the gpui showcase's are, and Widget Info says so: the toolbar's first button
 /// `TOOLBAR_PADDING` in from the bar's left and top, the menu bar's first title
 /// `MENU_BAR_PADDING` from its left, the status bar gpui-component's `py_1`/`px_2` at the
@@ -6286,7 +6306,7 @@ fn every_record_notes(harness: &Harness<'_, App>, id: &str, parts: &[&str]) -> b
 /// at the sides, each rounded to a whole point a half toward zero,
 /// [`gpui_status_bar_padding`]), where egui's own panel margin stood; the paddings
 /// `toolbar.bar(NONE).padding` and `status_bar.bar.padding`. macos-tahoe is a preset of
-/// another platform here, so it is installed directly. Under [`TEST_PRESET`], which states
+/// another platform here, so it is installed directly. Under material-3, which states
 /// `container_margin` but no toolbar padding, the toolbar's unstated sides are noted as that
 /// margin (I m3, J m3 (a)); kde-breeze states every side of both bars and notes none.
 #[test]
@@ -6308,7 +6328,6 @@ fn the_chrome_bars_take_the_gpui_showcases_padding_where_the_theme_states_none()
         unstated(padding_of(&r.toolbar.bar(WidgetState::NONE)))
             && unstated(padding_of(&r.status_bar.bar))
     );
-    assert_eq!(r.toolbar.item_gap, None);
 
     // a line all round a bar the bar's frame draws inside its padding (datums-decision §11);
     // macos-tahoe states none round the toolbar (core round 66)
@@ -6397,11 +6416,7 @@ fn the_chrome_bars_take_the_gpui_showcases_padding_where_the_theme_states_none()
         element_notes(&harness, "chrome.status_bar")
     );
 
-    let mut harness = open(
-        egui::Theme::Light,
-        cli(&[("--theme", TEST_PRESET), ("--tab", "basic")]),
-    );
-    harness.run_steps(4);
+    let harness = open_page_under(Page::Basic, egui::Theme::Light, "material-3");
     assert!(
         every_record_notes(
             &harness,
@@ -6411,7 +6426,7 @@ fn the_chrome_bars_take_the_gpui_showcases_padding_where_the_theme_states_none()
                 "layout.container_margin"
             ]
         ),
-        "{TEST_PRESET}: the toolbar's info: {:?}",
+        "material-3: the toolbar's info: {:?}",
         element_notes(&harness, "chrome.toolbar")
     );
 
@@ -7940,12 +7955,12 @@ fn the_basic_page_applies_the_per_call_leaves() -> Result<(), String> {
 /// M9-106 and M9-108: the per-call leaves the connector leaves to the application
 /// (`src/mapping.md`: `dialog.panel.min_size`, `dialog.panel.max_size`,
 /// `button.body(NONE).min_size[0]` and `input.field(NONE).min_size[1]`, DERIVED) reach the palette pages
-/// as they reach Basic. Under windows-11 set directly, which states every one: the Overlays
-/// page's modal is at least the 0.8.0 theme's `dialog.panel.min_size` and at most its
+/// as they reach Basic. Under windows-11 set directly, which states every one but the buttons'
+/// least width, patched here: the Overlays page's modal is at least the 0.8.0 theme's `dialog.panel.min_size` and at most its
 /// `max_size`, under a patch whose least width is past the unpatched preset's
 /// `dialog.panel.max_size[0]`; every `Role::Button` kind of the Buttons and Overlays pages built with
-/// `Button::new` is at least the 0.8.0 theme's `button.body(NONE).min_size[0]` wide, there and
-/// under kde-breeze, whose minimum is wider than egui's buttons; and every `TextEdit (…)` of the
+/// `Button::new` is at least the 0.8.0 theme's `button.body(NONE).min_size[0]` wide, there,
+/// under adwaita and under kde-breeze, whose minimum is wider than egui's buttons; and every `TextEdit (…)` of the
 /// Inputs page at least `input.field(NONE).min_size[1]` tall, there and under adwaita and
 /// material-3, whose fields are taller than egui's. egui's own kinds and its small button keep egui's sizes, as the gpui showcase's small
 /// button keeps gpui-component's, each saying so under *Not themeable*.
@@ -8007,8 +8022,8 @@ fn palette_pages_per_call_leaves() -> Result<(), String> {
         Ok(())
     };
 
-    // windows-11's buttons are as wide as its 64 px already; kde-breeze's 82 px is wider.
-    for preset in ["windows-11", "kde-breeze"] {
+    // adwaita's buttons are as wide as its 50 px already; kde-breeze's 82 px is wider.
+    for preset in ["adwaita", "kde-breeze"] {
         let harness = open_page_under(Page::Buttons, egui::Theme::Light, preset);
         wide_enough(
             &harness,
@@ -8032,23 +8047,27 @@ fn palette_pages_per_call_leaves() -> Result<(), String> {
     }
 
     // windows-11's `dialog.panel` widths patched past the unpatched preset's
-    // `dialog.panel.max_size[0]`, so a modal sized by the unpatched extents is too narrow
+    // `dialog.panel.max_size[0]`, so a modal sized by the unpatched extents is too narrow; its
+    // buttons, which state no least width, given one wider than their texts
     let mut plain_max_w = None;
     let (mut harness, r) = open_patched(Page::Overlays, egui::Theme::Light, "windows-11", |r| {
-        use native_theme::{DialogPatch, PartPatch, ThemePatch, WidgetPatchMap};
+        use native_theme::{ButtonRule, DialogPatch, PartPatch, ThemePatch, WidgetPatchMap};
+        let [_, button_h] = r.button.body(native_theme::WidgetState::NONE).min_size;
         let [max_w, _] = r.dialog.panel.max_size;
         plain_max_w = max_w;
         let min_w = max_w? + 50.0;
         Some(
-            ThemePatch::new().widget_rules(
-                WidgetPatchMap::new().dialog(
-                    DialogPatch::new().panel(
-                        PartPatch::new()
-                            .min_size([Some(min_w), r.dialog.panel.min_size[1]])
-                            .max_size([Some(min_w + 50.0), r.dialog.panel.max_size[1]]),
+            ThemePatch::new()
+                .widget_rules(
+                    WidgetPatchMap::new().dialog(
+                        DialogPatch::new().panel(
+                            PartPatch::new()
+                                .min_size([Some(min_w), r.dialog.panel.min_size[1]])
+                                .max_size([Some(min_w + 50.0), r.dialog.panel.max_size[1]]),
+                        ),
                     ),
-                ),
-            ),
+                )
+                .button(ButtonRule::new().body(PartPatch::new().min_size([Some(150.0), button_h]))),
         )
     })?;
     let panel = &r.dialog.panel;
@@ -12690,8 +12709,8 @@ fn menu_bar_takes_the_toolbar_fill_and_its_open_title_the_open_fill() -> Result<
 /// `menu.panel(NONE).padding` on each side the theme states it, else by
 /// `popover.panel.padding`, inside the popup's line, `menu.panel(NONE)`'s stroke where the
 /// theme states it, else `popover.panel`'s: kde-breeze light 3 + 1 from the frame's edge on
-/// the top and the left; adwaita states no menu panel padding, and its item lies
-/// `popover.panel.padding` inside the line. Under kde-breeze with the menu panel's stroke
+/// the top and the left; material-3 states no menu panel padding and no line, and its item lies
+/// `popover.panel.padding` inside the popover's line, patched to 1 px. Under kde-breeze with the menu panel's stroke
 /// patched to magenta and its padding to twice the preset's, which the
 /// unpatched `menu.panel(NONE)` stroke colour and padding are not, the frame is drawn in the
 /// patched line and the item lies twice as far inside it. The frame is the `Shape::Rect` egui
@@ -12706,7 +12725,8 @@ fn the_open_menu_insets_its_first_item_by_the_panel_padding() -> Result<(), Stri
 fn open_menu_insets_first_item() -> Result<(), String> {
     use crate::demo::drawn_fill;
     use native_theme::{
-        Color, Edges, MenuRule, PartPatch, ResolvedTheme, Stroke, ThemePatch, WidgetState,
+        Color, Edges, MenuRule, PartPatch, PopoverPatch, ResolvedTheme, Stroke, ThemePatch,
+        WidgetPatchMap, WidgetState,
     };
     use native_theme_egui::{padding_of, stroke_color_of, stroke_width_of};
     fn walk(shape: &egui::Shape, out: &mut Vec<egui::epaint::RectShape>) {
@@ -12785,20 +12805,26 @@ fn open_menu_insets_first_item() -> Result<(), String> {
             egui::vec2(side(3, "left")?, side(0, "top")?),
         ))
     }
-    for preset in ["kde-breeze", "adwaita"] {
-        let mut harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
-        let r = harness
-            .state()
-            .atlas
-            .resolved(egui::Theme::Light)
-            .ok_or(format!("{preset}: no 0.8.0 theme installed"))?
-            .clone();
-        let menu = padding_of(&r.menu.panel(WidgetState::NONE));
+    for preset in ["kde-breeze", "material-3"] {
+        let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, preset, |_| {
+            let lined =
+                PartPatch::new().stroke(Stroke::uniform(1.0, Color::new(0.0, 0.0, 1.0, 1.0)));
+            let popover = PopoverPatch::new().panel(lined);
+            Some(match preset {
+                "material-3" => {
+                    ThemePatch::new().widget_rules(WidgetPatchMap::new().popover(popover))
+                }
+                _ => ThemePatch::new(),
+            })
+        })?;
+        let own = r.menu.panel(WidgetState::NONE);
+        let menu = padding_of(&own);
+        assert_eq!(stroke_width_of(&r.popover.panel), Some(1.0), "{preset}");
         if preset == "kde-breeze" {
             assert_eq!(menu, [Some(3.0); 4], "{preset}: menu.panel(NONE).padding");
-            assert_eq!(stroke_width_of(&r.popover.panel), Some(1.0));
         } else {
             assert_eq!(menu, [None; 4], "{preset} states no menu panel padding");
+            assert_eq!(stroke_width_of(&own), None, "{preset} states no menu line");
         }
         let (inset, want) = inset(&mut harness, &r, preset)?;
         assert!(
@@ -14092,7 +14118,8 @@ fn a_tool_bars_groups_are_parted_by_the_stated_line() -> Result<(), String> {
         assert_eq!(lines, [want], "{theme:?}");
         assert_eq!(room.width(), 8.0, "{theme:?}");
     }
-    let harness = open_page_under(Page::Buttons, egui::Theme::Light, "adwaita");
+    // adwaita states one, of GNOME's tool bars
+    let harness = open_page_under(Page::Buttons, egui::Theme::Light, TEST_PRESET);
     let records = harness.state().registry.records();
     let own = records
         .iter()
@@ -16510,7 +16537,7 @@ fn the_column_rule_counts_an_unstated_tab_gap_as_the_rows_own() -> Result<(), St
 }
 
 /// The Basic page's tabs on the 0.8.0 model (`demo::TabLook::of`): under each bundled preset
-/// that leaves `tab.item_gap` unstated (ios-13, macos-monterey, macos-tahoe, material-3), the two
+/// that leaves `tab.item_gap` unstated (ios-13, the macOS presets, material-3), the two
 /// tabs stand the tab scope's own `item_spacing.x` apart (0.8.0 spec §10 rule 0), the gap egui lays
 /// a row's widgets out by and where stated the connector's `layout.widget_gap`, not side by side
 /// as 0.7.2 drew them, and the bar's Widget Info names it; under one stating it (kde-breeze),
@@ -16584,7 +16611,13 @@ fn basic_tabs_gap_apart() -> Result<(), String> {
     }
     assert_eq!(
         unstated,
-        ["macos-monterey", "macos-tahoe", "material-3", "ios-13"],
+        [
+            "macos-monterey",
+            "macos-tahoe",
+            "macos-golden-gate",
+            "material-3",
+            "ios-13"
+        ],
         "the presets leaving tab.item_gap unstated"
     );
     let stock = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
@@ -18051,8 +18084,7 @@ fn every_role_and_surface_is_demonstrated() {
     }
     // A drop-down's list is laid in `Role::ComboBoxList` only where the theme states
     // `combo_box.list` or `combo_box.item` (`combo_box::list_role`), which the test preset does
-    // not, as no bundled preset but kde-breeze does: the Basic page's drop-down and the theme
-    // settings' under kde-breeze show it.
+    // not and kde-breeze does: the Basic page's drop-down and the theme settings' show it there.
     collect(&open_page_under(
         Page::Basic,
         egui::Theme::Light,
@@ -23773,27 +23805,31 @@ fn disabled_os_icon_in_the_label() -> Result<(), String> {
 /// states it, else `layout.widget_gap`, which the connector's base style carries, and so no
 /// gap of the showcase's own is needed (the 0.7.2 `demo::toolbar_gap`). Copy's label, in place
 /// of an icon the chosen set lacks, sits each stated side of `button.body(NONE).padding` in from
-/// the frame's edge as egui draws that padding ([`egui_button_inset`]): under macos-monterey and
-/// macos-tahoe, whose toolbar buttons keep a half-point border at rest, half a point short of it,
+/// the frame's edge as egui draws that padding ([`egui_button_inset`]), or in the middle of
+/// `toolbar.button(NONE).min_size[1]` where that is higher (macos-monterey's 22): under
+/// macos-monterey with a half-point border patched, half a point short of it,
 /// egui's own whole-point margin, not a padding the showcase reads wrongly; under adwaita, which
 /// draws a toolbar's button of a label alone as a push button
 /// (`toolbar.text_button_as_push_button`), not a tool button's padding. Under kde-breeze,
 /// which states `toolbar.button(HOVER)`'s outline, a hovered Copy is lined in it.
 #[test]
 fn the_basic_icon_buttons_are_the_toolbars_gap_apart_and_outlined_on_hover() -> Result<(), String> {
-    use native_theme::{Preset, WidgetState};
+    use native_theme::{ButtonRule, Color, PartPatch, Preset, Stroke, ThemePatch, WidgetState};
     use native_theme_egui::{state_stroke_color_of, stroke_width_of};
     let mut rounded_away = false;
-    for preset in Preset::ALL.iter().map(|p| p.as_str()) {
-        let mut harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
+    let presets = Preset::ALL.iter().map(|p| (p.as_str(), false));
+    for (preset, half_lined) in presets.chain([("macos-monterey", true)]) {
+        let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, preset, |_| {
+            let line = Stroke::uniform(0.5, Color::new(0.0, 0.0, 0.0, 1.0));
+            let lined = ButtonRule::new().body(PartPatch::new().stroke(line));
+            Some(if half_lined {
+                ThemePatch::new().button(lined)
+            } else {
+                ThemePatch::new()
+            })
+        })?;
         harness.state_mut().settings.icon = IconSetChoice::Freedesktop("no-such-icon-theme".into());
         harness.run_steps(SETTLE);
-        let r = harness
-            .state()
-            .atlas
-            .resolved(egui::Theme::Light)
-            .cloned()
-            .ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?;
         let gap =
             r.toolbar.item_gap.or(r.layout.widget_gap).ok_or_else(|| {
                 format!("{preset} states neither toolbar.item_gap nor widget_gap")
@@ -23859,36 +23895,42 @@ fn the_basic_icon_buttons_are_the_toolbars_gap_apart_and_outlined_on_hover() -> 
                 egui::Shape::Rect(s) if near_rect(s.rect, copy) => Some(s.stroke),
                 _ => None,
             })
+            // macos-golden-gate's sides differ in their colour, not their width
+            .or_else(|| sided_at(&harness, copy).map(|(_, [top, ..])| top))
             .ok_or_else(|| {
                 format!("{preset}: Copy's frame is not painted on its place {copy:?}")
             })?;
         let frame = stated_width(frame, &toolbar, harness.ctx.pixels_per_point());
-        let label = shapes
+        let (label, text_height) = shapes
             .iter()
             .find_map(|clipped| match &clipped.shape {
                 egui::Shape::Text(s) if s.galley.job.text == "Copy" && copy.contains(s.pos) => {
-                    Some(s.pos)
+                    Some((s.pos, s.galley.size().y))
                 }
                 _ => None,
             })
             .ok_or_else(|| format!("{preset}: Copy's label is not painted in its place"))?;
+        // a button whose label and padding are lower than `toolbar.button(NONE).min_size[1]` is
+        // that high, its label in the middle
+        let centred = part.min_size[1].map(|least| 0.5 * (least - text_height));
         // a label alone is a push button's where the theme draws it so, not padded as a tool
         // button's (`demo::text_tool_pushed`; `the_basic_tool_buttons_are_one_size`)
         let insets = if r.toolbar.text_button_as_push_button == Some(true) {
             Vec::new()
         } else {
             vec![
-                ("left", pad.x, label.x - copy.left()),
-                ("top", pad.y, label.y - copy.top()),
+                ("left", pad.x, None, label.x - copy.left()),
+                ("top", pad.y, centred, label.y - copy.top()),
             ]
         };
-        for (side, padding, inset) in insets {
+        for (side, padding, centred, inset) in insets {
             let drawn = egui_button_inset(padding, frame);
-            rounded_away |= !near(drawn, padding);
+            rounded_away |= half_lined && !near(drawn, padding);
             assert!(
-                near(inset, drawn),
+                near(inset, centred.into_iter().fold(drawn, f32::max)),
                 "{preset}: Copy's label sits {inset} in from its {side} edge, egui draws a \
-                 padding of {padding} inside a {frame} pt frame {drawn} in"
+                 padding of {padding} inside a {frame} pt frame {drawn} in, and the middle of \
+                 its least height is {centred:?} in"
             );
         }
         let hovered = r.toolbar.button(WidgetState::HOVER);
@@ -23914,8 +23956,8 @@ fn the_basic_icon_buttons_are_the_toolbars_gap_apart_and_outlined_on_hover() -> 
     }
     assert!(
         rounded_away,
-        "no preset's icon button has a border egui's whole-point margin rounds away from its \
-         padding (macos-monterey's half point), so the inset's rule is not shown"
+        "no icon button has a border egui's whole-point margin rounds away from its padding \
+         (the patched half point), so the inset's rule is not shown"
     );
     Ok(())
 }
@@ -25172,13 +25214,25 @@ fn the_data_pages_check_list_and_captions_are_true_under_every_theme() -> Result
 fn a_lists_selected_row_is_unfocused_only_where_the_focus_is_known_elsewhere() -> Result<(), String>
 {
     use crate::pages::basic::list_query;
-    use native_theme::{ListVariant, WidgetState as S};
+    use native_theme::{Color, ListRule, ListVariant, Paint, PartPatch, ThemePatch};
+    use native_theme::{Preset, WidgetState as S};
     let (mut wrong, mut told_apart) = (Vec::new(), 0);
-    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+    let presets = Preset::ALL.iter().map(|p| (p.as_str(), false));
+    // and material-3, which states no `list.interaction`, with the row of a view without the
+    // focus in a fill of its own, as no preset without an interaction states it
+    for (preset, patched) in presets.chain([(TEST_PRESET, true)]) {
         for theme in [egui::Theme::Light, egui::Theme::Dark] {
-            let mut harness = open_page_under(Page::Basic, theme, preset);
-            let r = harness.state().atlas.resolved(theme).cloned();
-            let r = r.ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?;
+            let (mut harness, r) = open_patched(Page::Basic, theme, preset, |_| {
+                let magenta = Paint::Solid(Color::new(1.0, 0.0, 1.0, 1.0));
+                let rule = ListRule::new()
+                    .states(S::SELECTED | S::UNFOCUSED_VIEW)
+                    .highlight(PartPatch::new().fill(magenta));
+                Some(if patched {
+                    ThemePatch::new().list(rule)
+                } else {
+                    ThemePatch::new()
+                })
+            })?;
             let selected = harness.state().demo_state.basic_list.ok_or("no row")?;
             let row = format!("basic.list.row_{}", selected + 1);
             let asked = |view: S| {
@@ -27848,7 +27902,7 @@ fn the_toggle_that_is_on_takes_the_checked_fill_of_its_state() -> Result<(), Str
     use crate::pages::basic::{ToggleOn, toggle_on_at};
     use native_theme::{
         ButtonQuery, ButtonRule, Color, Paint, PartPatch, Preset, TextPatch, Theme, ThemeContext,
-        ThemePatch, WidgetState as S,
+        WidgetState as S,
     };
     use native_theme_egui::to_color32;
     let [on, hover, press] = [
@@ -27862,15 +27916,17 @@ fn the_toggle_that_is_on_takes_the_checked_fill_of_its_state() -> Result<(), Str
             .body(PartPatch::new().fill(Paint::Solid(colour)))
             .label(TextPatch::new().color(colour))
     };
-    let patch = ThemePatch::new()
-        .button(rule(S::CHECKED, on))
-        .button(rule(S::CHECKED | S::HOVER, hover))
-        .button(rule(S::CHECKED | S::PRESSED, press));
-    let (key, _) = unchecked_preset()?;
+    let key = UNCHECKED;
     let preset = Preset::ALL
         .iter()
         .find(|p| p.as_str() == key)
         .ok_or("the preset is not bundled")?;
+    let unstated = unchecked_push(&Theme::preset(*preset).resolve(&ThemeContext::light()));
+    let patch = unstated
+        .clone()
+        .button(rule(S::CHECKED, on))
+        .button(rule(S::CHECKED | S::HOVER, hover))
+        .button(rule(S::CHECKED | S::PRESSED, press));
     let r = Theme::preset(*preset)
         .with_patch(patch.clone())
         .resolve(&ThemeContext::light());
@@ -27912,7 +27968,7 @@ fn the_toggle_that_is_on_takes_the_checked_fill_of_its_state() -> Result<(), Str
         let held = held_at(key, Some(&patch), point, down)?;
         assert_eq!(painted(&held, rect)?, pair(want), "{what}");
     }
-    let pressed_only = ThemePatch::new().button(rule(S::PRESSED, press));
+    let pressed_only = unstated.button(rule(S::PRESSED, press));
     for (point, down, what) in [
         (away, false, "at rest"),
         (rect.center(), false, "hovered"),
@@ -28400,7 +28456,8 @@ fn the_side_bars_icons_are_in_their_rows_text_colour() -> Result<(), String> {
             assert_eq!(tint, ink, "{preset} {theme:?}: {row}");
             inks.push(*ink);
         }
-        if preset == "adwaita" && theme == egui::Theme::Light {
+        // material-3 letters its selected row in a colour of its own
+        if preset == "material-3" {
             assert!(inks.iter().any(|ink| *ink != inks[0]), "a selected row");
         }
     }

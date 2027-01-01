@@ -203,6 +203,29 @@ pub(crate) fn show(
         },
     );
 
+    // egui's own buttons in the two scopes, each with its own flag for the chosen one.
+    caption(
+        reg,
+        ui,
+        "Disabled tabs (Role::Tab) and a disabled tool button that is on (Role::Toolbar)",
+    );
+    ui.horizontal_wrapped(|ui| {
+        let off = RoleVariant::Disabled;
+        for (on, label) in [(false, "Disabled tab"), (true, "Disabled tab, chosen")] {
+            demo::scoped(reg, ui, Role::Tab, off, "tab (disabled)", |ui| {
+                ui.add_enabled(false, Button::new(label).selected(on))
+            });
+        }
+        demo::scoped(
+            reg,
+            ui,
+            Role::Toolbar,
+            RoleVariant::SelectedDisabled,
+            "tool button (disabled, on)",
+            |ui| ui.add_enabled(false, Button::new("Disabled, on").selected(true)),
+        );
+    });
+
     caption(reg, ui, "Selectable (the base style)");
     ui.horizontal_wrapped(|ui| {
         let selected = state.selectable == 0;
