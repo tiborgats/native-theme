@@ -15548,7 +15548,9 @@ fn open_curving_out(
     open_curving_out_at(theme, radius, 1.0, edit_next)
 }
 
-/// [`open_curving_out`] at `pixels_per_point` physical pixels per point.
+/// [`open_curving_out`] at `pixels_per_point` physical pixels per point, in a window twice as
+/// high, whose page shows the Basic page's tab bar whole: in the window's own height the page's
+/// end cuts the bar and its clip the flares at the tabs' feet.
 fn open_curving_out_at(
     theme: egui::Theme,
     radius: Option<f32>,
@@ -15560,6 +15562,7 @@ fn open_curving_out_at(
         cli(&[("--theme", TEST_PRESET), ("--tab", "basic")]),
         pixels_per_point,
     );
+    harness.set_size(egui::vec2(crate::WINDOW_SIZE.x, 2.0 * crate::WINDOW_SIZE.y));
     harness.run_steps(4);
     install_under(&mut harness, theme, "windows-11");
     let atlas = harness.state().atlas.edited(|r| {
