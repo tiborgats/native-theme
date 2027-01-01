@@ -496,7 +496,7 @@ fn windowss_menu_lights_two_rows(base: &mut TestAppContext) {
 /// shows none where the pointer did.
 #[gpui::test]
 fn windowss_menu_shows_the_row_a_key_opened_it_on(base: &mut TestAppContext) {
-    use crate::widgets::{Button, KeyMenu, KeyMenuSlot};
+    use crate::widgets::{Button, KeyMenuPlace, KeyMenuSlot};
     #[derive(Clone, Copy, Debug, PartialEq)]
     enum By {
         RightPress,
@@ -555,7 +555,7 @@ fn windowss_menu_shows_the_row_a_key_opened_it_on(base: &mut TestAppContext) {
             }
             By::MenuKey { ends_at } => {
                 let item = None;
-                let menu = KeyMenu { at, item, ends_at };
+                let menu = KeyMenuPlace { at, item, ends_at };
                 assert!(cx.update(|window, cx| slot.open(menu, window, cx)));
             }
             By::ButtonPress => {

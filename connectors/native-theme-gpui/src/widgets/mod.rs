@@ -1564,7 +1564,8 @@ mod view_frame;
 
 pub use current_item::{CurrentAct, CurrentItem, CurrentKey, CurrentView, PressSeen, ScrollSeen};
 pub use item_selection::{
-    HeaderSection, ItemSelection, KeyMenu, SelectMove, SelectPress, SelectionMode, SelectionUnit,
+    HeaderSection, ItemSelection, KeyMenuPlace, SelectMove, SelectPress, SelectionMode,
+    SelectionUnit,
 };
 use item_selection::{cell_centre, pointer_near, qt_centre, view_middle};
 pub use list_row::ListRow;

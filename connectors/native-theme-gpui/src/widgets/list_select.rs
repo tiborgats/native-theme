@@ -35,8 +35,8 @@ use super::list_keys::{GoHow, RowAsk, TypedLetters, hear_keys, letter_in, letter
 use super::menu::PassedPress;
 use super::part_rings::{RowFocus, regained};
 use super::{
-    CurrentAct, CurrentItem, CurrentKey, CurrentView, ItemSelection, KeyMenu, ListRow, PressSeen,
-    SelectMove, SelectPress, SelectionMode, SelectionUnit, ThemeSource,
+    CurrentAct, CurrentItem, CurrentKey, CurrentView, ItemSelection, KeyMenuPlace, ListRow,
+    PressSeen, SelectMove, SelectPress, SelectionMode, SelectionUnit, ThemeSource,
 };
 
 /// What a key did to a [`RowSelection`] ([`RowSelection::key`]).
@@ -961,7 +961,7 @@ fn key_menu(
     start: Pixels,
     window: &Window,
     cx: &App,
-) -> KeyMenu {
+) -> KeyMenuPlace {
     let rtl = LayoutDirection::global(cx).is_rtl();
     let view = handle.viewport_bounds();
     let at = match current.zip(first) {
@@ -982,7 +982,7 @@ fn key_menu(
         }
         None => super::view_middle(view.origin, view.size),
     };
-    KeyMenu {
+    KeyMenuPlace {
         at,
         item: current.map(|row| (row, 0)),
         ends_at: rtl && super::pointer_near(window.mouse_position(), at),
@@ -1192,12 +1192,12 @@ pub trait ListSelection: ListDelegate {
     /// The Menu key pressed while the list has the focus, under a theme
     /// stating Qt's item views, or under one stating WinUI 3's the Menu key
     /// released or Shift+F10 pressed (windows.md E44): where and for which row the application
-    /// opens its context menu ([`KeyMenu`]; kde-more.md K1218 to K1220,
+    /// opens its context menu ([`KeyMenuPlace`]; kde-more.md K1218 to K1220,
     /// K1223), the row's own in both directions. Whether it opened one;
     /// else the key goes on to what holds the list. The default opens none.
     fn menu_key(
         &mut self,
-        menu: KeyMenu,
+        menu: KeyMenuPlace,
         window: &mut Window,
         cx: &mut Context<ListState<Self>>,
     ) -> bool {
@@ -2254,7 +2254,7 @@ pub struct SelectingTree {
 #[derive(Clone)]
 struct TreeMenu {
     start: Rc<dyn Fn(&TreeEntry) -> Pixels>,
-    open: Rc<dyn Fn(KeyMenu, &mut Window, &mut App) -> bool>,
+    open: Rc<dyn Fn(KeyMenuPlace, &mut Window, &mut App) -> bool>,
 }
 
 impl SelectingTree {
@@ -2276,7 +2276,7 @@ impl SelectingTree {
     /// The Menu key pressed while the tree has the focus, under a theme
     /// stating Qt's item views, or under one stating WinUI 3's the Menu key
     /// released or Shift+F10 pressed (windows.md E44): `open` is given where and for which row the
-    /// application opens its context menu ([`KeyMenu`]; kde-more.md K1218
+    /// application opens its context menu ([`KeyMenuPlace`]; kde-more.md K1218
     /// to K1220, K1223), the centre of the current entry's cell, which
     /// starts `start` past the row's leading edge, its indentation as the
     /// application lays it. Whether `open` opened one; else the key goes on
@@ -2285,7 +2285,7 @@ impl SelectingTree {
     pub fn menu_key(
         mut self,
         start: impl Fn(&TreeEntry) -> Pixels + 'static,
-        open: impl Fn(KeyMenu, &mut Window, &mut App) -> bool + 'static,
+        open: impl Fn(KeyMenuPlace, &mut Window, &mut App) -> bool + 'static,
     ) -> Self {
         self.menu = Some(TreeMenu {
             start: Rc::new(start),

@@ -66,7 +66,7 @@ struct Picks {
     /// The disabled rows.
     off: Vec<usize>,
     told: Rc<RefCell<Vec<Vec<(usize, usize)>>>>,
-    menus: Rc<RefCell<Vec<KeyMenu>>>,
+    menus: Rc<RefCell<Vec<KeyMenuPlace>>>,
     /// Whether each column's header cell was last drawn selected.
     heads: Rc<RefCell<[bool; 3]>>,
     /// Where the Menu key opens a context menu round the place, if any.
@@ -101,7 +101,12 @@ impl TableSource for Picks {
         self.told.borrow_mut().push(selection.units().collect());
     }
 
-    fn menu_key(&mut self, menu: KeyMenu, window: &mut Window, cx: &mut TableCx<'_, Self>) -> bool {
+    fn menu_key(
+        &mut self,
+        menu: KeyMenuPlace,
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) -> bool {
         self.menus.borrow_mut().push(menu);
         self.slot
             .as_ref()
@@ -195,7 +200,7 @@ type PicksState = Entity<TableState<TableMirror<Picks>>>;
 #[derive(Default)]
 struct Seen {
     told: Rc<RefCell<Vec<Vec<(usize, usize)>>>>,
-    menus: Rc<RefCell<Vec<KeyMenu>>>,
+    menus: Rc<RefCell<Vec<KeyMenuPlace>>>,
     heads: Rc<RefCell<[bool; 3]>>,
     passed: Rc<RefCell<Vec<String>>>,
 }
@@ -1185,7 +1190,7 @@ fn a_slot_whose_element_is_gone_opens_no_menu(base: &mut TestAppContext) {
             }
         }),
     );
-    let menu = KeyMenu {
+    let menu = KeyMenuPlace {
         at: gpui::point(px(10.), px(10.)),
         item: None,
         ends_at: false,

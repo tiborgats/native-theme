@@ -5182,7 +5182,7 @@ struct OpenContext {
 /// Where a view's Menu key opens the menu of a [`NativeContextMenu`] round
 /// the view ([`NativeContextMenu::key_menu`]): the element hands it its
 /// menu each time it is drawn, and the view's Menu key opens that menu at
-/// the [`KeyMenu`](super::KeyMenu) it computes
+/// the [`KeyMenuPlace`](super::KeyMenuPlace) it computes
 /// ([`super::TableSource::menu_key`]). The slot holds the element weakly:
 /// one no longer drawn has no menu to open.
 #[derive(Clone, Default)]
@@ -5204,7 +5204,7 @@ impl KeyMenuSlot {
     /// takes the focus and hands it back to the view when it closes.
     /// Whether an element still drawn had filled the slot, and so the menu
     /// opened.
-    pub fn open(&self, menu: super::KeyMenu, window: &mut Window, cx: &mut App) -> bool {
+    pub fn open(&self, menu: super::KeyMenuPlace, window: &mut Window, cx: &mut App) -> bool {
         let held = self.0.borrow().clone();
         let Some((state, build)) = held.and_then(|(state, build)| Some((state.upgrade()?, build)))
         else {

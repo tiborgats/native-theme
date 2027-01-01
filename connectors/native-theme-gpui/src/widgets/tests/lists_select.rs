@@ -37,7 +37,7 @@ struct Rows {
     count: usize,
     disabled: Option<usize>,
     told: Rc<RefCell<Vec<Vec<usize>>>>,
-    menus: Vec<KeyMenu>,
+    menus: Vec<KeyMenuPlace>,
     confirmed: usize,
 }
 
@@ -100,7 +100,7 @@ impl ListSelection for Rows {
 
     fn menu_key(
         &mut self,
-        menu: KeyMenu,
+        menu: KeyMenuPlace,
         _: &mut Window,
         _: &mut Context<ListState<Self>>,
     ) -> bool {
@@ -287,7 +287,7 @@ fn confirmed(cx: &mut VisualTestContext, state: &RowsState) -> usize {
 }
 
 /// The last Menu key the list's delegate was told of.
-fn last_menu(cx: &mut VisualTestContext, state: &RowsState) -> KeyMenu {
+fn last_menu(cx: &mut VisualTestContext, state: &RowsState) -> KeyMenuPlace {
     cx.update(|_, cx| state.read(cx).delegate().menus.last().copied())
         .expect("the delegate was told of the Menu key")
 }
@@ -637,7 +637,7 @@ const INDENT: f32 = 20.;
 /// [`NativeContextMenu`] of one row where `round`.
 fn tree_window_with(
     cx: &mut TestAppContext,
-    menus: Rc<RefCell<Vec<KeyMenu>>>,
+    menus: Rc<RefCell<Vec<KeyMenuPlace>>>,
     round: bool,
 ) -> (
     &mut VisualTestContext,
@@ -963,7 +963,7 @@ fn a_right_press_on_a_trees_row_opens_the_menu_round_it(base: &mut TestAppContex
 /// Without the code no menu is told.
 #[gpui::test]
 fn the_menu_key_opens_at_a_trees_current_cell(base: &mut TestAppContext) {
-    let menus: Rc<RefCell<Vec<KeyMenu>>> = Rc::default();
+    let menus: Rc<RefCell<Vec<KeyMenuPlace>>> = Rc::default();
     let (cx, _, selection) = tree_window_with(base, menus.clone(), false);
     let last = || menus.borrow().last().copied().expect("a menu");
     let view = bounds(cx, VIEW);
