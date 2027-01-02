@@ -1503,11 +1503,10 @@ properties = ["scrollbar.track.stroke.rest"]
 row = "measured/macos-rows.md MAC-60.47"
 reason = "stated by the orientation and, on an overlay bar, by the pointer: a flat legacy bar's lines are the upright one's (MAC-65.47), a flat overlay bar's were not read"
 
-[[reason]]
+[[open]]
 presets = ["macos-golden-gate"]
 properties = ["{menu.panel,combo_box.list}.transition"]
-row = "measured/macos-rows.md MAC-60.33"
-reason = "how a menu or a list opens was not read: its first listing has no alpha, and the next reading comes 400 ms later"
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-67.8: whole and at full strength in its first frame. The preset has to state it"
 
 [[open]]
 presets = ["macos-monterey", "macos-tahoe"]
@@ -1663,7 +1662,7 @@ properties = [
   "{input.field,text_area.field,combo_box.field,combo_box.item,slider.track,slider.active_track,list.header,list.highlight,menu.item,progress_bar.fill,scrollbar.thumb,scrollbar.track,sidebar.item,slider.thumb,tab.tab,toolbar.button,tooltip.panel,window.caption_button}.transition",
   "tooltip.exit_transition",
 ]
-question = "does the look change at once or over a time here? One recording of a click, a hover and a value for each. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-67.1 to MAC-67.9, MAC-67.13, MAC-67.15: the progress bar's fill 500 ms on (0.42, 0, 0.58, 1), both ways; the slider's filled part takes its held colour in about 50 to 130 ms; a held tool button's fill in about 160 to 300 ms; a held window button's in about 100 to 160 ms; the slider's held knob and the pressed tab turn into a lens, which has no part (limits.md); the tooltip goes linearly in 500 ms; all the others change at once. The preset has to state them"
 
 [[open]]
 presets = ["macos-tahoe"]
@@ -1753,8 +1752,14 @@ reason = "a text view with the focus draws no ring, only its caret"
 
 [[open]]
 presets = ["macos-golden-gate"]
-properties = ["window.caption_icon", "text_area.field.focus"]
-question = "how the mark or the ring is drawn: read on 15 and 26 (measured/macos-rows.md MAC-64.4, MAC-64.12, MAC-65.28, MAC-65.36). Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
+properties = ["window.caption_icon"]
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-67.14: with the pointer on one of the three buttons all three show their mark, each in its own colour, 8 x 8, 9 x 3 and 7 x 7. What the preset states of them is to be settled with macos-monterey's (limits.md, the row of window.caption_icon)"
+
+[[reason]]
+presets = ["macos-golden-gate"]
+properties = ["text_area.field.focus"]
+row = "measured/macos-rows.md MAC-67.4"
+reason = "a text view with the focus draws no ring, only its caret"
 
 [[open]]
 presets = ["macos-tahoe"]
@@ -1795,8 +1800,19 @@ question = "measured on 2027-01-02, measured/macos-rows.md MAC-65.32: the going 
 
 [[open]]
 presets = ["macos-golden-gate"]
-properties = ["timings.{menu_hover_close_ms,row_reveal_extra_ms,tooltip_linger_ms}"]
-question = "how long it waits, and on 27 a clicked row is not scrolled whole (measured/macos-rows.md MAC-63.36). Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
+properties = ["timings.menu_hover_close_ms"]
+question = "how long a submenu waits before it closes once the pointer is on another item: the pass `keys` of the Mac probe reads it"
+
+[[open]]
+presets = ["macos-golden-gate"]
+properties = ["timings.tooltip_linger_ms"]
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-67.9: the going begins 0.23 to 0.26 s after the pointer left a tooltip that had stood for 3.5 s. The preset has to state it"
+
+[[reason]]
+presets = ["macos-golden-gate"]
+properties = ["timings.row_reveal_extra_ms"]
+row = "measured/macos-rows.md MAC-67.11"
+reason = "a half-hidden row is scrolled whole as the button goes up after a long press, and not at all after a quick click: the field counts on from the double-click time after the press and has no value for that"
 
 [[open]]
 presets = ["macos-tahoe"]

@@ -3430,6 +3430,14 @@ docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the co
       *Left after it:* the distance that starts a drag on 27, each trial in a process of its own; typed letters in a menu on
       15 and 27; the overlay scroll handle whole in dark on 15 and 27; the side bar's edge with Reduce Transparency on; 27's
       window with both Increase Contrast and Reduce Transparency; the held destructive button of an alert.
+      *2027-01-02, read by the pass `motion-more` on 27* (MAC-67.1 to MAC-67.15; the preset has to state them). Of (a) the
+      transitions, `tooltip_linger_ms`, a text view's focus, how a menu opens, the marks of a window's buttons, and
+      `row_reveal_extra_ms`, which has no value there either; the overlay scroll bar's fade. 27 is as 26 but for five things: a
+      held tool button and a held window button grow and change over a time, a pressed tab's shape slides as a lens, the
+      slider's filled part takes its held colour over a time, the marks have three colours and fade, and a half-hidden row
+      is scrolled after a long press alone.
+      *Left after it:* `keys` on 15 and 27 and `contrast-rt-on` on 27; from how long a press 27 scrolls a half-hidden row;
+      the curves of the tool button and the slider's filled part, which film alone shows; the zoom button held.
 - [ ] [measure 0.8.4] **The Windows run**, the questions of windows-11 in one. (a) the `[[open]]` groups of
       docs/unstated-properties.toml that name windows-11: a maximized window's title bar
       (`window.title_bar_maximized`, its height and its lower line); the time and the curve of a progress bar's
