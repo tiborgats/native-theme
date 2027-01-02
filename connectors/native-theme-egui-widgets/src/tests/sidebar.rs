@@ -98,6 +98,38 @@ fn page_view(preset: Preset) -> NtTheme {
     patched_theme(preset, "[widgets.sidebar]\ninteraction = \"k_page_view\"\n")
 }
 
+/// A side bar whose items go on below its view fades them there only where the theme states
+/// `layout.scroll_edge_fade`; what the application lays after it, in the same `Ui`, keeps egui's
+/// fade, which a fade turned off for good would take from it.
+#[test]
+fn a_side_bars_rows_fade_only_where_the_theme_states_it() {
+    for (name, theme, fades) in edge_fades("") {
+        let ctx = installed_still(&theme);
+        let (mut out, mut kept) = (egui::FullOutput::default(), false);
+        for _ in 0..3 {
+            out = pass(&ctx, idle(), |ui| {
+                let ground = egui::Frame::NONE.fill(egui::Color32::WHITE);
+                ground.show(ui, |ui| {
+                    ui.set_max_width(200.0);
+                    let before = ui.spacing().scroll.fade;
+                    let view = egui::ScrollArea::vertical()
+                        .max_height(60.0)
+                        .min_scrolled_height(60.0);
+                    let mut side = Sidebar::new("pages").view(view);
+                    for i in 0..12 {
+                        side = side.item(SidebarItem::new(format!("{i}")));
+                    }
+                    side.show(ui);
+                    kept = ui.spacing().scroll.fade == before;
+                });
+            });
+        }
+        let edges = faded_edges(&out);
+        assert_eq!(edges.len(), usize::from(fades), "{name}: {edges:?}");
+        assert!(kept, "{name}: the fade of what comes after");
+    }
+}
+
 /// The icons' rectangles a pass painted, in order.
 fn icons(out: &egui::FullOutput) -> Vec<egui::Rect> {
     rects(out)
@@ -288,28 +320,28 @@ fn a_sidebar_row_takes_its_state_looks() -> TestResult {
 }
 
 /// An icon loaded white for its tint takes, where the theme states no colour for it
-/// (`sidebar.item_icon`; adwaita), the colour its row's text is painted in, selected and
+/// (`sidebar.item_icon`; ios-13), the colour its row's text is painted in, selected and
 /// disabled too, and egui's selectable button's with no atlas; one stated is kept; an icon not
 /// asked to is drawn in its own colours.
 #[test]
 fn a_one_colour_icon_takes_the_rows_text_colour() -> TestResult {
     let blue = egui::Color32::from_rgb(0, 0, 255);
     let stated = patched_theme(
-        Preset::Adwaita,
+        Preset::Ios13,
         "[[widgets.sidebar.rules]]\nstates = []\nitem_icon.color = \"#0000ff\"\n",
     );
-    let adwaita = NtTheme::preset(Preset::Adwaita);
+    let ios = NtTheme::preset(Preset::Ios13);
     assert_eq!(
-        crate::reads::icon(&light(&adwaita).sidebar.item_icon(WidgetState::NONE)),
+        crate::reads::icon(&light(&ios).sidebar.item_icon(WidgetState::NONE)),
         None,
         "the case"
     );
     for (ctx, follows, enabled, of) in [
-        (installed(&adwaita), true, true, None),
-        (installed(&adwaita), true, false, None),
+        (installed(&ios), true, true, None),
+        (installed(&ios), true, false, None),
         (bare(), true, true, None),
         (installed(&stated), true, true, Some(blue)),
-        (installed(&adwaita), false, true, Some(egui::Color32::WHITE)),
+        (installed(&ios), false, true, Some(egui::Color32::WHITE)),
     ] {
         let case = format!("follows {follows}, enabled {enabled}, {of:?}");
         let draw = || {
@@ -484,7 +516,7 @@ fn the_menu_key_asks_for_the_sidebars_menu_at_its_current_item() -> TestResult {
     Ok(())
 }
 
-/// N2 (`sidebar.interaction`): adwaita states none, and without an atlas none is stated, so the
+/// N2 (`sidebar.interaction`): ios-13 states none, and without an atlas none is stated, so the
 /// side bar is press-only: Down on the focused side bar chooses nothing; a right press chooses
 /// nothing and a left press chooses its item, neither taking the focus; a double click is
 /// egui's, told at the second click's release and not at its press; a Ctrl+press on the
@@ -492,20 +524,16 @@ fn the_menu_key_asks_for_the_sidebars_menu_at_its_current_item() -> TestResult {
 /// outside the side bar counts toward no pairing.
 #[test]
 fn without_the_page_lists_model_stated_the_sidebar_is_press_only() -> TestResult {
-    let adwaita = NtTheme::preset(Preset::Adwaita);
-    assert_eq!(
-        light(&adwaita).sidebar.interaction,
-        None,
-        "adwaita states none"
-    );
-    for (name, ctx) in [("adwaita", installed(&adwaita)), ("no atlas", bare())] {
+    let ios = NtTheme::preset(Preset::Ios13);
+    assert_eq!(light(&ios).sidebar.interaction, None, "ios-13 states none");
+    for (name, ctx) in [("ios-13", installed(&ios)), ("no atlas", bare())] {
         let _ = bar(&ctx, idle(), Some(0), true);
         let _ = bar(&ctx, tab(), Some(0), true);
         let _ = bar(&ctx, idle(), Some(0), true);
         let (_, shown, _, _) = bar(&ctx, pressed(egui::Key::ArrowDown), Some(0), true);
         assert_eq!(shown.chosen, None, "{name}: Down");
         let ctx = match name {
-            "adwaita" => installed(&adwaita),
+            "ios-13" => installed(&ios),
             _ => bare(),
         };
         let _ = bar(&ctx, idle(), Some(0), true);
@@ -572,7 +600,7 @@ fn without_the_page_lists_model_stated_the_sidebar_is_press_only() -> TestResult
         // the first press on the item with the one outside, and tells none, K549, K550); without
         // an atlas the side bar is egui's own selectable labels (`Sidebar::stock`), its items as
         // wide as their text, and egui's pairing theirs
-        if name == "adwaita" {
+        if name == "ios-13" {
             rest(&ctx);
             let (_, shown, _, button) = bar(&ctx, idle(), Some(2), true);
             let side = shown.response.rect;
@@ -781,8 +809,8 @@ fn a_hovered_row_keeps_its_box() -> TestResult {
     Ok(())
 }
 
-/// A section's heading is lettered in `sidebar.item_label(NONE)` where kde-breeze states no
-/// `section_header`, and a click on it chooses nothing.
+/// A section's heading is lettered in `sidebar.section_header(NONE)`, as kde-breeze states it
+/// (kde-more.md K1298), else in `sidebar.item_label(NONE)`, and a click on it chooses nothing.
 #[test]
 fn a_section_header_takes_no_pointer_and_its_style() -> TestResult {
     let r = resolved(egui::Theme::Light);
@@ -800,9 +828,12 @@ fn a_section_header_takes_no_pointer_and_its_style() -> TestResult {
     };
     let _ = show(idle());
     let (out, _) = show(idle());
+    let own = native_theme_egui::text_color_of(&r.sidebar.section_header(WidgetState::NONE));
     assert_eq!(
         Some(text_colour(&out, "Settings")?),
-        native_theme_egui::text_color_of(&r.sidebar.item_label(WidgetState::NONE))
+        own.or_else(|| {
+            native_theme_egui::text_color_of(&r.sidebar.item_label(WidgetState::NONE))
+        })
     );
     let heading = painted_text(&out, "Settings")?;
     let at = heading.pos + 0.5 * heading.galley.size();
@@ -957,7 +988,7 @@ fn with_no_atlas_the_sidebar_is_eguis_selectable_rows() -> TestResult {
 /// with a key's focus, and a row pressed under the pointer in a side bar without the focus.
 #[test]
 fn a_gradient_fill_of_a_combined_state_is_noted() {
-    let gradient = "{ kind = \"linear_gradient\", angle_deg = 0.0, stops = [{ offset = 0.0, color = \"#ff0000\" }, { offset = 1.0, color = \"#0000ff\" }] }";
+    let gradient = "{ kind = \"radial_gradient\", center = [0.5, 0.5], radius = 0.5, stops = [{ offset = 0.0, color = \"#ff0000\" }, { offset = 1.0, color = \"#0000ff\" }] }";
     let fill = native_theme_egui::Note::unmapped("sidebar.item.fill");
     assert!(!crate::fills_unmapped(&resolved(egui::Theme::Light)).contains(&fill));
     for states in [
@@ -1289,10 +1320,10 @@ fn the_current_unselected_item_is_ringed() -> TestResult {
     Ok(())
 }
 
-/// Review AH, minor 3: press-only (adwaita, no `sidebar.interaction`), no item is kept current
+/// Review AH, minor 3: press-only (ios-13, no `sidebar.interaction`), no item is kept current
 /// once the application takes the selection away, so a focused side bar rings none; with the
 /// page list's model stated it rings the item current before (K278). `sidebar.item_focus` is
-/// patched to a magenta fill, which adwaita does not state.
+/// patched to a magenta fill, which ios-13 does not state.
 #[test]
 fn press_only_no_item_stays_current_without_the_selection() -> TestResult {
     use super::pixels::Picture;
@@ -1303,7 +1334,7 @@ fn press_only_no_item_stays_current_without_the_selection() -> TestResult {
         ("press-only", ring.to_owned(), false),
         ("the page list", format!("{page_list}{ring}"), true),
     ] {
-        let ctx = installed(&patched_theme(Preset::Adwaita, &patch));
+        let ctx = installed(&patched_theme(Preset::Ios13, &patch));
         let _ = bar(&ctx, idle(), Some(1), true);
         let _ = bar(&ctx, tab(), Some(1), true);
         let (_, shown, rows, _) = bar(&ctx, idle(), Some(1), true);

@@ -333,10 +333,10 @@ fn the_spinner_fades_in_and_out() -> TestResult {
             assert_eq!(delay?, std::time::Duration::MAX, "stopped, it rests");
         }
     }
-    let adwaita = arc_theme(Preset::Adwaita);
-    assert_eq!(light(&adwaita).spinner.fade, None, "the premise");
+    let ios = arc_theme(Preset::Ios13);
+    assert_eq!(light(&ios).spinner.fade, None, "the premise");
     for (ctx, color) in [
-        (installed(&adwaita), whole(&adwaita)),
+        (installed(&ios), whole(&ios)),
         (installed_still(&kde), color),
     ] {
         for (ms, running) in [(0.0, true), (10.0, false), (20.0, true)] {

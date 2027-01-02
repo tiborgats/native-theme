@@ -1,20 +1,24 @@
 //! [`Button`]: egui's button in the theme's look of the state it is in, on or off.
 
+use std::borrow::Cow;
+
 use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::fonts::{
     MnemonicControlKind, MnemonicEffect, MnemonicLineHost,
 };
 use native_theme_egui::native_theme::{
-    ButtonFocus, ButtonQuery, Direction, IconStyle, PartStated, PartStyle,
-    ResolvedTheme as NtResolvedTheme, StyleQuery, TextStated, TextStyle, WholePixelCentring,
-    WidgetState,
+    ButtonQuery, Direction, IconStyle, PartStated, PartStyle, ResolvedTheme as NtResolvedTheme,
+    Stroke, StyleQuery, TextStated, TextStyle, ToolbarButtonFocus, WholePixelCentring, WidgetState,
 };
 use native_theme_egui::stroke_color_over;
 use native_theme_egui::{Note, Role, ThemeAtlas};
 
+use crate::dialog::row_button;
 use crate::menu::mnemonic::{self, Keep, Marked};
-use crate::{dialog, fade, keys, layers, look, motion, reads, scope, text};
+use crate::{
+    dialog, fade, keys, layers, look, motion, part_boxes, reads, scope, small_parts, text,
+};
 
 /// Which button a [`Button`] is: which of the theme's parts it is drawn from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -31,9 +35,11 @@ pub enum ButtonKind {
     /// A flat button: the push button's parts in the `Flat` variant, its frame hidden at rest
     /// while it is off.
     Flat,
-    /// A tool bar's button: `toolbar.button`, `.button_label` and `.button_icon`, its frame
-    /// hidden at rest while it is off unless the theme fills it at rest, and out of the Tab
-    /// order where the theme says (`toolbar.button_focus`). It is padded by the toolbar
+    /// A tool bar's button: `toolbar.button`, `.button_label` and `.button_icon`, with the line
+    /// of `toolbar.text_button_stroke` where it shows a text and its state has none, its frame
+    /// hidden at rest while it is off unless the theme fills or lines it at rest, and out of the Tab
+    /// order where the theme says (`toolbar.button_focus`), whose press leaves the keyboard focus
+    /// where it is or takes it, as the theme says there too. It is padded by the toolbar
     /// scope's `spacing.button_padding` (`toolbar.button(NONE).padding` inside its line) where the
     /// theme states it, else by `button.body(NONE).padding`, its left and its top side, laid inside
     /// `toolbar.button(NONE).margin` where the theme states it, its own height, its content,
@@ -81,7 +87,10 @@ pub enum ButtonKind {
 /// (Breeze 6.8.4 `Style::pushButtonSizeFromContents`). A tool button is at least
 /// `toolbar.button(NONE).min_size` each way the theme states it (gnome-black-box.md GN-51,
 /// GN-13: adwaita's image button 34 x 34), its content and padding where it states none; one
-/// drawn as a push button takes the push button's. Where the theme states
+/// drawn as a push button takes the push button's. One that shows an image alone is
+/// `toolbar.image_button_width` wide where the theme states it, the image in its middle, and wider
+/// only where the image asks for more inside its line (macos-rows.md MAC-60.59: 40 on macOS 15,
+/// 36 on 27, its padding beside a title alone). Where the theme states
 /// `button.even_label_box`, the box round all lines of a text is even each way, but in a tool
 /// button and a [`Self::small`] one. A tool button that shows a text alone keeps
 /// `toolbar.button_label_spaces` advances of its font's space beside it, each rounded to a whole
@@ -91,7 +100,9 @@ pub enum ButtonKind {
 /// egui's own where those rules do not reach the face.
 ///
 /// A disabled button opens the role's `Disabled` scope and is faded by egui, the crate's default
-/// (see *Disabled* in the crate's documentation). A disabled tool button that is on, where the
+/// (see *Disabled* in the crate's documentation). Tab goes past a button, and its keys are then
+/// nobody's, where the theme states `button.takes_tab` `false` and, of a bar's, no
+/// `toolbar.button_focus`. A disabled tool button that is on, where the
 /// theme states no fill for `CHECKED` and no opacity dims it (material-3), has the disabled
 /// button's own fill, none where unstated, not egui's selected button's, which would show it as
 /// enabled.
@@ -109,10 +120,14 @@ pub struct Button<'a> {
     image_lightened: Option<egui::Image<'a>>,
     image_tint_follows_icon_color: bool,
     tab_stop: bool,
+    /// Whether it goes without a bar's line round a text ([`Button::unlined`]).
+    unlined: bool,
     /// The label written with Qt's `&` marks, where it opted in ([`Button::mnemonic`]).
     marked: Option<Marked>,
     /// Whether the button is cut to the room it is given ([`Button::cut_to_room`]).
     cut: bool,
+    /// Whether it stands in a dialog's button row ([`Button::in_dialog_row`]).
+    in_row: bool,
 }
 
 impl<'a> Button<'a> {
@@ -130,14 +145,23 @@ impl<'a> Button<'a> {
             image_lightened: None,
             image_tint_follows_icon_color: false,
             tab_stop: false,
+            unlined: false,
             marked: None,
             cut: false,
+            in_row: false,
         }
+    }
+
+    /// A button of a dialog's button row, what `dialog.button` states in place of
+    /// `button.body`'s.
+    pub(crate) fn in_dialog_row(mut self) -> Self {
+        self.in_row = true;
+        self
     }
 
     /// Lays the button no wider than the room its `Ui` gives it: a label wider than that room is
     /// cut, and the theme's least width (`button.body(NONE).min_size[0]`) gives way to the room,
-    /// as a row of buttons sharing a footer too narrow for them lays each (K1070).
+    /// as a row of buttons sharing a footer lays one wider than its share (K1070).
     pub(crate) fn cut_to_room(mut self) -> Self {
         self.cut = true;
         self
@@ -168,6 +192,14 @@ impl<'a> Button<'a> {
     /// that stands in no tool bar.
     pub(crate) fn tab_stop(mut self) -> Self {
         self.tab_stop = true;
+        self
+    }
+
+    /// Draws a tool button that shows a text without `toolbar.text_button_stroke`, for one that
+    /// stands in no tool bar.
+    #[cfg(any(feature = "datepicker", test))]
+    pub(crate) fn unlined(mut self) -> Self {
+        self.unlined = true;
         self
     }
 
@@ -285,6 +317,20 @@ fn shows_image(atoms: &egui::Atoms<'_>) -> bool {
     })
 }
 
+/// Whether `atoms` show an image, or what is painted in the place of one, and no text, one laid in
+/// a nested `egui::ContainerAtom` counted too.
+fn shows_image_alone(atoms: &egui::Atoms<'_>) -> bool {
+    fn letters(atoms: &egui::Atoms<'_>) -> bool {
+        atoms.iter().any(|atom| match &atom.kind {
+            egui::AtomKind::Text(text) => !text.is_empty(),
+            egui::AtomKind::Container(container) => letters(&container.atoms),
+            _ => false,
+        })
+    }
+    let pictured = |atom: &egui::Atom<'_>| !matches!(atom.kind, egui::AtomKind::Text(_));
+    atoms.iter().any(pictured) && !letters(atoms)
+}
+
 /// Each image of `atoms` through `map`, told whether it is laid in a nested
 /// `egui::ContainerAtom` ([`shows_image`]), where egui's `Atoms::map_images` reaches the
 /// button's own images alone.
@@ -333,6 +379,17 @@ pub(crate) fn label_spaces(r: &NtResolvedTheme) -> Result<Option<f32>, &'static 
         Some(spaces) => scope::length(spaces)
             .map(Some)
             .ok_or("toolbar.button_label_spaces"),
+    }
+}
+
+/// The width of a tool button that shows an image alone, `toolbar.image_button_width`: `None`
+/// where the theme states none, `Err(home)` where it states one that is no length.
+pub(crate) fn image_width(r: &NtResolvedTheme) -> Result<Option<f32>, &'static str> {
+    match r.toolbar.image_button_width {
+        None => Ok(None),
+        Some(width) => scope::length(width)
+            .map(Some)
+            .ok_or("toolbar.image_button_width"),
     }
 }
 
@@ -504,8 +561,10 @@ impl egui::Widget for Button<'_> {
             image_lightened,
             image_tint_follows_icon_color,
             tab_stop,
+            unlined,
             marked,
             cut,
+            in_row,
         } = self;
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())) else {
@@ -523,16 +582,22 @@ impl egui::Widget for Button<'_> {
         let enter = if kind != ButtonKind::Tool && dialog::takes_enter(ui) {
             keys::Enter::Clicks
         } else {
-            keys::Enter::Passes
+            keys::Enter::Presses
         };
         let on = selected == Some(true);
         let role = match kind {
             ButtonKind::Tool => Role::Toolbar,
             _ => Role::Button,
         };
-        let skips_tab = kind == ButtonKind::Tool
-            && !tab_stop
-            && r.toolbar.button_focus == Some(ButtonFocus::Never);
+        // what gives a bar's button the focus; one that stands in no bar keeps egui's own rule
+        let focus = r
+            .toolbar
+            .button_focus
+            .filter(|_| kind == ButtonKind::Tool && !tab_stop);
+        let skips_tab = match focus {
+            Some(focus) => focus == ToolbarButtonFocus::Never,
+            None => keys::passed_by(r),
+        };
         // a bar's button of a text and no image drawn as a push button where the theme says so
         // (`toolbar.text_button_as_push_button`, GN-51): the push button's scope, look, padding,
         // margin and least size, still the bar's in its keys, focus and place in the bar
@@ -551,18 +616,31 @@ impl egui::Widget for Button<'_> {
         } else {
             Role::Button
         };
-        let filled_at_rest = kind == ButtonKind::Tool
-            && reads::fill_of(
-                &r.toolbar.button(WidgetState::NONE),
-                "toolbar.button(NONE).fill",
-            )
-            .ok()
-            .flatten()
-            .is_some();
+        // the line of a bar's button that shows a text, where its state has none of its own
+        let in_bar = kind == ButtonKind::Tool && !tab_stop && !unlined;
+        let texted = marked.is_some() || shows_text(&atoms);
+        let line = (r.toolbar.text_button_stroke.as_ref()).filter(|_| in_bar && texted);
+        // a fill stated as none shows no frame, but for the line stated beside it
+        let filled_at_rest = kind == ButtonKind::Tool && {
+            let rest = r.toolbar.button(WidgetState::NONE);
+            let lined = line.is_some_and(|line| *line != Stroke::None)
+                && !rest.stated.contains(PartStated::STROKE);
+            lined || (rest.stated.contains(PartStated::FILL) && small_parts::shows(&rest))
+        };
         // the margin round the button's frame, inside its box; one the theme states in a form
         // egui cannot lay out is none, egui's own, and `crate::fills_unmapped` notes it
         // (`Look::noted`)
-        let margin = box_margin(r, kind).unwrap_or(egui::Margin::ZERO);
+        let row = row_button::of(r).filter(|_| in_row && kind != ButtonKind::Tool);
+        let (rest, _, _) = Look::parts(r, kind, WidgetState::NONE, WidgetState::NONE);
+        let rest = match row {
+            Some(own) => row_button::over(rest, own),
+            None => rest,
+        };
+        let margin = match row {
+            Some(_) => row_button::margin(&rest),
+            None => box_margin(r, kind),
+        };
+        let margin = margin.unwrap_or(egui::Margin::ZERO);
         let caller = fade::Caller::of(ui);
         let lay = |ui: &mut egui::Ui| {
             scope::open_selected(ui, role, on, enabled, |ui| {
@@ -574,6 +652,9 @@ impl egui::Widget for Button<'_> {
                     // (`toolbar.bar(NONE).min_size[1]`) where stated ([`in_tool_box`])
                     ui.spacing_mut().interact_size.y = 0.0;
                     pad_as_push(ui, r);
+                }
+                if let Some(own) = row {
+                    row_button::lay(ui, own, &rest);
                 }
                 // The id egui's `Button::atom_ui` styles the button by: the scope's next.
                 let id = ui.next_auto_id();
@@ -599,7 +680,14 @@ impl egui::Widget for Button<'_> {
                         let scheme = ui.ctx().theme();
                         let _ = native_theme_egui::flat_button(r, scheme, ui.visuals_mut());
                     }
-                    let look = Look::of(r, kind, state, &mut Vec::new());
+                    let look_at = |state: WidgetState| {
+                        let look = Look::of(r, kind, state, &mut Vec::new()).lined(line, state);
+                        match row {
+                            Some(own) => look.in_row(own),
+                            None => look,
+                        }
+                    };
+                    let look = look_at(state);
                     // at rest egui paints no frame of such a button (`Button::frame_when_inactive`)
                     let frameless = |state: WidgetState| {
                         matches!(kind, ButtonKind::Flat | ButtonKind::Tool)
@@ -607,14 +695,12 @@ impl egui::Widget for Button<'_> {
                             && !filled_at_rest
                             && !state.intersects(FRAMED)
                     };
-                    let (rest, _, _) = Look::parts(r, kind, WidgetState::NONE, WidgetState::NONE);
                     let ((fill, line), changing) =
                         motion::shown(ui.ctx(), (id, None), r, (&rest, &look.body), state, |at| {
                             if frameless(at) {
                                 return (egui::Color32::TRANSPARENT, egui::Stroke::NONE);
                             }
-                            let look = Look::of(r, kind, at, &mut Vec::new());
-                            look.frame(ui.visuals(), at, kind, on)
+                            look_at(at).frame(ui.visuals(), at, kind, on)
                         });
                     look.lay(ui.visuals_mut(), state, kind, on);
                     if changing {
@@ -702,6 +788,23 @@ impl egui::Widget for Button<'_> {
                     } else {
                         min_size
                     };
+                    // one that shows an image alone is as wide as the theme states, no padding
+                    // beside the image counted, but never narrower than the image inside its line,
+                    // which egui takes out of the padding
+                    let alone = image_width(r)
+                        .ok()
+                        .flatten()
+                        .filter(|_| kind == ButtonKind::Tool && shows_image_alone(&atoms));
+                    let min_size = match alone {
+                        Some(width) => {
+                            let [_, right, _, left] = native_theme_egui::edge_strokes_of(&rest);
+                            let drawn = [right, left].into_iter().flatten();
+                            let line = drawn.map(|line| line.width).fold(0.0, f32::max);
+                            ui.spacing_mut().button_padding.x = line;
+                            min_size.max(egui::vec2(width, 0.0))
+                        }
+                        None => min_size,
+                    };
                     let spaces = label_spaces(r).ok().flatten();
                     let spaced = spaces
                         .filter(|_| kind == ButtonKind::Tool)
@@ -733,7 +836,8 @@ impl egui::Widget for Button<'_> {
                     if gapless {
                         button = button.gap(0.0);
                     }
-                    if skips_tab {
+                    // in a bar whose buttons take no focus the program gives none either
+                    if skips_tab && (focus.is_some() || keys::no_stop(ui, id, true)) {
                         button = button.sense(egui::Sense::CLICK);
                     }
                     // the body's outer layers under it, in the state it is drawn in (the 0.8.3
@@ -751,9 +855,19 @@ impl egui::Widget for Button<'_> {
                             ui.add(button)
                         }
                     });
+                    if !tool || r.toolbar.button_focus == Some(ToolbarButtonFocus::TabAndClick) {
+                        keys::focus_at_press(&response, r);
+                    }
+                    let _ = keys::click_let_go(&mut response, r, false);
                     let visuals = ui.style().interact_selectable(&response, on);
                     let rect = response.rect.expand(visuals.expansion);
-                    slot.fill(ui, &look.body, layers::Drawn::boxed(rect, &visuals));
+                    let body = if tool {
+                        part_boxes::tool_box(&look.body, rect)
+                    } else {
+                        Cow::Borrowed(&look.body)
+                    };
+                    slot.fill(ui, &body, layers::Drawn::boxed(rect, &visuals));
+                    part_boxes::restate(ui, first, rect, &body);
                     let lines = text::next_shape(ui);
                     if let Some((marked, galley, true)) = &underlined {
                         if kind == ButtonKind::Tool {
@@ -777,7 +891,12 @@ impl egui::Widget for Button<'_> {
                         }
                     }
                     if disabled {
-                        let own = Look::own_disabled(r, kind, state);
+                        let mut own = Look::own_disabled(r, kind, state);
+                        if let Some(row) = row {
+                            // one look in every state: the fade dims it
+                            own.fill &= !row.stated.contains(PartStated::FILL);
+                            own.line &= !row.stated.contains(PartStated::STROKE);
+                        }
                         let v = ui.visuals();
                         let frame = if on {
                             v.selection.bg_fill
@@ -831,9 +950,32 @@ impl egui::Widget for Button<'_> {
         } else {
             in_margin(ui, margin, lay)
         };
+        focus_at_press(ui, focus, &response);
         let kind = if tool { ButtonKind::Tool } else { kind };
         dialog::keep_button(ui, kind, &response);
         response
+    }
+}
+
+/// What a press on a tool bar's button does to the keyboard focus (`toolbar.button_focus`): it
+/// goes to the button, or stays where it is, as in the field the button acts on; where the theme
+/// states nothing egui's own, which takes it from the widget that had it and gives it to none.
+fn focus_at_press(ui: &egui::Ui, focus: Option<ToolbarButtonFocus>, button: &egui::Response) {
+    if !button.enabled() {
+        return;
+    }
+    match focus {
+        Some(ToolbarButtonFocus::Never | ToolbarButtonFocus::Tab) => {
+            native_theme_egui::keep_focus_at_press(ui.ctx(), button.id);
+        }
+        Some(ToolbarButtonFocus::TabAndClick) => {
+            // a press and its release in one pass are a click already
+            let on_it = button.is_pointer_button_down_on() || button.clicked();
+            if on_it && ui.input(|i| i.pointer.primary_pressed()) {
+                button.request_focus();
+            }
+        }
+        _ => {}
     }
 }
 
@@ -851,7 +993,10 @@ impl egui::Widget for Button<'_> {
 /// margin where the theme states none, as egui's button has none, nor where
 /// it states one egui's whole-point margin cannot hold, which [`crate::fills_unmapped`] notes.
 /// Where the theme states no padding for a tool button, the `Ui` handed to `add` pads one as the
-/// push button, as the tool button is ([`ButtonKind::Tool`]). Without an installed atlas, `add`
+/// push button, as the tool button is ([`ButtonKind::Tool`]). What `add` shows is not read, so a
+/// button of an image alone keeps its padding where the theme states `toolbar.image_button_width`:
+/// that width is for the application to give (`egui::Button::min_size`, the `Ui`'s
+/// `spacing.button_padding.x` the button's line alone). Without an installed atlas, `add`
 /// alone, as the tool button is egui's button there.
 pub fn in_tool_margin<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
@@ -1194,6 +1339,38 @@ impl Look {
         }
     }
 
+    /// This look with what `own`, `dialog.button`, states in place of its own.
+    fn in_row(mut self, own: &PartStyle) -> Self {
+        let none = &mut Vec::new();
+        self.fill = reads::fill(own, "dialog.button.fill", none).or(self.fill);
+        self.corners = reads::corners(own, "dialog.button.corners", none).or(self.corners);
+        if let (color, Some(width)) = pen_of(own) {
+            (self.stroke_color, self.stroke_width) = (color, Some(width));
+        }
+        self.body = row_button::over(self.body, own);
+        self
+    }
+
+    /// This look at `state` of a bar's button that shows a text, in the line `line` where
+    /// `toolbar.button` states none for the state (one stated as none stays none). With no fill
+    /// stated, the line stands round none at rest, as the frame egui then hides has none.
+    fn lined(mut self, line: Option<&Stroke>, state: WidgetState) -> Self {
+        let Some(line) = line else {
+            return self;
+        };
+        let has = |bit| self.body.stated.contains(bit);
+        let (filled, own) = (has(PartStated::FILL), has(PartStated::STROKE));
+        if !filled && !state.intersects(FRAMED.union(WidgetState::CHECKED)) {
+            self.fill = Some(egui::Color32::TRANSPARENT);
+        }
+        if !own {
+            self.body.stroke = line.clone();
+            self.body.stated |= PartStated::STROKE;
+            (self.stroke_color, self.stroke_width) = pen_of(&self.body);
+        }
+        self
+    }
+
     /// The parts the theme gives a disabled look of their own in a button of `kind` at `state`
     /// ([`fade::own_disabled`]).
     fn own_disabled(r: &NtResolvedTheme, kind: ButtonKind, state: WidgetState) -> OwnDisabled {
@@ -1417,8 +1594,10 @@ impl Look {
                 unmapped.push(Note::unmapped(home));
             }
         }
-        if let Err(home) = label_spaces(r) {
-            unmapped.push(Note::unmapped(home));
+        for stated in [label_spaces(r), image_width(r)] {
+            if let Err(home) = stated {
+                unmapped.push(Note::unmapped(home));
+            }
         }
     }
 

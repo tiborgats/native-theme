@@ -1,12 +1,13 @@
 //! A context menu opened at the pointer as KDE's Qt opens and closes it on X11 (kde-more.md K701
 //! to K706): its place, where the theme states `layout.popup_placement` `GlobalRounded`
 //! ([`crate::context_menu_place`]), and a press outside it, where the theme states
-//! `layout.context_menu_dismissal` `OutsidePressConsumed` ([`crate::consume_outside_press`]).
+//! `layout.context_menu_dismissal` `OutsidePressConsumed` ([`crate::consume_outside_press`]),
+//! which closes the open list of GNOME's editable combo box too (gnome-rows.md GN-92.24).
 
 use egui::{Context, Id, LayerId, Order, PointerButton, Pos2, Rect, Vec2, ViewportId};
-use native_theme::{ContextMenuDismissal, Direction, PopupPlacement};
+use native_theme::{ComboBoxInteraction, ContextMenuDismissal, Direction, PopupPlacement};
 
-use crate::ThemeAtlas;
+use crate::{Role, ThemeAtlas};
 
 /// Qt's rounding of a logical length to a whole one, `floor(v + 0.5)`: halves up.
 fn qt_round(v: f32) -> f32 {
@@ -126,19 +127,22 @@ fn closed_key(viewport: ViewportId) -> Id {
     Id::unique(("native-theme-egui/context-closed", viewport))
 }
 
-/// [`crate::consume_outside_press`]: where the theme states `OutsidePressConsumed`, record the
+/// [`crate::consume_outside_press`]: where the theme states it of a popup of `role`, record the
 /// menu `popup` drawn in `rect` (points in the window) for the next pass's input; whether it was.
 /// A press keeps the menu open in its rect and in those of the popup layers drawn above the
 /// menu's own that are shown (its submenus), each as egui's layer transform moves it, all read
 /// in this pass, the viewport's own; not in a layer below the menu's, a modal dialog's the menu
 /// was opened in among them (K706).
-pub(crate) fn consume(ctx: &Context, popup: Id, rect: Rect) -> bool {
-    let dismissal = ThemeAtlas::from_ctx(ctx).and_then(|atlas| {
-        atlas
-            .resolved(ctx)
-            .and_then(|r| r.layout.context_menu_dismissal)
+pub(crate) fn consume(ctx: &Context, popup: Id, rect: Rect, role: Role) -> bool {
+    let consumes = ThemeAtlas::from_ctx(ctx).is_some_and(|atlas| {
+        atlas.resolved(ctx).is_some_and(|r| match role {
+            Role::ComboBoxList => r.combo_box.interaction == Some(ComboBoxInteraction::GtkDropDown),
+            _ => {
+                r.layout.context_menu_dismissal == Some(ContextMenuDismissal::OutsidePressConsumed)
+            }
+        })
     });
-    if dismissal != Some(ContextMenuDismissal::OutsidePressConsumed) {
+    if !consumes {
         return false;
     }
     // closed by a press outside where no `on_begin_pass` closed it ([`close_closed`])
@@ -168,11 +172,26 @@ pub(crate) fn consume(ctx: &Context, popup: Id, rect: Rect) -> bool {
     rects.extend(above.into_iter().map(|(layer, rect)| global(layer, rect)));
     let key = open_key(ctx.viewport_id());
     ctx.data_mut(|d| {
-        let open: &mut Vec<(Id, Vec<Rect>)> = d.get_temp_mut_or_default(key);
-        open.retain(|(id, _)| *id != popup);
-        open.push((popup, rects));
+        let open: &mut Vec<Open> = d.get_temp_mut_or_default(key);
+        open.retain(|open| open.popup != popup);
+        open.push(Open {
+            popup,
+            rects,
+            list: role == Role::ComboBoxList,
+        });
     });
     true
+}
+
+/// A popup [`consume`] recorded.
+#[derive(Clone)]
+struct Open {
+    popup: Id,
+    /// Where a press keeps it open.
+    rects: Vec<Rect>,
+    /// It is a combo box's list, beside which the primary button's press alone, a finger's as
+    /// such a one, is used up.
+    list: bool,
 }
 
 /// Before a pass of `input`'s window: a press outside each context menu recorded in the
@@ -180,17 +199,19 @@ pub(crate) fn consume(ctx: &Context, popup: Id, rect: Rect) -> bool {
 /// input, its release too, so no widget gets it, and the menus are closed at the start of the
 /// window's pass ([`close_closed`]): egui's memory still belongs to the last pass's window here.
 /// A second press of a button whose release was used up means that release was lost, so the
-/// next release is the second press's own.
-pub(crate) fn take_outside_press(ctx: &Context, input: &mut egui::RawInput) {
+/// next release is the second press's own. Beside a combo box's list alone another button than
+/// the primary one closes it and stays in the input. Returns whether a press was taken out.
+pub(crate) fn take_outside_press(ctx: &Context, input: &mut egui::RawInput) -> bool {
     let viewport = input.viewport_id;
-    let open: Vec<(Id, Vec<Rect>)> = ctx
+    let open: Vec<Open> = ctx
         .data_mut(|d| d.remove_temp(open_key(viewport)))
         .unwrap_or_default();
     let held_key = held_key(viewport);
     let mut held: Vec<PointerButton> = ctx
         .data_mut(|d| d.remove_temp(held_key))
         .unwrap_or_default();
-    let mut closed = false;
+    let lists = open.iter().all(|open| open.list);
+    let (mut closed, mut used_up) = (false, false);
     input.events.retain(|event| {
         let egui::Event::PointerButton {
             pos,
@@ -211,20 +232,23 @@ pub(crate) fn take_outside_press(ctx: &Context, input: &mut egui::RawInput) {
             && !open.is_empty()
             && open
                 .iter()
-                .all(|(_, rects)| rects.iter().all(|rect| !rect.contains(*pos)));
-        if outside {
-            closed = true;
+                .all(|open| open.rects.iter().all(|rect| !rect.contains(*pos)));
+        closed |= outside;
+        let used = outside && (!lists || *button == PointerButton::Primary);
+        if used {
+            used_up = true;
             held.push(*button);
         }
-        !outside
+        !used
     });
     if closed {
-        let menus: Vec<Id> = open.iter().map(|(popup, _)| *popup).collect();
+        let menus: Vec<Id> = open.iter().map(|open| open.popup).collect();
         ctx.data_mut(|d| d.insert_temp(closed_key(viewport), menus));
     }
     if !held.is_empty() {
         ctx.data_mut(|d| d.insert_temp(held_key, held));
     }
+    used_up
 }
 
 /// At the start of a pass of `ctx`'s window, inside it: close the context menus a press outside

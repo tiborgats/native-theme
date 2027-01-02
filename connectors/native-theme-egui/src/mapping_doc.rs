@@ -14,6 +14,8 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+use native_theme_showcase_support::homes::{canonical, names};
+
 use crate::Surface;
 
 const CURRENT: &str = include_str!("mapping.md");
@@ -56,6 +58,8 @@ pub(crate) struct Row {
     pub(crate) only_on: Vec<String>,
     /// The row's `not_on`: the presets the row does not hold on.
     pub(crate) not_on: Vec<String>,
+    /// The row's `also`: homes of the same property its sinks carry with its own.
+    pub(crate) also: Vec<String>,
     pub(crate) verdict: Verdict,
     pub(crate) sinks: Vec<Sink>,
     pub(crate) tested_by: Option<String>,
@@ -66,15 +70,84 @@ pub(crate) struct Row {
     pub(crate) note: Option<String>,
 }
 
-/// `mapping.toml`, typed: the rows by home and the `[unwritten]` table (§13.1).
+/// One of the manifest's `[[groups]]`: homes no row holds that share one route, which no sink
+/// carries.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Group {
+    /// The group's `homes`: the patterns its homes are named by
+    /// (`native_theme_showcase_support::homes::names`).
+    pub(crate) patterns: Vec<String>,
+    pub(crate) verdict: Verdict,
+    pub(crate) tested_by: Option<String>,
+    pub(crate) sub_tag: Option<String>,
+    pub(crate) upstream: Option<String>,
+    pub(crate) note: Option<String>,
+}
+
+/// What holds a home ([`Holders::of`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Holder<'a> {
+    /// The row of the home, of a home beside it (`also`) or of the entry it is a field of, by the
+    /// row's key.
+    Row(&'a str),
+    /// The group at this place of [`Manifest::groups`], by this pattern of it.
+    Group(usize, &'a str),
+}
+
+/// What holds each home: the rows by their homes, each query in one order
+/// (`native_theme_showcase_support::homes::canonical`), then the groups.
+pub(crate) struct Holders<'a> {
+    rows: BTreeMap<String, &'a str>,
+    groups: &'a [Group],
+}
+
+impl<'a> Holders<'a> {
+    pub(crate) fn new(manifest: &'a Manifest) -> Self {
+        let homes = manifest.rows.iter().flat_map(|(home, row)| {
+            std::iter::once(home)
+                .chain(&row.also)
+                .map(move |h| (canonical(h), home.as_str()))
+        });
+        Self {
+            rows: homes.collect(),
+            groups: &manifest.groups,
+        }
+    }
+
+    /// What holds `home`: its row, else the row of an entry it is a field of
+    /// (`dialog.header_padding` of its `.top`), else the first group one of whose patterns names
+    /// it; `None` where nothing does.
+    pub(crate) fn of(&self, home: &str) -> Option<Holder<'a>> {
+        let home = canonical(home);
+        let entries = home
+            .rmatch_indices(['.', '['])
+            .map(|(i, _)| &home[..i])
+            .filter(|entry| !entry.contains('(') || entry.contains(')'));
+        if let Some(row) = std::iter::once(home.as_str())
+            .chain(entries)
+            .find_map(|h| self.rows.get(h).copied())
+        {
+            return Some(Holder::Row(row));
+        }
+        self.groups.iter().enumerate().find_map(|(n, group)| {
+            let pattern = group.patterns.iter().find(|p| names(p, &home))?;
+            Some(Holder::Group(n, pattern))
+        })
+    }
+}
+
+/// `mapping.toml`, typed: the rows by home, the `[[groups]]` of the homes no row holds and the
+/// `[unwritten]` table (§13.1).
 pub(crate) struct Manifest {
     pub(crate) rows: BTreeMap<String, Row>,
+    pub(crate) groups: Vec<Group>,
     pub(crate) unwritten: BTreeMap<String, String>,
 }
 
 impl Manifest {
-    /// The committed manifest, typed. A row it cannot type fails the calling test; T3 reports
-    /// every such row with its reason.
+    /// The committed manifest, typed. A row whose sinks or exceptions it cannot type fails the
+    /// calling test; a row or a group of no verdict is left out, which
+    /// `the_typed_reader_matches_the_raw_table` counts. T3 reports each with its reason.
     pub(crate) fn load() -> Manifest {
         fn text(table: &toml::Table, key: &str) -> Option<String> {
             table
@@ -94,9 +167,37 @@ impl Manifest {
                 _ => Vec::new(),
             }
         }
+        fn verdict_of(table: &toml::Table) -> Option<Verdict> {
+            match table.get("verdict")?.as_str()? {
+                "direct" => Some(Verdict::Direct),
+                "scoped" => Some(Verdict::Scoped),
+                "derived" => Some(Verdict::Derived),
+                "unmappable" => Some(Verdict::Unmappable),
+                _ => None,
+            }
+        }
         let mut rows = BTreeMap::new();
+        let mut groups = Vec::new();
         let mut unwritten = BTreeMap::new();
         for (key, value) in &manifest() {
+            if key == "groups" {
+                let tables = value.as_array().into_iter().flatten();
+                groups.extend(
+                    tables
+                        .filter_map(toml::Value::as_table)
+                        .filter_map(|group| {
+                            Some(Group {
+                                patterns: texts(group, "homes"),
+                                verdict: verdict_of(group)?,
+                                tested_by: text(group, "tested_by"),
+                                sub_tag: text(group, "sub_tag"),
+                                upstream: text(group, "upstream"),
+                                note: text(group, "note"),
+                            })
+                        }),
+                );
+                continue;
+            }
             let Some(row) = value.as_table() else {
                 panic!("{key}: a row is a table")
             };
@@ -107,12 +208,8 @@ impl Manifest {
                 }
                 continue;
             }
-            let verdict = match row.get("verdict").and_then(toml::Value::as_str) {
-                Some("direct") => Verdict::Direct,
-                Some("scoped") => Verdict::Scoped,
-                Some("derived") => Verdict::Derived,
-                Some("unmappable") => Verdict::Unmappable,
-                other => panic!("{key}: verdict {other:?}"),
+            let Some(verdict) = verdict_of(row) else {
+                continue;
             };
             let sinks = row
                 .get("sinks")
@@ -160,6 +257,7 @@ impl Manifest {
                     leaves: texts(row, "leaf"),
                     only_on: texts(row, "only_on"),
                     not_on: texts(row, "not_on"),
+                    also: texts(row, "also"),
                     verdict,
                     sinks,
                     tested_by: text(row, "tested_by"),
@@ -171,7 +269,11 @@ impl Manifest {
                 },
             );
         }
-        Manifest { rows, unwritten }
+        Manifest {
+            rows,
+            groups,
+            unwritten,
+        }
     }
 }
 
@@ -451,11 +553,11 @@ pub(crate) fn render() -> String {
     );
     let _ = writeln!(
         md,
-        "One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; the 0.7.2 leaf the row described before the 0.8.0 cut beside it, a label. A `§N` that names no document cites the connector's design specification, `docs/archive/todo_v0.6.0_egui-connector-spec.md` in the repository. A sink is a base-style field; «scope» or «scope:variant» a role cell's field; \\[surface\\] a `Frame`'s; (of `leaf`) the leaf whose value it carries, on a row of two.\n"
+        "One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; the 0.7.2 leaf the row described before the 0.8.0 cut beside it, a label. A `§N` that names no document cites the connector's design specification, `docs/archive/todo_v0.6.0_egui-connector-spec.md` in the repository. A sink is a base-style field; «scope» or «scope:variant» a role cell's field; \\[surface\\] a `Frame`'s; (of `leaf`) the leaf whose value it carries, on a row of two. \"No style field\": none holds the value; the font plan, the plugin or a helper of the connector carries it, or a widget or the application reads it where it draws.\n"
     );
     let _ = writeln!(
         md,
-        "The window manager draws the title bar and the frame: `ThemeContext::decoration_direction`, `window.window_icon_rule`, `window.frame_borders` and the caption buttons' looks (`WindowChrome::caption_button`, `WindowChrome::caption_icon`) are not read (an `egui::Window` is an in-app window, not the window manager's title bar; its close and collapse buttons are egui's own).\n"
+        "The window manager draws the title bar and the frame: `ThemeContext::decoration_direction`, `window.window_icon_rule`, `window.frame_borders`, `window.tiled`, its line included, `window.inactive_content_opacity` (egui lays nothing of an application's in a title bar) and the caption buttons' looks (`WindowChrome::caption_button`, `WindowChrome::caption_icon`) are not read (an `egui::Window` is an in-app window, not the window manager's title bar; its close and collapse buttons are egui's own).\n"
     );
 
     // ---- §5.7 totals, recomputed from the rows ---------------------------------------
@@ -504,16 +606,17 @@ pub(crate) fn render() -> String {
     for (g, (title, _)) in GROUPS.iter().enumerate() {
         let _ = writeln!(
             md,
-            "### {title}\n\n| home | 0.7.2 leaf | verdict | sinks, or the test of its route | note |\n|---|---|---|---|---|"
+            "### {title}\n\n| home | 0.7.2 leaf | verdict | sinks | note |\n|---|---|---|---|---|"
         );
         for (home, row) in manifest
             .rows
             .iter()
             .filter(|(home, _)| group_of(home) == Some(g))
         {
+            let home = md_text(&format!("`{home}`"));
             let mut route: Vec<String> = row.sinks.iter().map(sink_text).collect();
-            if let Some(test) = &row.tested_by {
-                route.push(format!("→ {test}"));
+            if row.tested_by.is_some() {
+                route.push("no style field".to_owned());
             }
             let mut note = Vec::new();
             if !row.only_on.is_empty() {
@@ -521,6 +624,9 @@ pub(crate) fn render() -> String {
             }
             if !row.not_on.is_empty() {
                 note.push(format!("not on `{}`", row.not_on.join("`, `")));
+            }
+            if !row.also.is_empty() {
+                note.push(format!("also `{}`", row.also.join("`, `")));
             }
             if row.verdict == Verdict::Unmappable
                 && let (Some(tag), Some(upstream)) = (&row.sub_tag, &row.upstream)
@@ -543,7 +649,7 @@ pub(crate) fn render() -> String {
             };
             let _ = writeln!(
                 md,
-                "| `{home}` | {leaves} | {} | {} | {} |",
+                "| {home} | {leaves} | {} | {} | {} |",
                 verdict_name(row.verdict),
                 route.join("; "),
                 note.join("; ")
@@ -552,9 +658,34 @@ pub(crate) fn render() -> String {
         let _ = writeln!(md);
     }
 
+    // ---- the homes no row holds -----------------------------------------------------------
+    let _ = writeln!(
+        md,
+        "## Homes in groups\n\nEvery other home a bundled preset states, by what becomes of it: no field of egui's `Style` or of a `Frame` takes it. `*` stands for any text; of two patterns that name one home the first holds it.\n\n| homes | verdict | what draws it, or why nothing does |\n|---|---|---|"
+    );
+    for group in &manifest.groups {
+        let homes: Vec<String> = group.patterns.iter().map(|p| format!("`{p}`")).collect();
+        let why: Vec<String> = group
+            .sub_tag
+            .iter()
+            .zip(&group.upstream)
+            .map(|(tag, upstream)| format!("`{tag}`: {}", md_text(upstream)))
+            .chain(group.note.as_deref().map(md_text))
+            .collect();
+        let _ = writeln!(
+            md,
+            "| {} | {} | {} |",
+            md_text(&homes.join(", ")),
+            verdict_name(group.verdict),
+            why.join("; ")
+        );
+    }
+    let _ = writeln!(md);
+
     // ---- §5.9: base owners and what displaces them, from the sink locations ----------------
     let mut fields: BTreeMap<FieldKey, Field> = BTreeMap::new();
     for (home, row) in &manifest.rows {
+        let home = md_text(&format!("`{home}`"));
         for sink in &row.sinks {
             match (&sink.scope, &sink.surface) {
                 (None, None) => {
@@ -563,15 +694,15 @@ pub(crate) fn render() -> String {
                         .or_default();
                     let derived = row.verdict == Verdict::Derived;
                     match sink.when.as_deref() {
-                        None => field.owners.push((format!("`{home}`"), derived)),
+                        None => field.owners.push((home.clone(), derived)),
                         Some(when) if when.starts_with("stated; ") => {
-                            field.owners.push((format!("`{home}`"), derived));
+                            field.owners.push((home.clone(), derived));
                         }
                         Some(when) => match when.strip_prefix("never: ") {
                             Some(why) => field
                                 .forced
-                                .push(format!("`{home}` forces it: {}", md_text(why))),
-                            None => field.inputs.push(format!("`{home}`")),
+                                .push(format!("{home} forces it: {}", md_text(why))),
+                            None => field.inputs.push(home.clone()),
                         },
                     }
                 }
@@ -584,7 +715,7 @@ pub(crate) fn render() -> String {
                         .entry(key)
                         .or_default()
                         .displaced
-                        .push(format!("`{home}` {}", sink_location(sink)));
+                        .push(format!("{home} {}", sink_location(sink)));
                 }
             }
         }
@@ -646,6 +777,25 @@ fn mapping_md_is_current() {
         CURRENT == want,
         "src/mapping.md differs from the render of mapping.toml; run `{REGENERATE}`"
     );
+}
+
+/// The table names no clause of the connector's tests (`T18(a)`, `mapping.toml`'s `tested_by`),
+/// which a reader of the crate's documentation cannot look up; a row without sinks says so.
+#[test]
+fn mapping_md_names_no_test_clause() {
+    let md = render();
+    let clause = |word: &str| {
+        let digits = word.strip_prefix('T').unwrap_or_default();
+        digits.starts_with(|c: char| c.is_ascii_digit())
+    };
+    let named: Vec<&str> = md
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| clause(word))
+        .collect();
+    assert!(named.is_empty(), "{named:?}");
+    let tested = Manifest::load().rows;
+    let tested = tested.values().filter(|row| row.tested_by.is_some());
+    assert_eq!(md.matches("| no style field |").count(), tested.count());
 }
 
 #[test]

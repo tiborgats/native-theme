@@ -7,6 +7,8 @@ use super::*;
 use crate::check_box::CheckBox;
 use native_theme_egui::native_theme::{PartStyle, WidgetState as S};
 
+mod motion;
+
 /// The focus line's colour `part` states.
 fn colour_of(part: &PartStyle) -> Result<egui::Color32, &'static str> {
     let line = native_theme_egui::focus_underline_of(part).ok_or("a focus line")?;
@@ -192,6 +194,66 @@ fn a_labels_focus_line_fades_both_ways() -> TestResult {
         ctx.memory_mut(|m| m.request_focus(id));
         shows(200.0, 0.0);
         shows(300.0, 1.0);
+    }
+    Ok(())
+}
+
+/// Where the theme gives the line under a label a time (`FocusIndicator::timeout_ms`, 3000 here),
+/// it leaves that long after the last key, over the 100 ms it leaves in without the focus, one
+/// pass asked for at the moment it goes; the next key brings it back, and a focus no key has
+/// followed keeps it. Without the time-out the line is there at 3.2 s.
+#[test]
+fn a_labels_focus_line_goes_its_time_after_the_last_key() -> TestResult {
+    use native_theme_egui::native_theme as model;
+    let mut line = model::FocusIndicator::new(
+        model::FocusKind::Underline,
+        model::Stroke::uniform(1.0, model::Color::new(1.0, 0.0, 1.0, 1.0)),
+        model::Stroke::None,
+        2.0,
+        None,
+        Some(model::FocusTrigger::Always),
+    );
+    line.timeout_ms = Some(3000);
+    let part = model::PartPatch::new().focus(Some(std::sync::Arc::new(line)));
+    let theme = NtTheme::preset(Preset::KdeBreeze).with_patch(
+        model::ThemePatch::new()
+            .checkbox(
+                model::CheckboxRule::new()
+                    .states(S::FOCUSED)
+                    .container(part.clone()),
+            )
+            .radio(model::RadioRule::new().states(S::FOCUSED).container(part)),
+    );
+    let colour = egui::Color32::from_rgb(255, 0, 255);
+    for radio in [false, true] {
+        let mut scene = Scene::new(&theme, labelled(radio));
+        scene.ctx.set_pixels_per_point(2.0);
+        let mut shown = |ms: f64, events: Vec<egui::Event>| {
+            let (out, _) = scene.at(ms, events);
+            let delay = out
+                .viewport_output
+                .get(&egui::ViewportId::ROOT)
+                .map(|v| v.repaint_delay);
+            (lines(&out, colour).len(), delay)
+        };
+        let _ = shown(0.0, key(egui::Key::Tab));
+        let left = Some(std::time::Duration::from_millis(2500));
+        assert_eq!(shown(500.0, vec![]), (1, left), "radio {radio}");
+        assert_eq!(shown(2900.0, vec![]).0, 1, "radio {radio}");
+        let _ = shown(3000.0, vec![]);
+        let gone = (0, Some(std::time::Duration::MAX));
+        assert_eq!(shown(3200.0, vec![]), gone, "radio {radio}");
+        let _ = shown(5000.0, key(egui::Key::A));
+        assert_eq!(shown(5200.0, vec![]).0, 1, "radio {radio}: the next key");
+
+        let mut scene = Scene::new(&theme, labelled(radio));
+        scene.ctx.set_pixels_per_point(2.0);
+        let (_, widget) = scene.at(0.0, enter(egui::pos2(900.0, 900.0)));
+        scene.ctx.memory_mut(|m| m.request_focus(widget.id));
+        let _ = scene.at(10.0, vec![]);
+        let (out, widget) = scene.at(9000.0, vec![]);
+        assert!(widget.has_focus());
+        assert_eq!(lines(&out, colour).len(), 1, "radio {radio}: no key");
     }
     Ok(())
 }

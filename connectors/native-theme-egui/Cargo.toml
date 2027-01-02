@@ -49,8 +49,10 @@ toml          = ["native-theme/toml"]
 [dependencies]
 egui = "0.38.0"
 # `text-width`: `fonts::bounding_width` measures the text it shapes by the core's
-# `fonts::qt_bounding_width` (kde-more.md K251).
-native-theme = { workspace = true, features = ["text-width"] }
+# `fonts::qt_bounding_width` (kde-more.md K251). `text-search`: the widget crate, which reaches the
+# core through this one, compares the letters typed in a drop-down by the core's
+# `win_ui_search_key` (windows.md E149).
+native-theme = { workspace = true, features = ["text-width", "text-search"] }
 # `fonts::font_definitions` drops a face epaint could not parse before epaint
 # sees it (§8): `FontRef::from_index` is the one fallible step of epaint's
 # `FontFace::new` (`epaint/src/text/font.rs:386-388`). `Builder::build` reads
@@ -118,6 +120,11 @@ epaint_default_fonts = { version = "0.38.0", features = ["monochrome_emoji_fonts
 # `serde_json` is dev-only (`native-theme/Cargo.toml:134`).
 serde_json = "1.0.151"
 toml = { workspace = true }
+# The README's Quick start and title bar example, compiled as doctests, and the
+# showcase read a window's handle, which eframe gives in this crate's types and
+# does not re-export. The version eframe
+# requires, already in Cargo.lock.
+raw-window-handle = "0.6.2"
 # The showcase draws every widget of the companion widget crate. A path with no version:
 # `cargo package` strips it, and no default features, so a `--no-default-features` test of
 # this crate stays one; `tables` for the Basic, Data and Theme Map tables (`table::Table`),

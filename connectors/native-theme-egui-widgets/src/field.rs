@@ -3,14 +3,14 @@
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    CaretTyping, Direction, InputInteraction, RasterRule, ResolvedTheme, WidgetState,
+    Corners, Direction, InputInteraction, PartStyle, RasterRule, ResolvedTheme, WidgetState,
 };
 use native_theme_egui::{
-    Role, ThemeAtlas, edge_strokes_of, input_frame, paint_edges, stroke_width_of,
+    PixelGrid, Role, ThemeAtlas, edge_strokes_of, input_frame, paint_edges, stroke_width_of,
 };
 
 use crate::text::{self, each_shape, next_shape};
-use crate::{fade, reads, scope};
+use crate::{fade, part_boxes, reads, scope, spin_box};
 
 /// The field `id` in `Role::Input`'s scope, in `input.field`'s frame.
 #[derive(Clone, Copy, Debug)]
@@ -27,8 +27,11 @@ pub(crate) struct Field {
     /// Its least height with the frame where it is not the text field's
     /// (`input.field(NONE).min_size[1]`): an editable combo box's `combo_box.edit_height`.
     pub(crate) least: Option<f32>,
-    /// Escape passes on and leaves the focus in the field, where egui lets go of it, where the
-    /// theme states `input.interaction` `QLineEdit` (K264, K270).
+    /// The corners of its box and of its focus ring where they are not `input.field`'s: an
+    /// editable combo box's, `combo_box.edit_field`'s or `combo_box.field`'s.
+    pub(crate) corners: Option<Corners>,
+    /// Escape passes on and leaves the focus in the field, where egui lets go of it
+    /// ([`keeps_escape`]).
     pub(crate) escape: bool,
 }
 
@@ -74,6 +77,20 @@ impl Field {
         let caller = fade::Caller::of(ui);
         scope::open(ui, Role::Input, self.enabled, |ui| {
             let bare = self.bare;
+            let cornered = reads::with_corners(PartStyle::default(), self.corners);
+            let radii = reads::corner_radii(&cornered);
+            if let Some(radii) = radii {
+                let w = &mut ui.visuals_mut().widgets;
+                for look in [
+                    &mut w.noninteractive,
+                    &mut w.inactive,
+                    &mut w.hovered,
+                    &mut w.active,
+                    &mut w.open,
+                ] {
+                    look.corner_radius = radii;
+                }
+            }
             let own = r
                 .filter(|_| bare.is_none())
                 .and_then(|r| input_frame(ui, self.id, r).ok());
@@ -103,6 +120,11 @@ impl Field {
                 let spacing = &mut ui.spacing_mut().extra_text_line_spacing;
                 let whole = ((row + *spacing) * ppp).floor() / ppp;
                 *spacing = whole - row;
+            }
+            // egui lays a field no lower than its theme's least (`TextEditStyle`), the scope's
+            // text field's, which is not one's with a height of its own
+            if bare.is_some() || self.least.is_some() {
+                ui.spacing_mut().interact_size.y = least;
             }
             let mut frame = own
                 .or(bare.map(|bare| bare.frame))
@@ -146,31 +168,16 @@ impl Field {
             if let Some(hint) = hint {
                 edit = edit.hint_text(hint);
             }
-            if self.escape
-                && r.is_some_and(|r| r.input.interaction == Some(InputInteraction::QLineEdit))
-            {
+            if self.escape {
                 let filter = edit.get_event_filter();
                 edit = edit.event_filter(egui::EventFilter {
                     escape: true,
                     ..filter
                 });
             }
-            let typed = r
-                .is_some_and(|r| r.input.caret_typing == Some(CaretTyping::SolidUntilRelease))
-                && ui.visuals().text_cursor.blink;
+            spin_box::spare_field(ui.ctx(), self.id);
             let first = next_shape(ui);
-            // egui's caret drawn in every pass, [`caret_typed`] hiding it where its clock says
-            let out = if typed {
-                ui.visuals_mut().text_cursor.blink = false;
-                let out = edit.show(ui);
-                ui.visuals_mut().text_cursor.blink = true;
-                out
-            } else {
-                edit.show(ui)
-            };
-            if typed {
-                caret_typed(ui, &out.response.response, out.cursor_range, first);
-            }
+            let out = edit.show(ui);
             let mut words = egui::Rect::from_min_size(out.galley_pos, out.galley.size());
             let response = out.response.response;
             let top = words.top();
@@ -180,10 +187,11 @@ impl Field {
                 lower(ui, first, down);
             }
             if let Some(r) = r.filter(|_| own.is_some()) {
-                edges(ui, &response, r);
+                edges(ui, &response, r, self.corners.filter(|_| radii.is_some()));
             }
             over(ui, &response, words);
             if let Some(own) = dimmed {
+                let [button_fill, button_line] = own.step_button;
                 let own = [
                     own.fill,
                     own.line,
@@ -191,6 +199,8 @@ impl Field {
                     own.text,
                     own.hint,
                     own.step_arrow,
+                    button_fill,
+                    button_line,
                     own.chevron,
                 ];
                 fade::settle(
@@ -200,6 +210,7 @@ impl Field {
                     own.map(|own| own.map(fade::own)),
                 );
             }
+            curved(ui, first, &cornered);
             (response, fits)
         })
     }
@@ -216,6 +227,8 @@ struct OwnDisabled {
     hint: Option<egui::Color32>,
     /// A spin box's arrows and an editable drop-down's.
     step_arrow: Option<egui::Color32>,
+    /// The fill and the line of a spin box's two buttons in a row.
+    step_button: [Option<egui::Color32>; 2],
     chevron: Option<egui::Color32>,
 }
 
@@ -236,7 +249,11 @@ fn own_disabled(r: &ResolvedTheme, frame: Option<egui::Frame>) -> OwnDisabled {
         edge: line.filter(|_| frame.is_some()),
         text: fade::own_disabled_label(off, |q| r.input.text(q)),
         hint: fade::own_disabled_label(off, |q| r.input.placeholder(q)),
-        step_arrow: fade::own_disabled(off, |q| reads::icon(&r.input.step_arrow(q))),
+        // an opacity stated there is the step button's own, which the field's fade comes over
+        // (gnome-rows.md GN-89.31)
+        step_arrow: fade::own_disabled(off, |q| reads::icon_ink(&r.input.step_arrow(q)))
+            .and_then(|_| reads::icon(&r.input.step_arrow(off))),
+        step_button: spin_box::own_disabled_button(r),
         chevron: fade::own_disabled(off, |q| reads::icon(&r.combo_box.edit_chevron(q))),
     }
 }
@@ -280,101 +297,6 @@ fn placed(
     let digit = egui::text::LayoutJob::single_section("0".to_owned(), format);
     let digit = ui.fonts_mut(|fonts| fonts.layout_job(digit));
     text::on_row_by(ppp, &digit, top, middle, &style, round)
-}
-
-/// The clock of a focused field's caret blink, where the theme states `input.caret_typing`
-/// `SolidUntilRelease`.
-#[derive(Clone, Copy, Debug)]
-struct CaretClock {
-    /// When the blink last started, shown, in egui's seconds.
-    started: f64,
-    /// The selection after the last pass.
-    range: Option<egui::text::CCursorRange>,
-    /// The modifiers held in the last pass.
-    modifiers: egui::Modifiers,
-}
-
-/// The caret of the focused field of `response`, whose selection is `range`, by its own clock
-/// where the theme states `input.caret_typing` `SolidUntilRelease` (kde-more.md K806, K954, K955):
-/// its blink starts again, shown, at each key's press, a repeat a press too, and at each key's
-/// release, a modifier's release among them, while a modifier's press leaves it alone; and where
-/// egui starts its own again, at a change of the text or the selection and at a press on the
-/// field. Hidden at the blink's hidden half, egui's caret painted since `first` was the next shape
-/// is taken away; the blink's halves are egui's `text_cursor.on_duration` and `off_duration`.
-fn caret_typed(
-    ui: &egui::Ui,
-    response: &egui::Response,
-    range: Option<egui::text::CCursorRange>,
-    first: egui::layers::ShapeIdx,
-) {
-    let key = response.id.with("caret clock");
-    let ctx = ui.ctx();
-    // egui shows and blinks no caret in a window without the system's focus, and asks for no
-    // pass for it (`egui-0.38.0/src/widgets/text_edit/builder.rs`, `viewport_has_focus`):
-    // `Response::has_focus` is false there too
-    if !response.has_focus() {
-        ctx.data_mut(|d| d.remove::<CaretClock>(key));
-        return;
-    }
-    let (now, modifiers, keyed) = ui.input(|i| {
-        let keyed = i
-            .events
-            .iter()
-            .any(|event| matches!(event, egui::Event::Key { .. }));
-        (i.time, i.modifiers, keyed)
-    });
-    let last = ctx.data(|d| d.get_temp::<CaretClock>(key));
-    let released = last.is_some_and(|last| {
-        let was = last.modifiers;
-        (was.alt && !modifiers.alt)
-            || (was.ctrl && !modifiers.ctrl)
-            || (was.shift && !modifiers.shift)
-            || (was.mac_cmd && !modifiers.mac_cmd)
-    });
-    let egui_s = response.changed()
-        || response.is_pointer_button_down_on()
-        || last.is_some_and(|last| last.range != range);
-    let started = match last {
-        Some(last) if !(keyed || released || egui_s) => last.started,
-        _ => now,
-    };
-    ctx.data_mut(|d| {
-        d.insert_temp(
-            key,
-            CaretClock {
-                started,
-                range,
-                modifiers,
-            },
-        );
-    });
-    let cursor = ui.visuals().text_cursor;
-    let (on, off) = (
-        f64::from(cursor.on_duration),
-        f64::from(cursor.off_duration),
-    );
-    let cycle = on + off;
-    if !cycle.is_finite() || cycle <= 0.0 {
-        return;
-    }
-    let phase = (now - started).max(0.0).rem_euclid(cycle);
-    let shown = phase < on;
-    let wake = if shown { on - phase } else { cycle - phase };
-    ctx.request_repaint_after_secs(wake as f32);
-    if shown {
-        return;
-    }
-    each_shape(ui, first, |shape| {
-        if let egui::Shape::LineSegment {
-            points: [top, bottom],
-            stroke,
-        } = shape
-            && top.x == bottom.x
-            && *stroke == cursor.stroke
-        {
-            *shape = egui::Shape::Noop;
-        }
-    });
 }
 
 /// Moves what egui's text field painted in its frame since `first` was the next shape, its text
@@ -434,6 +356,7 @@ pub(crate) fn single_line(
         trailing: 0.0,
         bare: None,
         least: None,
+        corners: None,
         escape: false,
     };
     field.show(ui, text, &[], |_, _, _| {})
@@ -459,12 +382,38 @@ fn stock_frame(ui: &egui::Ui, id: egui::Id) -> egui::Frame {
         .stroke(line)
 }
 
-/// The lines of a field lined on some sides only, in the state `field` is in.
-fn edges(ui: &egui::Ui, field: &egui::Response, r: &ResolvedTheme) {
-    let rest = r.input.field(WidgetState::NONE);
-    let by_side =
-        stroke_width_of(&rest).is_none() && edge_strokes_of(&rest).iter().any(Option::is_some);
-    if !by_side {
+/// Draws the frame of a field, the first rectangle egui painted in `ui`'s layer since `first` was
+/// the next shape, on the continuous curve where `cornered` states it of its corners.
+fn curved(ui: &egui::Ui, first: egui::layers::ShapeIdx, cornered: &PartStyle) {
+    if !native_theme_egui::needs_part_box(cornered) {
+        return;
+    }
+    let on = PixelGrid::of(ui.ctx());
+    let mut found = false;
+    each_shape(ui, first, |shape| {
+        if found {
+            return;
+        }
+        let egui::Shape::Rect(frame) = &*shape else {
+            return;
+        };
+        found = true;
+        if let Some(own) = part_boxes::shape(frame, cornered, on, 1.0) {
+            *shape = own;
+        }
+    });
+}
+
+/// The lines of a field lined on some sides only, in the state `field` is in: in every state
+/// where its resting lines are such, else in the focused one where that one's are; within
+/// `corners` where given, else the theme's own.
+fn edges(ui: &egui::Ui, field: &egui::Response, r: &ResolvedTheme, corners: Option<Corners>) {
+    let by_side = |state: WidgetState| {
+        let part = r.input.field(state);
+        stroke_width_of(&part).is_none() && edge_strokes_of(&part).iter().any(Option::is_some)
+    };
+    let focused = field.enabled() && field.has_focus();
+    if !by_side(WidgetState::NONE) && !(focused && by_side(WidgetState::FOCUSED)) {
         return;
     }
     let state = if !field.enabled() {
@@ -476,16 +425,36 @@ fn edges(ui: &egui::Ui, field: &egui::Response, r: &ResolvedTheme) {
     } else {
         WidgetState::NONE
     };
-    paint_edges(ui.painter(), field.rect, &r.input.field(state));
+    let part = reads::with_corners(r.input.field(state), corners);
+    paint_edges(ui.painter(), field.rect, &part);
+}
+
+/// Whether a field of one line keeps the focus at Escape under `r`, the key passed on: where it
+/// states `input.interaction` `QLineEdit` (K264, K270), `GtkEntry` (gnome-rows.md GN-23) or
+/// `NsTextField` (F2I-1.7).
+pub(crate) fn keeps_escape(r: &ResolvedTheme) -> bool {
+    matches!(
+        r.input.interaction,
+        Some(
+            InputInteraction::QLineEdit
+                | InputInteraction::GtkEntry
+                | InputInteraction::NsTextField
+        )
+    )
 }
 
 /// Puts the keyboard focus in the field `id` with all of `text` selected.
 pub(crate) fn select_all(ctx: &egui::Context, id: egui::Id, text: &str) {
+    select_text(ctx, id, text);
+    ctx.memory_mut(|m| m.request_focus(id));
+}
+
+/// Selects all of `text` in the field `id`, the focus left where it is.
+pub(crate) fn select_text(ctx: &egui::Context, id: egui::Id, text: &str) {
     let mut state = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
     let all = egui::text::CCursorRange::select_all_str(text);
     state.cursor.set_char_range(Some(all));
     state.store(ctx, id);
-    ctx.memory_mut(|m| m.request_focus(id));
 }
 
 /// Puts the cursor of the field `id` behind all of `text`.
@@ -494,6 +463,14 @@ pub(crate) fn cursor_at_end(ctx: &egui::Context, id: egui::Id, text: &str) {
     let all = egui::text::CCursorRange::select_all_str(text);
     let end = egui::text::CCursorRange::one(all.primary);
     state.cursor.set_char_range(Some(end));
+    state.store(ctx, id);
+}
+
+/// Puts the cursor of the field `id` before its text.
+pub(crate) fn cursor_at_start(ctx: &egui::Context, id: egui::Id) {
+    let mut state = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
+    let start = egui::text::CCursorRange::one(egui::text::CCursor::default());
+    state.cursor.set_char_range(Some(start));
     state.store(ctx, id);
 }
 

@@ -30,9 +30,15 @@ use crate::switch::Switch;
 
 mod busy;
 mod button;
+mod caret_fade;
+mod combo_check;
 mod combo_color;
+mod combo_first_row;
+mod combo_icon;
 mod combo_items;
 mod combo_list;
+mod combo_list_place;
+mod combo_opening;
 mod context_menu;
 mod control_mnemonics;
 #[cfg(feature = "datepicker")]
@@ -42,13 +48,17 @@ mod date_picker;
 mod dialog;
 mod dialog_keys;
 mod dialog_measure;
+mod dialog_place;
 mod dialog_width;
 #[cfg(feature = "tables")]
 mod disabled_rows;
 #[cfg(feature = "tables")]
 mod disabled_widgets;
 mod drawn;
+mod drawn_box;
 mod edges;
+mod expander_content;
+mod expander_fill;
 #[cfg(feature = "tables")]
 mod faded_labels;
 mod field_escape;
@@ -57,31 +67,61 @@ mod focus_line;
 mod focus_ring;
 mod frames;
 mod group_box;
+mod group_box_mnemonic;
+#[cfg(feature = "tables")]
+mod hebrew_title;
+mod indeterminate_motion;
 mod indicator;
+mod kept_widths;
 mod keys;
 mod layers;
 mod line_field;
 mod line_gap;
+mod linger;
 mod list_bars;
 mod list_check;
+#[cfg(feature = "tables")]
+mod list_models;
 #[cfg(feature = "tables")]
 mod list_view;
 mod marks;
 mod menu;
+mod menu_bar_disabled;
+mod menu_focus;
 mod menu_keys;
+#[cfg(feature = "tables")]
+mod menu_of_buttons;
+#[cfg(feature = "tables")]
+mod menu_over_views;
+mod menu_place;
 mod menu_scroll;
+mod menu_shapes;
+mod menu_width;
+mod mnemonic_delay;
 mod mnemonics;
 mod motion;
+mod number_keys;
+mod part_boxes;
+mod part_rings;
 mod pens;
 mod pixels;
+mod platform_marks;
+mod popover;
 mod progress_text;
 mod right_to_left;
 mod rows;
 mod segments;
 mod sidebar;
+mod sidebar_models;
+mod slider_gtk;
+mod slider_models;
 mod slider_qt;
+mod small_parts;
 mod spin_box;
 mod spinner;
+mod spinner_lines;
+mod switch_marks;
+mod switch_track;
 mod tab_rows;
 #[cfg(feature = "tables")]
 mod table;
@@ -89,6 +129,12 @@ mod table;
 mod table_current;
 mod text_rows;
 mod ticks;
+#[cfg(feature = "tables")]
+mod title_click;
+mod tool_circle;
+mod tool_focus;
+mod tool_line;
+mod whole_ring;
 
 // ---- harness ----------------------------------------------------------------------------------
 
@@ -462,11 +508,52 @@ fn pressed(key: egui::Key) -> egui::RawInput {
     }
 }
 
+/// adwaita, which states no `layout.scroll_edge_fade`, patched with `patch`: as it is, and with
+/// the fade stated, each with whether a view of this crate fades the edge its content goes on
+/// past.
+fn edge_fades(patch: &str) -> [(&'static str, NtTheme, bool); 3] {
+    let stated = |fade: bool| {
+        let patch = format!("{patch}\n[layout]\nscroll_edge_fade = {fade}\n");
+        patched_theme(Preset::Adwaita, &patch)
+    };
+    [
+        ("unstated", patched_theme(Preset::Adwaita, patch), false),
+        ("stated true", stated(true), true),
+        ("stated false", stated(false), false),
+    ]
+}
+
+/// The edges `out` fades a view's content at, as egui's `ScrollArea` draws it: a rectangle egui's
+/// fade size high, from a colour into none (`egui::Shape::gradient_rect`).
+fn faded_edges(out: &egui::FullOutput) -> Vec<egui::Rect> {
+    let size = egui::style::ScrollFadeStyle::default().size;
+    let none = egui::Color32::TRANSPARENT;
+    flat(&out.shapes)
+        .into_iter()
+        .filter_map(|shape| match shape {
+            egui::Shape::Mesh(mesh) => {
+                let clear = mesh.vertices.iter().filter(|v| v.color == none).count();
+                let bounds = mesh.calc_bounds();
+                (mesh.vertices.len() == 4 && clear == 2 && (bounds.height() - size).abs() < 0.01)
+                    .then_some(bounds)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 fn rects(out: &egui::FullOutput) -> Vec<egui::epaint::RectShape> {
     flat(&out.shapes)
         .into_iter()
         .filter_map(|s| as_rect(&s))
         .collect()
+}
+
+/// `place` on whole pixels at a scale of 1, as a box of the theme's is drawn
+/// (`Outline::snapped`, egui's own `TessellationOptions::round_rects_to_pixels`).
+fn on_pixels(place: egui::Rect) -> egui::Rect {
+    use egui::emath::GuiRounding as _;
+    place.round_to_pixels(1.0)
 }
 
 /// Where `out` painted a picture inside `within`: each image, a textured rectangle.
@@ -1201,16 +1288,23 @@ fn the_expander_is_laid_out_as_stated() -> TestResult {
 
     let adwaita = NtTheme::preset(Preset::Adwaita);
     assert_eq!(Layout::of(&light(&adwaita)).frame_enabled, Some(true));
-    let (out, header, _, _) = shown_expander(&installed(&adwaita));
+    let (out, header, body, _) = shown_expander(&installed(&adwaita));
     assert!(
         title_x(&out, "Details").is_some_and(|x| x < header.center().x),
         "a trailing arrow leaves the title at the row's start"
     );
-    assert!(
-        rects(&out)
-            .iter()
-            .any(|r| r.stroke.width > 0.0 && r.rect.contains_rect(header)),
-        "one frame round the header and the body"
+    let rest = native_theme_egui::native_theme::WidgetState::NONE;
+    let card = crate::expander::Look::of(&light(&adwaita), rest)
+        .fill
+        .ok_or("adwaita states no card fill")?;
+    let body = body.ok_or("the expander shows no open body")?;
+    let framed = |r: &egui::epaint::RectShape| {
+        r.fill == card && r.rect.contains_rect(header) && r.rect.contains_rect(body)
+    };
+    assert_eq!(
+        rects(&out).into_iter().filter(framed).count(),
+        1,
+        "one card round the header and the body"
     );
     Ok(())
 }
@@ -1355,13 +1449,17 @@ fn the_expander_header_is_mirrored_from_right_to_left() -> TestResult {
 /// Where the theme states no `expander.frame_enabled` the expander outlines nothing, resting
 /// or hovered, though it states an outline: no platform outlines a header alone, its body
 /// outside (ledger M9-178). material-3 states none of the four structure fields, so egui's own
-/// `CollapsingHeader` draws it; macos-tahoe states `arrow_side`, so this crate does.
+/// `CollapsingHeader` draws it; ios-13 states none either, and with `arrow_side` patched this
+/// crate does.
 #[test]
 fn an_expander_with_no_stated_frame_outlines_nothing() -> TestResult {
     use native_theme_egui::native_theme::WidgetState;
     use native_theme_egui::stroke_width_of;
-    for preset in [Preset::MacosTahoe, Preset::Material3] {
-        let theme = NtTheme::preset(preset);
+    let sided = "[widgets.expander]\narrow_side = \"leading\"\n";
+    for (preset, theme) in [
+        (Preset::Ios13, patched_theme(Preset::Ios13, sided)),
+        (Preset::Material3, NtTheme::preset(Preset::Material3)),
+    ] {
         let r = theme.resolve(&ThemeContext::dark());
         assert_eq!(r.expander.frame_enabled, None, "{preset:?}");
         assert!(
@@ -1498,12 +1596,12 @@ fn ring_round_a_focused_button(
 /// preset, or a body that recorded the expander's or the base style would pass. The button is
 /// focused by the program, with no key, so each theme's `focus_ring.trigger` is set to `None`,
 /// where the ring shows on any focus: the test is of the radius, not of when the ring shows.
-/// kde-breeze is not among them: its button states a ring of its own with its own corners (N4),
-/// so no caller's radius shows there.
+/// kde-breeze and adwaita are not among them: their buttons state a ring of their own (N4), so no
+/// caller's radius shows there.
 #[test]
 fn a_widget_focused_in_the_body_is_ringed_at_the_callers_radius() {
     let (mut expander_differs, mut role_differs) = (0, 0);
-    for preset in [Preset::Adwaita, Preset::Windows11, Preset::Material3] {
+    for preset in [Preset::Windows11, Preset::Material3, Preset::Ios13] {
         let theme = NtTheme::preset(preset).with_transform(|r| r.focus_ring.trigger = None);
         let colour = native_theme_egui::focus_ring_color(&light(&theme));
         let ring =
@@ -1908,9 +2006,12 @@ fn a_clicked_hyperlink_is_visited() -> TestResult {
 }
 
 /// T3: a switch focused with Tab has its track ringed, and no widget paints a ring of its own.
+/// Under material-3: kde-breeze's has no ring, its lines show the focus (kde-more.md K1294;
+/// `segments::the_switch_outlines_each_state`). The ring is told where the track is laid, after the
+/// label a part of a point in, and lies round it on the whole pixels the two are drawn on.
 #[test]
 fn the_switch_rings_its_track() -> TestResult {
-    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let theme = NtTheme::preset(Preset::Material3);
     let r = light(&theme);
     let ctx = installed(&theme);
     let add = |ui: &mut egui::Ui| ui.add(Switch::new(&mut false).label("A long label"));
@@ -1934,7 +2035,7 @@ fn the_switch_rings_its_track() -> TestResult {
     let rings: Vec<egui::Rect> = rects(&out)
         .into_iter()
         .filter(|s| s.stroke.color == ring && s.stroke.width > 0.0)
-        .map(|s| s.rect)
+        .map(|s| on_pixels(s.rect))
         .collect();
     assert_eq!(
         rings,
@@ -2008,10 +2109,10 @@ fn reduced_motion_holds_still() -> TestResult {
 }
 
 /// The painted arc: `spinner.diameter` across its outer edge at `spinner.stroke_width`, where the
-/// theme states it.
+/// theme states it and no arc of its own (ios-13).
 #[test]
 fn the_painted_arc_is_the_themes() -> TestResult {
-    let theme = arc_theme(Preset::Adwaita);
+    let theme = arc_theme(Preset::Ios13);
     let s = light(&theme).spinner;
     let ctx = installed(&theme);
     let (out, r) = response(&ctx, at(1.0), |ui| ui.add(Spinner::new()));
@@ -2038,7 +2139,7 @@ fn the_painted_arc_is_the_themes() -> TestResult {
 /// frame; moving, it sweeps as egui's own (`tests::spinner::the_arc_sweeps_as_eguis`).
 #[test]
 fn a_still_arc_keeps_the_widest_sweep() -> TestResult {
-    let ctx = installed_still(&arc_theme(Preset::Adwaita));
+    let ctx = installed_still(&arc_theme(Preset::Ios13));
     let span = |time: f64| -> Result<(usize, f32), String> {
         let (out, r) = response(&ctx, at(time), |ui| ui.add(Spinner::new()));
         let line = flat(&out.shapes)
@@ -2312,16 +2413,6 @@ fn a_disabled_slider_fades_as_one() -> TestResult {
     let rail = ground.blend(track);
     let fill = rail.blend(trailing);
     let knob = ground.lerp_to_gamma(ground.blend(thumb), 0.5);
-    // The knob's outline: the slider's `Disabled` cell's `inactive` stroke, over the fill.
-    let mut outline = egui::Stroke::NONE;
-    let _ = response(&ctx, at(0.0), |ui| {
-        ui.native_scope(Role::Slider, RoleVariant::Disabled, |ui| {
-            outline = ui.visuals().widgets.inactive.fg_stroke
-        })
-        .response
-    });
-    assert!(outline.width > 0.0);
-    let ring = ground.lerp_to_gamma(ground.blend(outline.color), 0.5);
     // Disabled by its own `.enabled(false)`, and under a disabled `Ui`, whose `disabled_alpha`
     // it is faded by.
     type Add = Box<dyn Fn(&mut egui::Ui) -> egui::Response>;
@@ -2342,6 +2433,34 @@ fn a_disabled_slider_fades_as_one() -> TestResult {
             .into_iter()
             .find(|c| c.fill == knob)
             .ok_or_else(|| format!("{knob:?} in {:#?}", circles(&out)))?;
+        assert_eq!(
+            disc.stroke,
+            egui::Stroke::NONE,
+            "adwaita's knob has no line"
+        );
+    }
+
+    // Where the theme says nothing of the knob's line (ios-13) it is egui's, the slider's
+    // `Disabled` cell's `inactive` stroke, faded with the slider.
+    {
+        let theme = NtTheme::preset(Preset::Ios13);
+        let r = light(&theme);
+        let sl = crate::slider::Look::of(&r);
+        assert_eq!(sl.thumb_border_color, None, "the case this covers");
+        let opacity = r.slider.disabled_opacity.ok_or("no opacity")?;
+        assert!(opacity < 1.0);
+        let ground = sl.background.ok_or("no window background")?;
+        let ctx = installed(&theme);
+        let mut outline = egui::Stroke::NONE;
+        let _ = response(&ctx, at(0.0), |ui| {
+            ui.native_scope(Role::Slider, RoleVariant::Disabled, |ui| {
+                outline = ui.visuals().widgets.inactive.fg_stroke
+            })
+            .response
+        });
+        assert!(outline.width > 0.0);
+        let ring = ground.lerp_to_gamma(ground.blend(outline.color), opacity);
+        let (disc, _) = slider_knob(&ctx, at(0.0), false)?;
         assert_eq!(disc.stroke, egui::Stroke::new(outline.width, ring));
     }
 
@@ -2400,12 +2519,13 @@ fn a_disabled_translucent_knob_fades_over_the_backdrop() -> TestResult {
 /// control's own `disabled_opacity` (the scope's `disabled_alpha`) over its backdrop, as the
 /// model defines the opacity, for the entire widget (`docs/platform-facts.md` §2.1.6): the group
 /// fill and the outline over the backdrop, the dividers and the selected segment's fill over
-/// the group, each label over its segment, each faded over the backdrop, painted at opacity 1. On
-/// adwaita (0.5) and on windows-11 (0.55, which the calling `Ui`'s own `disabled_alpha` of 1
-/// would not have applied), on the window and on a backdrop of the caller's.
+/// the group, each label over its segment, each faded over the backdrop, painted at opacity 1. In
+/// one frame, ios-13's (0.3, which the calling `Ui`'s own `disabled_alpha` of 1 would not have
+/// applied; adwaita's and windows-11's boxes: [`a_disabled_control_of_boxes_fades_as_one`]), on
+/// the window and on a backdrop of the caller's.
 #[test]
 fn a_disabled_segmented_control_fades_as_one() -> TestResult {
-    for (preset, opacity) in [(Preset::Adwaita, 0.5), (Preset::Windows11, 0.55)] {
+    for (preset, opacity) in [(Preset::Ios13, 0.3)] {
         let theme = NtTheme::preset(preset);
         let r = light(&theme);
         assert_eq!(
@@ -2505,6 +2625,57 @@ fn a_disabled_segmented_control_fades_as_one() -> TestResult {
                 fade(selected.blend(v.selection.stroke.color)),
                 "{at_name}"
             );
+        }
+    }
+    Ok(())
+}
+
+/// The same of a control whose segments are boxes of their own, on adwaita (0.5) and on
+/// windows-11 (0.55): the group's fill over the backdrop and the chosen segment's over the
+/// group, each faded over the backdrop.
+#[test]
+fn a_disabled_control_of_boxes_fades_as_one() -> TestResult {
+    use native_theme_egui::native_theme::WidgetState;
+    for (preset, opacity) in [(Preset::Adwaita, 0.5_f32), (Preset::Windows11, 0.55)] {
+        let theme = NtTheme::preset(preset);
+        let r = light(&theme);
+        let sc = &r.segmented_control;
+        assert!(crate::segmented_control::boxes::stated(&r), "{preset:?}");
+        assert_eq!(sc.disabled_opacity, Some(opacity), "{preset:?}");
+        let fill = |part| native_theme_egui::fill_of(&part, "a fill").ok().flatten();
+        let track = fill(sc.track(WidgetState::NONE)).ok_or("no group fill")?;
+        let chosen = fill(sc.segment(WidgetState::SELECTED)).ok_or("no chosen fill")?;
+        let window = crate::segmented_control::Look::of(&r).background;
+        let window = window.ok_or("no window background")?;
+        let ctx = installed(&theme);
+        for (ground, backdrop) in [(window, None), (BACKDROP, Some(BACKDROP))] {
+            let (out, control) = response(&ctx, at(0.0), |ui| {
+                let mut chosen = 0;
+                let control = SegmentedControl::new(&mut chosen, ["Day", "Week"]);
+                let control = match backdrop {
+                    Some(b) => control.backdrop(b),
+                    None => control,
+                };
+                ui.add_enabled(false, control)
+            });
+            let parts = Parts::of(&control).ok_or("no parts")?;
+            let fade = |c: egui::Color32| ground.lerp_to_gamma(c, opacity);
+            let group = ground.blend(track);
+            // the fill painted in `within`, put on whole pixels (`Outline::paint_part`), its edges
+            // no further in than a line's width
+            let painted = |within: egui::Rect| {
+                let near = |s: &egui::epaint::RectShape| {
+                    s.fill != egui::Color32::TRANSPARENT
+                        && within.expand(0.51).contains_rect(s.rect)
+                        && s.rect.expand(1.1).contains_rect(within)
+                };
+                rects(&out).into_iter().find(near).map(|s| s.fill)
+            };
+            let name = format!("{preset:?} on {ground:?}");
+            assert_eq!(painted(control.rect), Some(fade(group)), "{name}");
+            let first = parts.get("segment_0").ok_or("no first segment")?;
+            let want = fade(group.blend(chosen));
+            assert_eq!(painted(first), Some(want), "{name}: the chosen one");
         }
     }
     Ok(())
@@ -2623,13 +2794,13 @@ fn the_progress_bar_draws_its_lines_as_breeze() -> TestResult {
 }
 
 /// With no `desired_width`, the bar is the `Ui`'s available width, at least
-/// `progress_bar.track(NONE)`'s minimum width, where egui's own floor is 96: macos-monterey's
-/// is wider than a 50-point column, kde-breeze's not.
+/// `progress_bar.track(NONE)`'s minimum width, where egui's own floor is 96: adwaita's 150 is
+/// wider than a 50-point column, kde-breeze's not.
 #[test]
 fn the_progress_bar_is_at_least_its_min_width() -> TestResult {
     let column = 50.0;
     let mut wider = 0;
-    for preset in [Preset::MacosMonterey, Preset::KdeBreeze] {
+    for preset in [Preset::Adwaita, Preset::KdeBreeze] {
         let theme = NtTheme::preset(preset);
         let min = crate::progress_bar::Bar::of(&light(&theme))
             .min_width
@@ -2842,7 +3013,8 @@ fn the_slider_outlines_its_knob_in_the_themes_colours() -> TestResult {
     let _ = show(&ctx, moved(away))?;
     ctx.memory_mut(|m| m.request_focus(r.id));
     let (knob, _) = show(&ctx, moved(away))?;
-    assert_eq!(knob.stroke, egui::Stroke::new(width, focus), "focused");
+    // as wide as the patch states it
+    assert_eq!(knob.stroke, egui::Stroke::new(1.0, focus), "focused");
     let (knob, _) = show(&ctx, moved(knob.center))?;
     assert_eq!(
         knob.stroke,
@@ -2889,9 +3061,103 @@ fn slider_knob(
     Ok((knob, r))
 }
 
+/// A knob's outline is as wide, and in the colour, as the theme states it for the knob's state:
+/// at rest, under the pointer, dragged (the press over the hover), with the focus and disabled
+/// (kde-breeze fades no disabled slider), whose widths and colours all differ here; the knob's
+/// diameter stays. With the resting width in every state each of them fails but the rest.
+#[test]
+fn a_knobs_outline_is_as_wide_as_its_state_states() -> TestResult {
+    use crate::slider::Geometry;
+    let lines = [
+        ("", 1.0, egui::Color32::from_rgb(0x10, 0x20, 0x30)),
+        (
+            "\"focused\"",
+            2.0,
+            egui::Color32::from_rgb(0x20, 0x30, 0x40),
+        ),
+        ("\"hover\"", 3.0, egui::Color32::from_rgb(0x30, 0x40, 0x50)),
+        (
+            "\"pressed\"",
+            4.0,
+            egui::Color32::from_rgb(0x40, 0x50, 0x60),
+        ),
+        (
+            "\"disabled\"",
+            5.0,
+            egui::Color32::from_rgb(0x50, 0x60, 0x70),
+        ),
+    ];
+    let theme = patched_theme(Preset::KdeBreeze, &knob_lines(&lines));
+    let [rest, focus, hover, press, off] =
+        lines.map(|(_, width, color)| egui::Stroke::new(width, color));
+    let g = Geometry::of(&light(&theme), 1.0).ok_or("no geometry")?;
+    let diameter = g.thumb.ok_or("no knob size")?;
+    let ctx = installed_still(&theme);
+    let drawn = |input, enabled| -> Result<_, String> {
+        let (knob, r) = slider_knob(&ctx, input, enabled)?;
+        assert!((2.0 * (knob.radius + knob.stroke.width) - diameter).abs() < 1e-4);
+        Ok((knob, r))
+    };
+    let (knob, r) = drawn(at(0.0), true)?;
+    assert_eq!(knob.stroke, rest, "at rest");
+    let centre = knob.center;
+    let (knob, _) = drawn(moved(centre), true)?;
+    assert_eq!(knob.stroke, hover, "under the pointer");
+    let _ = drawn(pointer(centre, true), true)?;
+    // off the slider across the rail, so that the value stays and the drag has begun
+    let below = egui::pos2(centre.x, r.rect.bottom() + diameter);
+    let (knob, dragged) = drawn(moved(below), true)?;
+    assert!(dragged.dragged(), "the knob is dragged");
+    assert_eq!(knob.stroke, press, "dragged");
+    let _ = drawn(pointer(below, false), true)?;
+    let away = egui::pos2(r.rect.right() + 50.0, r.rect.bottom() + 50.0);
+    let _ = drawn(moved(away), true)?;
+    ctx.memory_mut(|m| m.request_focus(r.id));
+    let (knob, _) = drawn(moved(away), true)?;
+    assert_eq!(knob.stroke, focus, "with the focus");
+    let (knob, _) = drawn(moved(away), false)?;
+    assert_eq!(knob.stroke, off, "disabled");
+    Ok(())
+}
+
+/// A rule of `slider.thumb` for each of `lines`, a state's name as a patch writes it (none, at
+/// rest) with the width and the colour of its line.
+fn knob_lines(lines: &[(&str, f32, egui::Color32)]) -> String {
+    let rule = |(state, width, c): &(&str, f32, egui::Color32)| {
+        let (red, green, blue) = (c.r(), c.g(), c.b());
+        format!(
+            "[[widgets.slider.rules]]\nstates = [{state}]\n\
+             thumb.stroke = {{ width = {width:.1}, color = \"#{red:02x}{green:02x}{blue:02x}\" }}\n"
+        )
+    };
+    lines.iter().map(rule).collect()
+}
+
+/// A preset that states no width of the knob's line keeps egui's at rest, and takes the one a
+/// rule states for the pointer on the knob, where it once kept egui's too.
+#[test]
+fn a_knob_with_no_resting_line_takes_the_hovers() -> TestResult {
+    use crate::slider::Geometry;
+    let unlined = |p: &Preset| {
+        let g = Geometry::of(&light(&NtTheme::preset(*p)), 1.0);
+        g.is_some_and(|g| g.outline.is_none())
+    };
+    let preset = Preset::ALL.iter().copied().find(unlined);
+    let preset = preset.ok_or("every preset states the knob's outline width")?;
+    let color = egui::Color32::from_rgb(0x30, 0x40, 0x50);
+    let theme = patched_theme(preset, &knob_lines(&[("\"hover\"", 3.0, color)]));
+    let hover = egui::Stroke::new(3.0, color);
+    let ctx = installed_still(&theme);
+    let (knob, _) = slider_knob(&ctx, at(0.0), true)?;
+    assert_ne!(knob.stroke, hover, "{preset:?} at rest");
+    let (knob, _) = slider_knob(&ctx, moved(knob.center), true)?;
+    assert_eq!(knob.stroke, hover, "{preset:?} under the pointer");
+    Ok(())
+}
+
 /// S7: a knob outline stated as none (a width of 0) draws no outline at all, egui's own
-/// included, at rest and with the pointer on the knob, where a hover outline is stated: the
-/// disc is the whole knob, its diameter across.
+/// included: the disc is the whole knob, its diameter across. With the pointer on the knob, for
+/// which a rule states an outline, that one is drawn, inside the same diameter.
 #[test]
 fn a_stated_zero_width_draws_no_knob_outline() -> TestResult {
     use crate::slider::{Geometry, Look};
@@ -2902,29 +3168,40 @@ fn a_stated_zero_width_draws_no_knob_outline() -> TestResult {
          thumb.stroke = { width = 1.0, color = \"#f0a014\" }\n",
     );
     let r = light(&theme);
-    assert!(Look::of(&r).thumb_hover_border_color.is_some());
+    let hover = Look::of(&r).thumb_hover_border_color;
+    let hover = hover.ok_or("no hover outline")?;
     let g = Geometry::of(&r, 1.0).ok_or("no geometry")?;
     assert!(g.outline.is_some_and(|w| w == 0.0), "{g:?}");
     let diameter = g.thumb.ok_or("no knob size")?;
-    let ctx = installed(&theme);
+    let ctx = installed_still(&theme);
     let (knob, _) = slider_knob(&ctx, at(0.0), true)?;
     assert_eq!(knob.stroke, egui::Stroke::NONE, "at rest");
     assert_eq!(2.0 * knob.radius, diameter);
     let (knob, _) = slider_knob(&ctx, moved(knob.center), true)?;
-    assert_eq!(knob.stroke, egui::Stroke::NONE, "the pointer on the knob");
-    assert_eq!(2.0 * knob.radius, diameter);
+    let want = egui::Stroke::new(1.0, hover);
+    assert_eq!(knob.stroke, want, "the pointer on the knob");
+    assert_eq!(2.0 * (knob.radius + knob.stroke.width), diameter);
     Ok(())
 }
 
 /// S7: a disabled knob is outlined in the rest colour, faded as the slider is (here by a
 /// `slider.disabled_opacity` of 0.5 over the window), with the pointer on it and the focus
-/// requested: hover and focus are ignored.
+/// requested: hover and focus are ignored. The theme states no line of the disabled knob's own,
+/// as kde-breeze does, which would not be faded.
 #[test]
 fn a_disabled_knob_takes_the_rest_outline_faded() -> TestResult {
     use crate::slider::{Geometry, Look};
     let opacity = 0.5_f32;
-    let theme = NtTheme::preset(Preset::KdeBreeze)
-        .with_transform(move |r| r.slider.disabled_opacity = Some(opacity));
+    let theme = patched_theme(
+        Preset::Material3,
+        "[[widgets.slider.rules]]\nstates = []\n\
+         thumb.stroke = { width = 1.0, color = \"#334455\" }\n\n\
+         [[widgets.slider.rules]]\nstates = [\"hover\"]\n\
+         thumb.stroke = { width = 1.0, color = \"#f0a014\" }\n\n\
+         [[widgets.slider.rules]]\nstates = [\"focused\"]\n\
+         thumb.stroke = { width = 1.0, color = \"#14a0f0\" }\n",
+    )
+    .with_transform(move |r| r.slider.disabled_opacity = Some(opacity));
     let r = light(&theme);
     let (sl, g) = (Look::of(&r), Geometry::of(&r, 1.0).ok_or("no geometry")?);
     let rest = sl.thumb_border_color.ok_or("no rest outline")?;
@@ -3012,7 +3289,8 @@ fn blank(code: &str) -> String {
 }
 
 /// Every numeric literal in `code`: a digit that does not continue an identifier, with the
-/// digits, `.` and `_` after it.
+/// digits, `.` and `_` after it, a `_` before a type's name (`0.0_f32`) aside. The length of an
+/// array (`[f32; 2]`, `[None; 2]`) is none: it counts what the array holds and draws nothing.
 fn literals(code: &str) -> Vec<String> {
     let chars: Vec<char> = code.chars().collect();
     let mut out = Vec::new();
@@ -3030,7 +3308,11 @@ fn literals(code: &str) -> Vec<String> {
             {
                 j += 1;
             }
-            out.push(chars[i..j].iter().collect());
+            let length = chars.get(j) == Some(&']') && chars[..i].ends_with(&[';', ' ']);
+            if !length {
+                let literal: String = chars[i..j].iter().collect();
+                out.push(literal.trim_end_matches('_').to_owned());
+            }
             i = j;
         } else if c.is_alphanumeric() || c == '_' {
             while i < chars.len() && (chars[i].is_alphanumeric() || chars[i] == '_') {
@@ -3049,7 +3331,8 @@ fn literals(code: &str) -> Vec<String> {
 /// dot divisor `3.0`, egui's collapsing-header arrow share `0.75` and egui's slider knob divisor
 /// `2.5`; and, each only as the value of its one named constant ([`NAMED_LITERALS`]), an empty
 /// drop-down's advances, the calendar's, Qt's mitre limit `2.0`, egui's separator room `6.0`, a
-/// menu scroller's step interval `0.050`, the icon widths' grid `64.0`, the
+/// menu scroller's step interval `0.050`, the icon widths' grid and Qt's advances' `64.0`, Qt's
+/// steps of a pixel size, the
 /// 1/1024 px lengths are taken to (frame-pen design §5), the percent in a
 /// whole, the spin box's ten steps and its group separators' reach, a selected row's edge
 /// share's hundredths, a table row's pieces, Qt's header section sides and sort indicator room
@@ -3088,47 +3371,77 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
     named.sort_unstable();
     assert_eq!(named, NAMED_LITERALS, "each named constant once");
     assert_eq!(literals("x2 1.5 f32 a_1 0..8"), vec!["1.5", "0", "8"]);
+    assert_eq!(
+        literals("0.0_f32 [f32; 2] [2.0; 3] (2)"),
+        ["0.0", "2.0", "2"]
+    );
     Ok(())
 }
 
 /// The literals T6 allows only as the value of one named constant, each with its file, in that
-/// order: the advances of an "x" an empty drop-down takes (`combo_box::EMPTY_TEXT`), the
-/// calendar's twelve months and seven days (`date_picker`), Qt's
+/// order: the advances of an "x" an empty drop-down takes (`combo_box::EMPTY_TEXT`), the pause
+/// that ends a word typed on WinUI's drop-down (`combo_box::win_ui::WORD_MS`), the
+/// calendar's twelve months and seven days (`date_picker`) and its nine rows of dates
+/// (`date_picker::actions::ROWS`, kde-more.md K859), the buttons of a column from which its Cancel
+/// has a space of its own (`dialog::shares::CANCEL_GAP_FROM`), Qt's
 /// mitre limit (`marks::MITRE_LIMIT`), egui's separator room
-/// (`menu::EGUI_SEPARATOR_SPACING`), the 1/1024 px grid (`indicator::GRID`),
+/// (`menu::EGUI_SEPARATOR_SPACING`), the 1/1024 px grid (`indicator::GRID`), how near two places
+/// and two widths are one (`part_boxes::PLACE`, `part_boxes::SAME_WIDTH`), how many sides a box
+/// has and how many lengths a size (`small_parts::SIDES`, `small_parts::SIZES`),
 /// egui's least width of a progress bar
 /// (`progress_bar::EGUI_PROGRESS_BAR_FLOOR`), the percent in a whole (`progress_bar::WHOLE`),
 /// Qt's documented page step of a slider (`slider::QT_PAGE_STEP`) and its rail's repeat interval
-/// (`slider::QT_RAIL_REPEAT_INTERVAL`), a menu scroller's step interval
-/// (`menu::scroll::STEP_EVERY`, kde-more.md K1005), the spin box's ten steps
-/// (`spin_box::PAGE`), the reach from zero from which it reads group
-/// separators (`spin_box::numbers::GROUPED_FROM`), the hundredths a selected row's edge share is
+/// (`slider::QT_RAIL_REPEAT_INTERVAL`), the share of its range a key moves AppKit's slider by
+/// (`slider::APP_KIT_KEY_SHARE`), GTK's page step (`slider::GTK_PAGE`) and the time between the
+/// pages of a held press (`slider::gtk::PAGE_INTERVAL`), the spin box's large step
+/// (`spin_box::LARGE`), its ten steps and how GTK's held ones grow (`spin_box::steps`), the reach
+/// from zero from which it reads group separators (`spin_box::numbers::GROUPED_FROM`), the
+/// milliseconds in a second (`spinner::MS_PER_SECOND`), the hundredths a selected row's edge share is
 /// matched to (`table::HUNDREDTHS`), the pieces a table's body row lays in shapes of their own
-/// (`table::ROW_PIECES`), egui_extras' allowance for a column narrower than its cells used
+/// (`table::ROW_PIECES`) and the bar's place among them (`table::BAR`), egui_extras' allowance for a column narrower than its cells used
 /// (`table::resize::MAX_SHRINKAGE_PER_FRAME`), the grid a button's and its icon's widths are put on
-/// (`text::ICON_GRID`).
-const NAMED_LITERALS: [(&str, &str, &str); 21] = [
+/// (`text::ICON_GRID`), the steps Qt rounds a font's pixel size to (`text::PIXEL_SIZE_STEPS`, K251),
+/// the units of a pixel Qt's advances are in (`text::UNITS_PER_PIXEL`).
+const NAMED_LITERALS: [(&str, &str, &str); 39] = [
     ("combo_box.rs", "EMPTY_TEXT: f32", "7.0"),
+    ("combo_box/win_ui.rs", "WORD_MS: f64", "1000.0"),
     ("date_picker.rs", "MONTHS: usize", "12"),
+    ("date_picker/actions.rs", "ROWS: usize", "9"),
     ("date_picker/grid.rs", "COLUMNS: usize", "7"),
+    ("dialog/shares.rs", "CANCEL_GAP_FROM: usize", "3"),
     ("indicator.rs", "GRID: f32", "1024.0"),
     ("line_field.rs", "HELD_PASSES: u64", "2"),
     ("links.rs", "BACK_PASSES: u64", "2"),
     ("marks.rs", "MITRE_LIMIT: f32", "2.0"),
     ("menu.rs", "EGUI_SEPARATOR_SPACING: f32", "6.0"),
-    ("menu/scroll.rs", "STEP_EVERY: f64", "0.050"),
+    ("part_boxes.rs", "PLACE: f32", "0.1"),
+    ("part_boxes.rs", "SAME_WIDTH: f32", "0.001"),
     ("progress_bar.rs", "EGUI_PROGRESS_BAR_FLOOR: f32", "96.0"),
     ("progress_bar.rs", "WHOLE: f32", "100.0"),
+    ("slider.rs", "APP_KIT_KEY_SHARE: f64", "0.05"),
+    ("slider.rs", "GTK_PAGE: f64", "10.0"),
     ("slider.rs", "QT_PAGE_STEP: f64", "10.0"),
     ("slider.rs", "QT_RAIL_REPEAT_INTERVAL: f64", "0.05"),
-    ("spin_box.rs", "PAGE: f64", "10.0"),
+    ("slider/gtk.rs", "PAGE_INTERVAL: f64", "0.25"),
+    ("small_parts.rs", "SIDES: usize", "4"),
+    ("small_parts.rs", "SIZES: usize", "2"),
+    ("spin_box.rs", "LARGE: f64", "10.0"),
     ("spin_box/numbers.rs", "GROUPED_FROM: f64", "1000.0"),
+    ("spin_box/steps.rs", "LARGEST: f64", "10.0"),
+    ("spin_box/steps.rs", "ONES_OF_A_KEY: u32", "6"),
+    ("spin_box/steps.rs", "PAGE: f64", "10.0"),
+    ("spin_box/steps.rs", "SECOND: f64", "2.0"),
+    ("spin_box/steps.rs", "TIMES_EACH: u32", "6"),
+    ("spinner.rs", "MS_PER_SECOND: f64", "1000.0"),
+    ("table.rs", "BAR: usize", "2"),
     ("table.rs", "HUNDREDTHS: f64", "100.0"),
     ("table.rs", "QT_SECTION_SIDES: f32", "12.0"),
     ("table.rs", "QT_SECTION_SORT_INDICATOR: f32", "14.0"),
-    ("table.rs", "ROW_PIECES: usize", "4"),
+    ("table.rs", "ROW_PIECES: usize", "5"),
     ("table/resize.rs", "MAX_SHRINKAGE_PER_FRAME: f32", "8.0"),
     ("text.rs", "ICON_GRID: f32", "64.0"),
+    ("text.rs", "PIXEL_SIZE_STEPS: f64", "100.0"),
+    ("text.rs", "UNITS_PER_PIXEL: f32", "64.0"),
 ];
 
 // ---- T7: the Tier P promotions are still justified --------------------------------------------
@@ -3258,8 +3571,8 @@ fn the_painted_widgets_are_still_needed() {
 // ---- T8: Tier C stays cheap --------------------------------------------------------------------
 
 /// T8: the segmented control allocates and senses nothing itself; every segment is a `Button`,
-/// and the one thing it paints is its dividers (D13), which egui's `Button` cannot stroke on one
-/// side.
+/// and the one thing it paints is the lines at them, its dividers (D13) and the lines along
+/// their bottoms, which egui's `Button` cannot stroke on one side.
 #[test]
 fn the_segmented_control_is_composed() {
     let raw = std::fs::read_to_string(
@@ -3273,9 +3586,9 @@ fn the_segmented_control_is_composed() {
     assert_eq!(
         code.matches("painter(").count(),
         1,
-        "one painter, the dividers'"
+        "one painter, the lines'"
     );
-    assert!(code.contains("outline.paint_lines(ui.painter(), inside, &rects);"));
+    assert!(code.contains("outline.paint_lines(painter, inside, &rects);"));
     assert!(code.contains("egui::Button::new(label).selected("));
 }
 
@@ -3304,9 +3617,10 @@ fn segment_lines(r: &Resolved, idle: &egui::style::WidgetVisuals) -> egui::Color
         .unwrap_or(idle.bg_stroke.color)
 }
 
-/// The segments are `segmented_control.separator_width` apart, each
-/// `segmented_control.segment(NONE)`'s minimum height tall where the theme states no segment
-/// padding: every preset that keeps its segments in one frame.
+/// The segments are `segmented_control.segment_gap` apart where the theme states it, else
+/// `segmented_control.separator_width`, each `segmented_control.segment(NONE)`'s minimum height
+/// tall where the theme states no segment padding: every preset that keeps its segments in one
+/// frame.
 #[test]
 fn the_segments_are_separator_width_apart() -> TestResult {
     use native_theme_egui::native_theme::WidgetState;
@@ -3339,10 +3653,11 @@ fn the_segments_are_separator_width_apart() -> TestResult {
         assert_eq!(buttons.len(), 3, "{preset:?}");
         for pair in buttons.windows(2) {
             if let [a, b] = pair {
-                assert_eq!(b.x0 - a.x1, f64::from(sc.separator_width), "{preset:?}");
+                let apart = sc.segment_gap.unwrap_or(sc.separator_width);
+                assert_eq!(b.x0 - a.x1, f64::from(apart), "{preset:?}");
             }
         }
-        if sc.separator_width > 0.0 {
+        if sc.segment_gap.is_none() && sc.separator_width > 0.0 {
             gapped += 1;
         }
         // No segment padding stated: the scope's, the button's, is narrowed until the segment
@@ -3469,62 +3784,70 @@ fn the_windows_11_segments_lie_on_the_group_fill() -> TestResult {
         let _ = response(&ctx, at(0.0), add);
         let (out, control) = response(&ctx, at(0.0), add);
         let all = rects(&out);
-        let frame: Vec<_> = all.iter().filter(|r| r.rect == control.rect).collect();
-        let [frame] = frame.as_slice() else {
-            return Err(format!("not one frame in {all:#?}").into());
-        };
-        assert_eq!(frame.fill, group, "{scheme:?}");
+        // the group ends at the inner edge of its line, 1 wide and outside it
+        let inside = on_pixels(control.rect).shrink(1.0);
+        let none = egui::Color32::TRANSPARENT;
+        let frame: Vec<_> = all
+            .iter()
+            .filter(|r| r.rect.contains_rect(inside) && r.fill != none)
+            .map(|r| (r.rect, r.fill))
+            .collect();
+        assert_eq!(frame, vec![(inside, group)], "{scheme:?}");
         let parts = Parts::of(&control).ok_or("no parts")?;
-        let fill_of = |name: &str| -> Result<egui::Color32, String> {
-            let rect = parts.get(name).ok_or(format!("no {name}"))?;
-            all.iter()
-                .find(|r| r.rect == rect)
+        // what fills a segment from side to side, its margins and its line left out
+        let fills_of = |name: &str| -> Result<Vec<egui::Color32>, String> {
+            let place = on_pixels(parts.get(name).ok_or(format!("no {name}"))?);
+            Ok(all
+                .iter()
+                .filter(|r| {
+                    place.contains_rect(r.rect)
+                        && r.rect.width() > 0.5 * place.width()
+                        && r.rect.height() > 0.5 * place.height()
+                        && r.fill != none
+                })
                 .map(|r| r.fill)
-                .ok_or(format!("{name} not painted"))
+                .collect())
         };
-        assert_eq!(
-            fill_of("segment_0")?,
-            egui::Color32::TRANSPARENT,
-            "{scheme:?}"
-        );
-        assert_eq!(fill_of("segment_1")?, selected, "{scheme:?}");
-        assert_eq!(
-            fill_of("segment_2")?,
-            egui::Color32::TRANSPARENT,
-            "{scheme:?}"
-        );
+        assert!(fills_of("segment_0")?.is_empty(), "{scheme:?}");
+        assert_eq!(fills_of("segment_1")?, vec![selected], "{scheme:?}");
+        assert!(fills_of("segment_2")?.is_empty(), "{scheme:?}");
     }
     Ok(())
 }
 
 /// D13b: a hovered unselected segment lays `segmented_control.segment(HOVER).fill` over the
-/// group as given (`lay_over_group`), not composited over the group a second time, on the first
-/// bundled preset that states one (kde-breeze's segment fades only towards the highlighted one,
-/// K34).
+/// group as given (`lay_over_group`), not composited over the group a second time: in one frame
+/// on material-3, in boxes of their own on adwaita (kde-breeze's segment fades only towards the
+/// highlighted one, K34).
 #[test]
 fn a_hovered_segment_lays_the_hover_over_the_group() -> TestResult {
-    let (theme, hover) = Preset::ALL
-        .iter()
-        .map(|preset| NtTheme::preset(*preset))
-        .find_map(|theme| {
-            let hover = crate::segmented_control::Look::of(&light(&theme)).hover?;
-            Some((theme, hover))
-        })
-        .ok_or("no bundled preset states a segment hover")?;
-    let ctx = installed(&theme);
-    let add = |ui: &mut egui::Ui| ui.add(SegmentedControl::new(&mut 0, ["Day", "Week", "Month"]));
-    let (_, control) = response(&ctx, at(0.0), add);
-    let week = Parts::of(&control)
-        .and_then(|parts| parts.get("segment_1"))
-        .ok_or("no segment_1")?;
-    let _ = response(&ctx, moved(week.center()), add);
-    let (out, _) = response(&ctx, moved(week.center()), add);
-    let fill = rects(&out)
-        .into_iter()
-        .find(|s| s.rect == week)
-        .map(|s| s.fill)
-        .ok_or("the segment is not painted")?;
-    assert_eq!(fill, hover);
+    for (preset, boxed) in [(Preset::Material3, false), (Preset::Adwaita, true)] {
+        let theme = NtTheme::preset(preset);
+        let r = light(&theme);
+        assert_eq!(
+            crate::segmented_control::boxes::stated(&r),
+            boxed,
+            "{preset:?}"
+        );
+        let hover = crate::segmented_control::Look::of(&r).hover;
+        let hover = hover.ok_or("the preset states no segment hover")?;
+        assert!(!hover.is_opaque(), "{preset:?}: the case");
+        let ctx = installed_still(&theme);
+        let add =
+            |ui: &mut egui::Ui| ui.add(SegmentedControl::new(&mut 0, ["Day", "Week", "Month"]));
+        let (_, control) = response(&ctx, at(0.0), add);
+        let week = Parts::of(&control)
+            .and_then(|parts| parts.get("segment_1"))
+            .ok_or("no segment_1")?;
+        let _ = response(&ctx, moved(week.center()), add);
+        let (out, _) = response(&ctx, moved(week.center()), add);
+        let fill = rects(&out)
+            .into_iter()
+            .find(|s| on_pixels(s.rect) == on_pixels(week))
+            .map(|s| s.fill)
+            .ok_or("the segment is not painted")?;
+        assert_eq!(fill, hover, "{preset:?}");
+    }
     Ok(())
 }
 
@@ -3688,10 +4011,11 @@ fn segments_of_two_heights_share_a_row() -> TestResult {
 
 /// A wrapped control in a `Ui` that is not shown asks egui for no discarded pass, as egui's
 /// `Grid` asks for none there; and where egui declines the discard (`max_passes` 1), it asks
-/// for a repaint, so the next pass corrects the corners it guessed.
+/// for a repaint, so the next pass corrects the corners it guessed. In one frame, material-3's:
+/// boxes of their own guess no corner.
 #[test]
 fn a_wrapped_control_corrects_its_guess_once_shown() -> TestResult {
-    let theme = NtTheme::preset(Preset::Adwaita);
+    let theme = NtTheme::preset(Preset::Material3);
     let r = light(&theme);
     let narrow = |ui: &mut egui::Ui, width: f32| {
         ui.allocate_ui(egui::vec2(width, f32::INFINITY), |ui| {
@@ -3838,30 +4162,34 @@ fn a_wrapped_control_rounds_its_corners_per_row() -> TestResult {
 fn adwaitas_segmented_control_is_padded_and_its_segments_rounded() -> TestResult {
     let theme = NtTheme::preset(Preset::Adwaita);
     let r = light(&theme);
-    let ctx = installed(&theme);
-    let (out, control) = response(&ctx, at(0.0), |ui| {
-        ui.add(SegmentedControl::new(&mut 1, ["Day", "Week", "Month"]))
-    });
-    assert_eq!(control.rect.height(), 34.0, "{:?}", control.rect);
-    let parts = Parts::of(&control).ok_or("no parts")?;
-    let all = rects(&out);
-    let six = egui::CornerRadius::same(6);
+    // each chosen in turn, the one that is painted at rest
     for i in 0..3 {
+        let ctx = installed(&theme);
+        let (out, control) = response(&ctx, at(0.0), |ui| {
+            let mut chosen = i;
+            ui.add(SegmentedControl::new(&mut chosen, ["Day", "Week", "Month"]))
+        });
+        assert_eq!(control.rect.height(), 34.0, "{:?}", control.rect);
+        let parts = Parts::of(&control).ok_or("no parts")?;
         let segment = parts
             .get(&format!("segment_{i}"))
             .ok_or(format!("no segment_{i}"))?;
         assert_eq!(segment.top() - control.rect.top(), 3.0, "segment_{i}");
         assert_eq!(control.rect.bottom() - segment.bottom(), 3.0, "segment_{i}");
-        let painted = all
-            .iter()
-            .find(|s| s.rect == segment)
+        let painted = rects(&out)
+            .into_iter()
+            .find(|s| s.rect == on_pixels(segment) && s.fill != egui::Color32::TRANSPARENT)
             .ok_or(format!("segment_{i} not painted"))?;
-        assert_eq!(painted.corner_radius, six, "segment_{i}");
+        assert_eq!(
+            painted.corner_radius,
+            egui::CornerRadius::same(6),
+            "segment_{i}"
+        );
+        let first = parts.get("segment_0").ok_or("no segment_0")?;
+        let last = parts.get("segment_2").ok_or("no segment_2")?;
+        assert_eq!(first.left() - control.rect.left(), 3.0);
+        assert_eq!(control.rect.right() - last.right(), 3.0);
     }
-    let first = parts.get("segment_0").ok_or("no segment_0")?;
-    let last = parts.get("segment_2").ok_or("no segment_2")?;
-    assert_eq!(first.left() - control.rect.left(), 3.0);
-    assert_eq!(control.rect.right() - last.right(), 3.0);
     assert_eq!(
         r.segmented_control
             .segment(native_theme_egui::native_theme::WidgetState::NONE)
@@ -3951,13 +4279,16 @@ fn a_disabled_windows_11_segmented_control_fades_as_the_facts_compose() -> TestR
             ui.add_enabled(false, SegmentedControl::new(&mut 0, ["Day", "Week"]))
         });
         let all = rects(&out);
-        let frame = all
-            .iter()
-            .find(|s| s.rect == control.rect)
-            .ok_or_else(|| format!("{scheme:?}: no frame in {all:#?}"))?;
+        let none = || format!("{scheme:?}: no frame in {all:#?}");
+        let line = all.iter().find(|s| s.rect == on_pixels(control.rect));
+        let line = line.ok_or_else(none)?;
+        // the group ends at the inner edge of its line, 1 wide and outside it
+        let inside = on_pixels(control.rect).shrink(1.0);
+        let fill = all.iter().find(|s| s.rect == inside).ok_or_else(none)?;
         let rgb = |c: egui::Color32| [c.r(), c.g(), c.b()];
-        assert_eq!(rgb(frame.fill), group, "{scheme:?}: the group");
-        assert_eq!(rgb(frame.stroke.color), edge, "{scheme:?}: the edge");
+        assert_eq!(rgb(fill.fill), group, "{scheme:?}: the group");
+        assert_eq!(line.stroke.width, 1.0, "{scheme:?}");
+        assert_eq!(rgb(line.stroke.color), edge, "{scheme:?}: the edge");
     }
     Ok(())
 }
@@ -3999,8 +4330,9 @@ fn layers_for(
 }
 
 /// adwaita's framed expander is filled with `expander.container(NONE).fill` and draws the
-/// layers of `expander.container(NONE).shadows` (`docs/platform-facts.md` §2.27) under its
-/// frame, as `native_theme_egui::shadow_shape` draws them for the frame's box, in both schemes.
+/// layers of `expander.container(NONE).shadows`, its edge of 1 px and its two shadows
+/// (gnome.md 3.21, `docs/platform-facts.md` §2.27), under its frame, as
+/// `native_theme_egui::shadow_shape` draws them for the frame's box, in both schemes.
 #[test]
 fn adwaitas_expander_is_filled_and_casts_both_shadows() -> TestResult {
     let theme = NtTheme::preset(Preset::Adwaita);
@@ -4016,7 +4348,7 @@ fn adwaitas_expander_is_filled_and_casts_both_shadows() -> TestResult {
             .expander
             .container(native_theme_egui::native_theme::WidgetState::NONE);
         let stated = container.shadows.as_deref().unwrap_or_default();
-        assert_eq!(stated.len(), 2, "{scheme:?}: {stated:?}");
+        assert_eq!(stated.len(), 3, "{scheme:?}: {stated:?}");
         let ctx = installed(&theme);
         ctx.set_theme(scheme);
         let mut header = None;
@@ -4395,9 +4727,9 @@ fn drop_down_and_body_size(r: &Resolved) -> (f32, f32) {
 /// text out in that width, which egui gives the content at least (`combo_box_dyn`,
 /// `egui-0.37.0/src/atomics/container_atom.rs`, `ContainerAtom::measure`). With the atlas, the
 /// text's part is the rectangle egui paints the text in, on kde-breeze, on material-3, whose
-/// drop-down font is not its Body font, and on macos-monterey, whose half-point field border
-/// leaves the frame's total margin (`Frame::total_margin`, which egui lays the content out by)
-/// off its padding.
+/// drop-down font is not its Body font, and on macos-monterey with a field line of half a point,
+/// which leaves the frame's total margin (`Frame::total_margin`, which egui lays the content out
+/// by) off its padding.
 #[test]
 fn a_truncated_drop_down_keeps_to_its_room() -> TestResult {
     const ROOM: f32 = 160.0;
@@ -4419,15 +4751,23 @@ fn a_truncated_drop_down_keeps_to_its_room() -> TestResult {
         label, body,
         "the case material-3 covers: a drop-down font that is not Body's"
     );
-    let border = crate::combo_box::Sides::of(&light(&NtTheme::preset(Preset::MacosMonterey)))
+    let lined = patched_theme(
+        Preset::MacosMonterey,
+        "[[widgets.combo_box.rules]]\nstates = []\n\
+         field.stroke = { width = 0.5, color = \"#808080\" }\n",
+    );
+    let border = crate::combo_box::Sides::of(&light(&lined))
         .and_then(|s| s.border)
-        .ok_or("macos-monterey states no field border")?;
+        .ok_or("the patched field has no border")?;
     assert!(
         border.fract() != 0.0,
-        "the case macos-monterey covers: a border off the whole point"
+        "the case the patch covers: a border off the whole point"
     );
-    for preset in [Preset::KdeBreeze, Preset::Material3, Preset::MacosMonterey] {
-        let theme = NtTheme::preset(preset);
+    for (preset, theme) in [
+        (Preset::KdeBreeze, NtTheme::preset(Preset::KdeBreeze)),
+        (Preset::Material3, NtTheme::preset(Preset::Material3)),
+        (Preset::MacosMonterey, lined),
+    ] {
         for (name, ctx) in [("installed", installed(&theme)), ("bare", bare())] {
             for case in [Case::Vertical, Case::Narrow, Case::Horizontal] {
                 for truncate in [false, true] {
@@ -5132,6 +5472,7 @@ fn spliced(
         "colors.warning.standalone" => r.colors.warning.standalone = Some(colour),
         "colors.error.standalone" => r.colors.error.standalone = Some(colour),
         "spinner.color" => r.spinner.color = colour,
+        "spinner.ring_color" => r.spinner.ring_color = Some(colour),
         "separator.color" => r.separator.color = colour,
         "typography.body.color" => text(&mut r.typography.body),
         "typography.monospace.color" => text(&mut r.typography.monospace),
@@ -5141,10 +5482,25 @@ fn spliced(
         }
         "dialog.panel.fill" => fill(&mut r.dialog.panel),
         "dialog.panel.stroke.color" => stroke(&mut r.dialog.panel),
+        "dialog.panel.stroke.top.paint" => side_paint(&mut r.dialog.panel, 0, colour),
+        "dialog.panel.stroke.right.paint" => side_paint(&mut r.dialog.panel, 1, colour),
+        "dialog.panel.stroke.bottom.paint" => side_paint(&mut r.dialog.panel, 2, colour),
+        "dialog.panel.stroke.left.paint" => side_paint(&mut r.dialog.panel, 3, colour),
+        "dialog.button_row.fill" => fill(&mut r.dialog.button_row),
         "dialog.title.color" => text(&mut r.dialog.title),
         "dialog.body.color" => text(&mut r.dialog.body),
         "popover.panel.fill" => fill(&mut r.popover.panel),
         "popover.panel.stroke.color" => stroke(&mut r.popover.panel),
+        "popover.panel.stroke.top.paint" => side_paint(&mut r.popover.panel, 0, colour),
+        "popover.panel.stroke.right.paint" => side_paint(&mut r.popover.panel, 1, colour),
+        "popover.panel.stroke.bottom.paint" => side_paint(&mut r.popover.panel, 2, colour),
+        "popover.panel.stroke.left.paint" => side_paint(&mut r.popover.panel, 3, colour),
+        "popover.arrow.fill" => fill(&mut r.popover.arrow),
+        "popover.arrow.stroke.color" => stroke(&mut r.popover.arrow),
+        "popover.arrow.stroke.top.paint" => side_paint(&mut r.popover.arrow, 0, colour),
+        "popover.arrow.stroke.right.paint" => side_paint(&mut r.popover.arrow, 1, colour),
+        "popover.arrow.stroke.bottom.paint" => side_paint(&mut r.popover.arrow, 2, colour),
+        "popover.arrow.stroke.left.paint" => side_paint(&mut r.popover.arrow, 3, colour),
         "popover.text.color" => text(&mut r.popover.text),
         "rich_text.bullet.fill" => fill(&mut r.rich_text.bullet),
         "rich_text.code_label.color" => text(&mut r.rich_text.code_label),
@@ -5152,6 +5508,7 @@ fn spliced(
         "rich_text.quote_label.color" => text(&mut r.rich_text.quote_label),
         "rich_text.link.color" => text(&mut r.rich_text.link),
         "rich_text.rule.fill" => fill(&mut r.rich_text.rule),
+        "rich_text.table_header.color" => text(&mut r.rich_text.table_header),
         "rich_text.task_box.stroke.color" => stroke(&mut r.rich_text.task_box),
         "rich_text.table.stroke.bottom.paint" => side_paint(&mut r.rich_text.table, 2, colour),
         "rich_text.table.stroke.right.paint" => side_paint(&mut r.rich_text.table, 1, colour),
@@ -5231,6 +5588,7 @@ const WIDGET_READS: &[(&str, &[&str])] = &[
         "Spinner",
         &[
             "spinner.color",
+            "spinner.ring_color",
             "colors.window.foreground",
             "colors.window.background",
             "colors.selection.background",
@@ -5248,6 +5606,8 @@ const WIDGET_READS: &[(&str, &[&str])] = &[
             "switch.track(HOVER|CHECKED).fill",
             "switch.track(NONE).fill",
             "switch.track(HOVER).fill",
+            "switch.track(PRESSED).fill",
+            "switch.track(PRESSED|CHECKED).fill",
             "switch.track(DISABLED|CHECKED).fill",
             "switch.track(DISABLED).fill",
             "switch.thumb(CHECKED).fill",
@@ -5267,6 +5627,7 @@ const WIDGET_READS: &[(&str, &[&str])] = &[
             "switch.thumb(HOVER|DISABLED).stroke.color",
             "switch.track(FOCUS_VISIBLE).stroke.color",
             "switch.thumb(HOVER).stroke.color",
+            "switch.thumb(HOVER|CHECKED).stroke.color",
             "switch.thumb(FOCUS_VISIBLE).stroke.color",
             "switch.thumb(DISABLED).stroke.color",
             "switch.label(NONE).color",
@@ -5285,12 +5646,17 @@ const WIDGET_READS: &[(&str, &[&str])] = &[
         &[
             "slider.track(NONE).fill",
             "slider.active_track(NONE).fill",
+            "slider.track(HOVER).fill",
+            "slider.active_track(HOVER).fill",
+            "slider.track(PRESSED).fill",
+            "slider.active_track(PRESSED).fill",
             "slider.thumb(NONE).fill",
             "slider.thumb(HOVER).fill",
             "slider.track(DISABLED).fill",
             "slider.active_track(DISABLED).fill",
             "slider.thumb(DISABLED).fill",
             "slider.thumb(NONE).stroke.color",
+            "slider.thumb(PRESSED).stroke.color",
             "slider.thumb(HOVER).stroke.color",
             "slider.thumb(FOCUSED).stroke.color",
             "slider.track(NONE).stroke.color",

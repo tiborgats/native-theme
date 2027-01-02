@@ -114,7 +114,7 @@ pub(crate) fn show(
         demo::base(reg, ui, "Label · no column selected", |ui| {
             ui.label(
                 "Under this theme no click selects a column: only one whose lists are Qt's item \
-                 views (list.interaction) has a table keep its selection.",
+                 views (list.interaction) has a table select columns.",
             )
         });
     }

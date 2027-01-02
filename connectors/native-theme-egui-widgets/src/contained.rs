@@ -2,7 +2,9 @@
 //! padding round its indicator and its label, and its least size. egui's own hold none, so egui's
 //! layout of the two is made here with that room in its frame, the whole of it the control's.
 
-use native_theme_egui::native_theme::{Direction, PartStyle, ResolvedTheme, TextStated, TextStyle};
+use native_theme_egui::native_theme::{
+    Direction, PartStated, PartStyle, ResolvedTheme, TextStated, TextStyle, WidgetState,
+};
 use native_theme_egui::{egui, padding_of};
 
 use crate::scope;
@@ -57,14 +59,14 @@ impl Room {
     }
 
     /// `atoms`, the label, after an indicator `side` wide and high, laid out as `style` lays them
-    /// in this room and added to `ui`: as high as a label of one line by its stated line. The
-    /// indicator is the caller's to paint.
+    /// in this room and added to `ui` with `sense`: as high as a label of one line by its stated
+    /// line. The indicator is the caller's to paint.
     pub(crate) fn add(
         self,
         ui: &mut egui::Ui,
         mut atoms: egui::Atoms<'_>,
         side: f32,
-        mut style: egui::widget_style::AtomLayoutStyle,
+        (mut style, sense): (egui::widget_style::AtomLayoutStyle, egui::Sense),
     ) -> egui::Response {
         let Self {
             mut margin,
@@ -111,7 +113,7 @@ impl Room {
         inner.top = inner.top.saturating_add(margin.top);
         inner.bottom = inner.bottom.saturating_add(margin.bottom);
         style.min_size = least;
-        let layout = egui::WidgetAtom::new(atoms).sense(egui::Sense::click());
+        let layout = egui::WidgetAtom::new(atoms).sense(sense);
         style.apply(layout).show(ui).response
     }
 }
@@ -142,6 +144,28 @@ fn in_line<'a>(text: egui::WidgetText, line: f32) -> egui::AtomKind<'a> {
             },
         }
     })
+}
+
+/// Whether the connector rings the indicator of the check box or radio button `id`, chosen where
+/// `checked`, and not the whole of it alone: where the theme states a focus on the `indicator`,
+/// asked as the connector asks it, at `FOCUS_VISIBLE` for a focus that followed a key and at
+/// `FOCUSED` for one that did not. A ring stated on the `container` goes round the whole beside it,
+/// and the scheme's, where neither states a focus, round the whole alone.
+pub(crate) fn rings_indicator(
+    ctx: &egui::Context,
+    id: egui::Id,
+    checked: bool,
+    indicator: impl Fn(WidgetState) -> PartStyle,
+) -> bool {
+    let mut state = if native_theme_egui::focus_by_key(ctx, id) {
+        WidgetState::FOCUS_VISIBLE
+    } else {
+        WidgetState::FOCUSED
+    };
+    if checked {
+        state |= WidgetState::CHECKED;
+    }
+    indicator(state).stated.contains(PartStated::FOCUS)
 }
 
 /// The indicator `rect`, centred in `control`, a whole number of points below its top, an odd one

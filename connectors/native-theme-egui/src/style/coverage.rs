@@ -29,7 +29,7 @@ pub(crate) fn transfer(coverage: TextCoverage, text: [u8; 3]) -> Option<FontColo
                 })
                 .sum::<f32>()
                 / 256.0;
-            (mean > 0.0 && mean < 1.0).then(|| FontColorTransferFunction::Gamma(1.0 / mean - 1.0))
+            (mean > 0.0 && mean < 1.0).then_some(FontColorTransferFunction::Gamma(1.0 / mean - 1.0))
         }
         _ => None,
     }

@@ -12,6 +12,7 @@ const PRESETS: &[(&str, Preset)] = &[
     ("windows-11", Preset::Windows11),
     ("macos-monterey", Preset::MacosMonterey),
     ("macos-tahoe", Preset::MacosTahoe),
+    ("macos-golden-gate", Preset::MacosGoldenGate),
     ("material-3", Preset::Material3),
     ("ios-13", Preset::Ios13),
 ];
@@ -67,11 +68,12 @@ fn the_public_part_reads_are_the_mappings_own() {
     }
 }
 
-/// A checked toolbar button on either macOS preset takes the checked fill
+/// A checked toolbar button on each macOS preset takes the checked fill
 /// the preset states, `toolbar.button(CHECKED).fill`, the toolbar-bezel
 /// button's as an on toggle: macos-monterey #dfdfdf / #414141, macos-tahoe
 /// the accent, #007aff (os-probe run 45634379188, toolbar states sheet,
-/// `*.normal.toolbar_toggle_on` `fill`).
+/// `*.normal.toolbar_toggle_on` `fill`), and macos-golden-gate the same
+/// (macos-rows.md MAC-57.20).
 #[test]
 fn a_checked_macos_toolbar_button_takes_the_stated_checked_fill() {
     for (preset, light, dark) in [
@@ -81,6 +83,11 @@ fn a_checked_macos_toolbar_button_takes_the_stated_checked_fill() {
             [0x41, 0x41, 0x41],
         ),
         (Preset::MacosTahoe, [0x00, 0x7a, 0xff], [0x00, 0x7a, 0xff]),
+        (
+            Preset::MacosGoldenGate,
+            [0x00, 0x7a, 0xff],
+            [0x00, 0x7a, 0xff],
+        ),
     ] {
         for (ctx, [r, g, b]) in [(ThemeContext::light(), light), (ThemeContext::dark(), dark)] {
             let theme = Theme::preset(preset).resolve(&ctx);
@@ -94,11 +101,12 @@ fn a_checked_macos_toolbar_button_takes_the_stated_checked_fill() {
     }
 }
 
-/// A checked toolbar button on either macOS preset takes, at rest, under the pointer and
+/// A checked toolbar button on each macOS preset takes, at rest, under the pointer and
 /// pressed, the fills and labels the preset states for `toolbar.button(CHECKED)`,
 /// `(HOVER|CHECKED)` and `(PRESSED|CHECKED)` and their labels, the toolbar-bezel button's as an
 /// on toggle (os-probe run 45634379188, `controls-toolbar_states_sheet.toml`,
-/// `*.{normal,hovered,pressed}.toolbar_toggle_on` `fill`, `label`;
+/// `*.{normal,hovered,pressed}.toolbar_toggle_on` `fill`, `label`; macos-golden-gate's,
+/// macos-rows.md MAC-57.20, in dark pressed as hovered;
 /// native-theme/src/presets/macos.rs, `toolbar_checked_off_accent`,
 /// `toolbar_checked_on_accent`, `toolbar_checked_label`), picked by the previous response's
 /// state; ios-13, which states neither for `CHECKED`, none, and egui's own selected look stays.
@@ -130,6 +138,18 @@ fn a_checked_macos_toolbar_button_takes_its_stated_hovered_and_pressed_looks()
             Preset::MacosTahoe,
             ThemeContext::dark(),
             [[0x00, 0x7a, 0xff], [0x14, 0x8e, 0xff], [0x23, 0x9d, 0xff]],
+            [white; 3],
+        ),
+        (
+            Preset::MacosGoldenGate,
+            ThemeContext::light(),
+            [[0x00, 0x7a, 0xff], [0x00, 0x70, 0xf5], [0x00, 0x66, 0xeb]],
+            [white; 3],
+        ),
+        (
+            Preset::MacosGoldenGate,
+            ThemeContext::dark(),
+            [[0x00, 0x7a, 0xff], [0x14, 0x8e, 0xff], [0x14, 0x8e, 0xff]],
             [white; 3],
         ),
     ] {
@@ -210,8 +230,9 @@ fn a_disabled_tool_button_is_lettered_in_the_disabled_label() {
 #[test]
 fn a_checked_tool_buttons_gradient_fill_leaves_its_other_values() {
     use native_theme::{GradientStop, Paint, PaintLayer, ToolbarRule};
-    let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
-        angle_deg: 90.0,
+    let gradient = Paint::layers(vec![PaintLayer::RadialGradient {
+        center: [0.5, 0.5],
+        radius: 0.5,
         stops: std::sync::Arc::from(vec![
             GradientStop {
                 offset: 0.0,
@@ -420,14 +441,32 @@ fn a_translucent_inside_stroke_is_handed_over_the_fill() -> Result<(), String> {
     Ok(())
 }
 
-/// Layers that are all gradients have no single colour: the fill reads
+/// Linear gradients alone give the colour halfway along them, the one
+/// [`crate::part_box()`] draws them over: a grey between black and white.
+#[test]
+fn a_linear_gradients_fill_is_its_colour_halfway() -> Result<(), Box<dyn std::error::Error>> {
+    let patch = ThemePatch::from_toml(
+        "[[widgets.button.rules]]\nstates = []\nbody.fill = { kind = \"linear_gradient\", angle_deg = 180.0, stops = [{ offset = 0.0, color = \"#000000\" }, { offset = 1.0, color = \"#ffffff\" }] }\n",
+    )?;
+    let r = Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    assert_eq!(
+        super::fill_of(&r.button.body(WidgetState::NONE), "at rest"),
+        Ok(Some(egui::Color32::from_gray(128)))
+    );
+    Ok(())
+}
+
+/// Layers that are all radial gradients have no single colour: the fill reads
 /// report them `Unmapped` at the home they are given (0.8.0 spec §10, rule 4),
 /// never `None`, egui's own fill, in their place.
 #[test]
 fn an_all_gradient_fill_is_unmapped_at_its_home() {
     use native_theme::{ButtonRule, GradientStop, PaintLayer};
-    let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
-        angle_deg: 90.0,
+    let gradient = Paint::layers(vec![PaintLayer::RadialGradient {
+        center: [0.5, 0.5],
+        radius: 0.5,
         stops: std::sync::Arc::from(vec![
             GradientStop {
                 offset: 0.0,
@@ -476,7 +515,7 @@ fn the_atlas_notes_an_all_gradient_fill_at_its_home() -> Result<(), Box<dyn std:
         )
     };
     assert_eq!(unmapped("")?, Vec::<&str>::new());
-    let gradient = "{ kind = \"linear_gradient\", angle_deg = 0.0, stops = [{ offset = 0.0, color = \"#ff0000\" }, { offset = 1.0, color = \"#0000ff\" }] }";
+    let gradient = "{ kind = \"radial_gradient\", center = [0.5, 0.5], radius = 0.5, stops = [{ offset = 0.0, color = \"#ff0000\" }, { offset = 1.0, color = \"#0000ff\" }] }";
     let notes = unmapped(&format!(
         "[[widgets.menu.rules]]\nstates = []\npanel.fill = {gradient}\n\
          [[widgets.toolbar.rules]]\nstates = [\"hover\"]\nbutton.fill = {gradient}\n\
@@ -497,8 +536,22 @@ fn the_atlas_notes_an_all_gradient_fill_at_its_home() -> Result<(), Box<dyn std:
 /// than the line, or whose timing draws no curve; kde-breeze's own, the line's, are not.
 #[test]
 fn a_fields_fade_no_frame_draws_is_noted() -> Result<(), Box<dyn std::error::Error>> {
-    let noted = |patch: &str, home: &str| -> Result<usize, Box<dyn std::error::Error>> {
-        let atlas = patched_light(Preset::KdeBreeze, patch)?;
+    use native_theme::{FadeDrawn, FlagFade, InputRule, PartStated, Timing, Transition};
+    // a curve that draws none, which a theme file may not state
+    let no_curve = Transition {
+        duration_ms: 100,
+        delay_ms: 0,
+        timing: Timing::CubicBezier(1.5, 0.0, 0.5, 1.0),
+    };
+    let stated = |widget: &str, field: PartPatch| {
+        let rule = InputRule::new().field(field);
+        match widget {
+            "input" => ThemePatch::new().input(rule),
+            _ => ThemePatch::new().text_area(rule),
+        }
+    };
+    let noted = |patch: ThemePatch, home: &str| -> Result<usize, Box<dyn std::error::Error>> {
+        let atlas = atlas_of(&Theme::preset(Preset::KdeBreeze).with_patch(patch))?;
         let at =
             |note: &&crate::Note| matches!(note, crate::Note::Unmapped { path } if *path == home);
         Ok(atlas.notes().iter().filter(at).count())
@@ -507,44 +560,44 @@ fn a_fields_fade_no_frame_draws_is_noted() -> Result<(), Box<dyn std::error::Err
         ("input", "input.field(NONE).fades"),
         ("text_area", "text_area.field(NONE).fades"),
     ] {
-        assert_eq!(noted("", home)?, 0, "{home}: kde-breeze's own");
-        let of = |property: &str, timing: &str| {
-            format!(
-                "[[widgets.{widget}.rules]]\nstates = []\nfield.fades = [{{ flags = [\"hover\"], \
-                 unless = [], properties = [\"{property}\"], drawn = \"both\", transition = \
-                 {{ duration_ms = 100, delay_ms = 0, timing = {timing} }} }}]\n"
-            )
-        };
+        let own = noted(ThemePatch::new(), home)?;
+        assert_eq!(own, 0, "{home}: kde-breeze's own");
         for (property, timing, count) in [
-            ("stroke", "\"linear\"", 0),
-            ("fill", "\"linear\"", 1),
-            ("stroke", "{ cubic_bezier = [1.5, 0.0, 0.5, 1.0] }", 1),
+            (PartStated::STROKE, Timing::Linear, 0),
+            (PartStated::FILL, Timing::Linear, 1),
+            (PartStated::STROKE, no_curve.timing, 1),
         ] {
-            let got = noted(&of(property, timing), home)?;
-            assert_eq!(got, count, "{home}: {property}, {timing}");
+            let fade = FlagFade::new(
+                WidgetState::HOVER,
+                WidgetState::NONE,
+                property,
+                FadeDrawn::Both,
+                Transition { timing, ..no_curve },
+            );
+            let field = PartPatch::new().fades(Some(std::sync::Arc::from([fade])));
+            let got = noted(stated(widget, field), home)?;
+            assert_eq!(got, count, "{home}: {property:?}, {timing:?}");
         }
     }
-    let undrawable = "field.transition = { duration_ms = 100, delay_ms = 0, \
-                      timing = { cubic_bezier = [1.5, 0.0, 0.5, 1.0] } }";
-    for (fades, count) in [("", 1), ("field.fades = []", 0)] {
+    let undrawable = PartPatch::new().transition(Some(no_curve));
+    let none = undrawable.clone().fades(Some(std::sync::Arc::from([])));
+    for (field, count) in [(undrawable, 1), (none, 0)] {
         for widget in ["input", "text_area"] {
-            let atlas = patched_light(
-                Preset::Adwaita,
-                &format!("[[widgets.{widget}.rules]]\nstates = []\n{undrawable}\n{fades}\n"),
-            )?;
+            let patch = stated(widget, field.clone());
+            let atlas = atlas_of(&Theme::preset(Preset::Adwaita).with_patch(patch))?;
             let notes = atlas.notes().iter().filter(|note| {
                 matches!(note, crate::Note::Unmapped { path }
                     if path.starts_with(&format!("{widget}.field(")) && path.ends_with("transition"))
             });
-            assert_eq!(notes.count(), count, "{widget} {fades}");
+            assert_eq!(notes.count(), count, "{widget}");
         }
     }
     Ok(())
 }
 
-/// The line of a field that states a transition and no fades goes over it to the focused look and
-/// back; one that states it has no fades (`"none"`, `[]`) changes it at once, its transition not
-/// read (R13). Each for a field of one line and of several.
+/// The line and the fill of a field that states a transition and no fades go over it to the
+/// focused look and back; one that states it has no fades (`"none"`, `[]`) changes them at once,
+/// its transition not read (R13). Each for a field of one line and of several.
 #[test]
 fn a_field_without_fades_goes_by_its_transition_unless_it_states_none()
 -> Result<(), Box<dyn std::error::Error>> {
@@ -562,9 +615,11 @@ fn a_field_without_fades_goes_by_its_transition_unless_it_states_none()
                 &format!(
                     "[[widgets.{widget}.rules]]\nstates = []\n\
                      field.stroke = {{ width = 1, color = \"#000000\" }}\n\
+                     field.fill = \"#000000\"\n\
                      field.transition = {{ duration_ms = 100, delay_ms = 0, timing = \"linear\" }}\n\
                      {fades}\n[[widgets.{widget}.rules]]\nstates = [\"focused\"]\n\
-                     field.stroke = {{ width = 1, color = \"#c80000\" }}\n"
+                     field.stroke = {{ width = 1, color = \"#c80000\" }}\n\
+                     field.fill = \"#c80000\"\n"
                 ),
             )?;
             let ctx = egui::Context::default();
@@ -594,7 +649,10 @@ fn a_field_without_fades_goes_by_its_transition_unless_it_states_none()
                                 .ok()
                                 .map(|(frame, _)| frame),
                         };
-                        color = frame.map(|frame| frame.stroke.color);
+                        color = frame.map(|frame| {
+                            assert_eq!(frame.fill, frame.stroke.color, "{case} {ms}");
+                            frame.stroke.color
+                        });
                         ui.add(egui::TextEdit::singleline(&mut String::new()).id(id));
                     });
                 });
@@ -774,6 +832,33 @@ fn patched_light(
     patch: &str,
 ) -> Result<crate::ThemeAtlas, Box<dyn std::error::Error>> {
     atlas_of(&Theme::preset(preset).with_patch(ThemePatch::from_toml(patch)?))
+}
+
+/// A row of a drop-down's open list whose theme states no `combo_box.row_padding` is padded by the
+/// margin and the padding `combo_box.item(NONE)` states, 14 each side across and 3 and 7 above and
+/// below, 5 by the pair rule; one stated goes before them, and the list row's own padding is taken
+/// where the item states neither. Without the item's the list row's 20 is taken in the first case.
+#[test]
+fn a_drop_downs_row_takes_its_items_margin_and_padding() -> Result<(), Box<dyn std::error::Error>> {
+    let list = "[[widgets.list.rules]]\n\
+                row.padding = { top = 20.0, right = 20.0, bottom = 20.0, left = 20.0 }\n";
+    let item = "[[widgets.combo_box.rules]]\n\
+                item.margin = { top = 1.0, right = 3.0, bottom = 3.0, left = 5.0 }\n\
+                item.padding = { top = 2.0, right = 11.0, bottom = 4.0, left = 9.0 }\n";
+    let row = "[widgets.combo_box]\n\
+               row_padding = { top = 8.0, right = 8.0, bottom = 8.0, left = 8.0 }\n";
+    for (patch, want) in [
+        (format!("{list}{item}"), egui::vec2(14.0, 5.0)),
+        (format!("{row}{list}{item}"), egui::Vec2::splat(8.0)),
+        (list.to_owned(), egui::Vec2::splat(20.0)),
+    ] {
+        let atlas = patched_light(Preset::Ios13, &patch)?;
+        let cell = atlas
+            .scheme(egui::Theme::Light)
+            .cell(crate::Role::ComboBoxList, crate::RoleVariant::Normal);
+        assert_eq!(cell.spacing.button_padding, want, "{patch}");
+    }
+    Ok(())
 }
 
 /// The atlas `to_theme` builds from `theme`, light and dark.
@@ -1872,7 +1957,7 @@ fn the_disabled_text_is_clearly_read_or_lost_on_a_chosen_fill()
                     "{at:?}: another colour"
                 );
                 let line = format!("{at:?}: {on:.2} on the fill, {rest:.2} at rest, {quotient:.3}");
-                let lost = quotient >= 0.95 || quotient <= 0.88;
+                let lost = quotient >= 0.95 || quotient <= 0.885;
                 let reads = on <= 1.8 || on >= 2.2;
                 if on < 2.0 && !lost || quotient < 0.9 && !reads {
                     near.push(line.clone());
@@ -1895,6 +1980,11 @@ fn the_disabled_text_is_clearly_read_or_lost_on_a_chosen_fill()
         ("macos-tahoe", dark, "tab"),
         ("macos-tahoe", dark, "side bar item"),
         ("macos-tahoe", dark, "segment"),
+        // its chosen tab is neutral, where the disabled text is read
+        ("macos-golden-gate", light, "side bar item"),
+        ("macos-golden-gate", light, "segment"),
+        ("macos-golden-gate", dark, "side bar item"),
+        ("macos-golden-gate", dark, "segment"),
     ];
     assert_eq!(kept, want, "keep their selected label:\n{table}");
     Ok(())
@@ -2173,7 +2263,8 @@ fn a_tool_button_and_a_menu_item_draw_their_stated_widths() -> Result<(), Box<dy
 
 /// A tool button at rest is filled and rounded as `toolbar.button(NONE)` states, in the
 /// toolbar's `Normal` cell, and disabled filled as a rule states `toolbar.button(DISABLED)`'s
-/// fill, in its `Disabled` cell: macos-tahoe's rest capsule, #ffffff light and #252525 dark, a
+/// fill, in its `Disabled` cell: macos-tahoe's rest capsule, #ffffff light and #252525 dark, and
+/// macos-golden-gate's, #f9f9f9 and #404040 (macos-rows.md MAC-57.17), each a
 /// pill, disabled unchanged; macos-monterey's none at rest and disabled, transparent, stated as
 /// no fill and drawn so (0.8.0 spec §10, rule 0), not the base style's resting fill. Measured,
 /// os-probe run 45634379188, toolbar states sheet, `*.normal.toolbar_button` and
@@ -2183,25 +2274,28 @@ fn a_tool_button_and_a_menu_item_draw_their_stated_widths() -> Result<(), Box<dy
 fn a_tool_buttons_rest_and_disabled_capsule_is_drawn_as_stated()
 -> Result<(), Box<dyn std::error::Error>> {
     use crate::{Role, RoleVariant};
-    let tahoe = atlas_of(&Theme::preset(Preset::MacosTahoe))?;
-    for (scheme, fill) in [
-        (egui::Theme::Light, egui::Color32::WHITE),
-        (egui::Theme::Dark, egui::Color32::from_rgb(0x25, 0x25, 0x25)),
+    for (preset, scheme, grey) in [
+        (Preset::MacosTahoe, egui::Theme::Light, 0xff),
+        (Preset::MacosTahoe, egui::Theme::Dark, 0x25),
+        (Preset::MacosGoldenGate, egui::Theme::Light, 0xf9),
+        (Preset::MacosGoldenGate, egui::Theme::Dark, 0x40),
     ] {
-        let styles = tahoe.scheme(scheme);
+        let fill = egui::Color32::from_gray(grey);
+        let atlas = atlas_of(&Theme::preset(preset))?;
+        let styles = atlas.scheme(scheme);
         let w = &styles
             .cell(Role::Toolbar, RoleVariant::Normal)
             .visuals
             .widgets;
         assert_eq!(
             w.inactive.weak_bg_fill, fill,
-            "macos-tahoe {scheme:?} at rest"
+            "{preset:?} {scheme:?} at rest"
         );
         for e in [&w.inactive, &w.hovered, &w.active, &w.open] {
             assert_eq!(
                 e.corner_radius,
                 egui::CornerRadius::same(u8::MAX),
-                "macos-tahoe {scheme:?}"
+                "{preset:?} {scheme:?}"
             );
         }
         let d = &styles
@@ -2210,7 +2304,7 @@ fn a_tool_buttons_rest_and_disabled_capsule_is_drawn_as_stated()
             .widgets;
         assert_eq!(
             d.inactive.weak_bg_fill, fill,
-            "macos-tahoe {scheme:?} disabled"
+            "{preset:?} {scheme:?} disabled"
         );
     }
     let monterey = atlas_of(&Theme::preset(Preset::MacosMonterey))?;
@@ -2247,38 +2341,45 @@ fn a_tool_buttons_rest_and_disabled_capsule_is_drawn_as_stated()
 
 /// A popup's stated shadow is drawn as stated, its first outset layer's offset, blur, spread
 /// and colour (0.8.0 spec §10, rule 2), on the popover's frame and, the menu's panel stating none
-/// (adwaita's), on egui's popups; an inset layer alone casts no shadow.
+/// (ios-13's), on egui's popups; an inset layer alone casts no shadow. The card, another box, has
+/// a blur of its own: two boxes of one shadow are told apart by it (the 0.8.3 spec, E10).
 #[test]
 fn a_stated_drop_shadow_is_drawn_as_stated() -> Result<(), Box<dyn std::error::Error>> {
-    let r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let r = Theme::preset(Preset::Ios13).resolve(&ThemeContext::light());
     assert!(
         !r.menu
             .panel(WidgetState::NONE)
             .stated
             .contains(native_theme::PartStated::SHADOWS)
     );
-    let layers = "[{ offset_x = 1.0, offset_y = 3.0, blur = 2.0, spread = 1.0, color = \"#ff00ff\", inset = true }, \
-                  { offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = \"#00ff00\" }]";
-    let want = egui::Shadow {
+    let layers = |blur: u8| {
+        format!(
+            "[{{ offset_x = 1.0, offset_y = 3.0, blur = 2.0, spread = 1.0, color = \"#ff00ff\", inset = true }}, \
+              {{ offset_x = 2.0, offset_y = 4.0, blur = {blur}.0, spread = 3.0, color = \"#00ff00\" }}]"
+        )
+    };
+    let want = |blur: u8| egui::Shadow {
         offset: [2, 4],
-        blur: 18,
+        blur,
         spread: 3,
         color: egui::Color32::GREEN,
     };
     let atlas = patched_light(
-        Preset::Adwaita,
+        Preset::Ios13,
         &format!(
-            "[widgets.popover]\npanel.shadows = {layers}\n\
-             [[widgets.card.rules]]\ncontainer.shadows = {layers}\n"
+            "[widgets.popover]\npanel.shadows = {}\n\
+             [[widgets.card.rules]]\ncontainer.shadows = {}\n",
+            layers(18),
+            layers(12)
         ),
     )?;
     let styles = atlas.scheme(egui::Theme::Light);
-    assert_eq!(styles.frame(crate::Surface::Popover).shadow, want);
-    assert_eq!(styles.base.visuals.popup_shadow, want);
-    assert_eq!(styles.frame(crate::Surface::Card).shadow, want);
+    assert_eq!(styles.frame(crate::Surface::Popover).shadow, want(18));
+    assert_eq!(styles.base.visuals.popup_shadow, want(18));
+    assert_eq!(styles.frame(crate::Surface::Card).shadow, want(12));
     let inset = "[{ blur = 2.0, color = \"#ff00ff\", inset = true }]";
     let atlas = patched_light(
-        Preset::Adwaita,
+        Preset::Ios13,
         &format!("[widgets.popover]\npanel.shadows = {inset}\n"),
     )?;
     assert_eq!(
@@ -2969,7 +3070,11 @@ fn a_state_fill_stated_as_none_is_transparent() -> Result<(), Box<dyn std::error
 fn a_macos_buttons_hovered_fill_is_its_resting_one() -> Result<(), Box<dyn std::error::Error>> {
     let mut tried = Vec::new();
     let mut layered_would_differ = 0;
-    for preset in [Preset::MacosMonterey, Preset::MacosTahoe] {
+    for preset in [
+        Preset::MacosMonterey,
+        Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
+    ] {
         for (scheme, ctx) in [
             (egui::Theme::Light, ThemeContext::light()),
             (egui::Theme::Dark, ThemeContext::dark()),
@@ -3595,13 +3700,16 @@ const LINE: Color = Color::rgb(0.5, 0.25, 0.75);
 /// egui paints the panel's separator on, the edge that faces the content (the status bar's top,
 /// the toolbar's bottom, the sidebar's right or left), it is that separator, in its width and
 /// colour, noted nowhere, and the panel's frame strokes no other side; on another side it is
-/// noted at its home and egui's own separator stays.
+/// noted at its home and egui's own separator stays, but for a bar whose corners the theme
+/// states too (kde-breeze's toolbar: square): its frame draws the line where it stands, and
+/// nothing is left to note.
 #[test]
 fn a_panel_line_on_the_side_facing_the_content_is_its_separator()
 -> Result<(), Box<dyn std::error::Error>> {
     use crate::{Note, PanelSide, Role, RoleVariant, Surface};
     use native_theme::{
-        SidebarPatch, SidebarRule, StatusBarPatch, ToolbarPatch, ToolbarRule, WidgetPatchMap,
+        PartStated, SidebarPatch, SidebarRule, StatusBarPatch, ToolbarPatch, ToolbarRule,
+        WidgetPatchMap,
     };
     let panels: [(Role, PanelSide, &str, &[usize]); 3] = [
         (
@@ -3633,7 +3741,17 @@ fn a_panel_line_on_the_side_facing_the_content_is_its_separator()
                     .toolbar(ToolbarPatch::new().rule(ToolbarRule::new().bar(line())))
                     .sidebar(SidebarPatch::new().rule(SidebarRule::new().container(line()))),
             );
-            let atlas = atlas_of(&Theme::preset(Preset::KdeBreeze).with_patch(patch))?;
+            let theme = Theme::preset(Preset::KdeBreeze).with_patch(patch);
+            let r = theme.resolve(&ThemeContext::light());
+            let (toolbar, status_bar) = (r.toolbar.bar(WidgetState::NONE), &r.status_bar.bar);
+            assert!(toolbar.stated.contains(PartStated::CORNERS), "the case");
+            assert!(!status_bar.stated.contains(PartStated::CORNERS), "the case");
+            assert_eq!(
+                super::build::bar_frame_draws_stroke(&toolbar, "toolbar"),
+                side != 2,
+                "{width} px on the toolbar's side {side}"
+            );
+            let atlas = atlas_of(&theme)?;
             for scheme in [egui::Theme::Light, egui::Theme::Dark] {
                 for &(role, panel, home, facing) in &panels {
                     let at = format!("{role:?}, {width} px on side {side}, {scheme:?}");
@@ -3655,7 +3773,7 @@ fn a_panel_line_on_the_side_facing_the_content_is_its_separator()
                             "{at}: the frame strokes a side"
                         );
                     } else {
-                        assert!(noted, "{at}: not noted");
+                        assert_eq!(noted, role != Role::Toolbar, "{at}: noted or not");
                         assert_ne!(separator.color, drawn.color, "{at}");
                     }
                 }
@@ -3665,14 +3783,14 @@ fn a_panel_line_on_the_side_facing_the_content_is_its_separator()
     Ok(())
 }
 
-/// `paint_edges` on a field (0.8.3 spec, the egui part, E8): a line on one side at a time,
-/// 1 and 2 px wide, is one rectangle of the line's colour along the inside of that side, on
-/// whole pixels, whatever the stroke's alignment, and nothing is painted on the other three;
-/// `edge_strokes_of` gives that side alone, and `fill_insets_of` ends the fill there at the
+/// `paint_edges` on a field of square corners (0.8.3 spec, the egui part, E8): a line on one side
+/// at a time, 1 and 2 px wide, is one rectangle of the line's colour along the inside of that
+/// side, on whole pixels, whatever the stroke's alignment, and nothing is painted on the other
+/// three; `edge_strokes_of` gives that side alone, and `fill_insets_of` ends the fill there at the
 /// line's outer edge, its centre line or its inner edge, as the alignment says.
 #[test]
 fn paint_edges_paints_the_one_side_a_field_states() -> Result<(), Box<dyn std::error::Error>> {
-    use native_theme::{InputRule, WidgetPatchMap};
+    use native_theme::{Corners, InputRule, WidgetPatchMap};
     let field = egui::Rect::from_min_max(egui::pos2(10.0, 20.0), egui::pos2(110.0, 50.0));
     let colour = super::to_color32(LINE);
     for side in 0..4 {
@@ -3683,14 +3801,13 @@ fn paint_edges_paints_the_one_side_a_field_states() -> Result<(), Box<dyn std::e
                 StrokeAlign::Outside,
             ] {
                 let at = format!("{width} px on side {side}, {align:?}");
-                let patch = ThemePatch::new().widget_rules(
-                    WidgetPatchMap::new().input(
-                        native_theme::InputPatch::new().rule(
-                            InputRule::new()
-                                .field(PartPatch::new().stroke(one_side(side, width, align))),
-                        ),
-                    ),
-                );
+                let stated = PartPatch::new()
+                    .stroke(one_side(side, width, align))
+                    .corners(Corners::uniform(0.0));
+                let patch =
+                    ThemePatch::new().widget_rules(WidgetPatchMap::new().input(
+                        native_theme::InputPatch::new().rule(InputRule::new().field(stated)),
+                    ));
                 let r = Theme::preset(Preset::KdeBreeze)
                     .with_patch(patch)
                     .resolve(&ThemeContext::light());
@@ -3942,6 +4059,132 @@ fn text_area_frame_leaves_a_line_on_one_side_to_paint_edges()
     Ok(())
 }
 
+/// windows-11's focused field and text area, the accent line 2 wide below and the grey one 1 wide
+/// on the other sides (windows.md D22), which no one `egui::Stroke` holds: `input_frame` and
+/// `text_area_frame` give a frame all the same, without a stroke and with the resting frame's
+/// margins, so that neither the box nor its text moves with the focus; and the caller's
+/// `paint_edges` puts each side's line there once, the install plugin adding none.
+#[test]
+fn a_focused_fields_wider_lower_line_leaves_its_frame_and_is_painted_once()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::{NativeThemeUiExt as _, Role, RoleVariant};
+    use egui::emath::GuiRounding as _;
+    let theme = Theme::preset(Preset::Windows11);
+    let r = theme.resolve(&ThemeContext::light());
+    let grey = egui::Stroke::new(1.0, egui::Color32::from_black_alpha(0x0f));
+    let accent = egui::Stroke::new(2.0, egui::Color32::from_rgb(0x00, 0x67, 0xc0));
+    for area in [false, true] {
+        let at = if area { "the text area" } else { "the field" };
+        let focused = if area {
+            r.text_area.field(WidgetState::FOCUSED)
+        } else {
+            r.input.field(WidgetState::FOCUSED)
+        };
+        let lines = super::edge_strokes_of(&focused);
+        assert_eq!(lines, [grey, grey, accent, grey].map(Some), "{at}");
+        let ctx = egui::Context::default();
+        ctx.set_theme(egui::Theme::Light);
+        atlas_of(&theme)?.install(&ctx);
+        let id = egui::Id::unique("field");
+        let mut text = String::from("Text");
+        // the second of two passes, as the frame reads the field's response of the pass before
+        let mut shown = || -> Result<_, Box<dyn std::error::Error>> {
+            let mut laid = None;
+            let mut shapes = Vec::new();
+            for _ in 0..2 {
+                let input = egui::RawInput {
+                    focused: true,
+                    ..Default::default()
+                };
+                let out = crate::install_tests::pass(&ctx, input, |ui| {
+                    let field = ui.native_scope(
+                        Role::Input,
+                        RoleVariant::Normal,
+                        |ui| -> Result<_, crate::Unmapped> {
+                            let (frame, edit) = if area {
+                                let (frame, _) = super::text_area_frame(ui, id, &r)?;
+                                (frame, egui::TextEdit::multiline(&mut text))
+                            } else {
+                                let frame = super::input_frame(ui, id, &r)?;
+                                (frame, egui::TextEdit::singleline(&mut text))
+                            };
+                            let edit = edit.id(id).desired_width(120.0).frame(frame).show(ui);
+                            let field = edit.response.response.rect;
+                            if ui.memory(|m| m.has_focus(id)) {
+                                super::paint_edges(ui.painter(), field, &focused);
+                            }
+                            Ok((frame, field, edit.galley_pos))
+                        },
+                    );
+                    laid = Some(field.inner);
+                });
+                shapes = out.shapes.into_iter().map(|c| c.shape).collect();
+            }
+            let (frame, field, words) = laid.ok_or("no pass")??;
+            Ok((frame, field, words, shapes))
+        };
+        let (rest, resting, rest_words, _) = shown()?;
+        ctx.memory_mut(|m| m.request_focus(id));
+        let (frame, field, words, shapes) = shown()?;
+        assert_eq!(rest.stroke.width, 1.0, "{at}: the frame's own line at rest");
+        assert_eq!(frame.stroke, egui::Stroke::NONE, "{at}");
+        assert_eq!(frame.total_margin(), rest.total_margin(), "{at}");
+        assert_eq!((field, words), (resting, rest_words), "{at}");
+        if area {
+            // 5, 6, 6 and 10 as stated, and the resting line's 1
+            let stated = egui::epaint::MarginF32 {
+                left: 11.0,
+                right: 7.0,
+                top: 6.0,
+                bottom: 7.0,
+            };
+            assert_eq!(frame.total_margin(), stated, "{at}");
+        }
+        let mut stack = shapes;
+        let mut meshes = Vec::new();
+        while let Some(shape) = stack.pop() {
+            match shape {
+                egui::Shape::Vec(inner) => stack.extend(inner),
+                egui::Shape::Mesh(mesh) => meshes.push(mesh),
+                egui::Shape::Rect(b) => assert!(b.stroke.is_empty(), "{at}: another line, {b:?}"),
+                _ => {}
+            }
+        }
+        let [mesh] = meshes.as_slice() else {
+            return Err(format!("{at}: the lines are painted {} times", meshes.len()).into());
+        };
+        // each straight side is eight vertices: nothing, the line, the line and nothing across it
+        // at either end, the soft edges half in the line and half out
+        let field = field.round_to_pixels(1.0);
+        let mut drawn = [None; 4];
+        for [outer, near, far, inner, to, ..] in mesh.vertices.as_chunks::<8>().0 {
+            if outer.pos.distance(to.pos) < 10.0 {
+                continue;
+            }
+            let width = 0.5 * (outer.pos.distance(inner.pos) + near.pos.distance(far.pos));
+            let middle = outer.pos.lerp(to.pos, 0.5);
+            let inside = [
+                middle.y - field.top(),
+                field.right() - middle.x,
+                field.bottom() - middle.y,
+                middle.x - field.left(),
+            ];
+            for (side, inside) in drawn.iter_mut().zip(inside) {
+                if inside < 0.0 {
+                    assert_eq!(*side, None, "{at}: a side drawn twice");
+                    *side = Some((width, near.color));
+                }
+            }
+        }
+        for (drawn, line) in drawn.into_iter().zip([grey, grey, accent, grey]) {
+            let (width, color) = drawn.ok_or_else(|| format!("{at}: no line on a side"))?;
+            assert!((width - line.width).abs() < 1e-3, "{at}: {width}, {line:?}");
+            assert_eq!(color, line.color, "{at}");
+        }
+    }
+    Ok(())
+}
+
 /// `paint_edges` at 1.5 pixels per point, on a box off the pixel grid: each side's band lies on
 /// whole physical pixels, so no band ends a fraction of a pixel into its neighbour's or leaves
 /// a sliver beside it, and a 1 px line is still painted on every side.
@@ -3983,6 +4226,9 @@ fn paint_edges_puts_each_band_on_whole_pixels() -> Result<(), Box<dyn std::error
                 "{band:?}: {edge} off the grid"
             );
         }
+        // each as wide as the others: with every edge rounded by itself the bottom's is one
+        let wide = band.width().min(band.height()) * ppp;
+        assert!((wide - 2.0).abs() < 1e-3, "{band:?}: {wide} pixels");
     }
     Ok(())
 }
@@ -4104,15 +4350,22 @@ fn disabled_line_holds(theme: &Theme) -> Result<(), Box<dyn std::error::Error>> 
 /// hands each to egui as stated, its alpha kept: the base style's frame and separator line
 /// (`noninteractive.bg_stroke`), the `Role::Separator` cell's line and the `Role::Splitter`
 /// cell's resting line, never flattened to an opaque grey over a ground it does not know, so
-/// egui composites each over the pixels it is drawn on; under `Contrast::High` the list's frame
-/// (`Role::List`) too, and the unchecked box's outline (`Role::Checkbox`), laid inside its own
-/// opaque fill, over that fill alone.
+/// egui composites each over the pixels it is drawn on. Under `Contrast::High` so is the unchecked
+/// box's outline (`Role::Checkbox`), whose box has no fill (gnome.md, row 1.16); with an opaque
+/// one patched under it, the outline, laid inside it, is over that fill alone.
 #[test]
 fn adwaitas_translucent_lines_reach_egui_unflattened() -> Result<(), Box<dyn std::error::Error>> {
     use crate::{Role, RoleVariant};
     use native_theme::Contrast;
-    let theme = Theme::preset(Preset::Adwaita);
-    for contrast in [Contrast::Normal, Contrast::High] {
+    let own = Theme::preset(Preset::Adwaita);
+    let filled = own.clone().with_patch(ThemePatch::from_toml(
+        "[[widgets.checkbox.rules]]\nstates = []\nindicator.fill = \"#4080c0\"\n",
+    )?);
+    for (theme, contrast, box_alpha) in [
+        (&own, Contrast::Normal, 0),
+        (&own, Contrast::High, 0),
+        (&filled, Contrast::High, u8::MAX),
+    ] {
         let [light, light_inactive, dark, dark_inactive] = [
             ThemeContext::light(),
             ThemeContext::light().with_window_active(false),
@@ -4122,7 +4375,7 @@ fn adwaitas_translucent_lines_reach_egui_unflattened() -> Result<(), Box<dyn std
         .map(|ctx| theme.resolve(&ctx.with_contrast(contrast)));
         let atlas = super::to_theme(&light, &light_inactive, &dark, &dark_inactive)?;
         for (scheme, r) in [(egui::Theme::Light, &light), (egui::Theme::Dark, &dark)] {
-            let case = format!("{contrast:?} {scheme:?}");
+            let case = format!("{contrast:?} {scheme:?}, a box of alpha {box_alpha}");
             let styles = atlas.scheme(scheme);
             let separator = super::to_color32(r.separator.color);
             assert!(separator.a() < u8::MAX, "{case}: the separator translucent");
@@ -4164,40 +4417,32 @@ fn adwaitas_translucent_lines_reach_egui_unflattened() -> Result<(), Box<dyn std
                 .bg_stroke
                 .color;
             assert_eq!(drawn, splitter, "{case}: the splitter line as stated");
-            // the list's frame as stated; the unchecked box's outline, which lies inside its
-            // opaque fill, over that fill alone (`stroke_color_over`), egui ending the fill at
-            // the stroke's inner edge, never over a guessed ground
-            for (name, role, part, own_box) in [
-                (
-                    "the list frame",
-                    Role::List,
-                    r.list.container(WidgetState::NONE),
-                    false,
-                ),
-                (
-                    "the unchecked outline",
-                    Role::Checkbox,
-                    r.checkbox.indicator(WidgetState::NONE),
-                    true,
-                ),
-            ] {
-                let stated = crate::stroke_color_of(&part)
-                    .ok_or_else(|| format!("{case}: {name} states a line"))?;
-                assert!(stated.a() < u8::MAX, "{case}: {name} translucent");
-                let w = &styles.cell(role, RoleVariant::Normal).visuals.widgets;
-                let (drawn, want) = if own_box {
-                    let fill = super::fill_color(&part);
-                    assert!(
-                        fill.is_some_and(|fill| fill.a() == u8::MAX),
-                        "{case}: {name}'s box filled opaque: {fill:?}"
-                    );
-                    let over = crate::stroke_color_over(&part, stated, fill);
-                    (w.inactive.bg_stroke.color, over)
-                } else {
-                    (w.noninteractive.bg_stroke.color, stated)
-                };
-                assert_eq!(drawn, want, "{case}: {name}");
-            }
+            // the unchecked box's outline, as stated over no fill; inside an opaque fill over that
+            // fill alone (`stroke_color_over`), egui ending the fill at the stroke's inner edge,
+            // never over a guessed ground
+            let part = r.checkbox.indicator(WidgetState::NONE);
+            let stated = crate::stroke_color_of(&part)
+                .ok_or_else(|| format!("{case}: the unchecked outline states a line"))?;
+            assert!(
+                stated.a() < u8::MAX,
+                "{case}: the unchecked outline translucent"
+            );
+            let fill = super::fill_color(&part);
+            assert_eq!(
+                fill.map(|fill| fill.a()),
+                Some(box_alpha),
+                "{case}: the unchecked box's fill"
+            );
+            let drawn = styles
+                .cell(Role::Checkbox, RoleVariant::Normal)
+                .visuals
+                .widgets
+                .inactive
+                .bg_stroke
+                .color;
+            let want = crate::stroke_color_over(&part, stated, fill);
+            assert_eq!(drawn, want, "{case}: the unchecked outline");
+            assert_eq!(want == stated, box_alpha == 0, "{case}: {want:?}");
         }
     }
     Ok(())

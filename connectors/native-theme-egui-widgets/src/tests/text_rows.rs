@@ -132,7 +132,11 @@ fn a_drop_downs_text_is_on_its_row() -> TestResult {
 
 #[test]
 fn a_list_rows_text_is_on_its_row() -> TestResult {
-    let add = |ui: &mut egui::Ui| combo_box::row(ui, false, "Banana");
+    // the second row: the first's text is not in its middle (K982)
+    let add = |ui: &mut egui::Ui| {
+        let _ = combo_box::row(ui, false, "Apple");
+        combo_box::row(ui, false, "Banana")
+    };
     rows::on_the_row(|r| combo_box::item_label(r, REST), "Banana", add, centre)
 }
 
@@ -176,13 +180,13 @@ fn a_column_title_is_on_its_row() -> TestResult {
 #[test]
 fn a_menu_items_label_is_on_its_row() -> TestResult {
     let add = |ui: &mut egui::Ui| ui.add(menu::Item::new("Open").shortcut("Ctrl+O"));
-    // the line's top on a whole point in the paddings (K181)
+    // where the theme states it, the line's top on a whole point in the paddings (K181)
     let middle = |r: &Resolved, response: &egui::Response| {
         let [top, _, bottom, _] = native_theme_egui::padding_of(&r.menu.item(REST));
         let middle = within(response, top, bottom);
-        let label = r.menu.item_label(REST);
-        match label.centre_baseline {
-            Some(_) => (middle - 0.5 * label.line_height + 0.5).floor() + 0.5 * label.line_height,
+        let high = r.menu.item_label(REST).line_height;
+        match r.menu.label_centring {
+            Some(_) => (middle - 0.5 * high + 0.5).floor() + 0.5 * high,
             None => middle,
         }
     };
@@ -286,8 +290,8 @@ fn a_menu_headings_text_is_on_its_row() -> TestResult {
     rows::on_the_row(|r| r.menu.section_label.clone(), "Files", add, middle)
 }
 
-/// kde-breeze states no baseline for a menu bar's titles; one stated here, at the size they are
-/// drawn in, is the row they stand on.
+/// kde-breeze's menu bar titles stand 5.046875 below their middle (kde-more.md K1297), and one
+/// stated here, at the size they are drawn in, is the row they stand on.
 #[test]
 fn a_menu_bars_title_is_on_its_row() -> TestResult {
     let mut add = |ui: &mut egui::Ui| {
@@ -298,10 +302,13 @@ fn a_menu_bars_title_is_on_its_row() -> TestResult {
     let plain = NtTheme::preset(Preset::KdeBreeze);
     assert_eq!(
         light(&plain).menu_bar.item_label(REST).centre_baseline,
-        None
+        Some(5.046875)
     );
     let (out, r) = rows::settled(&plain, 1.0, &mut add);
-    let own = rows::row_of(&painted_text(&out, "File")?, 1.0) - r.rect.center().y;
+    let row = rows::row_of(&painted_text(&out, "File")?, 1.0);
+    let middle = r.rect.center().y;
+    assert_eq!(row, (middle + 5.046875 + 0.5).floor(), "as stated");
+    let own = row - middle;
     for below in [own - 2.0, own + 2.0] {
         let patch = format!(
             "[[widgets.menu_bar.rules]]\nstates = []\n\
@@ -395,6 +402,7 @@ fn a_fields_text_is_on_its_row() -> TestResult {
             trailing: 0.0,
             bare: None,
             least: None,
+            corners: None,
             escape: false,
         };
         let (response, _) = field.show(ui, text, &[], |_, _, _| {});

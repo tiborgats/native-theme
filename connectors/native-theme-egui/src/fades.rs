@@ -243,11 +243,27 @@ impl Motion {
         transition: Option<Transition>,
         home: &'static str,
     ) -> Mapped<Option<Self>> {
+        let stated = Self::but_under_none(r, transition, home)?;
+        Ok(stated.filter(|_| r.context.motion == MotionPreference::Full))
+    }
+
+    /// As [`Self::of`], but under [`MotionPreference::Reduced`] as the theme states it, for what a
+    /// platform goes on moving for a user who asked for less motion (a hiding scroll bar of
+    /// Windows, windows-rows.md W-99), its theme stating 0 ms for what it does not.
+    pub(crate) fn but_under_none(
+        r: &ResolvedTheme,
+        transition: Option<Transition>,
+        home: &'static str,
+    ) -> Mapped<Option<Self>> {
         let Some(transition) = transition else {
             return Ok(None);
         };
         let curve = Curve::of(transition.timing).ok_or(Unmapped(home))?;
-        if r.context.motion != MotionPreference::Full || transition.duration_ms == 0 {
+        let stops = !matches!(
+            r.context.motion,
+            MotionPreference::Full | MotionPreference::Reduced
+        );
+        if stops || transition.duration_ms == 0 {
             return Ok(None);
         }
         Ok(Some(Self {
@@ -339,9 +355,10 @@ impl<T: Blend> Fade<T> {
         moved(self.position, passed, self.forward)
     }
 
-    /// The look at `now`.
+    /// The look at `now`; arrived, its target itself, which the end of the way is not always: a
+    /// line faded to none ends at a width, transparent ([`Blend`] of a [`Stroke`]).
     fn look(&self, now: f64) -> T {
-        match self.motion {
+        match self.motion.filter(|_| self.is_running(now)) {
             Some(motion) => self
                 .left
                 .part_way(&self.goes_to, motion.at(self.position_at(motion, now))),
@@ -372,8 +389,9 @@ impl<T: Blend> Fade<T> {
 
     /// Sets off towards `look` at `now`, by `motion`: nothing where it is on its way there
     /// already; back from where it stands, at the speed it came, where `look` is the one it
-    /// left (kde-more.md K49: a change of direction runs back from where it is); else from the
-    /// look it shows now. At once where `motion` is `None`, on its way too: the user has asked
+    /// left and `motion` the one it came by (kde-more.md K49: a change of direction runs back
+    /// from where it is); else from the look it shows now, as a place on one curve is another
+    /// look on another. At once where `motion` is `None`, on its way too: the user has asked
     /// for less motion since.
     fn go(&mut self, look: T, motion: Option<Motion>, now: f64) {
         let Some(motion) = motion else {
@@ -388,10 +406,8 @@ impl<T: Blend> Fade<T> {
         } else {
             &self.goes_to
         };
-        if self.is_running(now) && *other == look {
-            if let Some(running) = self.motion {
-                self.position = self.position_at(running, now);
-            }
+        if self.is_running(now) && self.motion == Some(motion) && *other == look {
+            self.position = self.position_at(motion, now);
             self.forward = !self.forward;
         } else {
             self.left = self.look(now);

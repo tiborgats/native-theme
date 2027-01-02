@@ -785,8 +785,8 @@ fn a_leaving_dialog_takes_no_keys() -> TestResult {
 
 /// On opening the first widget that takes the focus gets it, the default button where that is a
 /// push button, the close button where there is no other; a focus the program gives stays. With
-/// `toolbar.button_focus` `Some(ButtonFocus::Never)`, as kde-breeze's, Tab still stops at the close
-/// button, between the footer and the body.
+/// `toolbar.button_focus` `Some(ToolbarButtonFocus::Never)`, as kde-breeze's, Tab still stops at
+/// the close button, between the footer and the body.
 #[test]
 fn the_first_widget_has_the_focus_on_opening() -> TestResult {
     #[derive(Clone, Copy, Debug, PartialEq)]
@@ -799,7 +799,7 @@ fn the_first_widget_has_the_focus_on_opening() -> TestResult {
     let theme = qdialog_breeze();
     assert_eq!(
         light(&theme).toolbar.button_focus,
-        Some(native_theme_egui::native_theme::ButtonFocus::Never)
+        Some(native_theme_egui::native_theme::ToolbarButtonFocus::Never)
     );
     let cases = [
         (Body::Text, true, Some(Choice::Reject), Some("No")),

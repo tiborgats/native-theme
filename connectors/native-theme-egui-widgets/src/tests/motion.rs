@@ -5,13 +5,25 @@ use super::button::painted;
 use super::*;
 
 use native_theme_egui::Blend as _;
-use native_theme_egui::native_theme::WidgetState as S;
+use native_theme_egui::native_theme::{
+    CheckboxRule, PartPatch, SegmentedControlRule, SwitchRule, ThemePatch, Timing, Transition,
+    WidgetState as S,
+};
 
 /// What a button or a drop-down shows: its frame's fill and line.
 type Frame = (egui::Color32, egui::Stroke);
 
 /// A part that shows neither.
 const NOTHING: Frame = (egui::Color32::TRANSPARENT, egui::Stroke::NONE);
+
+/// A part whose 90 ms transition draws no curve, which a theme file may not state.
+pub(super) fn undrawable() -> PartPatch {
+    PartPatch::new().transition(Some(Transition {
+        duration_ms: 90,
+        delay_ms: 0,
+        timing: Timing::CubicBezier(1.5, 0.0, 0.5, 1.0),
+    }))
+}
 
 /// A widget drawn at stated moments.
 pub(super) struct Scene<A> {
@@ -501,6 +513,46 @@ fn the_checked_fill_follows_the_thumb() -> TestResult {
     Ok(())
 }
 
+/// A press while the thumb slides leaves it on its way, and so does one held as the switch turns
+/// on: macOS states 0 ms for a held thumb's colour (MAC-60.54), which is not its way. Without the
+/// code the press puts the thumb at its end.
+#[test]
+fn a_press_leaves_a_sliding_thumb_on_its_way() -> TestResult {
+    let theme = NtTheme::preset(Preset::MacosTahoe);
+    let held = light(&theme).switch.thumb(S::PRESSED).transition;
+    assert_eq!(held.map(|held| held.duration_ms), Some(0), "the premise");
+    let places = |pressed_at: Option<f64>| -> Result<Vec<f32>, &'static str> {
+        let on = std::cell::Cell::new(false);
+        let mut scene = Scene::new(&theme, |ui: &mut egui::Ui| {
+            let mut shown = on.get();
+            ui.add(Switch::new(&mut shown))
+        });
+        let centre = scene.centre();
+        let mut places = Vec::new();
+        for ms in [-50.0, 0.0, 50.0, 100.0, 150.0, 200.0, 250.0, 300.0, 400.0] {
+            on.set(ms >= 0.0);
+            let events = match pressed_at {
+                Some(at) if at == ms => [enter(centre), press(centre, true)].concat(),
+                _ => vec![],
+            };
+            let (out, response) = scene.at(ms, events);
+            let held = pressed_at.is_some_and(|at| at <= ms);
+            assert_eq!(response.is_pointer_button_down_on(), held, "{ms}");
+            places.push(circles(&out).last().ok_or("no thumb")?.center.x);
+        }
+        Ok(places)
+    };
+    let free = places(None)?;
+    assert!(
+        free[1] < free[2] && free[2] < free[3] && free[3] < free[8],
+        "{free:?}"
+    );
+    for at in [-50.0, 50.0, 100.0] {
+        assert_eq!(places(Some(at))?, free, "pressed at {at}");
+    }
+    Ok(())
+}
+
 /// From right to left the switch is mirrored: the thumb at rest, on its way and at its end, and
 /// the checked fill, which reaches from the right.
 #[test]
@@ -553,11 +605,12 @@ fn the_switch_is_mirrored_from_right_to_left() -> TestResult {
     Ok(())
 }
 
-/// Curves that go below their start or past their end take no size, no place and no alpha out
-/// of its range: a check box's mark, a radio button's dot and a switch's thumb stay within what
-/// they are at rest, every colour within its alpha.
+/// Curves that go below their start or past their end take no size and no alpha out of its range:
+/// a check box's mark and a radio button's dot stay within what they are at rest, every colour
+/// within its alpha. A switch's thumb passes its ends by such a curve, as macOS's does (MAC-60.40),
+/// and stands at them once it is over; without the code it stops at them.
 #[test]
-fn an_overshooting_curve_takes_nothing_past_its_ends() -> TestResult {
+fn an_overshooting_curve_takes_a_thumb_past_its_ends_and_no_size_or_alpha() -> TestResult {
     let on = std::cell::Cell::new(false);
     for bezier in ["[0.5, 2.0, 0.5, 1.0]", "[0.5, -1.0, 0.5, 1.0]"] {
         let way = format!(
@@ -610,7 +663,7 @@ fn an_overshooting_curve_takes_nothing_past_its_ends() -> TestResult {
         let (off, full) = (thumbs[25], thumbs[12]);
         assert!(off < full, "{off} {full}");
         assert!(
-            thumbs.iter().all(|x| (off..=full).contains(x)),
+            thumbs.iter().any(|x| *x < off - 0.5) && thumbs.iter().any(|x| *x > full + 0.5),
             "{bezier}: {thumbs:?}"
         );
         let whole = dots[12].ok_or("no dot")?;
@@ -744,11 +797,8 @@ fn an_undrawable_transition_is_noted_and_at_once() {
     };
     let stock = NtTheme::preset(Preset::KdeBreeze);
     assert_eq!(of(&stock), vec![], "kde-breeze's all draw");
-    let broken = patched_theme(
-        Preset::KdeBreeze,
-        "[[widgets.switch.rules]]\nstates = []\n\
-         thumb.transition = { duration_ms = 90, delay_ms = 0, timing ={ cubic_bezier = [1.5, 0.0, 0.5, 1.0] } }\n",
-    );
+    let broken = NtTheme::preset(Preset::KdeBreeze)
+        .with_patch(ThemePatch::new().switch(SwitchRule::new().thumb(undrawable())));
     assert_eq!(noted(&of(&broken)), 1, "{:?}", of(&broken));
 }
 
@@ -765,8 +815,29 @@ fn each_state_and_property_a_widget_does_not_draw_is_noted() {
         crate::motion::noted(&light(&theme), &mut notes);
         notes
     };
-    let bad =
-        "{ duration_ms = 90, delay_ms = 0, timing = { cubic_bezier = [1.5, 0.0, 0.5, 1.0] } }";
+    for (patch, home) in [
+        (
+            ThemePatch::new().checkbox(
+                CheckboxRule::new()
+                    .states(S::CHECKED)
+                    .indicator(undrawable()),
+            ),
+            "checkbox.indicator(CHECKED).transition",
+        ),
+        (
+            ThemePatch::new().segmented_control(
+                SegmentedControlRule::new()
+                    .states(S::SELECTED)
+                    .segment(undrawable()),
+            ),
+            "segmented_control.segment(SELECTED).transition",
+        ),
+    ] {
+        let mut notes = Vec::new();
+        let theme = NtTheme::preset(Preset::KdeBreeze).with_patch(patch);
+        crate::motion::noted(&light(&theme), &mut notes);
+        assert_eq!(notes, vec![native_theme_egui::Note::unmapped(home)]);
+    }
     let fade = |property: &str| {
         format!(
             "[{{ flags = [\"hover\"], unless = [], properties = [\"{property}\"], \
@@ -774,16 +845,6 @@ fn each_state_and_property_a_widget_does_not_draw_is_noted() {
         )
     };
     for (widget, rule, home) in [
-        (
-            "checkbox",
-            format!("states = [\"checked\"]\nindicator.transition = {bad}"),
-            Some("checkbox.indicator(CHECKED).transition"),
-        ),
-        (
-            "segmented_control",
-            format!("states = [\"selected\"]\nsegment.transition = {bad}"),
-            Some("segmented_control.segment(SELECTED).transition"),
-        ),
         (
             "segmented_control",
             format!("states = []\nsegment.fades = {}", fade("stroke")),
@@ -818,7 +879,7 @@ fn each_state_and_property_a_widget_does_not_draw_is_noted() {
         assert_eq!(got, expected, "{widget}: {rule}");
     }
     let framed = of(
-        Preset::Adwaita,
+        Preset::Material3,
         "segmented_control",
         &format!("states = []\nsegment.fades = {}", fade("stroke")),
     );

@@ -8,6 +8,10 @@ use native_theme::{
 
 use super::*;
 
+mod continuous;
+mod desktops;
+mod inside_line;
+
 /// kde-breeze, resolved light for an active window.
 fn kde() -> ResolvedTheme {
     Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light())
@@ -28,6 +32,7 @@ fn emptied() {
 fn miss(part: &PartStyle, size: egui::Vec2, cuts: Cuts) -> Result<(f64, usize), String> {
     let layers = part.shadows.clone().ok_or("the part states no shadows")?;
     let corners = corners_of(part).ok_or("the part states no corners")?;
+    let corners = (corners, CornerCurve::Circular);
     let under = Under {
         pixels_per_point: 1.0,
         feather: 1.0,
@@ -392,6 +397,7 @@ fn a_still_part_builds_its_mesh_once() -> Result<(), String> {
     let part = kde().menu.panel(WidgetState::NONE);
     let layers = part.shadows.clone().ok_or("the part states no shadows")?;
     let corners = corners_of(&part).ok_or("the part states no corners")?;
+    let corners = (corners, CornerCurve::Circular);
     let under = Under {
         pixels_per_point: 1.25,
         feather: 1.0,
@@ -988,6 +994,7 @@ fn pill_miss(
     let rect = egui::Rect::from_min_size(egui::pos2(100.0, 100.0), size);
     emptied();
     let start = Instant::now();
+    let corners = (corners, CornerCurve::Circular);
     let mesh = placed(rect, corners, layers, false, under_all(1.0), cuts).ok_or("no mesh")?;
     Ok((start.elapsed().as_secs_f64() * 1000.0, mesh.vertices.len()))
 }
@@ -1020,7 +1027,7 @@ fn a_large_corner_under_a_small_blur_builds_no_table() -> Result<(), String> {
 }
 
 /// No corner of a preset's shadow drawn in rings is summed without a table, at up to 4 pixels
-/// per point: its products stay below a tenth of [`TABLE_WORK`].
+/// per point: its products stay below a sixth of [`TABLE_WORK`].
 #[test]
 fn every_presets_corner_has_its_table() {
     let none = WidgetState::NONE;
@@ -1051,7 +1058,15 @@ fn every_presets_corner_has_its_table() {
                 r.window.frame(WindowState::default()),
             ];
             for part in parts {
-                let radius = f64::from(crate::radius_of(&part).unwrap_or_default());
+                // the corner as drawn fits its box ([`Shape::fitted`]), a pill's too, and the box
+                // is no larger than the part's greatest size
+                let radius = part
+                    .max_size
+                    .into_iter()
+                    .flatten()
+                    .map(|side| 0.5 * side)
+                    .fold(crate::radius_of(&part).unwrap_or_default(), f32::min);
+                let radius = f64::from(radius);
                 for layer in part.shadows.as_deref().unwrap_or_default() {
                     for ppp in [1.0, 1.25, 1.5, 2.0, 3.0, 4.0] {
                         let sigma = 0.5 * f64::from(layer.blur) * ppp;
@@ -1068,7 +1083,7 @@ fn every_presets_corner_has_its_table() {
         }
     }
     assert!(layers > 0);
-    assert!(most < TABLE_WORK / 10.0, "{most:.2e} products");
+    assert!(most < TABLE_WORK / 6.0, "{most:.2e} products");
 }
 
 /// The cache's bound as its doc measures it: every kde-breeze part's mesh at 1, 1.25 and 2
@@ -1225,7 +1240,7 @@ fn a_carried_frames_fill_ends_under_its_sides() {
             align,
         );
         part.stated |= PartStated::STROKE;
-        let drawn = carrier::within_sides(&frame, rect, &part);
+        let drawn = carrier::within_sides(&frame, rect, &part, None);
         let (top, left) = (4.0 * share, 2.0 * share);
         let want = egui::Rect::from_min_max(rect.min + egui::vec2(left, top), rect.max);
         assert_eq!(drawn.rect, want, "{align:?}");

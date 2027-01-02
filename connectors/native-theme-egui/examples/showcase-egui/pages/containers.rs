@@ -2,14 +2,15 @@
 //! role, scroll areas, a nested right panel, and the containers and layout methods
 //! native-theme models no counterpart for, in the base style. A container that would take
 //! the whole of the page's height — a scroll area, a panel, a `Scene`, a strip — sits in a
-//! `Resize` at egui's own default size; the nested panels sit above the page's `ScrollArea`
-//! (`nested_panels`).
+//! `Resize` at egui's own default size.
 
 use egui::emath::TSTransform;
 use native_theme::icons::{IconRole, IconSet};
 use native_theme::{IconStated, WidgetState};
 use native_theme_egui::expander_icon;
-use native_theme_egui::{NativeThemeUiExt as _, PanelSide, Role, RoleVariant, ScrollBars, Surface};
+use native_theme_egui::{
+    NativeThemeUiExt as _, PanelSide, Role, RoleVariant, ScrollBars, Surface, ThemeAtlas,
+};
 use native_theme_egui_widgets::group_box::group_box;
 use native_theme_egui_widgets::sidebar::{Sidebar, SidebarItem};
 
@@ -24,7 +25,7 @@ const SCROLL_ROWS: usize = 100;
 const GROUP_BOX_NOTE: (&str, &str) = (
     "the title",
     "drawn by native_theme_egui_widgets::group_box in group_box.title, where \
-     group_box.title_align and group_box.title_padding put it; a theme that states nothing of a \
+     group_box.title_align, group_box.title_padding and group_box.title_placement put it; a theme that states nothing of a \
      group box shows Ui::group with the title as a label of its own",
 );
 
@@ -52,9 +53,13 @@ const SCROLL_BAR_NOTES: [(&str, &str); 2] = [
     (
         "the bars",
         "native_scroll draws them, or ScrollBars round an area shown by show_rows: the groove and \
-         its line from scrollbar.track, the handle from scrollbar.thumb at its state, fading as \
-         the theme states, at once under reduced motion; the handle of a view without the focus \
-         (UNFOCUSED_VIEW), as no widget in this one takes it",
+         its line from scrollbar.track, its margin at the bar's ends its distance from the view's \
+         and its padding there how far inside it the handle's way ends, \
+         the handle from scrollbar.thumb at its state, its margin its distance from the view's \
+         edge and, at the bar's ends, the part of its length it is not drawn in, its shadows round \
+         it, fading as the theme states, at once under reduced motion; the handle of a view without the focus \
+         (UNFOCUSED_VIEW), as no widget in this one takes it; a bar laid over the content takes a \
+         press on all of its width, its groove in scrollbar.track's fill at its state",
     ),
     (
         "from right to left",
@@ -84,9 +89,17 @@ const EMBEDDED_VIEW_NOTES: [(&str, &str); 3] = [
     ),
 ];
 
-pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
+pub(crate) fn show(
+    reg: &mut Registry,
+    state: &mut DemoState,
+    atlas: &OldAtlas,
+    ui: &mut egui::Ui,
+    chosen: &(IconSet, Option<String>),
+) {
     let r = atlas.shown(ui.ctx());
     let normal = RoleVariant::Normal;
+
+    nested_panels(reg, state, chosen, ui);
 
     caption(
         reg,
@@ -128,7 +141,7 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
     // (Adwaita's), and egui wraps no frame in a row.
     let shown = group_box(ui, Some("Group box"), |ui| {
         demo::base(reg, ui, "group box label", |ui| {
-            ui.label("native-theme-egui-widgets' group_box, its title inside")
+            ui.label("native-theme-egui-widgets' group_box with its title")
         });
     });
     let seams = vec![demo::Seam::Surface(Surface::GroupBox)];
@@ -211,7 +224,8 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
                                 demo::base(reg, ui, "scrolled label", |ui| {
                                     ui.add(
                                         egui::Label::new(format!(
-                                            "Row {row}, a line wider than the area it scrolls in"
+                                            "Row {row}, a line wider than the area it scrolls in, \
+                                             so the area scrolls sideways as well as up and down"
                                         ))
                                         .extend(),
                                     )
@@ -247,7 +261,7 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
                                         });
                                     }
                                 });
-                            let _pressed = bars.paint(ui, false);
+                            let _pressed = bars.paint(ui, out.inner_rect, false);
                             out
                         });
                         ui.response()
@@ -338,13 +352,12 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
     layouts(reg, ui);
 }
 
-/// `Panel::right` beside a `CentralPanel`, nested in the page above its `ScrollArea`: a panel
-/// replaces its `Ui`'s clip rect with its own rect instead of narrowing it
-/// (`egui/src/containers/panel.rs:824`, `:1241`), so where the page scrolls it out of view it
-/// would paint over the chrome. Beside them a side bar in a `Panel::left` of its own
-/// ([`side_bar`]), which would leave the two little room in theirs. Each `Resize` grows no
-/// taller than the room left.
-pub(crate) fn nested_panels(
+/// `Panel::right` beside a `CentralPanel`, nested in the page and scrolled with it: a panel
+/// narrows its `Ui`'s clip rect to its own rect (`Ui::shrink_clip_rect`, egui 0.38.1
+/// `src/containers/panel.rs`), so what the page scrolls out of view paints nothing over the
+/// chrome. Beside them a side bar in a `Panel::left` of its own ([`side_bar`]), which would leave
+/// the two little room in theirs. Each `Resize` grows no wider than the room left.
+fn nested_panels(
     reg: &mut Registry,
     state: &mut DemoState,
     chosen: &(IconSet, Option<String>),
@@ -455,9 +468,11 @@ const SIDE_BAR_NOTE: (&str, &str) = (
      item's text; sidebar.item_focus of the item's state with FOCUSED (FOCUS_VISIBLE too where a \
      key gave the focus), its line, fill, corners and margin, round the current item left \
      unselected by Ctrl+Space or a Ctrl+click while the side bar holds the focus (kde-breeze \
-     dark: a 1 px #23262a line, K278); the side bar is one Tab stop walked by Up, Down, Home and End, and has no \
-     ring where sidebar.container states none. The panel draws the side bar's fill and line; \
-     it is not resizable, so the line keeps its colour under the pointer",
+     dark: a 1 px #23262a line, K278); where the theme states sidebar.interaction the side bar is \
+     one Tab stop walked by Up, Down, Home and End, which under GNOME's (GtkListBox) Down and Up at \
+     an end leave (GN-89.13); after a key the focus ring of sidebar.item goes round the current \
+     item and sidebar.container's round the side bar, none where the part states none. The panel \
+     draws the side bar's fill and line; it is not resizable, so the line keeps its colour under the pointer",
 );
 
 /// The side bar's width where the theme states no `sidebar.width`: egui's own of a new side panel
@@ -507,7 +522,9 @@ fn side_bar(
         // scrolled in its own view where the panel is shorter than its rows, which would grow
         // the `Resize`; the side bar draws the view's bar focused while it has the focus, as of
         // the last pass, and a press on the bar gives it the focus, as the Basic list's does
-        let shown = bar.view(egui::ScrollArea::vertical()).show(ui);
+        let rows = bar.view(egui::ScrollArea::vertical());
+        // that view nested in the page's (`demo::nested_scroll_in`)
+        let shown = demo::nested_scroll_in(ui, |ui| rows.show(ui), |shown| shown.response.rect);
         if let Some(chosen) = shown.chosen {
             state.sidebar_page = chosen;
         }
@@ -530,16 +547,27 @@ fn drag_and_drop(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
     ui.horizontal_top(|ui| {
         for (column, items) in state.dnd_columns.iter().enumerate() {
             demo::contained(reg, ui, "ui.dnd_drop_zone", |ui, reg| {
-                let (zone, payload) =
-                    ui.dnd_drop_zone::<&'static str, ()>(egui::Frame::default(), |ui| {
-                        ui.set_min_size(ui.spacing().interact_size);
-                        for item in items {
-                            let id = egui::Id::unique(("containers/dnd", *item));
-                            demo::base(reg, ui, "ui.dnd_drag_source", |ui| {
-                                ui.dnd_drag_source(id, *item, |ui| ui.label(*item)).response
-                            });
+                let around = ui.style().clone();
+                let (zone, payload) = ui
+                    .scope(|ui| {
+                        if let Some(r) = ThemeAtlas::from_ctx(ui.ctx())
+                            .and_then(|a| a.resolved(ui.ctx()).cloned())
+                        {
+                            let scheme = ui.ctx().theme();
+                            let _ = native_theme_egui::drop_zone(&r, scheme, ui.visuals_mut());
                         }
-                    });
+                        ui.dnd_drop_zone::<&'static str, ()>(egui::Frame::default(), |ui| {
+                            ui.set_style(around);
+                            ui.set_min_size(ui.spacing().interact_size);
+                            for item in items {
+                                let id = egui::Id::unique(("containers/dnd", *item));
+                                demo::base(reg, ui, "ui.dnd_drag_source", |ui| {
+                                    ui.dnd_drag_source(id, *item, |ui| ui.label(*item)).response
+                                });
+                            }
+                        })
+                    })
+                    .inner;
                 if let Some(item) = payload {
                     dropped = Some((column, *item));
                 }
@@ -548,12 +576,24 @@ fn drag_and_drop(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
         }
     });
     if let Some((column, item)) = dropped {
-        for items in &mut state.dnd_columns {
-            items.retain(|i| *i != item);
-        }
-        if let Some(items) = state.dnd_columns.get_mut(column) {
-            items.push(item);
-        }
+        drop_item(&mut state.dnd_columns, column, item);
+    }
+}
+
+/// Moves `item` to the end of `column`; dropped on the column it is in, as a click on it is, it
+/// stays where it is.
+pub(crate) fn drop_item(columns: &mut [Vec<&'static str>; 2], column: usize, item: &'static str) {
+    if columns
+        .get(column)
+        .is_none_or(|items| items.contains(&item))
+    {
+        return;
+    }
+    for items in columns.iter_mut() {
+        items.retain(|i| *i != item);
+    }
+    if let Some(items) = columns.get_mut(column) {
+        items.push(item);
     }
 }
 
@@ -561,21 +601,24 @@ fn drag_and_drop(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
 fn layouts(reg: &mut Registry, ui: &mut egui::Ui) {
     demo::base(reg, ui, "ui.add", |ui| ui.add(egui::Label::new("ui.add")));
     let size = ui.spacing().interact_size;
-    demo::base(reg, ui, "ui.add_sized", |ui| {
-        ui.add_sized(size, egui::Label::new("ui.add_sized"))
-    });
-    // A room as wide as the label, at least the interact size: in a narrower one the label
-    // wraps and its second line runs into the next.
-    let room = |ui: &mut egui::Ui, text: &str| {
+    // As wide as the label, at least the interact size: in a narrower room the label breaks
+    // inside its words and its second line runs into the next.
+    let wide = |ui: &egui::Ui, text: &str| {
         let galley = egui::WidgetText::from(text).into_galley(
             ui,
             Some(egui::TextWrapMode::Extend),
             f32::INFINITY,
             egui::TextStyle::Body,
         );
-        let wide = egui::vec2(size.x.max(galley.size().x), size.y);
+        egui::vec2(size.x.max(galley.size().x.ceil()), size.y)
+    };
+    let room = |ui: &mut egui::Ui, text: &str| {
+        let wide = wide(ui, text);
         ui.allocate_exact_size(wide, egui::Sense::hover()).0
     };
+    demo::base(reg, ui, "ui.add_sized", |ui| {
+        ui.add_sized(wide(ui, "ui.add_sized"), egui::Label::new("ui.add_sized"))
+    });
     let rect = room(ui, "ui.place");
     demo::base(reg, ui, "ui.place", |ui| {
         ui.place(rect, egui::Label::new("ui.place"))

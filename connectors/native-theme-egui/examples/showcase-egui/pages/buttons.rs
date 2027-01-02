@@ -203,6 +203,29 @@ pub(crate) fn show(
         },
     );
 
+    // egui's own buttons in the two scopes, each with its own flag for the chosen one.
+    caption(
+        reg,
+        ui,
+        "Disabled tabs (Role::Tab) and a disabled tool button that is on (Role::Toolbar)",
+    );
+    ui.horizontal_wrapped(|ui| {
+        let off = RoleVariant::Disabled;
+        for (on, label) in [(false, "Disabled tab"), (true, "Disabled tab, chosen")] {
+            demo::scoped(reg, ui, Role::Tab, off, "tab (disabled)", |ui| {
+                ui.add_enabled(false, Button::new(label).selected(on))
+            });
+        }
+        demo::scoped(
+            reg,
+            ui,
+            Role::Toolbar,
+            RoleVariant::SelectedDisabled,
+            "tool button (disabled, on)",
+            |ui| ui.add_enabled(false, Button::new("Disabled, on").selected(true)),
+        );
+    });
+
     caption(reg, ui, "Selectable (the base style)");
     ui.horizontal_wrapped(|ui| {
         let selected = state.selectable == 0;
@@ -252,11 +275,9 @@ pub(crate) fn show(
         demo::widget(reg, ui, Role::Switch, normal, "switch (off)", |ui| {
             ui.add(Switch::new(&mut false).label("Off"))
         });
-        super::basic::note_switch(reg, r);
         demo::widget(reg, ui, Role::Switch, normal, "switch", |ui| {
             ui.add(Switch::new(&mut state.switch).label("Switch"))
         });
-        super::basic::note_switch(reg, r);
         demo::widget(
             reg,
             ui,
@@ -265,6 +286,5 @@ pub(crate) fn show(
             "switch (disabled)",
             |ui| ui.add(Switch::new(&mut true).label("Disabled").enabled(false)),
         );
-        super::basic::note_switch(reg, r);
     });
 }

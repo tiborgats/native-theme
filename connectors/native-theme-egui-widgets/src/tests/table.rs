@@ -6,8 +6,11 @@ use crate::reads;
 use crate::table::{self as tables, Rows, Sort, Table};
 use egui_extras::Column;
 use native_theme_egui::native_theme::{
-    ListKind, ListQuery, ListVariant, PartStyle, WidgetState as S,
+    ListInteraction, ListKind, ListQuery, ListVariant, PartStyle, WidgetState as S,
 };
+
+mod filled;
+mod header_layers;
 
 /// A part of a table in `state`, of an `alternate` row or not.
 fn q(state: S, alternate: bool) -> ListQuery {
@@ -167,7 +170,8 @@ fn a_table_holds_the_focus_while_a_row_of_it_does() -> TestResult {
     Ok(())
 }
 
-/// A selected row's fill and text, over every preset, light and dark: where the theme states no
+/// A selected row's fill and text, over every preset and ios-13 with a fill of its own for an
+/// unfocused view's (no preset without `list.interaction` states one), light and dark: where the theme states no
 /// `list.interaction` a click gives the table no focus, so the row is a focused view's before and
 /// after one, and `UNFOCUSED_VIEW`'s while another widget has the focus, in an inactive window
 /// and where the application says the view has not the focus ([`Table::focused`]); where it
@@ -183,7 +187,13 @@ fn a_selected_row_is_unfocused_only_where_egui_knows_the_focus_elsewhere() -> Te
         Told,
     }
     let (mut wrong, mut told_apart) = (Vec::new(), 0);
-    for &preset in Preset::ALL {
+    let apart = "[[widgets.list.rules]]\nstates = [\"selected\", \"unfocused_view\"]\n\
+                 highlight.fill = \"#00c000\"\n";
+    let themes = Preset::ALL
+        .iter()
+        .map(|&preset| (preset.as_str(), NtTheme::preset(preset)))
+        .chain([("ios-13, apart", patched_theme(Preset::Ios13, apart))]);
+    for (name, theme) in themes {
         for scheme in [egui::Theme::Light, egui::Theme::Dark] {
             for case in [
                 Case::Rest,
@@ -192,7 +202,7 @@ fn a_selected_row_is_unfocused_only_where_egui_knows_the_focus_elsewhere() -> Te
                 Case::Inactive,
                 Case::Told,
             ] {
-                let ctx = installed_still(&NtTheme::preset(preset));
+                let ctx = installed_still(&theme);
                 ctx.set_theme(scheme);
                 let shown = |mut input: egui::RawInput| {
                     input.focused = case != Case::Inactive;
@@ -236,7 +246,7 @@ fn a_selected_row_is_unfocused_only_where_egui_knows_the_focus_elsewhere() -> Te
                 let (focused, left) = (asked(S::SELECTED), asked(S::SELECTED | S::UNFOCUSED_VIEW));
                 told_apart += usize::from(focused != left && r.list.interaction.is_none());
                 let (fill, ink) = if lit { focused } else { left };
-                let at = format!("{preset:?} {scheme:?} {case:?}");
+                let at = format!("{name} {scheme:?} {case:?}");
                 // the fills over the row's middle, a theme's inset or a rounding to device pixels
                 // aside
                 let fills: Vec<egui::Color32> = rects(&out)
@@ -599,6 +609,77 @@ fn the_rows_and_the_header_are_the_stated_heights() -> TestResult {
     Ok(())
 }
 
+/// Rows lettered in the theme's own line stand edge to edge at 1, 1.25 and 2, and a stated height
+/// is kept (windows-11's 40). Were a row as high as adwaita's line box alone, 17.73, its galley,
+/// 18 high, would run over it and the next row would start 0.27 below its edge.
+#[test]
+fn the_rows_stand_edge_to_edge_at_every_scale() -> TestResult {
+    let mut lines = 0;
+    for preset in [
+        Preset::Adwaita,
+        Preset::Windows11,
+        Preset::KdeBreeze,
+        Preset::Material3,
+    ] {
+        let theme = NtTheme::preset(preset);
+        let r = light(&theme);
+        let label = r.list.item_label(q(S::NONE, false));
+        let line = if label
+            .stated
+            .contains(native_theme_egui::native_theme::TextStated::LINE_HEIGHT)
+        {
+            label.line_height
+        } else {
+            label.size_px * r.typography.line_height_multiplier
+        };
+        lines += usize::from(line.fract() != 0.0);
+        let stated = r.list.row(q(S::NONE, false)).min_size[1];
+        for ppp in [1.0, 1.25, 2.0] {
+            let ctx = installed(&theme);
+            ctx.set_pixels_per_point(ppp);
+            let mut rows: Vec<egui::Rect> = Vec::new();
+            let mut rule = 0.0;
+            for _ in 0..3 {
+                rows.clear();
+                let _ = pass(&ctx, idle(), |ui| {
+                    Table::new(ui).show(|builder, look| {
+                        builder.column(Column::exact(80.0)).body(|mut body| {
+                            rule = body.ui_mut().visuals().table.row_stroke.width;
+                            let drawn = look.body(&mut body);
+                            body.rows(look.row_height(), 4, |row| {
+                                let response = drawn.row(row, false, |row| {
+                                    row.col(|ui| {
+                                        let words = egui::RichText::new("row");
+                                        ui.label(words.line_height(Some(line)));
+                                    });
+                                });
+                                rows.push(response.rect);
+                            });
+                        });
+                    });
+                });
+            }
+            assert_eq!(rows.len(), 4, "{preset:?} at {ppp}");
+            for pair in rows.windows(2) {
+                let (bottom, top) = (pair[0].bottom(), pair[1].top());
+                assert!(
+                    (top - bottom - rule).abs() < 1e-3,
+                    "{preset:?} at {ppp}: a row ends at {bottom}, the next begins at {top}, the line {rule}"
+                );
+                if let Some(stated) = stated {
+                    let high = top - pair[0].top();
+                    assert!(
+                        (high - stated).abs() < 1e-3,
+                        "{preset:?} at {ppp}: {high}, stated {stated}"
+                    );
+                }
+            }
+        }
+    }
+    assert!(lines > 0, "the case this covers: a line of no whole height");
+    Ok(())
+}
+
 /// A header the theme states neither a height nor a padding for is a row, as in 0.8.2: windows-11
 /// states a row's 40 alone, and the title's cell is as high as a row's.
 #[test]
@@ -612,6 +693,53 @@ fn a_header_without_a_height_is_a_row() -> TestResult {
     // the header holds the line under it, a separator's where the theme states nothing of a grid
     let line = light(&theme).separator.thickness;
     assert_eq!(title + line, row, "the header");
+    Ok(())
+}
+
+/// A header without a stated height is as high as its own font's line, smaller or larger than the
+/// body's (ios-13 with the titles at 9 and at 40), with the cells' margin above and below it.
+#[test]
+fn a_header_without_a_height_is_its_own_fonts_line() -> TestResult {
+    use egui::emath::GuiRounding as _;
+    use native_theme_egui::native_theme::{ListRule, TextPatch, ThemePatch};
+    for size in [9.0, 40.0] {
+        let theme = NtTheme::preset(Preset::Ios13).with_patch(
+            ThemePatch::new().list(
+                ListRule::new()
+                    .variant(ListVariant::Table)
+                    .header_label(TextPatch::new().size_px(size)),
+            ),
+        );
+        let r = light(&theme);
+        let header = r.list.header(q(S::NONE, false));
+        assert_eq!(header.min_size[1], None, "ios-13 states no header height");
+        let [top, _, bottom, _] = native_theme_egui::padding_of(&header);
+        assert_eq!((top, bottom), (None, None), "nor a padding");
+        let ctx = installed(&theme);
+        let (_, d) = drawn_at(&ctx, idle(), true, None);
+        let mut margin = egui::Margin::ZERO;
+        let _ = pass(&ctx, idle(), |ui| {
+            ui.native_scope(Role::List, RoleVariant::Normal, |ui| {
+                margin = ui.visuals().table.cell_margin;
+            });
+        });
+        let title = d.titles.first().ok_or("a title")?.rect.height();
+        let atlas = ThemeAtlas::from_ctx(&ctx).ok_or("no atlas")?;
+        let font = atlas
+            .list_header_font(egui::Theme::Light)
+            .map_err(|e| e.to_string())?;
+        assert_eq!(font.size, size);
+        let row = ctx.fonts_mut(|f| f.row_height(&font));
+        let line = (size * r.typography.line_height_multiplier)
+            .max(row)
+            .round_to_pixels(ctx.pixels_per_point())
+            .round_ui();
+        let want = margin.sum().y + line;
+        assert!(
+            (title - want).abs() < 0.01,
+            "titles at {size}: {title} high, not {want}"
+        );
+    }
     Ok(())
 }
 
@@ -753,7 +881,7 @@ fn fills_under(out: &egui::FullOutput, at: egui::Pos2) -> Vec<egui::Color32> {
 }
 
 /// Over every preset, light and dark, the pointer lights what a click selects, the whole row,
-/// hovered and held; where the theme states `list.interaction` (kde-breeze) the cell under it
+/// hovered and held; where `list.interaction` is Qt's item view (kde-breeze) the cell under it
 /// alone, held too (kde-more.md K217, K275 (1), K478), the application selecting nothing here.
 #[test]
 fn the_pointer_lights_a_row_or_the_cell_as_the_theme_says() -> TestResult {
@@ -764,11 +892,12 @@ fn the_pointer_lights_a_row_or_the_cell_as_the_theme_says() -> TestResult {
             ctx.set_theme(scheme);
             let atlas = ThemeAtlas::from_ctx(&ctx).ok_or("no atlas")?;
             let r = atlas.resolved(&ctx).ok_or("no theme")?;
-            let cell_rule = r.list.interaction.is_some();
+            let cell_rule = r.list.interaction == Some(ListInteraction::QtItemView);
             let (rest, d) = drawn_at(&ctx, idle(), true, None);
             let row = d.rows.get(1).ok_or("row 1")?.rect;
-            let spots =
-                [row.left() + 20.0, row.right() - 6.0].map(|x| egui::pos2(x, row.bottom() - 3.0));
+            // inside the highlight, which macOS insets in the row
+            let end = row.right() - r.list.highlight(q(S::NONE, false)).margin.right;
+            let spots = [row.left() + 20.0, end - 6.0].map(|x| egui::pos2(x, row.bottom() - 3.0));
             let [first, _] = spots;
             let hover = egui::RawInput {
                 events: vec![egui::Event::PointerMoved(first)],
@@ -2089,6 +2218,31 @@ fn a_sorted_title_has_an_arrow_under_every_theme() -> TestResult {
                             )),
                             _ => None,
                         },
+                        // the ground drawn over the frame's rounded corner, which the title is the
+                        // frame's line away from
+                        egui::Shape::Mesh(m)
+                            if m.vertices
+                                .iter()
+                                .any(|v| v.pos.x <= title.left() && v.pos.y <= title.top()) =>
+                        {
+                            None
+                        }
+                        // `marks.arrow`, its tip above or below the middle of its box
+                        egui::Shape::Mesh(m) if title.contains(m.calc_bounds().center()) => {
+                            let place = m.calc_bounds();
+                            let tip = m.vertices.iter().map(|v| v.pos);
+                            let tip = tip.min_by(|a, b| {
+                                let off = |p: &egui::Pos2| (p.x - place.center().x).abs();
+                                off(a).total_cmp(&off(b))
+                            })?;
+                            Some((
+                                tip.y < place.center().y,
+                                m.vertices.iter().any(|v| v.color == ink),
+                                place.left() >= words.right() - 0.5
+                                    && place.right() <= title.right() + 0.5
+                                    && place.width() <= size,
+                            ))
+                        }
                         _ => None,
                     })
                     .collect();
@@ -6476,8 +6630,7 @@ const LONG_TITLE: &str = "Modified date";
 /// Probe Q56's labels and each one's width in the bold copy of the header's font, Noto Sans
 /// 10 pt, as Qt gave it (`QFontMetrics(bold).size(0, text).width()`, offscreen Qt 6.12.1, the
 /// same at 1 and 0.75; `kde-measure/q56/out_q56_hint_h_light_x1_run1.txt`, K1117): 33 of its 34,
-/// the Hebrew "שם הקובץ" (62) aside, which the crate measures 57 in Noto Sans Bold; why is not
-/// settled (the face Qt took for its letters was not read).
+/// the Hebrew "שם הקובץ" aside, which has faces of its own ([`Q79_BOLD_SIZES`]).
 const Q56_BOLD_SIZES: [(&str, f32); 33] = [
     ("", 0.0),
     ("A", 9.0),
@@ -6514,6 +6667,23 @@ const Q56_BOLD_SIZES: [(&str, f32); 33] = [
     ("Two\nlines", 31.0),
 ];
 
+/// Probe Q79's labels with Hebrew letters and each one's width in the bold copy of the header's
+/// font, Noto Sans 10 pt, as Qt gave it (kde-more.md K1280): the letters in DejaVu Sans Bold,
+/// which Noto Sans fell back to there, the spaces, brackets and Latin words in Noto Sans Bold;
+/// the empty one first, as the others are measured over it.
+const Q79_BOLD_SIZES: [(&str, f32); 10] = [
+    ("", 0.0),
+    ("שם הקובץ", 62.0),
+    ("שם", 19.0),
+    ("גודל", 26.0),
+    ("תאריך שינוי", 69.0),
+    ("סוג", 20.0),
+    ("בעלים", 38.0),
+    ("הרשאות", 50.0),
+    ("גודל (KB)", 56.0),
+    ("File קובץ", 57.0),
+];
+
 /// kde-more.md K1117 (probe Q56): a section sized to its contents measures its label by
 /// `QFontMetrics(bold).size(0, text).width()`, its widest line's, which is not the ceiling of the
 /// bold advance for "Path to the file on disk" (146.09, `size` 148) or a two-line label. Under
@@ -6523,19 +6693,67 @@ const Q56_BOLD_SIZES: [(&str, f32); 33] = [
 #[cfg(feature = "system-fonts")]
 #[test]
 fn a_sections_label_is_qts_size_of_its_widest_line_in_the_bold_face() -> TestResult {
-    use native_theme_egui::fonts::{FontBytes, FontPlan};
+    match noto_sans("K1117") {
+        Some(faces) => sections_are_qts(&Q56_BOLD_SIZES, faces, None),
+        None => Ok(()),
+    }
+}
+
+/// kde-more.md K1280 (probe Q79): a title with Hebrew letters is measured in the faces that draw
+/// it: over Noto Sans with DejaVu Sans Bold to fall back to, each letter in the one and the rest
+/// in the other, every title of Q79's ([`Q79_BOLD_SIZES`]) is Qt's width over the empty one's.
+/// Measured in the header's own face, which has no such letter, "שם הקובץ" was 57 and its column
+/// 5 px narrower than Qt's. Skipped where the system has no Noto Sans or no DejaVu Sans Bold;
+/// `hebrew_title` holds the rule in faces of its own.
+#[cfg(feature = "system-fonts")]
+#[test]
+fn a_hebrew_sections_label_is_measured_in_the_faces_that_draw_it() -> TestResult {
+    use native_theme_egui::native_theme::{FontStyle, fonts::system_face};
+    let fallback = system_face("DejaVu Sans", 700, FontStyle::Normal);
+    let Some(fallback) = fallback.filter(|face| face.index == 0 && face.weight == 700) else {
+        println!("K1280 replay skipped: no DejaVu Sans Bold");
+        return Ok(());
+    };
+    let Some(faces) = noto_sans("K1280") else {
+        return Ok(());
+    };
+    let mut base = egui::FontDefinitions::empty();
+    let data = egui::FontData::from_owned(fallback.data.to_vec());
+    base.font_data.insert("fallback".to_owned(), data.into());
+    for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+        base.families.insert(family, vec!["fallback".to_owned()]);
+    }
+    sections_are_qts(&Q79_BOLD_SIZES, faces, Some(base))
+}
+
+/// The system's Noto Sans Regular and Bold, for the replay of the fact row `row`; `None`, said in
+/// the test's output, where it has not both, each in a file of its own.
+#[cfg(feature = "system-fonts")]
+fn noto_sans(row: &str) -> Option<[std::sync::Arc<[u8]>; 2]> {
     use native_theme_egui::native_theme::{FontStyle, fonts::system_face};
     let (Some(regular), Some(bold)) = (
         system_face("Noto Sans", 400, FontStyle::Normal),
         system_face("Noto Sans", 700, FontStyle::Normal),
     ) else {
-        println!("K1117 replay skipped: no Noto Sans Regular or Bold");
-        return Ok(());
+        println!("{row} replay skipped: no Noto Sans Regular or Bold");
+        return None;
     };
     if regular.index != 0 || bold.index != 0 || bold.weight != 700 {
-        println!("K1117 replay skipped: Noto Sans is not one face a file at weight 700");
-        return Ok(());
+        println!("{row} replay skipped: Noto Sans is not one face a file at weight 700");
+        return None;
     }
+    Some([regular.data, bold.data])
+}
+
+/// That every label of `sizes`, the empty one first, makes its title as much wider than the
+/// empty one's as it says, under kde-breeze at 10 pt with the faces `regular` and `bold` as the
+/// header's over the fonts `base` (egui's own where `None`), at 1 and 0.75.
+pub(super) fn sections_are_qts(
+    sizes: &[(&str, f32)],
+    [regular, bold]: [std::sync::Arc<[u8]>; 2],
+    base: Option<egui::FontDefinitions>,
+) -> TestResult {
+    use native_theme_egui::fonts::{FontBytes, FontPlan};
     let theme = rows::breeze(10.0).with_transform(|r| r.list.header_min_section_size = None);
     let [light, light_inactive, dark, dark_inactive] = [
         ThemeContext::light(),
@@ -6557,14 +6775,18 @@ fn a_sections_label_is_qts_size_of_its_widest_line_in_the_bold_face() -> TestRes
             &rest.family,
             rest.weight,
             rest.style,
-            FontBytes::Shared(regular.data),
+            FontBytes::Shared(regular),
         )
         .face(
             &selected.family,
             selected.weight,
             selected.style,
-            FontBytes::Shared(bold.data),
+            FontBytes::Shared(bold),
         );
+    let plan = match base {
+        Some(base) => plan.with_base(base),
+        None => plan,
+    };
     let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive)
         .fonts(plan)
         .build()
@@ -6577,7 +6799,7 @@ fn a_sections_label_is_qts_size_of_its_widest_line_in_the_bold_face() -> TestRes
             widths.clear();
             let _ = pass(&ctx, at(time), |ui| {
                 Table::new(ui).show(|builder, look| {
-                    for (label, _) in Q56_BOLD_SIZES {
+                    for (label, _) in sizes {
                         widths.push(look.title_width(label, None));
                     }
                     builder
@@ -6588,7 +6810,7 @@ fn a_sections_label_is_qts_size_of_its_widest_line_in_the_bold_face() -> TestRes
             });
         }
         let empty = widths.first().copied().ok_or("no width")?;
-        for ((label, qt), width) in Q56_BOLD_SIZES.iter().zip(&widths) {
+        for ((label, qt), width) in sizes.iter().zip(&widths) {
             assert!(
                 (width - empty - qt).abs() < 0.001,
                 "{label:?} at {ppp}: {} over the empty title, Qt's {qt}",

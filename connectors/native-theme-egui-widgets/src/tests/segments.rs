@@ -6,7 +6,9 @@ use super::motion::{Scene, near};
 use super::*;
 
 use native_theme_egui::Blend as _;
-use native_theme_egui::native_theme::{Direction, GroupPosition, StyleQuery, WidgetState as S};
+use native_theme_egui::native_theme::{
+    ButtonInteraction, Direction, GroupPosition, StyleQuery, WidgetState as S,
+};
 
 const THREE: [&str; 3] = ["Day", "Week", "A"];
 
@@ -366,8 +368,8 @@ fn the_first_focus_stop_is_the_right_most_from_right_to_left() -> TestResult {
             }
         }
         let (_, control) = response(&ctx, down, &mut add);
-        // at the release under kde-breeze's `button.interaction`, at the press under egui's own
-        let qt = light(&theme).button.interaction.is_some();
+        // at the release under kde-breeze's `button.interaction`, at the press under adwaita's
+        let qt = light(&theme).button.interaction == Some(ButtonInteraction::QAbstractButton);
         assert_eq!(
             [at_press.changed(), control.changed()],
             [!qt, qt],
@@ -475,7 +477,7 @@ fn a_disabled_control_asks_every_part_with_disabled() -> TestResult {
 }
 
 /// The same of a control in one frame: the track, the dividers, the segments and the labels of
-/// a disabled one take what a rule for `DISABLED` states.
+/// a disabled one take what a rule for `DISABLED` states. Material-3's is one frame.
 #[test]
 fn a_disabled_framed_control_asks_every_part_with_disabled() -> TestResult {
     let patch = "[widgets.segmented_control]\ndisabled_opacity = 1.0\n\
@@ -484,7 +486,7 @@ fn a_disabled_framed_control_asks_every_part_with_disabled() -> TestResult {
                  label.color = \"#404040\"\n\
                  [[widgets.segmented_control.rules]]\nstates = [\"disabled\", \"selected\"]\n\
                  segment.fill = \"#505050\"\nlabel.color = \"#606060\"\n";
-    let ctx = installed(&patched_theme(Preset::Adwaita, patch));
+    let ctx = installed(&patched_theme(Preset::Material3, patch));
     let add = |enabled| {
         move |ui: &mut egui::Ui| {
             ui.add_enabled(enabled, SegmentedControl::new(&mut 0, ["Day", "Week"]))
@@ -516,47 +518,78 @@ fn a_disabled_framed_control_asks_every_part_with_disabled() -> TestResult {
     Ok(())
 }
 
-/// A disabled control in one frame fades the fill a rule for `DISABLED` states for its segments
-/// over the track, and each label over its segment, as it fades the rest: none of it stands at
-/// full strength.
+/// A disabled control in one frame draws the fills and the labels a rule for `DISABLED` states as
+/// stated, selected and not, and fades a label without a colour of its own over its segment: each
+/// part is dimmed once.
 #[test]
-fn a_disabled_framed_control_fades_its_unselected_segments() -> TestResult {
+fn a_disabled_framed_control_fades_no_colour_of_its_own() -> TestResult {
+    let fills = "[widgets.segmented_control]\ndisabled_opacity = 0.5\n\
+                 [[widgets.segmented_control.rules]]\nstates = [\"disabled\"]\n\
+                 track.fill = \"#101010\"\nsegment.fill = \"#c0303080\"\n\
+                 [[widgets.segmented_control.rules]]\nstates = [\"disabled\", \"selected\"]\n\
+                 segment.fill = \"#3030c080\"\n";
+    let labels = "[[widgets.segmented_control.rules]]\nstates = [\"disabled\"]\n\
+                  label.color = \"#40c04080\"\n\
+                  [[widgets.segmented_control.rules]]\nstates = [\"disabled\", \"selected\"]\n\
+                  label.color = \"#c0c04080\"\n";
+    for (patch, stated) in [(fills.to_owned(), false), ([fills, labels].concat(), true)] {
+        let theme = patched_theme(Preset::Material3, &patch);
+        let r = light(&theme);
+        let ctx = installed(&theme);
+        let (out, control) = response(&ctx, at(0.0), |ui| {
+            ui.add_enabled(false, SegmentedControl::new(&mut 0, ["Day", "Week"]))
+        });
+        let parts = Parts::of(&control).ok_or("no parts")?;
+        let track = egui::Color32::from_gray(0x10);
+        let off = S::DISABLED;
+        for (i, (text, state)) in [("Day", off | S::SELECTED), ("Week", off)]
+            .into_iter()
+            .enumerate()
+        {
+            let part = r.segmented_control.segment(state);
+            let segment = native_theme_egui::fill_of(&part, "segment")
+                .map_err(|e| format!("{e:?}"))?
+                .ok_or("no fill")?;
+            let label = native_theme_egui::text_color_of(&r.segmented_control.label(state))
+                .ok_or("no label colour")?;
+            let rect = parts
+                .get(&format!("segment_{i}"))
+                .ok_or("no such segment")?;
+            let shown = rects(&out)
+                .into_iter()
+                .find(|s| s.rect == rect)
+                .map(|s| s.fill);
+            assert_eq!(shown, Some(segment), "{text}'s fill");
+            let under = track.blend(segment);
+            let want = match stated {
+                true => label,
+                false => crate::fade::faded(under, under.blend(label), 0.5),
+            };
+            let letters = painted_text(&out, text)?.fallback_color;
+            assert_eq!(letters, want, "{text}'s label, stated: {stated}");
+        }
+    }
+    Ok(())
+}
+
+/// A disabled control whose segments have a line each fades by its opacity the track and the
+/// segments a theme states no disabled colour for, and no label it states one for.
+#[test]
+fn a_disabled_control_of_boxes_fades_no_label_of_its_own() -> TestResult {
     let patch = "[widgets.segmented_control]\ndisabled_opacity = 0.5\n\
                  [[widgets.segmented_control.rules]]\nstates = [\"disabled\"]\n\
-                 track.fill = \"#101010\"\nsegment.fill = \"#c0303080\"\nlabel.color = \"#40c04080\"\n\
+                 label.color = \"#40c040\"\n\
                  [[widgets.segmented_control.rules]]\nstates = [\"disabled\", \"selected\"]\n\
-                 segment.fill = \"#3030c080\"\nlabel.color = \"#c0c04080\"\n";
-    let theme = patched_theme(Preset::Adwaita, patch);
-    let r = light(&theme);
+                 label.color = \"#c0c040\"\n";
+    let theme = patched_theme(Preset::KdeBreeze, patch);
     let ctx = installed(&theme);
-    let ground = crate::reads::window_background(&r).ok_or("no window background")?;
-    let (out, control) = response(&ctx, at(0.0), |ui| {
-        ui.add_enabled(false, SegmentedControl::new(&mut 0, ["Day", "Week"]))
+    let (out, _) = response(&ctx, at(0.0), |ui| {
+        ui.add_enabled(false, SegmentedControl::new(&mut 0, THREE))
     });
-    let parts = Parts::of(&control).ok_or("no parts")?;
-    let track = egui::Color32::from_gray(0x10);
-    let off = S::DISABLED;
-    for (i, (text, state)) in [("Day", off | S::SELECTED), ("Week", off)]
-        .into_iter()
-        .enumerate()
-    {
-        let segment = native_theme_egui::fill_of(&r.segmented_control.segment(state), "segment")
-            .map_err(|e| format!("{e:?}"))?
-            .ok_or("no fill")?;
-        let label = native_theme_egui::text_color_of(&r.segmented_control.label(state))
-            .ok_or("no label colour")?;
-        let own = track.blend(segment);
-        let faded = |colour| crate::fade::faded(ground, colour, 0.5);
-        let rect = parts
-            .get(&format!("segment_{i}"))
-            .ok_or("no such segment")?;
-        let shown = rects(&out)
-            .into_iter()
-            .find(|s| s.rect == rect)
-            .map(|s| s.fill);
-        assert_eq!(shown, Some(faded(own)), "{text}'s fill");
+    let (chosen, other) = ([0xc0, 0xc0, 0x40], [0x40, 0xc0, 0x40]);
+    for (text, [r, g, b]) in THREE.into_iter().zip([chosen, other, other]) {
         let letters = painted_text(&out, text)?.fallback_color;
-        assert_eq!(letters, faded(own.blend(label)), "{text}'s label");
+        assert_eq!(letters, egui::Color32::from_rgb(r, g, b), "{text}'s label");
     }
     Ok(())
 }
@@ -683,28 +716,49 @@ fn one_segment_is_single_and_takes_what_is_stated() -> TestResult {
     Ok(())
 }
 
-/// Where the theme states no space between two segments the control is one frame round them
-/// all; kde-breeze alone states it.
+/// Where the theme states no space between two segments, or not each one's padding all round, as
+/// macOS' presets, whose space is 0 (macos.md E30), the control is one frame round them all with
+/// the theme's line between two that are not chosen. Were the line left out wherever a space is
+/// stated, macOS' would have none.
 #[test]
 fn other_presets_keep_one_frame() -> TestResult {
-    let mut framed = 0;
+    let (mut framed, mut spaced) = (0, 0);
     for preset in Preset::ALL {
         let theme = NtTheme::preset(*preset);
-        let gap = light(&theme).segmented_control.segment_gap;
-        assert_eq!(gap.is_some(), *preset == Preset::KdeBreeze, "{preset:?}");
-        if gap.is_some() {
+        let r = light(&theme);
+        let sc = &r.segmented_control;
+        let sides = native_theme_egui::padding_of(&sc.segment(S::NONE));
+        let boxed = sc.segment_gap.is_some() && sides.iter().all(Option::is_some);
+        let stated = crate::segmented_control::boxes::stated(&r);
+        assert_eq!(stated, boxed, "{preset:?}");
+        if boxed {
             continue;
         }
         framed += 1;
+        spaced += i32::from(sc.segment_gap.is_some());
         let ctx = installed(&theme);
         let add = |ui: &mut egui::Ui| ui.add(SegmentedControl::new(&mut 0, THREE));
         let (out, control) = response(&ctx, at(0.0), add);
-        let frame = rects(&out).iter().any(|s| s.rect == control.rect);
+        let whole = on_pixels(control.rect);
+        let frame = rects(&out).iter().any(|s| on_pixels(s.rect) == whole);
         assert!(frame, "{preset:?}: no frame round the segments");
         let parts = Parts::of(&control).ok_or("no parts")?;
         assert!(parts.get("divider_0").is_some(), "{preset:?}");
+        let (second, third) = (parts.get("segment_1"), parts.get("segment_2"));
+        let (second, third) = second.zip(third).ok_or("no third segment")?;
+        if let Some(gap) = sc.segment_gap {
+            let apart = third.left() - second.right();
+            assert!((apart - gap).abs() < 0.1, "{preset:?}: {apart} apart");
+        }
+        let middle = 0.5 * (second.right() + third.left());
+        let line = rects(&out).into_iter().any(|s| {
+            s.fill != egui::Color32::TRANSPARENT
+                && (s.rect.width() - sc.separator_width).abs() < 0.1
+                && (s.rect.center().x - middle).abs() < 0.6
+        });
+        assert!(line, "{preset:?}: no line at {middle}");
     }
-    assert!(framed > 0);
+    assert!(framed > spaced && spaced > 0, "{framed}, {spaced}");
     Ok(())
 }
 

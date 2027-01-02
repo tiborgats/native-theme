@@ -89,7 +89,8 @@ fn the_busy_bars_uv_at_0_a_quarter_and_a_whole_period() -> TestResult {
 
 /// Over every preset that states no stripes, light and dark, moving and still, the busy bar shows
 /// a fill as wide as itself, square corners too (material-3), where egui's own at 0 is only its
-/// two rounded ends, of a square bar nothing.
+/// two rounded ends, of a square bar nothing. A fill that moves as the theme states is a piece of
+/// the bar (`indeterminate_motion`'s tests).
 #[test]
 fn a_busy_bar_without_stripes_is_filled_whole() -> TestResult {
     let (mut square, mut wrong) = (Vec::new(), Vec::new());
@@ -101,7 +102,11 @@ fn a_busy_bar_without_stripes_is_filled_whole() -> TestResult {
                 ctx.set_theme(scheme);
                 let atlas = ThemeAtlas::from_ctx(&ctx).ok_or("no atlas")?;
                 let r = atlas.resolved(&ctx).ok_or("no theme")?;
-                if r.progress_bar.indeterminate_stripes.is_some() {
+                let moves = motion == MotionPreference::Full
+                    || r.progress_bar.indeterminate_ignores_motion == Some(true);
+                if r.progress_bar.indeterminate_stripes.is_some()
+                    || (moves && r.progress_bar.indeterminate_motion.is_some())
+                {
                     continue;
                 }
                 let track = r.progress_bar.track(WidgetState::NONE);

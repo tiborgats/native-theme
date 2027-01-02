@@ -18,24 +18,26 @@ use native_theme_egui::egui::containers::menu::{
 use native_theme_egui::native_theme::fonts::MnemonicLineHost;
 use native_theme_egui::native_theme::{
     Direction, IconStated, IconStyle, MarkShape, MenuCheckStyle, MenuInteraction, PartStated,
-    PartStyle, ResolvedTheme, TextStated, WholePixelCentring, WidgetState,
+    PartStyle, ResolvedTheme, StyleQuery, TextStated, WholePixelCentring, WidgetState,
 };
 use native_theme_egui::{
-    Note, Role, RoleVariant, ThemeAtlas, padding_of, register_popup, role_modifier,
-    stroke_color_over,
+    Note, Role, RoleVariant, ThemeAtlas, disabled_label, linger_popup, padding_of, register_popup,
+    role_modifier, stroke_color_over,
 };
 
 use crate::button::in_icon_square;
 use crate::fade::outer_fade;
 use crate::indicator::{Outline, line_inset, under_line};
 use crate::radio_button::EGUI_DOT_DIVISOR;
-use crate::{look, marks, reads, scope, text};
+use crate::{fade, keyboard, keys, look, marks, popups, reads, scope, text};
 
 mod current;
 pub(crate) mod mnemonic;
 mod scroll;
+mod title_place;
 
 use current::Bar;
+pub(crate) use current::{in_chain, is_row, is_view, kept_focus, view_behind};
 pub use mnemonic::{AltShortcut, ShortcutPress, alt_shortcut_press, alt_shortcuts};
 use mnemonic::{Keep, Marked};
 pub use scroll::scrolled;
@@ -127,12 +129,18 @@ impl<'a> Row<'a> {
 ///   every other item keeps its room, `menu.icon(q)`'s size where the theme states it, so the
 ///   labels start in one column; the menu keeps in its data that it has one, as it does for a
 ///   checkable item.
+/// - *Width:* where the theme states `menu.width_columns`, the menu's by its rule: the widest
+///   item, its label measured as Qt lays it, with the rooms of the menu's icons and indicators,
+///   and the widest shortcut of any item (kde-more.md K897 to K903); egui's otherwise, the widest
+///   row, as where a label or a shortcut cannot be measured or a row's contents are wider.
 /// - *A checkable item* ([`Item::checked`], [`Item::chosen`]): with `menu.check_style`
 ///   `Indicator` (or unstated) the whole box of `checkbox.indicator` with `marks.check`, or the
 ///   circle of `radio.indicator` and its `radio.dot`, asked with the item's own `HOVER`,
 ///   `PRESSED` and `DISABLED` and with `CHECKED` where checked, at once (Breeze's
 ///   `drawMenuItemControl` passes the item's flags and no animation); with `Mark`, `marks.check`
-///   alone, where checked. In every item of a menu that has a checkable one, the indicator
+///   alone, where checked, in `menu.check(q)`'s colour, where unstated in the item's text's, its
+///   size and pen `menu.check(q)`'s, where unstated `checkbox.checkmark(q)`'s;
+///   `menu.check_shape` in place of `marks.check` where stated. In every item of a menu that has a checkable one, the indicator
 ///   stands `menu.check_column[0]` from the item's leading edge and the icon and text move by
 ///   `menu.check_column[1]`: the menu keeps in its data whether its last pass had a checkable
 ///   item, as an item cannot see the later ones (a popup's first pass is its invisible sizing
@@ -146,8 +154,19 @@ impl<'a> Row<'a> {
 /// Where the theme states `menu.interaction` `QMenu`, Return on it clicks it and closes every
 /// menu of its chain, and Space does nothing, as a `QMenu`'s (K577; egui clicks on both and keeps
 /// the menu open), and the menu has one highlighted row the pointer and the keys share (K225);
-/// where it states none, its keys and focus are egui's. With no atlas installed it is egui's own:
-/// a `Button`, a `Checkbox` or a `RadioButton`.
+/// where it states none, its keys and focus are egui's. Under `GtkPopoverMenu` and `NsMenu` the
+/// menu has that one row too: GTK's opens at its first one (GN-27), moves it by Tab, Shift+Tab and
+/// Ctrl with Down or Up as by the arrows, keeps it for the keys without its highlight where the
+/// pointer leaves it, scrolls a menu longer than its window ([`scrolled`]) by Home, End and the
+/// page keys, and runs a row at the release of any button pressed on it (GN-89.15 to GN-89.20); in
+/// AppKit's Down and Up stay
+/// at an end and a letter goes to the first row that begins with it (F2I-11). Under
+/// `WinUiMenuFlyout` the pointer's highlight and the keys' focus are apart, a menu opens with the
+/// focus on its first row, and Enter and Space run a row at their release (windows.md E50 to E54).
+/// Under these three the open menu has the keyboard alone: a key the model does not read does
+/// nothing, only Ctrl or Cmd with a letter goes on; a row run by a key closes every menu, and the
+/// focus goes back to what had it. With no atlas installed it is egui's own: a `Button`, a
+/// `Checkbox` or a `RadioButton`.
 #[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
 pub struct Item<'a> {
     row: Row<'a>,
@@ -229,13 +248,28 @@ impl<'a> Item<'a> {
 
 impl egui::Widget for Item<'_> {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
-        let response = draw(ui, self.row, false, false);
+        let ctx = ui.ctx().clone();
+        keyboard::given(&ctx, || self.with_its_keys(ui))
+    }
+}
+
+impl Item<'_> {
+    /// Adds the item, its menu's keys in the input ([`keyboard::given`]).
+    fn with_its_keys(self, ui: &mut egui::Ui) -> egui::Response {
+        let mut response = draw(ui, self.row, false, false);
+        current::let_go(&mut response);
         scroll::record(ui, response.id, response.rect, response.enabled());
         // Return runs a row and closes every menu of its chain, as a `QMenu`'s (K577); egui
         // closes a menu at a click of the pointer alone
         let by_key = response.clicked() && !response.clicked_by(egui::PointerButton::Primary);
-        if by_key && q_menu_in(ui.ctx()) {
+        if by_key && (q_menu_in(ui.ctx()) || current::Model::in_ctx(ui.ctx()).is_some()) {
             ui.close();
+        }
+        if response.clicked_by(egui::PointerButton::Primary) {
+            linger_popup(ui);
+        }
+        if response.has_focus() {
+            current::use_rows_keys(ui.ctx());
         }
         if mnemonic::moved(ui.ctx(), response.id) {
             // the Return a mnemonic gave it goes no further
@@ -248,9 +282,10 @@ impl egui::Widget for Item<'_> {
 /// An item that opens a submenu: an [`Item`]'s row with an arrow at its trailing edge, handed to
 /// egui's own `containers::menu::SubMenu::show`.
 ///
-/// **Tier C.** The arrow is `marks.arrow` turned to the trailing side ([`marks::shape`]), in a
+/// **Tier C.** The arrow is `menu.submenu_arrow_shape`, `marks.arrow` where it is unstated,
+/// turned to the trailing side ([`marks::shape`]), in a
 /// square of `menu.submenu_arrow(q)`'s size, its pen, colour and opacity; without
-/// `marks.arrow`, egui's own triangle (`SubMenuButton::arrow_shape`), mirrored from right to
+/// either, egui's own triangle (`SubMenuButton::arrow_shape`), mirrored from right to
 /// left. It is centred in the column `menu.arrow_column` states, `[0]` from the item's trailing
 /// edge and `[1]` wide, painted in the trailing padding as the indicator is in the leading one;
 /// unstated, it is the row's last content. While its submenu is open
@@ -262,7 +297,11 @@ impl egui::Widget for Item<'_> {
 /// focuses its row open nothing, and Escape in it closes it alone, as a `QMenu`'s (K573, K576,
 /// K578: egui opens it on both and closes every menu on Escape), where the theme states
 /// `menu.interaction` `QMenu`; where it states none, the focus opens it and Escape closes every
-/// menu, as egui's.
+/// menu, as egui's. Under `GtkPopoverMenu`, `NsMenu` and `WinUiMenuFlyout` an arrow that focuses
+/// its row opens nothing, Right opens it and Left closes it (GN-27, F2I-11.3, windows.md E52);
+/// under WinUI's Escape closes it alone too, its first row has the focus however it opened, and
+/// its own row gets it back as it closes (E126). Under GTK's the pointer opens it only where the
+/// theme states `timings.menu_hover_open_ms`, and else lights the row alone (GN-84.7).
 /// egui closes it as soon as the pointer is on another row and does not move towards it, and keeps
 /// it while the pointer is out of the menu; this one stays open `timings.menu_hover_close_ms` from
 /// where the pointer left its row or the submenu, wherever it goes, until another submenu opens in
@@ -301,6 +340,17 @@ impl<'a> SubMenu<'a> {
         ui: &mut egui::Ui,
         add: impl FnOnce(&mut egui::Ui) -> R,
     ) -> (egui::Response, Option<egui::InnerResponse<R>>) {
+        let ctx = ui.ctx().clone();
+        let add = |ui: &mut egui::Ui| keyboard::apart(&ctx, || add(ui));
+        keyboard::given(&ctx, || self.with_its_keys(ui, add))
+    }
+
+    /// [`Self::show`], the keys of its menu in the input ([`keyboard::given`]).
+    fn with_its_keys<R>(
+        self,
+        ui: &mut egui::Ui,
+        add: impl FnOnce(&mut egui::Ui) -> R,
+    ) -> (egui::Response, Option<egui::InnerResponse<R>>) {
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let Some(r) = atlas.as_ref().and_then(|a| a.resolved(ui.ctx())) else {
             let atoms = match &self.row.marked {
@@ -316,7 +366,11 @@ impl<'a> SubMenu<'a> {
         let sub = EguiSubMenu::id_from_widget_id(id);
         let closes = r.timings.menu_hover_close_ms.filter(|_| open);
         let waits = closes.is_some() && waits_to_close(ui, id, sub);
-        let response = draw(ui, self.row, true, open && !waits);
+        let mut response = draw(ui, self.row, true, open && !waits);
+        if !open {
+            // egui closes an open submenu at a click that is not the primary button's
+            current::let_go(&mut response);
+        }
         scroll::record(ui, response.id, response.rect, response.enabled());
         let mut config = MenuConfig::find(ui);
         let mut handed = response.clone();
@@ -332,12 +386,20 @@ impl<'a> SubMenu<'a> {
                 handed.interact_rect = handed.interact_rect.translate(egui::vec2(across, 0.0));
             }
         }
-        let rested = hovered_long_enough(ui, &response, r.timings.menu_hover_open_ms);
+        // where GTK's theme states no wait the pointer alone opens none: its menus slide, and the
+        // row is only lit (GN-27, GN-84.7)
+        let open_ms = r.timings.menu_hover_open_ms;
+        let gtk = current::Model::of(r) == Some(current::Model::Gtk);
+        let rested = if open_ms.is_none() && gtk {
+            !on_row(ui, &response)
+        } else {
+            hovered_long_enough(ui, &response, open_ms)
+        };
         // a click and a key that opens a submenu (Right, Left from right to left, and Return)
         // are egui's in the pass they come in; the focus the moving pointer or an arrow brings
         // opens nothing (K573: Down onto the row leaves its submenu closed), nor does another
         // key (K576: Space)
-        let into = if r.context.direction == Direction::Rtl {
+        let into = if r.context.direction == Direction::Rtl && q_menu(r) {
             egui::Key::ArrowLeft
         } else {
             egui::Key::ArrowRight
@@ -351,13 +413,13 @@ impl<'a> SubMenu<'a> {
                 )
             })
         });
-        // under egui's own model ([`q_menu`]) the focus opens it, as egui's submenu opens
-        let qt = q_menu(r);
-        let focused = response.has_focus() && (keyed || !qt);
+        // under egui's own model ([`lights_one_row`]) the focus opens it, as egui's submenu opens
+        let stated = lights_one_row(r);
+        let focused = response.has_focus() && (keyed || !stated);
         let clicked = response.clicked();
         // egui opens a closed submenu whose row the arrows have focused; with the pointer off
         // the row nothing else can open it in this pass
-        let arrowed = qt && response.has_focus() && !on_row(ui, &response);
+        let arrowed = stated && response.has_focus() && !on_row(ui, &response);
         let mut call = open || clicked || focused || (rested && !arrowed);
         let mut next = false;
         if !open {
@@ -369,6 +431,8 @@ impl<'a> SubMenu<'a> {
                 ui.ctx().request_repaint();
             }
         }
+        // asked before its submenu, whose first row may take it
+        let on_this = response.has_focus();
         let laid = call.then(|| laid_beside(ui, &handed, sub, config.submenu_gap));
         let inner = if call {
             EguiSubMenu::new().config(config).show(ui, &handed, add)
@@ -381,9 +445,15 @@ impl<'a> SubMenu<'a> {
         if let Some(ms) = closes.filter(|_| !current::closed_by_key(ui.ctx(), sub)) {
             keep_open(ui, &response, sub, inner.as_ref().map(|i| &i.response), ms);
         }
+        if open && current::Model::of(r) == Some(current::Model::WinUi) {
+            current::back_from(ui, response.id, sub);
+        }
         if mnemonic::moved(ui.ctx(), response.id) {
             // the Return a mnemonic gave it (K642) goes no further
             ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+        }
+        if on_this {
+            current::use_rows_keys(ui.ctx());
         }
         if let Some((shown, laid)) = inner.as_ref().zip(laid.flatten()) {
             // on whole device pixels as KDE's Qt puts a popup on X11 (K558), from the place egui
@@ -597,9 +667,17 @@ fn hovered_long_enough(ui: &egui::Ui, response: &egui::Response, ms: Option<u32>
 /// a right press on the bar ([`Item`], [`SubMenu`], [`BarTitle`]). Where it is `None` a menu is
 /// egui's own in its keys and focus, a pointer's highlight and a focus's apart, and binds no key
 /// of a platform; the theme's waits (`timings.menu_hover_open_ms`, `menu_hover_close_ms`) and
-/// the place and dismissal of a context menu stay their own data's.
+/// the place and dismissal of a context menu stay their own data's. The other models are
+/// [`current::Model`]'s.
 fn q_menu(r: &ResolvedTheme) -> bool {
     r.menu.interaction == Some(MenuInteraction::QMenu)
+}
+
+/// Whether the rows of a menu under `r` are drawn and focused by [`current::state`], and an arrow
+/// that comes to a submenu's row does not open it: under every model the theme can state (K573;
+/// GN-27, F2I-11.3 and windows.md E52: Right opens it).
+fn lights_one_row(r: &ResolvedTheme) -> bool {
+    q_menu(r) || current::Model::of(r).is_some()
 }
 
 /// [`q_menu`] of the theme installed in `ctx`; `false` without an atlas.
@@ -615,8 +693,12 @@ fn q_menu_in(ctx: &egui::Context) -> bool {
 /// pass's response) and lays the open look into the scope's `inactive`, `hovered` and `active`
 /// entries: each value the theme states for `OPEN`, the scope's `widgets.open` where it states
 /// none. In a disabled bar the title is asked with `DISABLED`, `HOVER` too under the pointer where
-/// the theme states `menu.interaction` `QMenu`. With no atlas installed it is egui's own
-/// `MenuButton`.
+/// the theme states `menu.interaction` `QMenu`, its label in `colors.disabled_text` where the
+/// theme states no disabled look of it. With no atlas installed it is egui's own `MenuButton`.
+///
+/// Its menu opens `menu_bar.menu_offset` from the title's leading edge and its bottom, from right
+/// to left its right edge counted from the title's (kde-more.md K810); where the theme states
+/// none, at egui's place, under the title from its left edge.
 ///
 /// Right on a plain row of its menu, or of a submenu in it, opens the menu of the title at its
 /// right, Left on a row of the menu itself the one at its left, round the bar's ends, with the
@@ -626,6 +708,14 @@ fn q_menu_in(ctx: &egui::Context) -> bool {
 /// first (K574, K577). On the bar's empty part a right press leaves its open menu open (K572),
 /// where egui closes a menu at a click of any button. All that where the theme states
 /// `menu.interaction` `QMenu`; where it states none, the bar's and its menus' keys are egui's.
+/// Under `WinUiMenuFlyout` its menu opens at the press of the button; on the focused title Down,
+/// Enter and Space open it, and Left and Right go to the title at that side, round the bar's
+/// ends; in its open menu Right, and Left on a row of the menu itself, open the next title's,
+/// except on a row that opens a submenu (windows.md E55). Under `GtkPopoverMenu` so too
+/// (GN-89.22 to GN-89.24), but that a second press closes the menu, Up opens it as Down, F10 gives
+/// the focus to the bar's first title, Left on a submenu's row opens the title's before it, Right
+/// goes to the title after it from right to left too, and the title has the focus once its menu has
+/// closed, and keeps it at Escape.
 #[must_use = "You should show this title with `BarTitle::show`"]
 pub struct BarTitle<'a> {
     atoms: egui::Atoms<'a>,
@@ -686,6 +776,17 @@ impl<'a> BarTitle<'a> {
         ui: &mut egui::Ui,
         add: impl FnOnce(&mut egui::Ui) -> R,
     ) -> (egui::Response, Option<egui::InnerResponse<R>>) {
+        let ctx = ui.ctx().clone();
+        let add = |ui: &mut egui::Ui| keyboard::apart(&ctx, || add(ui));
+        keyboard::given(&ctx, || self.with_its_keys(ui, add))
+    }
+
+    /// [`Self::show`], the keys of an open menu in the input ([`keyboard::given`]).
+    fn with_its_keys<R>(
+        self,
+        ui: &mut egui::Ui,
+        add: impl FnOnce(&mut egui::Ui) -> R,
+    ) -> (egui::Response, Option<egui::InnerResponse<R>>) {
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let Some(r) = atlas.as_ref().and_then(|a| a.resolved(ui.ctx())) else {
             return MenuButton::new(self.laid(ui, None).0).ui(ui, add);
@@ -713,26 +814,59 @@ impl<'a> BarTitle<'a> {
                 ui.ctx()
                     .request_discard("a menu opened from a lit title with no entries");
             }
+            let model = current::Model::of(r);
+            let win_ui = model == Some(current::Model::WinUi);
+            let gtk = model == Some(current::Model::Gtk);
+            let mut shut = false;
+            if let Some(last) = last.as_ref().filter(|_| (win_ui || gtk) && ui.is_enabled()) {
+                let popup = egui::Popup::default_response_id(last);
+                shut = gtk && popups::close_at_press(ui.ctx(), popup, last);
+                if !shut {
+                    popups::open_at_press(ui.ctx(), popup, last);
+                }
+                bar.title_keys(ui, last, false);
+            }
             let open = last.as_ref().is_some_and(|last| {
-                egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(last))
+                !shut && egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(last))
             });
             if open && lit.is_some() {
                 bar.set_lit(ui, None);
+            }
+            if model.is_some() {
+                current::watch(ui.ctx());
+                if let Some(last) = last.as_ref().filter(|_| open) {
+                    let popup = egui::Popup::default_response_id(last);
+                    if gtk {
+                        current::shows_of_title(ui.ctx(), popup, last.id);
+                    } else {
+                        let title = win_ui.then_some(last.id);
+                        current::shows(ui.ctx(), popup, |_| title);
+                    }
+                }
             }
             let state = title_look(ui, r, last.as_ref(), open);
             let words = r.menu_bar.item_label(state);
             let rtl = r.context.direction == Direction::Rtl;
             // Left and Right round the bar's titles and the right press on its empty part are
-            // `QMenuBar`'s ([`q_menu`])
+            // `QMenuBar`'s ([`q_menu`]), the first GTK's and WinUI's too
             let qt = q_menu(r);
+            // a key held on GTK's title, as the one that ran a row of its menu, opens it once
+            let keyed = last.as_ref().is_some_and(|last| gtk && last.has_focus());
             let way = last
                 .map(|last| egui::Popup::default_response_id(&last))
-                .filter(|_| open && qt)
-                .and_then(|popup| Bar::way(ui, popup, rtl));
+                .filter(|_| open && (qt || win_ui || gtk))
+                .and_then(|popup| Bar::way(ui, popup, rtl && qt, win_ui));
+            let button = way.and_then(|_| current::on_button(ui.ctx()));
             let right = qt && open && current::right_clicked_on_bar(ui, bar_rect);
             let first = text::next_shape(ui);
+            let repeats = if keyed {
+                keys::take_repeats(ui.ctx())
+            } else {
+                Vec::new()
+            };
             let (response, inner) =
-                text::settled(ui, Some(&words), |ui| MenuButton::new(atoms).ui(ui, add));
+                text::settled(ui, Some(&words), |ui| title_place::show(ui, atoms, r, add));
+            keys::put_back(ui.ctx(), repeats);
             if let Some((marked, galley)) = &underlined {
                 marked.underline(ui, r, first, galley, MnemonicLineHost::MenuBarTitle);
             }
@@ -746,18 +880,19 @@ impl<'a> BarTitle<'a> {
                     .request_discard("a menu kept open at a right press on its bar");
             }
             bar.title(ui, (response.id, popup), response.rect, (enabled, false));
-            if let Some(way) = way {
+            // the Right that has opened a submenu of egui's own button goes no further (K576)
+            let entered = button.is_some_and(|button| current::is_entered(ui.ctx(), button));
+            if let Some(way) = way.filter(|way| !entered || *way == current::Way::Left) {
                 bar.go(ui, popup, way);
             }
             if let Some(shown) = &inner {
+                current::use_keys(ui.ctx());
+                current::asked(ui.ctx(), popup, shown.response.layer_id);
                 // on whole device pixels as KDE's Qt puts a popup on X11 (K558), from the place
-                // egui's `MenuButton` lays the menu at (`egui::Popup::menu` under the title), read
+                // egui lays the menu at (under the title, or as `menu_bar.menu_offset` states), read
                 // after it is shown: from this pass's size, where egui's is the last pass's, so
                 // on an axis where the two differ the menu stays where egui put it
-                let laid = egui::Popup::from_response(&response)
-                    .kind(egui::PopupKind::Menu)
-                    .gap(0.0)
-                    .get_popup_rect();
+                let laid = title_place::popup(&response, r).get_popup_rect();
                 if let Some(laid) = laid {
                     let layer = shown.response.layer_id;
                     native_theme_egui::place_popup(ui.ctx(), layer, ui.layer_id(), laid.min);
@@ -784,16 +919,49 @@ impl<'a> BarTitle<'a> {
     /// stop on it as the pointer does: they close that menu and light it, opening nothing, the
     /// bar taking the keys by the same rule, so that the next Left or Right goes on to the title
     /// beyond, and with a text field focused before the round stops on it (K575). All that where
-    /// the theme states `menu.interaction` `QMenu`; where it states none it is [`BarTitle::show`]
-    /// with an empty menu, as egui's own `MenuButton`. With no atlas installed it is egui's own
-    /// `MenuButton`, its menu empty.
+    /// the theme states `menu.interaction` `QMenu`. Under `WinUiMenuFlyout` it takes the focus as
+    /// every title, by Tab and by Left and Right, and opens nothing and is not lit, at Down,
+    /// Enter, Space and a press; Left and Right from another title's open menu close that menu and
+    /// leave the focus on it (windows.md E55, E116). Where it states another model or
+    /// none it is [`BarTitle::show`] with an empty menu, as egui's own `MenuButton`. With no atlas
+    /// installed it is egui's own `MenuButton`, its menu empty.
     pub fn empty(self, ui: &mut egui::Ui) -> egui::Response {
+        let ctx = ui.ctx().clone();
+        keyboard::given(&ctx, || self.empty_with_its_keys(ui))
+    }
+
+    /// [`Self::empty`], the keys of an open menu in the input ([`keyboard::given`]).
+    fn empty_with_its_keys(self, ui: &mut egui::Ui) -> egui::Response {
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let Some(r) = atlas.as_ref().and_then(|a| a.resolved(ui.ctx())) else {
             return MenuButton::new(self.laid(ui, None).0).ui(ui, |_| ()).0;
         };
+        if current::Model::of(r) == Some(current::Model::WinUi) {
+            return ui
+                .scope(|ui| {
+                    let last = ui.ctx().read_response(ui.next_auto_id());
+                    let bar = Bar::of(ui);
+                    if let Some(last) = last.as_ref().filter(|_| ui.is_enabled()) {
+                        bar.title_keys(ui, last, true);
+                    }
+                    let (atoms, underlined) = self.laid(ui, Some(r));
+                    let words = r
+                        .menu_bar
+                        .item_label(title_look(ui, r, last.as_ref(), false));
+                    let first = text::next_shape(ui);
+                    let response =
+                        text::settled(ui, Some(&words), |ui| ui.add(egui::Button::new(atoms)));
+                    if let Some((marked, galley)) = &underlined {
+                        marked.underline(ui, r, first, galley, MnemonicLineHost::MenuBarTitle);
+                    }
+                    let (id, enabled) = (response.id, response.enabled());
+                    bar.title(ui, (id, id), response.rect, (enabled, true));
+                    response
+                })
+                .inner;
+        }
         if !q_menu(r) {
-            return self.show(ui, |_| ()).0;
+            return self.with_its_keys(ui, |_| ()).0;
         }
         let mark = self.marked.as_ref().map(Marked::mark);
         let bar_rect = ui.min_rect();
@@ -866,7 +1034,9 @@ impl<'a> BarTitle<'a> {
 
 /// Lays the look of a title of a menu bar, `last` its response of the pass before, into the
 /// scope of `ui`: the open look where `open`, the disabled one in a disabled bar, `HOVER` too
-/// under the pointer where the menus are Qt's ([`q_menu`]); and the state it asked the theme for.
+/// under the pointer where the menus are Qt's ([`q_menu`]), its label in the theme's disabled text
+/// where neither a colour nor an opacity of its own dims it (`native_theme_egui::disabled_label`);
+/// and the state it asked the theme for.
 fn title_look(
     ui: &mut egui::Ui,
     r: &ResolvedTheme,
@@ -885,7 +1055,14 @@ fn title_look(
     }
     if !state.is_empty() {
         let part = r.menu_bar.item(state);
-        let label = reads::text_color_of(&r.menu_bar.item_label(state));
+        let label = if state.contains(WidgetState::DISABLED) {
+            let (alpha, ground) = (ui.visuals().disabled_alpha(), ui.stack().bg_color());
+            let item = |q: StyleQuery| r.menu_bar.item(q);
+            disabled_label(r, state, alpha, ground, item, |q| r.menu_bar.item_label(q))
+        } else {
+            r.menu_bar.item_label(state)
+        };
+        let label = reads::text_color_of(&label);
         let w = &mut ui.visuals_mut().widgets;
         let mut entry = if open { w.open } else { w.inactive };
         lay(&mut entry, &part, label);
@@ -1005,8 +1182,19 @@ impl<'a> ContextMenu<'a> {
                 .align(egui::RectAlign::BOTTOM_START)
                 .align_alternatives(&[]);
         }
-        let shown = popup.show(add)?;
-        let _ = native_theme_egui::consume_outside_press(ctx, id, shown.response.rect);
+        if current::Model::in_ctx(ctx).is_some() {
+            current::watch(ctx);
+            if popup.is_open() {
+                // what the menu is of did not open it: the focus stays where it was
+                current::shows(ctx, id, |_| None);
+            }
+        }
+        let add = |ui: &mut egui::Ui| keyboard::apart(ctx, || add(ui));
+        let shown = keyboard::given(ctx, || popup.show(add))?;
+        current::use_keys(ctx);
+        current::asked(ctx, id, shown.response.layer_id);
+        let rect = shown.response.rect;
+        let _ = native_theme_egui::consume_outside_press(ctx, id, rect, Role::Menu);
         Some(shown)
     }
 }
@@ -1394,6 +1582,124 @@ fn menu_has(ui: &egui::Ui, kind: &'static str, this: bool) -> bool {
     })
 }
 
+/// The widest item of a menu, without what the whole menu adds to it, and its widest shortcut.
+#[derive(Clone, Copy, Debug, Default)]
+struct Widest {
+    item: f32,
+    shortcut: f32,
+}
+
+impl Widest {
+    fn with(self, other: Self) -> Self {
+        Self {
+            item: self.item.max(other.item),
+            shortcut: self.shortcut.max(other.shortcut),
+        }
+    }
+}
+
+/// The [`Widest`] of a menu in the pass before `pass`, none where it was not drawn in it, and in
+/// `pass` so far.
+#[derive(Clone, Copy, Debug, Default)]
+struct Widths {
+    pass: u64,
+    this: Widest,
+    last: Widest,
+}
+
+/// The width of a row where the theme states its menu's.
+#[derive(Clone, Copy, Debug)]
+struct Ruled {
+    /// The least width of the row: its menu's inside the panel, by what its rows so far take.
+    width: f32,
+    /// The least room between its label and its shortcut, none where it has none.
+    between: f32,
+}
+
+impl Ruled {
+    /// The row of the menu of `ui` of a `label` and a `shortcut` in `font`, by
+    /// `menu.width_columns`' rule (kde-more.md K897 to K903, K938): the widest item, each
+    /// `menu.label_inset`, its label's natural width ([`text::QtWidth::Natural`]) and, where it
+    /// has a shortcut, `menu.shortcut_gap` and its trailing padding, else
+    /// `menu.trailing_padding_without_shortcuts`; the room of `icons` and of `checks` where the
+    /// menu has one; and the widest shortcut's whole-pixel advance. What the rows after this one
+    /// add is its menu's last pass's; the last row of a menu's first pass, its sizing one, knows
+    /// every row. `None`, the row egui's own width, where the theme states no such rule or a part
+    /// of it, or the label or the shortcut cannot be measured.
+    fn of(
+        ui: &egui::Ui,
+        r: &ResolvedTheme,
+        font: &egui::FontId,
+        (label, shortcut): (&str, Option<&str>),
+        (icons, checks): (bool, bool),
+    ) -> Option<Self> {
+        let menu = &r.menu;
+        let [icon_room, check_room] = menu.width_columns?;
+        let inset = menu.label_inset.and_then(scope::length)?;
+        let [_, right, _, left] = padding_of(&menu.item(NONE));
+        let words = text::as_qt_label(label);
+        let words = text::qt_width(ui.ctx(), font, &words, text::QtWidth::Natural)?;
+        let (gap, end, key) = match shortcut {
+            Some(shortcut) => {
+                let trailing = if r.context.direction == Direction::Rtl {
+                    left
+                } else {
+                    right
+                };
+                (
+                    menu.shortcut_gap.and_then(scope::length)?,
+                    trailing.and_then(scope::length)?,
+                    text::whole_advance(ui.ctx(), font, shortcut)?,
+                )
+            }
+            None => (
+                0.0,
+                menu.trailing_padding_without_shortcuts
+                    .and_then(scope::length)?,
+                0.0,
+            ),
+        };
+        let root = find_menu_root(ui)
+            .unique_id
+            .with("native_theme_egui_widgets::menu::widest");
+        let pass = ui.ctx().cumulative_pass_nr();
+        let own = Widest {
+            item: inset + words + gap + end,
+            shortcut: key,
+        };
+        let widest = ui.data_mut(|d| {
+            let mut widths: Widths = d.get_temp(root).unwrap_or_default();
+            if widths.pass != pass {
+                let drawn = widths.pass.checked_add(1) == Some(pass);
+                widths = Widths {
+                    pass,
+                    this: Widest::default(),
+                    last: if drawn {
+                        widths.this
+                    } else {
+                        Widest::default()
+                    },
+                };
+            }
+            widths.this = widths.this.with(own);
+            d.insert_temp(root, widths);
+            widths.this.with(widths.last)
+        });
+        let mut width = widest.item + widest.shortcut;
+        if icons {
+            width += scope::length(icon_room)?;
+        }
+        if checks {
+            width += scope::length(check_room)?;
+        }
+        Some(Self {
+            width,
+            // egui lays a shortcut in whole pixels, up to one wider than its rounded advance
+            between: (gap - 1.0).max(0.0),
+        })
+    }
+}
+
 /// A check box in the square `rect` as a checkable item's is painted, `checkbox.indicator` in
 /// the state `q` with `CHECKED` where `on`, its mark the theme's: a checkable list row's box
 /// ([`crate::list::CheckRow`]).
@@ -1406,6 +1712,8 @@ pub(crate) fn paint_check_box(
     Indicator {
         check: Check::Box(on),
         style: None,
+        in_menu: false,
+        color: None,
         q,
     }
     .paint(ui, r, rect);
@@ -1426,7 +1734,56 @@ fn inner_width(ui: &egui::Ui, role: Role) -> f32 {
 struct Indicator {
     check: Check,
     style: Option<MenuCheckStyle>,
+    /// Whether a menu's item shows it, whose check mark may have a shape of its own.
+    in_menu: bool,
+    /// The colour of a mark alone (`MenuCheckStyle::Mark`); `None` for one in its box.
+    color: Option<egui::Color32>,
     q: WidgetState,
+}
+
+/// The side of a mark of `styles`, the first that states a size.
+fn mark_side(styles: [&IconStyle; 2]) -> Option<f32> {
+    styles.into_iter().find_map(icon_size)
+}
+
+/// A check mark in the middle of `rect`: `shape`, in a square of the size and in the pen of the
+/// first of `styles` that states each, in `color`, the size `rect`'s width, the pen and the
+/// colour egui's own where none is given; egui's own mark (`egui/src/widgets/checkbox.rs`), as
+/// wide as a check box's under this theme ([`inner_width`]), where there is no shape to draw.
+pub(crate) fn check_mark(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    shape: Option<&MarkShape>,
+    styles: [&IconStyle; 2],
+    color: Option<egui::Color32>,
+) {
+    let own = ui.visuals().widgets.inactive.fg_stroke;
+    let pen = styles.into_iter().find_map(icon_pen);
+    let stroke = egui::Stroke::new(pen.unwrap_or(own.width), color.unwrap_or(own.color));
+    let side = mark_side(styles).unwrap_or(rect.width());
+    let square = egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(side));
+    let drawn = shape
+        .filter(|m| marks::known(m))
+        .and_then(|m| marks::shape(ui.ctx(), square, m, 0.0, stroke))
+        .unwrap_or_else(|| {
+            let side = egui::Vec2::splat(inner_width(ui, Role::Checkbox));
+            let small = egui::Rect::from_center_size(rect.center(), side);
+            egui::Shape::line(
+                vec![
+                    small.left_center(),
+                    small.center_bottom(),
+                    small.right_top(),
+                ],
+                stroke,
+            )
+        });
+    ui.painter().add(drawn);
+}
+
+/// How wide the mark of `styles` is drawn by [`check_mark`] in a `Ui` whose indicators are
+/// egui's: the stated size, else `Spacing::icon_width`.
+pub(crate) fn check_side(ui: &egui::Ui, styles: [&IconStyle; 2]) -> f32 {
+    mark_side(styles).unwrap_or(ui.spacing().icon_width)
 }
 
 impl Indicator {
@@ -1444,7 +1801,9 @@ impl Indicator {
     fn side(&self, ui: &egui::Ui, r: &ResolvedTheme) -> f32 {
         let q = self.query();
         let stated = match (self.style, self.check) {
-            (Some(MenuCheckStyle::Mark), _) => icon_size(&r.checkbox.checkmark(q)),
+            (Some(MenuCheckStyle::Mark), _) => {
+                mark_side([&r.menu.check(q), &r.checkbox.checkmark(q)])
+            }
             (_, Check::Box(_)) => box_side(&r.checkbox.indicator(q)),
             (_, Check::Radio(_)) => box_side(&r.radio.indicator(q)),
         };
@@ -1461,34 +1820,20 @@ impl Indicator {
         egui::vec2(width, self.side(ui, r))
     }
 
-    /// The check mark in the box `rect`: `marks.check` in a square of `checkbox.checkmark(q)`'s
-    /// size, its pen and colour, else egui's own mark (`egui/src/widgets/checkbox.rs`) as wide as
-    /// a check box's under this theme ([`inner_width`]).
+    /// The check mark in the box `rect`: `marks.check`, or `menu.check_shape` in its place in a
+    /// menu, in `checkbox.checkmark(q)`'s size, pen and colour; one alone (`color`) in
+    /// `menu.check(q)`'s size and pen where stated and in that colour ([`check_mark`]).
     fn mark(&self, ui: &egui::Ui, r: &ResolvedTheme, rect: egui::Rect) {
-        let icon = r.checkbox.checkmark(self.query());
-        let own = ui.visuals().widgets.inactive.fg_stroke;
-        let stroke = egui::Stroke::new(
-            icon_pen(&icon).unwrap_or(own.width),
-            reads::icon(&icon).unwrap_or(own.color),
-        );
-        let side = icon_size(&icon).unwrap_or(rect.width());
-        let square = egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(side));
-        let theirs = r.marks.check.as_ref().filter(|m| marks::known(m));
-        let shape = theirs
-            .and_then(|m| marks::shape(ui.ctx(), square, m, 0.0, stroke))
-            .unwrap_or_else(|| {
-                let side = egui::Vec2::splat(inner_width(ui, Role::Checkbox));
-                let small = egui::Rect::from_center_size(rect.center(), side);
-                egui::Shape::line(
-                    vec![
-                        small.left_center(),
-                        small.center_bottom(),
-                        small.right_top(),
-                    ],
-                    stroke,
-                )
-            });
-        ui.painter().add(shape);
+        let q = self.query();
+        let box_s = r.checkbox.checkmark(q);
+        let own = r.menu.check_shape.as_ref().filter(|_| self.in_menu);
+        let shape = own.or(r.marks.check.as_ref());
+        match self.color {
+            Some(color) => {
+                check_mark(ui, rect, shape, [&r.menu.check(q), &box_s], Some(color));
+            }
+            None => check_mark(ui, rect, shape, [&box_s, &box_s], reads::icon(&box_s)),
+        }
     }
 
     /// The indicator in the square `rect`.
@@ -1520,7 +1865,7 @@ impl Indicator {
                     .unwrap_or(own.corner_radius);
                 let outline = Outline::stated_box(rect, &part, radius);
                 let bed = (under_line(&part), line_inset(&part));
-                outline.paint_at(painter, Some(fill), stroke, bed);
+                outline.paint_part(painter, &part, Some(fill), stroke, bed);
                 if on {
                     self.mark(ui, r, rect);
                 }
@@ -1528,7 +1873,7 @@ impl Indicator {
             Check::Radio(_) => {
                 let circle = Outline::Circle(rect.center(), 0.5 * rect.width());
                 let bed = (under_line(&part), line_inset(&part));
-                circle.paint_at(painter, Some(fill), stroke, bed);
+                circle.paint_part(painter, &part, Some(fill), stroke, bed);
                 if on {
                     let dot = r.radio.dot(q);
                     let color = reads::fill(&dot, "radio.dot.fill", &mut unmapped)
@@ -1578,12 +1923,23 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
     let disabled_here = !enabled && ui.is_enabled();
     let enabled = enabled && ui.is_enabled();
     let rtl = r.context.direction == Direction::Rtl;
-    let pass = if enabled && q_menu(r) {
-        current::state(ui, id, arrow, rtl, look::pass_state(ui, id))
-    } else if enabled {
+    let model = current::Model::of(r);
+    if enabled && model == Some(current::Model::AppKit) {
+        let words = match &marked {
+            Some(marked) => marked.shown(),
+            None => atoms.text().map(String::from).unwrap_or_default(),
+        };
+        current::say(ui.ctx(), menu_id, id, words);
+    }
+    let pass = if enabled {
         look::pass_state(ui, id)
     } else {
         WidgetState::DISABLED
+    };
+    let pass = if lights_one_row(r) {
+        current::state(ui, id, arrow, rtl, model, pass)
+    } else {
+        pass
     };
     let q = row_state(enabled, pass, open);
     let menu = &r.menu;
@@ -1600,7 +1956,11 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
     // theme dims by nothing else takes it by its colour
     let own_label = !enabled && label != label_rest;
     let own_icon = !enabled && icon_opacity(&menu.icon(q)) != icon_opacity(&menu.icon(NONE));
-    let own = own_label || own_icon;
+    // a mark alone, no box: in `menu.check`'s colour, where unstated in the item's text's
+    let alone = menu.check_style == Some(MenuCheckStyle::Mark) && check.is_some_and(Check::on);
+    let on = |q: WidgetState| reads::icon(&menu.check(q.union(WidgetState::CHECKED)));
+    let own_check = !enabled && alone && on(q) != on(NONE);
+    let own = own_label || own_icon || own_check;
     let alpha = ui.visuals().disabled_alpha();
     let undimmed = outer_fade(ui).map_or(ui.opacity(), |(_, before)| before);
     let dim = |stated: bool, color: egui::Color32| {
@@ -1632,11 +1992,15 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
         }
     }
     // a menu none of whose items has a shortcut ends its items in
-    // `menu.trailing_padding_without_shortcuts` (K873), a submenu's arrow standing in it; the
-    // item's trailing padding where unstated
+    // `menu.trailing_padding_without_shortcuts` (K873), a submenu's arrow standing in it, and by
+    // the rule of `menu.width_columns` so does an item without one beside another's shortcut
+    // (K897, K899); the item's trailing padding where unstated
     if let Some(room) = menu
         .trailing_padding_without_shortcuts
-        .filter(|_| !menu_has_shortcut(ui, shortcut.is_some()))
+        .filter(|_| {
+            !menu_has_shortcut(ui, shortcut.is_some())
+                || (menu.width_columns.is_some() && shortcut.is_none())
+        })
         .and_then(scope::length)
     {
         if rtl {
@@ -1683,9 +2047,12 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
     };
 
     // the contents: indicator, icon, text, shortcut and arrow
+    let mark = on(q).map_or(text_color, |color| dim(own_check, color));
     let indicated = |check| Indicator {
         check,
         style: menu.check_style,
+        in_menu: true,
+        color: alone.then_some(mark),
         q,
     };
     let indicator = check.map(indicated);
@@ -1740,9 +2107,20 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
             None
         }
     };
+    // the menu's width where the theme states it (`menu.width_columns`): the room before the
+    // shortcut is then stated too, in place of the gaps egui lays round what grows, and a
+    // submenu's arrow in its column adds none (K900)
+    let words = contents.text().map(|t| t.to_string()).unwrap_or_default();
+    let ruled = Ruled::of(ui, r, &font, (&words, shortcut.as_deref()), (icons, checks));
     let trailing = shortcut.is_some() || arrow;
     if trailing {
-        contents.push_right(egui::Atom::grow());
+        let mut room = egui::Atom::grow();
+        if let Some(ruled) = ruled {
+            let gap = menu.icon_text_gap;
+            let gaps = if shortcut.is_some() { gap + gap } else { gap };
+            room.size = Some(egui::vec2(ruled.between - gaps, 0.0));
+        }
+        contents.push_right(room);
     }
     if let Some(shortcut) = shortcut {
         let text = egui::RichText::new(shortcut);
@@ -1757,11 +2135,16 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
         let icon = menu.submenu_arrow(q);
         let color = reads::icon(&icon);
         let stated = color != reads::icon(&menu.submenu_arrow(NONE));
+        let beside = fade::beside_label(r, q, alpha, text_color, |q| menu.submenu_arrow(q));
         Arrow {
             side: icon_size(&icon).unwrap_or(ui.spacing().icon_width),
-            color: color.map(|color| dim(stated, color)),
+            color: beside.or(color.map(|color| dim(stated, color))),
             width: icon_pen(&icon).unwrap_or(own_pen),
-            mark: r.marks.arrow.clone().filter(marks::known),
+            mark: menu
+                .submenu_arrow_shape
+                .clone()
+                .or_else(|| r.marks.arrow.clone())
+                .filter(marks::known),
             rtl,
         }
     });
@@ -1804,6 +2187,10 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
                 .fallback_text_color(text_color)
                 .gap(menu.icon_text_gap)
                 .min_size(egui::vec2(0.0, height));
+            let contents = match ruled {
+                Some(ruled) => contents.min_size(egui::vec2(ruled.width, height)),
+                None => contents,
+            };
             let words = menu.item_label(q);
             // where the theme states `menu.label_centring` `OddPixelBelow`, the line's top on a
             // whole point, a half the lower one (K181's `centerRect`), in the room the item as
@@ -1874,8 +2261,8 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
     response
 }
 
-/// A submenu's arrow in a row's state: `marks.arrow` turned to the trailing side, else egui's
-/// triangle.
+/// A submenu's arrow in a row's state: `menu.submenu_arrow_shape`, else `marks.arrow`, turned to
+/// the trailing side, else egui's triangle.
 #[derive(Clone)]
 struct Arrow {
     /// `menu.submenu_arrow(q)`'s size, else egui's `Spacing::icon_width`.

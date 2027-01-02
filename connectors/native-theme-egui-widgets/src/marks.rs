@@ -19,6 +19,7 @@ use native_theme_egui::native_theme::{
 };
 use native_theme_egui::{FlagFades, Motion, Note, ThemeAtlas, convert};
 
+use crate::vectors::{between, moved, scaled};
 use crate::{reads, scope};
 
 mod round;
@@ -56,22 +57,6 @@ fn turned(p: egui::Pos2, centre: egui::Pos2, turn: f32) -> egui::Pos2 {
     egui::pos2(centre.x + x * cos - y * sin, centre.y + x * sin + y * cos)
 }
 
-/// `a` scaled by `k`, componentwise in `f32`: emath's `Vec2 * f32` is an operator the strict
-/// panic lints (`scripts/check_strict_panic.sh`, `clippy::arithmetic_side_effects`) refuse.
-fn scaled(a: egui::Vec2, k: f32) -> egui::Vec2 {
-    egui::vec2(a.x * k, a.y * k)
-}
-
-/// The vector from `a` to `b`, componentwise as [`scaled`].
-fn between(a: egui::Pos2, b: egui::Pos2) -> egui::Vec2 {
-    egui::vec2(b.x - a.x, b.y - a.y)
-}
-
-/// `p` moved by `by`, componentwise as [`scaled`].
-fn moved(p: egui::Pos2, by: egui::Vec2) -> egui::Pos2 {
-    egui::pos2(p.x + by.x, p.y + by.y)
-}
-
 /// An arrow of a part (`combo_box.chevron`, `expander.arrow`): the theme's `marks.arrow` where it
 /// states one this version draws, else the crate's [`chevron`], in a square of the part's size,
 /// with its pen.
@@ -102,6 +87,18 @@ impl Arrow {
                 .then_some(icon.stroke_width)
                 .flatten()
                 .and_then(scope::length),
+        }
+    }
+
+    /// This arrow in `own`, the widget's own shape of it, where the theme states one this version
+    /// knows, in place of `marks.arrow`.
+    pub(crate) fn shaped(self, own: Option<&MarkShape>) -> Self {
+        match own.filter(|own| known(own)) {
+            Some(own) => Self {
+                mark: Some(own.clone()),
+                ..self
+            },
+            None => self,
         }
     }
 
@@ -323,15 +320,21 @@ pub(crate) fn known(mark: &MarkShape) -> bool {
     matches!(mark, MarkShape::Lines { .. } | MarkShape::Boxes { .. })
 }
 
-/// A [`Note::Unmapped`] in `unmapped` at `marks.check`, `marks.mixed` or `marks.arrow` where the
-/// theme `r` states a mark [`shape`] does not draw as stated: a [`MarkShape`] this version does
-/// not know (the toolkit's own is drawn), a line of fewer than two points or with a point that is
-/// not finite, a box or a corner radius that is not finite (left out).
+/// A [`Note::Unmapped`] in `unmapped` at `marks.check`, `marks.mixed`, `marks.arrow`,
+/// `menu.check_shape`, `menu.submenu_arrow_shape`, `combo_box.chevron_shape` or
+/// `expander.arrow_shape` where the theme `r` states a mark [`shape`] does not draw as stated: a
+/// [`MarkShape`] this version does not know (the toolkit's own is drawn), a line of fewer than
+/// two points or with a point that is not finite, a box or a corner radius that is not finite
+/// (left out).
 pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
     for (home, mark) in [
         ("marks.check", &r.marks.check),
         ("marks.mixed", &r.marks.mixed),
         ("marks.arrow", &r.marks.arrow),
+        ("menu.check_shape", &r.menu.check_shape),
+        ("menu.submenu_arrow_shape", &r.menu.submenu_arrow_shape),
+        ("combo_box.chevron_shape", &r.combo_box.chevron_shape),
+        ("expander.arrow_shape", &r.expander.arrow_shape),
     ] {
         let Some(mark) = mark else { continue };
         let whole = match mark {

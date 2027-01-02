@@ -268,6 +268,79 @@ fn a_slider_handle_has_its_shade_but_not_pressed() -> TestResult {
     Ok(())
 }
 
+/// The slider's and the switch's knobs cast their shadows at rest, hovered and held, off and on,
+/// where macOS' are stated, and none where its theme states none: disabled, and macOS 15's switch
+/// in light (MAC-60.42 to MAC-60.44). The widgets cast what a knob states since the 0.8.3 spec's
+/// E10; without that no mesh reaches past a knob.
+#[test]
+fn macos_knobs_cast_their_stated_shadows() -> TestResult {
+    use super::motion::{Scene, enter, press};
+    for (preset, switches) in [(Preset::MacosTahoe, true), (Preset::MacosMonterey, false)] {
+        let theme = NtTheme::preset(preset);
+        let r = light(&theme);
+        for (is_switch, on, enabled) in [
+            (false, false, true),
+            (false, false, false),
+            (true, false, true),
+            (true, true, true),
+            (true, true, false),
+        ] {
+            let mut scene = Scene::new(&theme, |ui: &mut egui::Ui| {
+                let (mut shown, mut value) = (on, 50.0);
+                if is_switch {
+                    ui.add(crate::switch::Switch::new(&mut shown).enabled(enabled))
+                } else {
+                    let slider = crate::slider::Slider::new(&mut value, 0.0..=100.0);
+                    ui.add(slider.enabled(enabled))
+                }
+            });
+            let (out, _) = scene.at(0.0, vec![]);
+            let place = circles(&out).last().copied().ok_or("no knob")?.center;
+            let steps = [
+                (S::NONE, vec![]),
+                (S::HOVER, enter(place)),
+                (S::HOVER | S::PRESSED, press(place, true)),
+            ];
+            for (n, (state, events)) in (1_u8..).zip(steps) {
+                let state = match (enabled, on) {
+                    (false, _) => S::DISABLED,
+                    (true, true) => state | S::CHECKED,
+                    (true, false) => state,
+                };
+                let part = if is_switch {
+                    r.switch.thumb(state)
+                } else {
+                    r.slider.thumb(state)
+                };
+                let what = format!("{preset:?}, switch {is_switch}, {state:?}");
+                let stated = part.shadows.as_deref().is_some_and(|l| !l.is_empty());
+                assert_eq!(stated, enabled && (switches || !is_switch), "{what}");
+                let (out, response) = scene.at(1000.0 * f64::from(n), events);
+                let knob = circles(&out).last().copied().ok_or("no knob")?;
+                let size = egui::Vec2::splat(2.0 * knob.radius);
+                let knob = egui::Rect::from_center_size(knob.center, size);
+                let track = Parts::of(&response).and_then(|parts| parts.get("track"));
+                // a track filled with a gradient is a mesh too
+                let track = track.ok_or("no track")?.expand(1.0);
+                let meshes: Vec<egui::Rect> = flat(&out.shapes)
+                    .into_iter()
+                    .filter_map(|shape| match shape {
+                        egui::Shape::Mesh(mesh) => Some(mesh.calc_bounds()),
+                        _ => None,
+                    })
+                    .collect();
+                let cast = meshes
+                    .iter()
+                    .filter(|bounds| bounds.contains_rect(knob) && !track.contains_rect(**bounds))
+                    .count();
+                let found = format!("{what}: {meshes:?} round {knob:?}");
+                assert_eq!(cast, usize::from(stated), "{found}");
+            }
+        }
+    }
+    Ok(())
+}
+
 /// kde-breeze whose button body and slider handle are `v` wide and tall, with corners of `v` and
 /// one black layer blurred by `blur`: a corner as large as the box, which a widget's clip shows a
 /// part of at most.

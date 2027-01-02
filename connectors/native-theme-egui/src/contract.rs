@@ -24,6 +24,7 @@ use crate::style_diff::{
 };
 use crate::{Role, RoleVariant, Surface, ThemeAtlas};
 
+mod homes;
 mod t2;
 mod t4;
 
@@ -360,6 +361,9 @@ fn read_style(style: &Style, path: &str) -> Option<Val> {
         ["hover_highlight", "easing"] => Val::Easing(style.hover_highlight.easing),
         ["interaction", "tooltip_delay"] => Val::F32(style.interaction.tooltip_delay),
         ["interaction", "tooltip_grace_time"] => Val::F32(style.interaction.tooltip_grace_time),
+        ["interaction", "resize_grab_radius_side"] => {
+            Val::F32(style.interaction.resize_grab_radius_side)
+        }
         _ => return None,
     })
 }
@@ -675,13 +679,33 @@ fn state_outline(
     Ok(line_colour(&state).map(|x| crate::stroke_color_over(&rest, x, fill)))
 }
 
+/// The selected tab in `state` as a tab bar draws it, where a rule states a tab's outline for the
+/// state, by the two queries: the tab scope holds one outline for a state, the selected tab's
+/// (`mapping::build::selected_tab_line`).
+fn selected_tab_in(
+    r: &native_theme::ResolvedTheme,
+    state: native_theme::WidgetState,
+) -> Option<native_theme::PartStyle> {
+    use native_theme::{TabQuery, WidgetState};
+    let own = r
+        .tab
+        .tab(TabQuery::new(state | WidgetState::SELECTED).asking(state));
+    let alone = r.tab.tab(state);
+    [&alone, &own]
+        .iter()
+        .any(|part| part.from_state.contains(PartStated::STROKE))
+        .then(|| crate::mapping::build::drawn_tab(&own))
+}
+
 /// The homes under a query with a state that the 0.8.0 build reads whole, with what the query's
 /// style states at rest: a part the widget draws in that state alone (`mapping::build`), so its
 /// look at rest is its look there — the selected tab's outline and fill (`cell_source`, the table
 /// of homes' `tab.border` rows), the check mark of a checked box and the dot of a checked radio, the
-/// outline of either (`marked_box`, `line_of`), and the scroll bar thumb of a view without the focus, where a theme
+/// outline of either (`marked_box`, `line_of`), the text of an open list's chosen row
+/// (`combo_box_list`), and the scroll bar thumb of a view without the focus, where a theme
 /// with no rule for that state draws its plain thumb (`base_source`).
 const READ_WHOLE: &[&str] = &[
+    "combo_box.item_label(SELECTED).color",
     "tab.tab(SELECTED).corners",
     "tab.tab(SELECTED).fill",
     "tab.tab(SELECTED).stroke.color",
@@ -709,19 +733,23 @@ fn part_value(p: &native_theme::PartStyle, property: &str) -> Option<Native> {
             None => Native::Null,
         },
         // a stroke stated as none gives an outline at rest no colour (`mapping::build::edge`); a
-        // state's border takes it as transparent ([`line_colour`])
-        "stroke.color" => match (crate::stroke_color_of(p), &p.stroke) {
-            (Some(x), _) => Native::Color(x),
-            (None, native_theme::Stroke::None) => Native::Null,
-            (None, _) if stated(PartStated::STROKE) => Native::Other(format!("{:?}", p.stroke)),
-            (None, _) => Native::Null,
-        },
+        // state's border takes it as transparent ([`line_colour`]); sides that differ give egui's
+        // one line nothing, as they give it no width
+        "stroke.color" => crate::stroke_color_of(p).map_or(Native::Null, Native::Color),
         "stroke.width" => number_or_null(crate::stroke_width_of(p)),
         "corners" => number_or_null(crate::radius_of(p)),
         "padding.top" => number_or_null(top),
         "padding.right" => number_or_null(right),
         "padding.bottom" => number_or_null(bottom),
         "padding.left" => number_or_null(left),
+        "margin.top" => number_or_null(stated(PartStated::MARGIN_TOP).then_some(p.margin.top)),
+        "margin.right" => {
+            number_or_null(stated(PartStated::MARGIN_RIGHT).then_some(p.margin.right))
+        }
+        "margin.bottom" => {
+            number_or_null(stated(PartStated::MARGIN_BOTTOM).then_some(p.margin.bottom))
+        }
+        "margin.left" => number_or_null(stated(PartStated::MARGIN_LEFT).then_some(p.margin.left)),
         "min_size[0]" => number_or_null(p.min_size[0]),
         "min_size[1]" => number_or_null(p.min_size[1]),
         "max_size[0]" => number_or_null(p.max_size[0]),
@@ -968,19 +996,72 @@ fn shadow_of(
     }
 }
 
+/// The shadow every popup of egui's casts by the base style, and the part it is: the menu's
+/// panel's where it states its shadows, else the popover's where that does, else egui's own
+/// geometry, under `layout.shadow_enabled` (`mapping::build::base_source`).
+fn popup_cast(c: &Combination) -> (crate::shadow::carrier::Part, Shadow) {
+    use crate::shadow::carrier::Part;
+    let r = &c.resolved;
+    let menu = r.menu.panel(native_theme::WidgetState::NONE);
+    let states = |p: &native_theme::PartStyle| p.stated.contains(PartStated::SHADOWS);
+    let (drop, part) = if states(&menu) {
+        (drop_layer(&menu), Part::Menu)
+    } else if states(&r.popover.panel) {
+        (drop_layer(&r.popover.panel), Part::Popover)
+    } else {
+        (None, Part::Menu)
+    };
+    let own = c.scheme.default_style().visuals.popup_shadow; // egui/src/memory/theme.rs:24-29
+    let colour = crate::to_color32(r.colors.shadow);
+    (part, shadow_of(own, colour, drop, r.layout.shadow_enabled))
+}
+
+/// The lines of the popup's frame of `scope`'s cell, `menu` or `combo_box.list`, top, right,
+/// bottom, left, where the first of the panels it falls back through that states a stroke states
+/// it side by side (`style::roles::popup_frame`): egui strokes none, and each line lies in the
+/// margin.
+fn popup_sides(c: &Combination, scope: &str) -> Result<Option<[Option<egui::Stroke>; 4]>, String> {
+    for panel in popup_panels(scope) {
+        if let Some(part) = part_of(c, &format!("{panel}.stroke.width"))?
+            && part.stated.contains(PartStated::STROKE)
+        {
+            return Ok(crate::shadow::carrier::sided(&part).then(|| crate::edge_strokes_of(&part)));
+        }
+    }
+    Ok(None)
+}
+
+/// The panels the popup's frame of `scope`'s cell takes each property from, the first that states
+/// it (the 0.8.3 spec's E3).
+fn popup_panels(scope: &str) -> &'static [&'static str] {
+    if scope == "menu" {
+        &["menu.panel(NONE)", "popover.panel"]
+    } else {
+        &["combo_box.list(NONE)", "menu.panel(NONE)", "popover.panel"]
+    }
+}
+
 /// The carrier a frame or style of `c`'s atlas holds where §6.14 casts `shadow` for `part` (the
 /// 0.8.3 spec, E10): `shadow` itself, and where it casts none, the part's transparent carrier in
 /// the compiled theme's number, the active window's 0 for light and 1 for dark
-/// (`shadow::carrier`, `atlas::Builder::build`).
-fn carried(c: &Combination, part: crate::shadow::carrier::Part, shadow: Shadow) -> Shadow {
-    if shadow != Shadow::NONE {
-        return shadow;
-    }
+/// (`shadow::carrier`, `atlas::Builder::build`); its blur raised where an earlier part of the
+/// theme has the same carrier and draws otherwise (`Carriers::raised`). `surface`: a surface's
+/// frame, else a style.
+fn carried(
+    c: &Combination,
+    (part, surface): (crate::shadow::carrier::Part, bool),
+    shadow: Shadow,
+) -> Shadow {
     let number = match c.scheme {
         Theme::Light => 0,
         Theme::Dark => 1,
     };
-    crate::shadow::carrier::transparent(part, number)
+    let start = if shadow == Shadow::NONE {
+        crate::shadow::carrier::transparent(part, number)
+    } else {
+        shadow
+    };
+    c.styles().carriers.raised(part, surface, start)
 }
 
 /// What a hovered or pressed entry holds of a property the theme states nothing for there (0.8.0
@@ -1068,7 +1149,7 @@ fn state_part(scope: Option<&str>, field: &str) -> Option<&'static str> {
         (Some("input"), "bg_stroke") => "input.field",
         (Some("checkbox"), "bg_fill" | "bg_stroke") => "checkbox.indicator",
         (Some("radio"), "bg_fill" | "bg_stroke") => "radio.indicator",
-        (Some("tab"), "weak_bg_fill" | "bg_stroke") => "tab.tab",
+        (Some("tab"), "weak_bg_fill") => "tab.tab",
         (Some("segmented_control"), "weak_bg_fill" | "bg_stroke") => "segmented_control.segment",
         (Some("switch"), "weak_bg_fill") => "switch.track",
         (Some("slider"), "bg_fill") => "slider.thumb",
@@ -1080,8 +1161,8 @@ fn state_part(scope: Option<&str>, field: &str) -> Option<&'static str> {
 }
 
 /// The part and query of the resting outline of `scope`'s `Normal` cell, whose alignment a
-/// hovered or pressed border is drawn in (`style::states::state_borders`): the tab's is the
-/// selected tab's (the table of homes' `tab.border` rows), the segmented control's its track's.
+/// hovered or pressed border is drawn in (`style::states::state_borders`): the segmented
+/// control's is its track's.
 fn rest_outline(scope: Option<&str>) -> Option<&'static str> {
     Some(match scope {
         None | Some("button") => "button.body(NONE)",
@@ -1089,7 +1170,6 @@ fn rest_outline(scope: Option<&str>) -> Option<&'static str> {
         Some("input") => "input.field(NONE)",
         Some("checkbox") => "checkbox.indicator(NONE)",
         Some("radio") => "radio.indicator(NONE)",
-        Some("tab") => "tab.tab(SELECTED)",
         Some("segmented_control") => "segmented_control.track(NONE)",
         _ => return None,
     })
@@ -1175,12 +1255,22 @@ fn padded(c: &Combination, scope: Option<&str>) -> Result<[Option<f32>; 4], Stri
 }
 
 /// The padding of a row of the drop-down's open list, each side: `combo_box.row_padding` where
-/// stated, else `list.row(NONE)`'s (`mapping::build::combo_box_list`).
+/// stated, else `combo_box.item(NONE)`'s margin and padding where it states either, else
+/// `list.row(NONE)`'s (`mapping::build::combo_box_list`).
 fn list_padding(c: &Combination) -> Result<[Option<f32>; 4], String> {
-    match c.resolved.combo_box.row_padding {
-        Some(e) => Ok([Some(e.top), Some(e.right), Some(e.bottom), Some(e.left)]),
-        None => sides_at(c, "list.row(NONE)"),
+    if let Some(e) = c.resolved.combo_box.row_padding {
+        return Ok([Some(e.top), Some(e.right), Some(e.bottom), Some(e.left)]);
     }
+    let mut item = sides_at(c, "combo_box.item(NONE)")?;
+    for (at, side) in item.iter_mut().zip(["top", "right", "bottom", "left"]) {
+        if let Some(margin) = number_at(c, &format!("combo_box.item(NONE).margin.{side}"))? {
+            *at = Some(at.map_or(margin, |padding| margin + padding));
+        }
+    }
+    if item == [None; 4] {
+        return sides_at(c, "list.row(NONE)");
+    }
+    Ok(item)
 }
 
 /// The height of a row of the drop-down's open list (`style::roles::list_row`): its top and
@@ -1350,6 +1440,18 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         _ => r.checkbox.indicator(query),
     };
     let box_at = |flag: S, with: S| indicator(StyleQuery::new(flag | with).asking(flag));
+    // the same pressed with the pointer over it and `with`, where a rule states its outline for
+    // either flag (`mapping::build::pressed_line`)
+    let pressed_box = |with: S| {
+        let query = StyleQuery::new(S::PRESSED | S::HOVER | with);
+        [S::PRESSED, S::HOVER]
+            .into_iter()
+            .any(|flag| {
+                let asked = indicator(query.asking(flag));
+                stated_for(&indicator(flag.into()), &asked, PartStated::STROKE)
+            })
+            .then(|| indicator(query))
+    };
     // a bar whose frame draws its stated stroke (`mapping::build::bar_frame_draws`): the bar's
     // part, by its scope or its frame
     let bar = match (scope, surface) {
@@ -1364,6 +1466,22 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
     let frame_draws = bar
         .as_ref()
         .is_some_and(|(panel, part)| crate::mapping::build::bar_frame_draws_stroke(part, panel));
+    // a surface whose sides the install plugin draws (`style::frames::side_lines`): its part's
+    // home and each side's line
+    let sided = match surface {
+        Some("window") => Some((
+            "window.frame(normal)",
+            r.window.frame(native_theme::WindowState::default()),
+        )),
+        Some("dialog") => Some(("dialog.panel", r.dialog.panel.clone())),
+        Some("popover") => Some(("popover.panel", r.popover.panel.clone())),
+        Some("tooltip") => Some(("tooltip.panel", r.tooltip.panel.clone())),
+        Some("card") => Some(("card.container(NONE)", r.card.container(S::NONE))),
+        Some("group_box") => Some(("group_box.container(NONE)", r.group_box.container(S::NONE))),
+        _ => None,
+    }
+    .filter(|(_, part)| crate::shadow::carrier::sided(part))
+    .map(|(home, part)| (home, crate::edge_strokes_of(&part)));
     let separator = r.toolbar.separator(S::NONE);
     let separator_takes = scope == Some("toolbar")
         && crate::mapping::build::separator_takes(&r.toolbar.bar(S::NONE), &separator);
@@ -1444,6 +1562,41 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         (None, _, Some(_), "stroke.width" | "stroke.color") if bar.is_some() && !frame_draws => {
             None
         }
+        // ---- a surface whose sides the install plugin draws (`style::frames::side_lines`): no
+        // stroke of egui's, and each side's line in the margin beside its padding; the dialog's
+        // padding is that of content with neither header nor footer, sided or not
+        // (`DialogWidget::content_padding`) ----
+        (None, _, Some(_), "stroke.width") if sided.is_some() => {
+            Some(Val::F32(egui::Stroke::NONE.width))
+        }
+        (None, _, Some(_), "stroke.color") if sided.is_some() => {
+            Some(c32(egui::Stroke::NONE.color))
+        }
+        (None, _, Some(owner), p)
+            if (sided.is_some() || owner == "dialog") && p.starts_with("inner_margin.") =>
+        {
+            let (home, [top, right, bottom, left]) = sided.unwrap_or(("dialog.panel", [None; 4]));
+            let side = p.trim_start_matches("inner_margin.");
+            let whole = r.dialog.content_padding(false, false);
+            let (line, dialog) = match side {
+                "top" => (top, whole[0]),
+                "right" => (right, whole[1]),
+                "bottom" => (bottom, whole[2]),
+                _ => (left, whole[3]),
+            };
+            let padding = if owner == "dialog" {
+                number_or_null(dialog)
+            } else {
+                at_home(c, &format!("{home}.padding.{side}"))?
+            };
+            let margin = converted(padding, sink, inherited)?;
+            match (margin.unwrap_or(inherited), line) {
+                (Val::F32(margin), Some(line)) => Some(Val::F32(f32::from(
+                    convert::i8_from_f32_saturating(margin + line.width),
+                ))),
+                _ => margin,
+            }
+        }
         (None, _, Some(owner), "stroke.color") if frame_draws => {
             let home = match bar.as_ref().map(|(panel, _)| *panel) {
                 Some("toolbar") => "toolbar.bar(NONE).stroke.color",
@@ -1498,6 +1651,15 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         {
             Some(Val::F32(0.0))
         }
+        // and keeps the frame's colour in that outline, hovered and pressed as at rest
+        (Some("expander"), "normal", None, _) if hover_or_press && field == "bg_stroke.color" => {
+            outline_at(
+                c,
+                "expander.container(NONE).stroke.color",
+                entry_fill(loc, state, scope),
+            )?
+            .map(c32)
+        }
         // ---- the checked box (`mapping::build::marked_box`, `style::variants::marked_box`): the
         // fill and the outline width a rule states for `CHECKED`, in every entry; the outline the
         // `CHECKED` query's, drawn over each entry's fill; under the pointer and pressed the
@@ -1513,6 +1675,12 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 S::PRESSED
             };
             let (alone, own) = (indicator(at.into()), box_at(at, S::CHECKED));
+            // the combined state's part where a rule states its outline
+            let outlined = match state {
+                "hovered" => stated_for(&alone, &own, PartStated::STROKE).then(|| own.clone()),
+                "active" => pressed_box(S::CHECKED),
+                _ => None,
+            };
             let fill = entry_fill(loc, state, scope);
             match field {
                 "bg_fill" => {
@@ -1530,9 +1698,8 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 }
                 "bg_stroke.color" => {
                     // both drawn where the checked box's outline lies (`marked_box`'s `align`)
-                    let stated = (hover_or_press && stated_for(&alone, &own, PartStated::STROKE))
-                        .then(|| line_colour(&own))
-                        .flatten()
+                    let stated = outlined
+                        .and_then(|own| line_colour(&own))
                         .map(|x| crate::stroke_color_over(&checked, x, fill));
                     let rest =
                         line_colour(&checked).map(|x| crate::stroke_color_over(&checked, x, fill));
@@ -1548,9 +1715,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                         .contains(PartStated::STROKE)
                         .then(|| crate::stroke_width_of(&checked))
                         .flatten();
-                    let stated = (hover_or_press && stated_for(&alone, &own, PartStated::STROKE))
-                        .then(|| crate::stroke_width_of(&own))
-                        .flatten();
+                    let stated = outlined.and_then(|own| crate::stroke_width_of(&own));
                     match (hover_or_press, stated) {
                         (true, None) => Some(rule_0(c, sink, p)?),
                         (_, w) => w.or(rest).map(|w| Val::F32(convert::clamp_length(w))),
@@ -1707,6 +1872,68 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             let rest = p.replacen(&format!(".{state}."), ".inactive.", 1);
             Some(read_style(loc, &rest).ok_or("the reader lacks the resting stroke")?)
         }
+        // ---- the pressed box's outline, and the radio's: pressed with the pointer over it, as
+        // egui draws it (`mapping::build::pressed_line`) ----
+        (Some("checkbox" | "radio"), "normal", None, _)
+            if state == "active" && kind == "bg_stroke" =>
+        {
+            let own = pressed_box(S::NONE);
+            let stated = if field == "bg_stroke.width" {
+                own.and_then(|own| crate::stroke_width_of(&own))
+                    .map(|w| Val::F32(convert::clamp_length(w)))
+            } else {
+                let (rest, fill) = (indicator(S::NONE.into()), entry_fill(loc, state, scope));
+                own.and_then(|own| line_colour(&own))
+                    .map(|x| c32(crate::stroke_color_over(&rest, x, fill)))
+            };
+            Some(or_rule_0(stated, p)?)
+        }
+        // ---- a hovered or pressed tab's outline is the selected tab's in that state
+        // ([`selected_tab_in`]); like a segmented control's, the base's stays where the theme
+        // states none, at rest or for either state (`style::roles::role_state_borders`) ----
+        (Some("tab"), "normal", None, p) if hover_or_press && kind == "bg_stroke" => {
+            let rest = crate::mapping::build::drawn_tab(&r.tab.tab(S::SELECTED));
+            let [hovered, pressed] = [S::HOVER, S::PRESSED].map(|s| selected_tab_in(r, s));
+            let of_width = field == "bg_stroke.width";
+            let fill = entry_fill(loc, state, scope);
+            let own = |part: &PartStyle| {
+                if of_width {
+                    crate::stroke_width_of(part).map(|w| Val::F32(convert::clamp_length(w)))
+                } else {
+                    line_colour(part).map(|x| c32(crate::stroke_color_over(&rest, x, fill)))
+                }
+            };
+            let at_rest = if of_width {
+                crate::stroke_width_of(&rest).is_some()
+            } else {
+                crate::stroke_color_of(&rest).is_some()
+            };
+            let [hovered, pressed] = [hovered, pressed].map(|part| part.as_ref().and_then(own));
+            if !at_rest && hovered.is_none() && pressed.is_none() {
+                return Ok(Some(None));
+            }
+            let stated = if state == "hovered" { hovered } else { pressed };
+            Some(or_rule_0(stated, p)?)
+        }
+        // a disabled tab's: the selected tab's at rest drawn over a stated disabled fill, then
+        // the selected tab's disabled one (`mapping::build::disabled_tabs`) ----
+        (Some("tab"), "disabled", None, _) if state == "inactive" && kind == "bg_stroke" => {
+            let own = selected_tab_in(r, S::DISABLED);
+            let fill = entry_fill(loc, state, scope);
+            if field == "bg_stroke.width" {
+                return Ok(Some(
+                    own.and_then(|own| crate::stroke_width_of(&own))
+                        .map(|w| Val::F32(convert::clamp_length(w))),
+                ));
+            }
+            let rest = crate::mapping::build::drawn_tab(&r.tab.tab(S::SELECTED));
+            let over_fill = colour_at(c, "tab.tab(DISABLED).fill")?
+                .and(crate::stroke_color_of(&rest))
+                .map(|x| crate::stroke_color_over(&rest, x, fill));
+            own.and_then(|own| line_colour(&own).map(|x| crate::stroke_color_over(&own, x, fill)))
+                .or(over_fill)
+                .map(c32)
+        }
         // ---- §6.1 on the 0.8.0 model (0.8.0 spec §6, step 2): a hovered or pressed fill or
         // outline is the state's own, as given (an outline drawn over its entry's fill); one the
         // theme states nothing for, egui's own (rule 0). egui's `active` takes the pressed border
@@ -1721,10 +1948,10 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         {
             let part = state_part(scope, kind).ok_or("a stateful part")?;
             let at = |q: &str| format!("{part}({q})");
-            // a tab and a segmented control, drawn as buttons, keep the base's hovered and
-            // pressed outline colour (width) where the theme states none, at rest or for either
-            // state (`style::roles::role_state_borders`)
-            if kind == "bg_stroke" && matches!(scope, Some("tab" | "segmented_control")) {
+            // a segmented control, drawn as buttons, keeps the base's hovered and pressed outline
+            // colour (width) where the theme states none, at rest or for either state
+            // (`style::roles::role_state_borders`)
+            if kind == "bg_stroke" && scope == Some("segmented_control") {
                 let rest = rest_outline(scope).ok_or("a resting outline")?;
                 let property = field.strip_prefix("bg_").unwrap_or(field);
                 let none = |h: &str| -> Result<bool, String> {
@@ -1824,19 +2051,10 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                     drop_layer(&frame),
                     shadowed(&frame),
                 );
-                carried(c, Part::Window, shadow)
+                carried(c, (Part::Window, false), shadow)
             } else {
-                let menu = r.menu.panel(S::NONE);
-                let states = |p: &native_theme::PartStyle| p.stated.contains(PartStated::SHADOWS);
-                let (drop, part) = if states(&menu) {
-                    (drop_layer(&menu), Part::Menu)
-                } else if states(&r.popover.panel) {
-                    (drop_layer(&r.popover.panel), Part::Popover)
-                } else {
-                    (None, Part::Menu)
-                };
-                let shadow = shadow_of(own.popup_shadow, colour, drop, r.layout.shadow_enabled);
-                carried(c, part, shadow)
+                let (part, shadow) = popup_cast(c);
+                carried(c, (part, false), shadow)
             };
             Some(shadow_field(shadow, p.rsplit('.').next().unwrap_or("")).ok_or("a shadow field")?)
         }
@@ -1856,7 +2074,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 drop_layer(part),
                 shadowed(part),
             );
-            let shadow = carried(c, carrier, shadow);
+            let shadow = carried(c, (carrier, true), shadow);
             Some(shadow_field(shadow, p.rsplit('.').next().unwrap_or("")).ok_or("a shadow field")?)
         }
         // the window surface's frame: `Frame::window`'s, the base style's window shadow
@@ -1871,7 +2089,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 drop_layer(&frame),
                 shadowed(&frame),
             );
-            let shadow = carried(c, Part::Window, shadow);
+            let shadow = carried(c, (Part::Window, true), shadow);
             Some(shadow_field(shadow, p.rsplit('.').next().unwrap_or("")).ok_or("a shadow field")?)
         }
         // a surface egui's preset frame casts no shadow for: a drop layer the theme states for
@@ -1898,7 +2116,8 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 Some(layer) => shadow_of(own, own.color, Some(layer), true),
                 None => own,
             };
-            let shadow = carried(c, crate::shadow::carrier::Part::of_surface(surface), shadow);
+            let part = crate::shadow::carrier::Part::of_surface(surface);
+            let shadow = carried(c, (part, true), shadow);
             Some(shadow_field(shadow, p.rsplit('.').next().unwrap_or("")).ok_or("a shadow field")?)
         }
         // The title bar's frame, drawn for a window without the focus: the title bar's fill in
@@ -1911,15 +2130,22 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         .map(c32),
         // ---- a disabled cell's outline (`style::variants::disabled_cell`): the resting one drawn
         // over a stated disabled fill (`outline_over`), then the one a rule states for
-        // `DISABLED`, colour and width, drawn where it lies (`stated_outline`; the combo box
-        // takes none); with neither, the cell it is built from stands ----
-        (Some(w @ ("button" | "checkbox" | "radio" | "combo_box")), "disabled", None, _)
-            if state == "inactive" && kind == "bg_stroke" =>
-        {
-            let name = match w {
-                "button" => "body",
-                "checkbox" | "radio" => "indicator",
-                _ => "field",
+        // `DISABLED`, colour and width, drawn where it lies (`stated_outline`); with neither, the
+        // cell it is built from stands; the slider's is the box of its number, a push button ----
+        (
+            Some(w @ ("button" | "checkbox" | "radio" | "combo_box" | "slider")),
+            "disabled",
+            None,
+            _,
+        ) if state == "inactive" && kind == "bg_stroke" => {
+            let fill = match w {
+                "slider" => widget_entry(&loc.visuals.widgets, state).map(|e| e.weak_bg_fill),
+                _ => entry_fill(loc, state, scope),
+            };
+            let (w, name) = match w {
+                "button" | "slider" => ("button", "body"),
+                "checkbox" | "radio" => (w, "indicator"),
+                _ => (w, "field"),
             };
             let part = format!("{w}.{name}");
             let [Styled::Part(rest), Styled::Part(off)] = [
@@ -1928,8 +2154,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             ] else {
                 return Err(format!("`{part}` is a part"));
             };
-            let stated = w != "combo_box" && off.from_state.contains(PartStated::STROKE);
-            let fill = entry_fill(loc, state, scope);
+            let stated = off.from_state.contains(PartStated::STROKE);
             if field == "bg_stroke.width" {
                 return Ok(Some(
                     stated
@@ -1985,6 +2210,14 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         (Some("splitter"), "normal", None, "visuals.widgets.active.fg_stroke.color") => Some(
             or_rule_0(colour_at(c, "splitter.handle(PRESSED).fill")?.map(c32), p)?,
         ),
+        // the strip the splitter is taken hold of in (`style::derived::splitter_grab`): half of it
+        // to each side, and at least the divider's own width
+        (Some("splitter"), "normal", None, "interaction.resize_grab_radius_side") => {
+            let divider = number_at(c, "splitter.divider_width")?;
+            number_at(c, "splitter.grab_width")?
+                .map(|strip| divider.map_or(strip, |width| strip.max(width)))
+                .map(|strip| Val::F32(0.5 * convert::clamp_length(strip)))
+        }
         // ---- §6.3 on the 0.8.0 model (`mapping::build::variant_source`): a disabled cell's fill is
         // the one a rule states for `DISABLED`, else the cell it is built from stands ----
         (
@@ -1998,6 +2231,8 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 "combo_box" => "combo_box.field",
                 "checkbox" => "checkbox.indicator",
                 "radio" => "radio.indicator",
+                // the box of the slider's number, a push button, and the rail
+                "slider" if field == "weak_bg_fill" => "button.body",
                 "slider" => "slider.track",
                 _ => "switch.track",
             };
@@ -2078,6 +2313,22 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 _ => None,
             }
         }
+        // a disabled text of its own, which no fade dims once more (`style::variants::own_text`)
+        (Some("link"), "disabled", None, "visuals.disabled_alpha") => {
+            let own = colour_at(c, "link.label(DISABLED).color")?;
+            let rest = colour_at(c, "link.label(NONE).color")?;
+            own.filter(|_| own != rest).map(|_| Val::F32(1.0))
+        }
+        (Some("toolbar"), "disabled", None, "visuals.disabled_alpha") => {
+            let rest = inherited_style().visuals.widgets.inactive.fg_stroke.color;
+            crate::state_text_color_of(&r.toolbar.button_label(S::DISABLED))
+                .filter(|own| *own != rest)
+                .map(|_| Val::F32(1.0))
+        }
+        // the selected tool button's fade (`style::variants::selected_from_disabled`)
+        (Some("toolbar"), "selected_disabled", None, "visuals.disabled_alpha") => {
+            number_at(c, "colors.disabled_opacity")?.map(|v| Val::F32(convert::unit_interval(v)))
+        }
         // §6.3: the role's own `disabled_opacity`, which egui fades a disabled widget by on top
         // of its disabled colours (docs/platform-facts.md §2.1.6); unstated, the base style's
         (Some(w), _, None, "visuals.disabled_alpha") => {
@@ -2103,8 +2354,8 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         }
         // §6.1: the expander's hover fill lies in the collapsing-header frame.
         (Some("expander"), _, None, "visuals.collapsing_header_frame") => Some(Val::Bool(true)),
-        // ---- §6.5 D1: the scroll fields, from the vertical bar's groove and thumb widths and
-        // overlay_mode ----
+        // ---- §6.5 D1: the scroll fields, from the vertical bar's groove and thumb widths, an
+        // overlay bar's under the pointer too, and overlay_mode ----
         (
             None,
             _,
@@ -2125,18 +2376,56 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             if !(g.is_finite() && tw.is_finite()) {
                 return Ok(Some(None));
             }
+            // the bar under the pointer, the resting one where no rule states it
+            let wide = number_at(
+                c,
+                "scrollbar.track(HOVER|HOVER_WITHIN; orientation=Vertical).min_size[0]",
+            )?
+            .unwrap_or(g);
+            let wide_thumb = number_at(
+                c,
+                "scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).min_size[0]",
+            )?
+            .unwrap_or(tw);
+            let overlay = matches!(at_home(c, "scrollbar.overlay_mode")?, Native::Bool(true));
+            if overlay && !(wide.is_finite() && wide_thumb.is_finite()) {
+                return Ok(Some(None));
+            }
             let g = convert::clamp_length(g);
             let tw = convert::clamp_length(tw).min(g);
-            let pad = (g - tw) * 0.5;
-            let overlay = matches!(at_home(c, "scrollbar.overlay_mode")?, Native::Bool(true));
+            let wide = convert::clamp_length(wide);
+            let wide_thumb = convert::clamp_length(wide_thumb).min(wide);
+            // the thumb's margin at the view's edge, an overlay bar's under the pointer; the
+            // middle of the groove where none is stated
+            let rest = number_at(
+                c,
+                "scrollbar.thumb(NONE; orientation=Vertical).margin.right",
+            )?;
+            let margin = if overlay {
+                number_at(
+                    c,
+                    "scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).margin.right",
+                )?
+                .or(rest)
+            } else {
+                rest
+            };
+            let free = if overlay { wide - wide_thumb } else { g - tw };
+            let middle = free * 0.5;
+            let (inner, outer) =
+                margin
+                    .filter(|margin| margin.is_finite())
+                    .map_or((middle, middle), |margin| {
+                        let outer = convert::clamp_length(margin).min(free);
+                        (free - outer, outer)
+                    });
             match (overlay, p) {
                 (_, "spacing.scroll.floating") => Some(Val::Bool(overlay)),
                 (false, "spacing.scroll.bar_width") => Some(Val::F32(tw)),
-                (false, "spacing.scroll.bar_inner_margin" | "spacing.scroll.bar_outer_margin") => {
-                    Some(Val::F32(pad))
-                }
+                (_, "spacing.scroll.bar_inner_margin") => Some(Val::F32(inner)),
+                (_, "spacing.scroll.bar_outer_margin") => Some(Val::F32(outer)),
                 (true, "spacing.scroll.floating_width") => Some(Val::F32(tw)),
-                (true, "spacing.scroll.bar_width") => Some(Val::F32(g)),
+                (true, "spacing.scroll.bar_width") => Some(Val::F32(wide_thumb)),
                 (true, "spacing.scroll.floating_allocated_width") => Some(Val::F32(0.0)),
                 _ => None, // the other branch's fields: not written
             }
@@ -2440,17 +2729,14 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         // E4, E3: a popup's frame (`style::roles::popup_frame`), each property the first of the
         // parts it falls back through that states it — the menu's panel, then the popover's;
         // the drop-down's list before both: the inset of its items a side per padding side
-        // (`i8`, §7.2), the line's colour and width, the corners
+        // (`i8`, §7.2), the line's colour and width, the corners; stated side by side, no line of
+        // egui's and each side's in the margin beside the inset
         (Some(scope @ ("menu" | "combo_box.list")), "normal", None, p)
             if p.starts_with("spacing.menu_margin.")
                 || p.starts_with("visuals.window_stroke.")
                 || p == "visuals.menu_corner_radius" =>
         {
-            let parts: &[&str] = if scope == "menu" {
-                &["menu.panel(NONE)", "popover.panel"]
-            } else {
-                &["combo_box.list(NONE)", "menu.panel(NONE)", "popover.panel"]
-            };
+            let sides = popup_sides(c, scope)?;
             let property = match p {
                 "visuals.window_stroke.color" => "stroke.color".to_owned(),
                 "visuals.window_stroke.width" => "stroke.width".to_owned(),
@@ -2458,52 +2744,99 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 _ => format!("padding.{}", p.rsplit('.').next().unwrap_or("")),
             };
             let mut first = Native::Null;
-            for part in parts {
+            for part in popup_panels(scope) {
                 first = at_home(c, &format!("{part}.{property}"))?;
                 if first != Native::Null {
                     break;
                 }
             }
-            match (first, p) {
-                (Native::Null, _) => None,
-                (Native::Color(x), _) => Some(c32(x)),
-                (Native::Number(v), "visuals.menu_corner_radius") => {
+            let line = sides.and_then(|[top, right, bottom, left]| match p.rsplit('.').next() {
+                Some("top") => top,
+                Some("right") => right,
+                Some("bottom") => bottom,
+                Some("left") => left,
+                _ => None,
+            });
+            match (first, p, line) {
+                (_, "visuals.window_stroke.width", _) if sides.is_some() => {
+                    Some(Val::F32(egui::Stroke::NONE.width))
+                }
+                (_, "visuals.window_stroke.color", _) if sides.is_some() => {
+                    Some(c32(egui::Stroke::NONE.color))
+                }
+                (first, _, Some(line)) => {
+                    let inset = match (first, inherited) {
+                        (Native::Number(v), _) => f32::from(convert::i8_from_f32_saturating(v)),
+                        (_, Val::F32(own)) => own,
+                        (other, _) => return Err(format!("`{p}` from {other:?}")),
+                    };
+                    Some(Val::F32(f32::from(convert::i8_from_f32_saturating(
+                        inset + line.width,
+                    ))))
+                }
+                (Native::Null, _, None) => None,
+                (Native::Color(x), _, None) => Some(c32(x)),
+                (Native::Number(v), "visuals.menu_corner_radius", None) => {
                     let Val::Radius(own) = inherited else {
                         return Err("a radius sink".to_owned());
                     };
                     Some(Val::Radius(convert::to_corner_radius(own, v)))
                 }
-                (Native::Number(v), "visuals.window_stroke.width") => {
+                (Native::Number(v), "visuals.window_stroke.width", None) => {
                     Some(Val::F32(convert::clamp_length(v)))
                 }
-                (Native::Number(v), _) => {
+                (Native::Number(v), _, None) => {
                     Some(Val::F32(f32::from(convert::i8_from_f32_saturating(v))))
                 }
-                (other, _) => return Err(format!("`{p}` from {other:?}")),
+                (other, _, None) => return Err(format!("`{p}` from {other:?}")),
             }
         }
         // ---- E3: the drop-down's list (`style::roles::combo_box_list`): its fill and its shadow
         // where the list states them; its rows' padding, `combo_box.row_padding` else
         // `list.row(NONE)`'s, each side, by §5's pair rule, and their height where a vertical
         // padding is stated; the current row's look, `combo_box.item(HOVER)`, pressed
-        // `(HOVER|PRESSED)`, its fill also the chosen row's ----
+        // `(HOVER|PRESSED)`, its fill also the chosen row's where `combo_box.item(SELECTED)`
+        // states none ----
         (Some("combo_box.list"), "normal", None, "visuals.window_fill") => {
             colour_at(c, "combo_box.list(NONE).fill")?.map(c32)
         }
-        (Some("combo_box.list"), "normal", None, p) if p.starts_with("visuals.popup_shadow.") => {
+        // a popup whose lines the plugin draws side by side has a carrier of its own for the shadow
+        // it casts (`style::compile_from`, `Carriers::carry_popup`), which the menu's cell takes
+        // after the base style: `raised`'s later one
+        (Some(scope @ ("menu" | "combo_box.list")), "normal", None, p)
+            if p.starts_with("visuals.popup_shadow.") =>
+        {
+            use crate::shadow::carrier::Part;
+            let sided = popup_sides(c, scope)?.is_some();
             let list = r.combo_box.list(S::NONE);
             let base = c.styles().base.visuals.popup_shadow;
-            if crate::shadow::carrier::casts_none(base)
-                || !list.stated.contains(PartStated::SHADOWS)
-            {
-                None
+            let own_shadow = scope == "combo_box.list"
+                && !crate::shadow::carrier::casts_none(base)
+                && list.stated.contains(PartStated::SHADOWS);
+            let shadow = if own_shadow {
+                Some(shadow_of(
+                    base,
+                    base.color,
+                    drop_layer(&list),
+                    shadowed(&list),
+                ))
             } else {
-                let shadow = shadow_of(base, base.color, drop_layer(&list), shadowed(&list));
-                let shadow = carried(c, crate::shadow::carrier::Part::ComboBoxList, shadow);
-                Some(
-                    shadow_field(shadow, p.rsplit('.').next().unwrap_or(""))
-                        .ok_or("a shadow field")?,
-                )
+                sided.then(|| popup_cast(c).1)
+            };
+            let part = if scope == "menu" {
+                Part::Menu
+            } else {
+                Part::ComboBoxList
+            };
+            match shadow {
+                Some(shadow) => Some(
+                    shadow_field(
+                        carried(c, (part, scope == "menu"), shadow),
+                        p.rsplit('.').next().unwrap_or(""),
+                    )
+                    .ok_or("a shadow field")?,
+                ),
+                None => None,
             }
         }
         (
@@ -2542,6 +2875,10 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         {
             let query = if p.starts_with("visuals.widgets.active.") {
                 "HOVER|PRESSED"
+            } else if p == "visuals.selection.bg_fill"
+                && colour_at(c, "combo_box.item(SELECTED).fill")?.is_some()
+            {
+                "SELECTED"
             } else {
                 "HOVER"
             };
@@ -2600,6 +2937,43 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             } else {
                 y
             }))
+        }
+        // ---- a field's, and the slider's number's, which is a push button: at least half of
+        // what the line leaves of the least height, in whole points (`style::roles::field_height`,
+        // `style::roles::slider`) ----
+        (Some(w @ ("input" | "slider")), "normal", None, "spacing.button_padding.y") => {
+            let base = inherited_style().spacing;
+            let cell = cell().ok_or("a scoped sink")?;
+            let row = cell
+                .text_styles
+                .get(&egui::TextStyle::Body)
+                .and_then(|font| c.row_height_at(font.size))
+                .ok_or("a measured row")?;
+            let left = base.interact_size.y - row - cell.spacing.extra_text_line_spacing;
+            let (y, room) = if w == "input" {
+                let pair = convert::button_padding_outside(base.button_padding, padded(c, scope)?);
+                (pair.y, (left / 2.0).floor())
+            } else {
+                (base.button_padding.y, (left / 2.0).ceil())
+            };
+            Some(Val::F32(y.max(convert::clamp_length(room))))
+        }
+        // ---- a field's least height: the button's the base holds, and where the field's line is
+        // spaced at least that line and the padding, in whole points as egui pads by
+        // (`style::roles::field_height`) ----
+        (Some("input"), "normal", None, "spacing.interact_size.y") => {
+            let cell = cell().ok_or("a scoped sink")?;
+            let row = cell
+                .text_styles
+                .get(&egui::TextStyle::Body)
+                .and_then(|font| c.row_height_at(font.size))
+                .ok_or("a measured row")?;
+            let spaced = cell.spacing.extra_text_line_spacing;
+            let height = (row + spaced + 2.0 * cell.spacing.button_padding.y.round()).ceil();
+            (spaced > 0.0).then(|| {
+                let least = inherited_style().spacing.interact_size.y;
+                Val::F32(least.max(convert::clamp_length(height)))
+            })
         }
         (_, "normal", None, p @ ("spacing.button_padding.x" | "spacing.button_padding.y"))
             if padded_part(scope).is_some() =>
@@ -2765,6 +3139,13 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 None if separated_width(c).is_some() => colour_at(c, "list.grid_color")?.map(c32),
                 None => None,
             }
+        }
+        // ---- the table's cells (`style::roles::list`): the padding of a table's own row, which a
+        // theme may state apart from the plain list's ----
+        (Some("list"), _, None, p) if p.starts_with("visuals.table.cell_margin.") => {
+            let side = p.rsplit('.').next().unwrap_or("");
+            number_at(c, &format!("list.row(NONE; variant=Table).padding.{side}"))?
+                .map(|v| Val::F32(f32::from(convert::i8_from_f32_saturating(v))))
         }
         // ---- E7: the table's grid and stripes (`style::roles::list`): shown, the row lines are
         // the column lines; hidden, neither is drawn; unstated, as inherited ----
@@ -3127,7 +3508,11 @@ fn t10c_every_undeclared_field_holds_its_inherited_value() -> Result<(), Box<dyn
         check(
             "base".to_owned(),
             &at(None, "normal", None),
-            style_diff(&c.scheme.default_style(), base), // egui/src/memory/theme.rs:24-29
+            style_diff(&c.scheme.default_style(), base) // egui/src/memory/theme.rs:24-29
+                .into_iter()
+                // always Body, whatever the theme states (the manifest's `[unwritten]`)
+                .filter(|p| p != "drag_value_text_style")
+                .collect(),
         );
         for role in Role::all() {
             let mut inherited = Style::clone(base);
@@ -3156,7 +3541,7 @@ fn t10c_every_undeclared_field_holds_its_inherited_value() -> Result<(), Box<dyn
             // (the 0.8.3 spec, E10)
             let mut preset = crate::style::egui_preset(*surface, base);
             let part = crate::shadow::carrier::Part::of_surface(*surface);
-            preset.shadow = carried(c, part, preset.shadow);
+            preset.shadow = carried(c, (part, true), preset.shadow);
             check(
                 format!("surface {}", surface.key()),
                 &at(None, "normal", Some(surface.key())),
@@ -3298,7 +3683,8 @@ struct Pair {
     /// Both colours from one native widget's pair (§13 T12): asserted; else printed.
     asserted: bool,
     /// `[("preset/mode", "why")]`: a combination on which the pair may fall below the native
-    /// ratio by `composite_over`'s `u8` rounding alone; it is held to its `rounding_floor`.
+    /// ratio by the `u8` rounding of `composite_over` or of `Color32`'s premultiplied channels
+    /// alone; it is held to its `rounding_floor`.
     exceptions: &'static [(&'static str, &'static str)],
 }
 
@@ -3308,8 +3694,9 @@ fn base(c: &Combination) -> &Style {
 
 /// The colour `home` has on `c`'s theme, as Widget Info reads it (showcase-support's
 /// `home_value`, a state's colour stated at rest being the rest colour), straight, through
-/// `Color::to_srgb8` as egui receives it; an error where `mapping.toml` has no row of the home
-/// or the home holds no colour.
+/// `Color::to_srgb8` as egui receives it, a layered fill's the one colour it has for a toolkit of
+/// one (`Paint::fallback_color`, 0.8.0 spec §10, rule 2); an error where `mapping.toml` has no row
+/// of the home or the home holds no colour.
 fn native_colour(
     raw: &toml::Table,
     c: &Combination,
@@ -3323,8 +3710,14 @@ fn native_colour(
         native_theme_showcase_support::values::home_value(home, &c.resolved, json, &|_, font| {
             font.family.clone()
         })?;
+    let layered = || {
+        serde_json::from_str::<native_theme::Paint>(&value.text)
+            .ok()
+            .and_then(|paint| paint.fallback_color())
+    };
     let colour = value
         .colour
+        .or_else(layered)
         .ok_or_else(|| format!("`{home}` holds no colour: {}", value.text))?;
     let [r, g, b, a] = colour.to_srgb8();
     Ok(Straight {
@@ -3402,7 +3795,8 @@ const PAIRS: &[Pair] = &[
         )],
     },
     Pair {
-        what: "Button text on its hovered fill (C17 composite)",
+        // a state's fill is whole: it replaces the resting one (0.8.0 spec §6, step 2)
+        what: "Button text on its hovered fill",
         site: "egui/src/widget_style.rs:133-136, :159; §6.1",
         emitted: |c| {
             let s = c.cell(Role::Button, RoleVariant::Normal);
@@ -3415,7 +3809,7 @@ const PAIRS: &[Pair] = &[
         native: [
             "button.label(HOVER).color",
             "button.body(HOVER).fill",
-            "button.body(NONE).fill",
+            "colors.window.background",
         ],
         asserted: true,
         exceptions: &[],
@@ -3456,7 +3850,11 @@ const PAIRS: &[Pair] = &[
             "colors.window.background",
         ],
         asserted: true,
-        exceptions: &[],
+        exceptions: &[(
+            "adwaita/light",
+            "the selection's fill is the accent at a quarter of its alpha, which egui holds \
+             premultiplied in u8",
+        )],
     },
     Pair {
         what: "The checkbox mark on the checked box",

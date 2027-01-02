@@ -7,6 +7,12 @@
 )]
 //! The showcase's self-tests (spec §13 T11): the real `eframe::App`, driven headlessly.
 
+mod basic_list;
+#[cfg(feature = "material-icons")]
+mod chrome_icons;
+mod last_fields;
+mod samples;
+
 use egui_kittest::Harness;
 use native_theme::AccessibilityPreferences;
 
@@ -26,7 +32,7 @@ fn on_big_stack(body: fn() -> Result<(), String>) -> Result<(), String> {
     }
 }
 use native_theme::icons::{IconSetChoice, default_icon_choice};
-use native_theme_showcase_support::{Kind, capture};
+use native_theme_showcase_support::{Kind, TOOLBAR_GAP, TOOLBAR_PADDING, capture, section_gap};
 
 use crate::{
     CliArgs,
@@ -765,12 +771,16 @@ fn the_column_count_holds_the_segmented_control() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// The Basic page under the presets that hold 0.8.2's values, windows-11 and macos-tahoe, laid
-/// as 0.8.2 laid it where the theme states no home of its own for a size: a toolbar icon button
-/// its icon in the push button's padding with no line, a check box row and a radio button row no
-/// higher than the indicator or the label's line, the table's header a row where it states no
-/// height, and the grid a separator's line in `list.grid_color` under the header and between the
-/// columns, in the header and in the rows.
+/// The Basic page under windows-11 and macos-tahoe, laid by each size's own home and, where the
+/// theme states none, by its second one: a toolbar icon button its icon in the toolbar button's
+/// padding, or the push button's where the toolbar states none (macos-tahoe), with no line, at
+/// least `toolbar.button(NONE).min_size` (windows-11: 36 high); a check box row and a radio
+/// button row no higher than the indicator, the label's line or the container's stated height
+/// (windows-11: 32); the table's header a row where it states no
+/// height; the line under it `list.header(NONE).stroke`'s (macos-tahoe) or the grid's, and the
+/// grid a separator's line in `list.grid_color` between the columns, in the header and in the
+/// rows, none where the theme hides it (macos-tahoe, whose titles are parted by
+/// `list.header_separator`).
 #[test]
 fn the_windows_and_macos_presets_keep_their_second_homes() -> Result<(), String> {
     use native_theme::WidgetState as NtState;
@@ -783,15 +793,20 @@ fn the_windows_and_macos_presets_keep_their_second_homes() -> Result<(), String>
         let r = r.ok_or_else(|| format!("{preset} is not installed"))?;
         let size = |id: &str| place_of(&harness, id).size();
         let icon = r.toolbar.button_icon(NtState::NONE).size;
-        let [top, _, _, left] = native_theme_egui::padding_of(&r.button.body(NtState::NONE));
-        let top = top.ok_or("no push button padding above")?;
-        let left = left.ok_or("no push button padding at the side")?;
+        let tool = r.toolbar.button(NtState::NONE);
+        let padded = [&tool, &r.button.body(NtState::NONE)].map(native_theme_egui::padding_of);
+        let stated = padded.iter().find(|p| p.iter().any(Option::is_some));
+        let Some([Some(top), _, _, Some(left)]) = stated else {
+            return Err(format!("{preset}: no button padding above and at the side"));
+        };
+        let [least_x, least_y] = tool.min_size.map(Option::unwrap_or_default);
         for id in ["basic.icons.copy", "basic.icons.edit", "basic.icons.save"] {
             // a set the build bundles, or the buttons show their labels
             if !cfg!(feature = "material-icons") {
                 continue;
             }
             let want = egui::vec2(icon + 2.0 * left, icon + 2.0 * top);
+            let want = want.max(egui::vec2(least_x, least_y));
             if (size(id) - want).length() > 0.1 {
                 wrong.push(format!(
                     "{preset}: {id} {:?} in place of {want:?}",
@@ -799,18 +814,24 @@ fn the_windows_and_macos_presets_keep_their_second_homes() -> Result<(), String>
                 ));
             }
         }
-        for (id, indicator) in [
+        for (id, indicator, container) in [
             (
                 "basic.checkboxes.checked",
                 r.checkbox.indicator(NtState::NONE),
+                r.checkbox.container(NtState::NONE),
             ),
-            ("basic.radios.option_a", r.radio.indicator(NtState::NONE)),
+            (
+                "basic.radios.option_a",
+                r.radio.indicator(NtState::NONE),
+                r.radio.container(NtState::NONE),
+            ),
         ] {
             let label = size(&format!("{id}.label")).y;
             let least = indicator.min_size[1].ok_or("no stated indicator")?;
-            if (size(id).y - label.max(least)).abs() > 0.1 {
+            let row = container.min_size[1].unwrap_or_default();
+            if (size(id).y - label.max(least).max(row)).abs() > 0.1 {
                 wrong.push(format!(
-                    "{preset}: {id} {} high, its label {label}, its indicator {least}",
+                    "{preset}: {id} {} high, its label {label}, its indicator {least}, its row {row}",
                     size(id).y
                 ));
             }
@@ -830,29 +851,62 @@ fn the_windows_and_macos_presets_keep_their_second_homes() -> Result<(), String>
         let half = 0.5 * width;
         let between = place_of(&harness, "basic.table.header.name").right() - half;
         let shapes = flat_shapes(&harness);
-        for (what, at) in [
+        let grid = egui::Stroke::new(width, grid);
+        let [_, _, own_line, _] = native_theme_egui::edge_strokes_of(&r.list.header(q));
+        let under = own_line.unwrap_or(grid);
+        // none between the columns where the theme hides the grid
+        let column = (r.list.grid_shown != Some(false)).then_some(grid);
+        let between_titles = egui::pos2(between, header.center().y);
+        for (what, at, want) in [
             (
                 "under the first title",
                 egui::pos2(header.left() + 1.0, header.bottom() - half),
+                Some(under),
             ),
             (
                 "under the last title",
                 egui::pos2(header.right() - 1.0, header.bottom() - half),
+                Some(under),
             ),
-            ("between the titles", egui::pos2(between, header.center().y)),
+            ("between the titles", between_titles, column),
             (
                 "between the last row's cells",
                 egui::pos2(between, row.center().y),
+                column,
             ),
         ] {
+            let drawn: Vec<egui::Stroke> = shapes
+                .iter()
+                .filter_map(|shape| match shape {
+                    egui::Shape::LineSegment { points, stroke }
+                        if egui::Rect::from_two_pos(points[0], points[1])
+                            .expand(0.6)
+                            .contains(at) =>
+                    {
+                        Some(*stroke)
+                    }
+                    _ => None,
+                })
+                .collect();
+            if want.map_or(!drawn.is_empty(), |want| !drawn.contains(&want)) {
+                wrong.push(format!(
+                    "{preset}: {what}, at {at:?}, {drawn:?}, not {want:?}"
+                ));
+            }
+        }
+        // the line between two titles where the theme states one of its own
+        if reads_separator(&r) {
+            let fill = crate::demo::drawn_fill(&r.list.header_separator(q));
             let drawn = shapes.iter().any(|shape| {
-                matches!(shape, egui::Shape::LineSegment { points, stroke }
-                    if egui::Rect::from_two_pos(points[0], points[1]).expand(0.6).contains(at)
-                        && stroke.width == width
-                        && stroke.color == grid)
+                matches!(shape, egui::Shape::Rect(line)
+                    if line.rect.contains(between_titles)
+                        && Some(line.rect.width()) == r.list.header_separator(q).min_size[0]
+                        && Some(line.fill) == fill)
             });
             if !drawn {
-                wrong.push(format!("{preset}: no line {what}, at {at:?}"));
+                wrong.push(format!(
+                    "{preset}: no line of {fill:?} between the titles at {between_titles:?}"
+                ));
             }
         }
     }
@@ -881,6 +935,43 @@ fn the_basic_tables_columns_are_half_its_width_each() -> Result<(), String> {
         let halved = (name.width() - half).abs() < 0.04 && (size.width() - half).abs() < 0.04;
         if !halved || (size.left() - name.right()).abs() > 0.04 {
             wrong.push(format!("{preset}: {name:?} and {size:?} in {header:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
+/// The text box of each title of the Basic table's header is placed where its galley was painted,
+/// inside its cell, for the layout dump and the parity check (`docs/showcase-elements.toml`,
+/// "Table header title"): under the presets of the parity run, and under windows-11, whose
+/// section has a line before it. Without the record neither has a place.
+#[test]
+fn the_basic_table_titles_are_placed_where_they_are_painted() -> Result<(), String> {
+    let mut wrong = Vec::new();
+    for preset in ["kde-breeze", "adwaita", "material-3", "windows-11"] {
+        let harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
+        let shapes = flat_shapes(&harness);
+        for (id, text) in [
+            ("basic.table.header.name", "Name"),
+            ("basic.table.header.size", "Size"),
+        ] {
+            let cell = place_of(&harness, id);
+            let title = harness
+                .state()
+                .registry
+                .places()
+                .get(&format!("{id}.text"))
+                .copied()
+                .ok_or_else(|| format!("{preset}: {id}.text has no place"))?;
+            let painted = shapes.iter().any(|shape| {
+                matches!(shape, egui::Shape::Text(shape)
+                    if shape.galley.job.text == text
+                        && (shape.pos - title.min).length() < 0.1
+                        && (shape.galley.size() - title.size()).length() < 0.1)
+            });
+            if !painted || !cell.contains_rect(title) {
+                wrong.push(format!("{preset}: {id} {title:?} in {cell:?}, {painted}"));
+            }
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
@@ -975,16 +1066,16 @@ fn the_segmented_control_keeps_its_segments_on_one_row() {
 }
 
 /// M9x CI item E1 (M9-173): under a theme that states no `tab.tab(NONE).padding` across
-/// (macos-tahoe's 0.8.0 theme), a page tab keeps egui's own button padding from each of its edges to its
+/// (ios-13's theme), a page tab keeps egui's own button padding from each of its edges to its
 /// label, as the connector's pair rule gives a side the theme leaves unstated
 /// (native-theme-egui `src/convert.rs`, `to_button_padding`; `egui-0.37.0/src/style.rs:1568`), where
 /// the showcase set the padding to the tab's line width and "Containers", about as wide as
 /// `tab.tab(NONE).min_size[0]` 64, nearly touched its neighbours. Its galley lies at least that padding
 /// inside the tab on both sides.
 #[test]
-fn a_page_tab_keeps_eguis_padding_where_the_theme_states_none() {
+fn a_page_tab_keeps_eguis_padding_where_the_theme_states_none() -> Result<(), String> {
     use native_theme::{PartStated, WidgetState};
-    let harness = open_scaled("macos-tahoe", "basic", 1.0);
+    let harness = open_scaled("ios-13", "basic", 1.0);
     let stated = harness
         .state()
         .atlas
@@ -992,7 +1083,7 @@ fn a_page_tab_keeps_eguis_padding_where_the_theme_states_none() {
         .map(|r| r.tab.tab(WidgetState::NONE).stated);
     assert!(
         stated.is_some_and(|s| !s.intersects(PartStated::PADDING_LEFT | PartStated::PADDING_RIGHT)),
-        "macos-tahoe states a tab padding across ({stated:?}), so this test proves nothing"
+        "ios-13 states a tab padding across ({stated:?}), so this test proves nothing"
     );
     let own = egui::Style::default().spacing.button_padding.x;
     let label = "Containers";
@@ -1003,18 +1094,26 @@ fn a_page_tab_keeps_eguis_padding_where_the_theme_states_none() {
         .iter()
         .find_map(|clipped| match &clipped.shape {
             egui::Shape::Text(text) if text.galley.text() == label && tab.contains(text.pos) => {
-                // The glyphs' extent: a button's galley can be laid out the button's width.
-                Some(text.visual_bounding_rect())
+                // The glyphs' extent: a button's galley can be laid out the button's width. Their
+                // pens' and not their ink's, which may run past the last one's advance.
+                let row = text.galley.rows.first()?;
+                let (first, last) = (row.glyphs.first()?, row.glyphs.last()?);
+                let start = text.pos.x + row.pos.x;
+                Some(egui::Rangef::new(
+                    start + first.pos.x,
+                    start + last.pos.x + last.advance_width,
+                ))
             }
             _ => None,
         })
-        .expect("the tab paints its label");
-    let (left, right) = (galley.left() - tab.left(), tab.right() - galley.right());
+        .ok_or("the tab paints no label")?;
+    let (left, right) = (galley.min - tab.left(), tab.right() - galley.max);
     assert!(
         left + 0.01 >= own && right + 0.01 >= own,
         "{label}: its label {galley:?} is {left} and {right} from the edges of its tab {tab:?}, \
          under egui's padding {own}"
     );
+    Ok(())
 }
 
 /// Parity items 14 to 16: the status bar is the toggle, the environment as one line joined by
@@ -1215,14 +1314,15 @@ fn a_press_on_the_side_bars_resize_corner_keeps_its_width() -> Result<(), String
         };
         let panel = rect(&harness, "side bar panel")?;
         let before = panel.width();
-        // the corner `Resize` lays: a square of its size that drags, below the panel's top left
+        // the corner `Resize` lays: a square of its size that drags alone, below the panel's top
+        // left (the end of windows-11's scroll bar is as large, and is clicked too)
         let side = harness.ctx.global_style().visuals.resize_corner_size;
         let corner = harness.ctx.viewport(|v| {
             v.prev_pass
                 .widgets
                 .layers()
                 .flat_map(|(_, laid)| laid)
-                .filter(|w| w.sense.senses_drag())
+                .filter(|w| w.sense.senses_drag() && !w.sense.senses_click())
                 .map(|w| w.rect)
                 .filter(|r| (r.size() - egui::Vec2::splat(side)).length() < 0.5)
                 .filter(|r| r.left() > panel.left() && r.top() > panel.top())
@@ -1258,8 +1358,10 @@ fn a_press_on_the_side_bars_resize_corner_keeps_its_width() -> Result<(), String
     Ok(())
 }
 
-/// The rows of the Overlays page's menu "With icon" touch, as a menu's, and their texts start at
-/// one place, over every preset the menu is shown under.
+/// The rows of the Overlays page's menu "With icon" stand as a menu's, the margins
+/// `menu.item(NONE)` states under the one and over the next between them (windows-11's 2 and 2),
+/// touching where it states none, and their texts start at one place, over every preset the menu
+/// is shown under.
 #[cfg(feature = "material-icons")]
 #[test]
 fn the_icon_menus_rows_stand_as_a_menus() -> Result<(), String> {
@@ -1301,8 +1403,15 @@ fn the_icon_menus_rows_stand_as_a_menus() -> Result<(), String> {
             .zip(rows.iter().skip(1))
             .map(|(a, b)| b.top() - a.bottom())
             .collect();
-        if gaps.iter().any(|gap| gap.abs() > 0.6) {
-            wrong.push(format!("{preset}: the rows {gaps:?} apart"));
+        let want = harness
+            .state()
+            .atlas
+            .resolved(egui::Theme::Light)
+            .map(|r| r.menu.item(native_theme::WidgetState::NONE).margin)
+            .map(|margin| margin.bottom + margin.top)
+            .ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?;
+        if gaps.iter().any(|gap| (gap - want).abs() > 0.6) {
+            wrong.push(format!("{preset}: the rows {gaps:?} apart, not {want}"));
         }
         if (a.left() - b.left()).abs() > 0.6 || (a.left() - c.left()).abs() > 0.6 {
             wrong.push(format!("{preset}: the texts at {a:?}, {b:?}, {c:?}"));
@@ -1416,25 +1525,38 @@ fn a_press_on_the_side_bars_scroll_bar_focuses_it() -> Result<(), String> {
 /// kde-breeze, which states a tool button margin, its frame 32 high round the 22 px icon, its box
 /// 34 (kde-more.md K149), centred in the row, not stretched to it (K266), 8 below the row's top
 /// and 8 above its bottom, the 7 the box leaves and the margin's 1; under windows-11,
-/// material-3 and macos-monterey, which state none, its own height, the icon, the push button's
-/// stated padding above and the scope's resting border at each side, as egui frames a button, centred in the
-/// row, the odd point below as under kde-breeze (K266; the same rule as gpui's tool bar now
-/// centres by, for every preset until 0.8.4 measures the other platforms), not the row's height.
+/// material-3, macos-monterey and macos-golden-gate its own height, the icon, the tool button's
+/// stated padding above (the scope's own where the tool bar states one at the sides alone, as the
+/// macos presets do), or the push button's where the tool bar states none, and the scope's resting
+/// border at each side, as egui frames a button, at least `toolbar.button(NONE).min_size`'s where
+/// stated (`demo::tool_least_size`: windows-11's 36, macos-monterey's 22), centred in the
+/// row, not the row's height. Both are as wide, macos-monterey's 40 and macos-golden-gate's 36
+/// (`toolbar.image_button_width`).
 #[test]
 fn a_showcase_toolbar_button_keeps_its_tool_margins_height() -> Result<(), String> {
     use native_theme_egui::{Role, RoleVariant};
     use native_theme_egui_widgets::button::{Button, ButtonKind, in_tool_margin};
-    for preset in ["kde-breeze", "windows-11", "material-3", "macos-monterey"] {
+    for (preset, image_width) in [
+        ("kde-breeze", None),
+        ("windows-11", None),
+        ("material-3", None),
+        ("macos-monterey", Some(40.0)),
+        ("macos-golden-gate", Some(36.0)),
+    ] {
         let harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
         let atlas = harness.state().atlas.clone();
         let r = atlas
             .resolved(egui::Theme::Light)
             .ok_or("no 0.8.0 theme installed")?;
         let size = crate::demo::tool_icon_size(Some(r)).ok_or("no toolbar icon size")?;
+        let tool = r.toolbar.button(native_theme::WidgetState::NONE);
         let body = r.button.body(native_theme::WidgetState::NONE);
-        let [Some(padding), ..] = native_theme_egui::padding_of(&body) else {
-            return Err(format!("{preset} states no push button padding above"));
+        let padded = [&tool, &body].map(native_theme_egui::padding_of);
+        let Some([above, ..]) = padded.iter().find(|p| p.iter().any(Option::is_some)) else {
+            return Err(format!("{preset} states no button padding"));
         };
+        assert_eq!(r.toolbar.image_button_width, image_width, "{preset}");
+        let least = tool.min_size[1].unwrap_or_default();
         let sized = egui::load::SizedTexture::new(egui::TextureId::User(3), [size, size]);
         let icon = || egui::Image::from_texture(sized);
         let ctx = egui::Context::default();
@@ -1452,7 +1574,9 @@ fn a_showcase_toolbar_button_keeps_its_tool_margins_height() -> Result<(), Strin
                     let mut rects = None;
                     crate::demo::scoped(&mut reg, ui, Role::Toolbar, variant, "bar", |ui| {
                         let border = ui.visuals().widgets.inactive.bg_stroke.width;
+                        let padding = above.unwrap_or(ui.spacing().button_padding.y);
                         framed = size + 2.0 * (padding.round() + (-border).round() + border);
+                        framed = framed.max(least);
                         ui.spacing_mut().interact_size.y = row;
                         let bar = ui.horizontal(|ui| {
                             let own = in_tool_margin(ui, |ui| {
@@ -1461,7 +1585,10 @@ fn a_showcase_toolbar_button_keeps_its_tool_margins_height() -> Result<(), Strin
                                 } else {
                                     crate::demo::disabled_toolbar_button(ui, Some(r));
                                 }
-                                ui.add(egui::Button::new(icon()).frame_when_inactive(false))
+                                let button = egui::Button::new(icon()).frame_when_inactive(false);
+                                let button =
+                                    crate::demo::tool_least_size(ui, button, Some(r), true);
+                                ui.add(button)
                             });
                             let tool = ui.add(Button::new(icon()).kind(ButtonKind::Tool));
                             (own.rect, tool.rect)
@@ -1480,6 +1607,9 @@ fn a_showcase_toolbar_button_keeps_its_tool_margins_height() -> Result<(), Strin
         for (variant, bar, (own, tool)) in got {
             let at = format!("{preset}, {variant:?}: {own:?} {tool:?} {bar:?}");
             assert_eq!(own.height(), tool.height(), "{at}");
+            if let Some(width) = image_width {
+                assert_eq!([own.width(), tool.width()], [width; 2], "{at}");
+            }
             assert_eq!(bar.height(), row, "{at}");
             if preset == "kde-breeze" {
                 let (above, below) = (own.top() - bar.top(), bar.bottom() - own.bottom());
@@ -1978,6 +2108,32 @@ fn on_place(drawn: egui::Rect, place: egui::Rect) -> bool {
     drawn.min.distance(place.min) < 1e-4 && drawn.max.distance(place.max) < 1e-4
 }
 
+/// Whether the frame `drawn` lies on `place`, or on that in whole device pixels, as the connector
+/// lays one on the continuous curve (`native_theme_egui::part_box`), whose points may end a
+/// hair inside it: within a twentieth of a pixel.
+fn framed_at(harness: &Harness<'_, App>, drawn: egui::Rect, place: egui::Rect) -> bool {
+    let ppp = harness.ctx.pixels_per_point();
+    let whole = egui::emath::GuiRounding::round_to_pixels(place, ppp);
+    let hair = 0.05 / ppp;
+    let on = drawn.expand(hair).contains_rect(whole) && whole.expand(hair).contains_rect(drawn);
+    near_rect(drawn, place) || on
+}
+
+/// The line of the frame painted on `place` ([`framed_at`]), the top one's where its sides'
+/// differ ([`sided_at`], windows-11's checked tool button, macos-golden-gate's: in their colour,
+/// not their width); a frame among the shapes of one box too (macos-tahoe's).
+fn frame_line(harness: &Harness<'_, App>, place: egui::Rect) -> Option<egui::Stroke> {
+    let among = |shape: &egui::Shape| {
+        as_rect_shape(shape)
+            .filter(|(s, _)| framed_at(harness, s.rect, place))
+            .map(|(s, _)| s.stroke)
+    };
+    (harness.output().shapes.iter())
+        .find_map(|clipped| among(&clipped.shape))
+        .or_else(|| sided_at(harness, place).map(|(_, [top, ..])| top))
+        .or_else(|| flat_shapes(harness).iter().find_map(among))
+}
+
 /// The Basic page's primary button is outlined at rest in the pen the theme states for the
 /// primary variant, `button.body(NONE; variant=Primary).stroke`, not in the push button's, and
 /// its Widget Info routes that home to the call that draws it.
@@ -2192,7 +2348,7 @@ fn the_switches_icons_keep_a_colour_stated_at_rest() {
 }
 
 /// The side-panel toggle while the panel is open, under a theme that states no checked flat
-/// fill or label (macos-monterey light states neither), is egui's own selected button
+/// fill or label ([`unchecked`]), is egui's own selected button
 /// (`Button::selected`, 0.8.0 spec §10, rule 0a): its frame is filled as the suggested-action
 /// button beside the Basic page's toggle, egui's selected one too, not in the flat button's pressed
 /// fill, and its Widget Info names egui's own under *Not themeable*.
@@ -2200,19 +2356,15 @@ fn the_switches_icons_keep_a_colour_stated_at_rest() {
 fn an_unstated_checked_toggle_is_egui_s_selected_button_not_the_pressed_one() -> Result<(), String>
 {
     use crate::pages::basic::{ToggleOn, toggle_on_at};
-    use native_theme::{ButtonQuery, WidgetState};
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "macos-monterey");
+    use native_theme::{ButtonQuery, ButtonVariant, WidgetState};
+    let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, UNCHECKED, |r| {
+        Some(unchecked(r, ButtonVariant::Flat, ButtonQuery::flat()))
+    })?;
     harness.run_steps(SETTLE);
     assert!(
         harness.state().side_panel_visible,
         "the side panel opens shown"
     );
-    let r = harness
-        .state()
-        .atlas
-        .resolved(egui::Theme::Light)
-        .ok_or("no 0.8.0 theme is installed")?
-        .clone();
     let flat = |state| ButtonQuery::flat().with_state(state);
     assert_eq!(
         toggle_on_at(Some(&r), flat(WidgetState::CHECKED)),
@@ -2220,7 +2372,7 @@ fn an_unstated_checked_toggle_is_egui_s_selected_button_not_the_pressed_one() ->
             fill: None,
             text: None
         },
-        "macos-monterey light states a checked flat colour, so this proves nothing"
+        "the theme states a checked flat colour, so this proves nothing"
     );
     let (selected, _) = button_paint(
         &harness,
@@ -2255,19 +2407,23 @@ fn an_unstated_checked_toggle_is_egui_s_selected_button_not_the_pressed_one() ->
 }
 
 /// The Basic page's toggle while on, under windows-11 light and dark, is outlined in the checked
-/// stroke the preset states (`button.body(CHECKED)`, ToggleButtonBorderBrushChecked's three
-/// sides, ControlStrokeColorOnAccentDefault #14FFFFFF inside the edge, `Stroke::prevailing`'s:
-/// the bottom edge is not drawn), laid over the fill egui
-/// paints, not in the pen egui keeps for a selected button, the widget state's
+/// stroke the preset states (`button.body(CHECKED)`, ToggleButtonBorderBrushChecked: three
+/// sides in ControlStrokeColorOnAccentDefault #14FFFFFF, the bottom in
+/// ControlStrokeColorOnAccentSecondary, #66000000 light and #23000000 dark), each side in its own
+/// line over the stated fill, not in the pen egui keeps for a selected button, the widget state's
 /// `visuals.widgets.*.bg_stroke` (egui 0.37.0 `src/style.rs`, `Style::interact_selectable`);
 /// the widgets crate's button asks the theme under the pointer for `CHECKED | HOVER`, the same
-/// colour, and pressed for `CHECKED | HOVER | PRESSED`, none (`Look::of`).
+/// lines, and pressed for `CHECKED | HOVER | PRESSED`, none (`Look::of`).
 #[test]
 fn a_windows_toggle_that_is_on_takes_the_stated_checked_outline() -> Result<(), String> {
-    use native_theme::{ButtonQuery, Color, Stroke, WidgetState};
-    use native_theme_egui::{stroke_color_over, stroke_width_of, to_color32};
-    let on_accent = Color::from_srgb8(0xff, 0xff, 0xff, 0x14);
-    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+    use native_theme::{ButtonQuery, Color, WidgetState};
+    let pen = |[r, g, b, a]: [u8; 4]| {
+        let colour = native_theme_egui::to_color32(Color::from_srgb8(r, g, b, a));
+        egui::Stroke::new(1.0, colour)
+    };
+    let side = pen([0xff, 0xff, 0xff, 0x14]);
+    for (theme, bottom) in [(egui::Theme::Light, 0x66), (egui::Theme::Dark, 0x23)] {
+        let want = [side, side, pen([0, 0, 0, bottom]), side];
         let mut harness = open_page_under(Page::Basic, theme, "windows-11");
         harness.run_steps(SETTLE);
         let r = harness
@@ -2278,21 +2434,10 @@ fn a_windows_toggle_that_is_on_takes_the_stated_checked_outline() -> Result<(), 
             .clone();
         let on = ButtonQuery::new(WidgetState::CHECKED);
         let checked = r.button.body(on);
-        assert_eq!(
-            checked.stroke.prevailing(),
-            Stroke::uniform(1.0, on_accent),
-            "{theme:?}"
-        );
-        let (fill, _) = button_paint(
-            &harness,
-            "toggle button (on)",
-            "On",
-            "basic.buttons.toggle_on",
-        )?;
-        let want = egui::Stroke::new(
-            1.0,
-            stroke_color_over(&checked, to_color32(on_accent), Some(fill)),
-        );
+        let hovered = r.button.body(on.with_state(WidgetState::HOVER));
+        for part in [&checked, &hovered] {
+            assert_eq!(sides_of(part), want, "{theme:?}: the stated lines");
+        }
         let rect = harness
             .state()
             .registry
@@ -2311,33 +2456,27 @@ fn a_windows_toggle_that_is_on_takes_the_stated_checked_outline() -> Result<(), 
                         if s.rect.center().distance(rect.center()) < 0.5
                             && rect.expand(2.0).contains_rect(s.rect) =>
                     {
-                        Some((s.fill, s.stroke))
+                        Some(s.stroke)
                     }
                     _ => None,
                 })
         };
-        let (_, drawn) = frame(&harness).ok_or("no frame painted at the toggle's place")?;
+        let (fill, drawn) =
+            sided_at(&harness, rect).ok_or("no frame painted at the toggle's place")?;
+        assert_eq!(Some(fill), crate::demo::drawn_fill(&checked), "{theme:?}");
         assert_eq!(drawn, want, "{theme:?}");
-        assert_eq!(
-            stroke_width_of(&r.button.body(on.with_state(WidgetState::HOVER))),
-            Some(1.0),
-            "{theme:?}: windows-11 states another hovered checked width, so this proves nothing"
-        );
         harness.hover_at(rect.center());
         harness.run_steps(3);
-        let (fill, drawn) = frame(&harness).ok_or("no frame painted under the pointer")?;
-        let hovered = r.button.body(on.with_state(WidgetState::HOVER));
+        let (fill, drawn) = sided_at(&harness, rect).ok_or("no frame painted under the pointer")?;
         assert_eq!(
-            drawn,
-            egui::Stroke::new(
-                1.0,
-                stroke_color_over(&hovered, to_color32(on_accent), Some(fill))
-            ),
+            Some(fill),
+            crate::demo::drawn_fill(&hovered),
             "{theme:?} hovered"
         );
+        assert_eq!(drawn, want, "{theme:?} hovered");
         harness.drag_at(rect.center());
         harness.run_steps(3);
-        let (_, drawn) = frame(&harness).ok_or("no frame painted pressed")?;
+        let drawn = frame(&harness).ok_or("no frame painted pressed")?;
         assert!(
             drawn.width <= 0.0 || drawn.color.a() == 0,
             "{theme:?} pressed: {drawn:?}"
@@ -2348,7 +2487,7 @@ fn a_windows_toggle_that_is_on_takes_the_stated_checked_outline() -> Result<(), 
 
 /// A toggle that is on takes no other state's pen where the theme states the stroke for its
 /// state in a form egui cannot draw: windows-11 light, its `CHECKED | HOVER` stroke patched to
-/// sides of two widths, is drawn under the pointer in the selected button scope's own hovered
+/// one in radial gradients, is drawn under the pointer in the selected button scope's own hovered
 /// pen, not in the checked pen it is drawn in at rest (0.8.0 spec §10, rule 0a; the widgets
 /// crate's `Look::of`).
 #[test]
@@ -2358,24 +2497,11 @@ fn a_toggle_that_is_on_takes_no_other_states_pen() -> Result<(), String> {
 
 /// [`a_toggle_that_is_on_takes_no_other_states_pen`]'s body.
 fn toggle_on_takes_no_other_pen() -> Result<(), String> {
-    use native_theme::{
-        ButtonRule, Color, Paint, PartPatch, Stroke, StrokeAlign, StrokeSide, ThemePatch,
-        WidgetState,
-    };
-    let side = |width| StrokeSide {
-        width,
-        paint: Paint::Solid(Color::new(1.0, 0.0, 0.0, 1.0)),
-    };
+    use native_theme::{ButtonRule, PartPatch, ThemePatch, WidgetState};
     let patch = ThemePatch::new().button(
         ButtonRule::new()
             .states(WidgetState::CHECKED | WidgetState::HOVER)
-            .body(PartPatch::new().stroke(Stroke::sides(
-                side(1.0),
-                side(2.0),
-                side(1.0),
-                side(2.0),
-                StrokeAlign::Inside,
-            ))),
+            .body(PartPatch::new().stroke(undrawable_stroke())),
     );
     let (mut harness, _) = open_patched(Page::Basic, egui::Theme::Light, "windows-11", |_| {
         Some(patch)
@@ -2397,7 +2523,7 @@ fn toggle_on_takes_no_other_pen() -> Result<(), String> {
                 _ => None,
             })
     };
-    let rest = pen(&harness).ok_or("no frame painted at the toggle's place")?;
+    let (_, rest) = sided_at(&harness, rect).ok_or("no frame painted at the toggle's place")?;
     let own = scope_style_in(
         &harness,
         native_theme_egui::Role::Button,
@@ -2407,9 +2533,9 @@ fn toggle_on_takes_no_other_pen() -> Result<(), String> {
     .widgets
     .hovered
     .bg_stroke;
-    assert_ne!(
-        rest, own,
-        "the checked pen at rest is the scope's own hovered one, so this proves nothing"
+    assert!(
+        rest.iter().all(|pen| *pen != own),
+        "a checked pen at rest is the scope's own hovered one, so this proves nothing: {rest:?}"
     );
     harness.hover_at(rect.center());
     harness.run_steps(3);
@@ -2420,8 +2546,8 @@ fn toggle_on_takes_no_other_pen() -> Result<(), String> {
 /// The side-panel toggle while the panel is open letters its label in
 /// `button.label(CHECKED; variant=Flat).color` where a rule states it, and in egui's own selected
 /// button's text colour, the suggested-action button's, where none does, never the flat button's
-/// pressed label (0.8.0 spec §10, rule 0a): on macos-monterey light, which states no checked flat
-/// colour, unpatched and with that label patched to the theme's `colors.window.border`. A
+/// pressed label (0.8.0 spec §10, rule 0a): on a theme that states no checked flat colour
+/// ([`unchecked`]), and with that label patched to the theme's `colors.window.border`. A
 /// freedesktop icon theme no host has ([`ABSENT_ICON_THEME`]) has the toggle show its label.
 #[cfg(all(target_os = "linux", feature = "system-icons"))]
 #[test]
@@ -2444,9 +2570,7 @@ fn the_open_toggle_letters_its_label_in_the_checked_or_the_selected_colour() -> 
 #[cfg(all(target_os = "linux", feature = "system-icons"))]
 fn open_toggle_letters_its_label() -> Result<(), String> {
     use crate::pages::basic::toggle_on_at;
-    use native_theme::{
-        ButtonQuery, ButtonRule, ButtonVariant, TextPatch, ThemePatch, WidgetState,
-    };
+    use native_theme::{ButtonQuery, ButtonRule, ButtonVariant, TextPatch, WidgetState};
     const LABEL: &str = "Toggle Side Panel";
     const ID: &str = "chrome.status_bar.toggle";
     let flat = |state| ButtonQuery::flat().with_state(state);
@@ -2459,18 +2583,14 @@ fn open_toggle_letters_its_label() -> Result<(), String> {
             "the side panel opens shown"
         );
     };
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "macos-monterey");
+    let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, UNCHECKED, |r| {
+        Some(unchecked(r, ButtonVariant::Flat, ButtonQuery::flat()))
+    })?;
     labelled(&mut harness);
-    let r = harness
-        .state()
-        .atlas
-        .resolved(egui::Theme::Light)
-        .ok_or("no 0.8.0 theme is installed")?
-        .clone();
     assert_eq!(
         toggle_on_at(Some(&r), flat(WidgetState::CHECKED)).text,
         None,
-        "macos-monterey light states a checked flat label, so this proves nothing"
+        "the theme states a checked flat label, so this proves nothing"
     );
     let (_, selected) = button_paint(
         &harness,
@@ -2490,9 +2610,9 @@ fn open_toggle_letters_its_label() -> Result<(), String> {
         Some(selected),
         "unstated, the open toggle's label is not egui's selected button's"
     );
-    let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, "macos-monterey", |r| {
+    let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, UNCHECKED, |r| {
         Some(
-            ThemePatch::new().button(
+            unchecked(r, ButtonVariant::Flat, ButtonQuery::flat()).button(
                 ButtonRule::new()
                     .variant(ButtonVariant::Flat)
                     .states(WidgetState::CHECKED)
@@ -3070,6 +3190,68 @@ fn the_palettes_keys_highlight_and_run_a_row() {
     );
 }
 
+/// The pointer moves the palette's highlight to the row it moves over, without scrolling, and
+/// one row alone looks marked (`chrome::command_palette`): a pointer moved to the third row
+/// highlights it; Down then moves the highlight to the fourth, the pointer at rest on the third,
+/// which is filled no more; a pointer moved within the third takes it back. Opened under a
+/// pointer at rest the palette highlights its first row. Highlighted by the keys alone, the
+/// first row stayed marked beside the hovered one's fill.
+#[test]
+fn the_pointer_moves_the_palettes_highlight() {
+    let mut harness = open_default();
+    harness.run_steps(SETTLE);
+    open_palette(&mut harness);
+    let rows = |harness: &Harness<'_, App>| -> Vec<egui::Rect> {
+        (harness.state().registry.records().iter())
+            .filter(|r| r.info.kind == "palette row")
+            .map(|r| r.rect)
+            .collect()
+    };
+    let filled = |harness: &Harness<'_, App>| -> Vec<usize> {
+        let rows = rows(harness);
+        // a row's fill is its own box's; what the page behind the palette fills lies elsewhere
+        let shapes = flat_shapes(harness);
+        let fills = |row: &egui::Rect| {
+            (shapes.iter().filter_map(as_rect_shape)).any(|(s, _)| {
+                s.fill.a() > 0
+                    && s.rect.expand(0.6).contains_rect(*row)
+                    && row.expand(0.6).contains_rect(s.rect)
+            })
+        };
+        let marked = |(i, row)| (fills(row)).then_some(i);
+        rows.iter().enumerate().filter_map(marked).collect()
+    };
+    let third = rows(&harness)[2];
+    harness.hover_at(third.center());
+    harness.run_steps(SETTLE);
+    assert_eq!(palette_selected(&harness), [2], "the pointer's row");
+    assert_eq!(filled(&harness), [2], "the pointer's row alone is filled");
+    assert_eq!(rows(&harness)[2], third, "the pointer scrolled the list");
+
+    harness.key_press(egui::Key::ArrowDown);
+    harness.run_steps(SETTLE);
+    assert_eq!(
+        palette_selected(&harness),
+        [3],
+        "Down from the pointer's row"
+    );
+    assert_eq!(filled(&harness), [3], "the row under a pointer at rest");
+
+    harness.hover_at(third.center() + egui::vec2(5.0, 0.0));
+    harness.run_steps(SETTLE);
+    assert_eq!(palette_selected(&harness), [2], "the pointer moved again");
+
+    harness.key_press(egui::Key::Escape);
+    harness.run_steps(SETTLE);
+    assert!(harness.state().palette.is_none(), "Escape closed it");
+    open_palette(&mut harness);
+    assert_eq!(
+        palette_selected(&harness),
+        [0],
+        "opened under a pointer at rest"
+    );
+}
+
 /// The palette's highlight as gpui-component 0.9.1's `Command` moves it: Down from the last row
 /// and Up from the first wrap (`select_by`, `src/command/state.rs:553-579`), presses in one pass
 /// add up, a changed query starts again from the first row (`reset_selection`, `:441-450`), and
@@ -3215,232 +3397,6 @@ fn open_page(page: Page, theme: egui::Theme) -> Harness<'static, App> {
 /// place. A preset of another platform but iOS, so [`open_page_under`] installs it.
 const UNSTATED_PRESET: &str = "ios-13";
 
-/// K267, K271: under kde-breeze dark the Basic list's current item, unselected, in a list that
-/// holds the focus in an active window, is ringed in `list.item_focus`'s 1 px #23262a line in
-/// the row less the part's margin (2 at the sides, 1 above and below), whatever gave the
-/// focus: a click makes a row current and selected, a Ctrl+click on it or the application
-/// clearing the selection keeps it current; the keys choose the row they move to (Up, Down,
-/// PageDown a view of rows, Home, End, Space), at an edge nothing, and Ctrl+Space turns the
-/// current row's selection over, keeping it current (K273 (4)); Tab out and Shift+Tab back
-/// with none current makes the first row current, unselected, and with one keeps it; the
-/// program's focus with none current the first row too; a press on the scroll bar leaves none,
-/// where Space does nothing and Down chooses the first row.
-#[test]
-fn the_lists_current_unselected_row_is_ringed() -> Result<(), String> {
-    use crate::pages::basic::{LIST_DISABLED, LIST_ROWS, LIST_VISIBLE};
-    use native_theme::WidgetState;
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-    let r = harness
-        .state()
-        .atlas
-        .resolved(egui::Theme::Dark)
-        .cloned()
-        .ok_or("kde-breeze's 0.8.0 theme is installed")?;
-    let current = WidgetState::FOCUSED.union(WidgetState::FOCUS_VISIBLE);
-    let part = r.list.item_focus(crate::pages::basic::list_query(
-        native_theme::ListVariant::Plain,
-        current,
-    ));
-    let pen = crate::demo::stated_pen(&part).ok_or("no item_focus line")?;
-    assert_eq!(
-        pen,
-        egui::Stroke::new(1.0, egui::Color32::from_rgb(0x23, 0x26, 0x2a)),
-        "K267"
-    );
-    harness.state_mut().demo_state.basic_list = Some(1);
-    harness.run_steps(SETTLE);
-    let click = |harness: &mut Harness<'static, App>, at: egui::Pos2, held: egui::Modifiers| {
-        harness.hover_at(at);
-        harness.step();
-        harness.event(egui::Event::ModifiersChanged(held));
-        for pressed in [true, false] {
-            harness.event(egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: held,
-            });
-            harness.step();
-        }
-        harness.event(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
-        harness.run_steps(SETTLE);
-    };
-    // the rows ringed, by their places' names
-    let ringed = |harness: &Harness<'static, App>| -> Vec<String> {
-        let places = harness.state().registry.places();
-        (1..=3)
-            .filter_map(|n| {
-                let id = format!("basic.list.row_{n}");
-                let row = *places.get(&id)?;
-                let ring = egui::Rect::from_min_max(
-                    row.min + egui::vec2(2.0, 1.0),
-                    row.max - egui::vec2(2.0, 1.0),
-                );
-                // any line there: the window's inactive look may state another
-                harness
-                    .output()
-                    .shapes
-                    .iter()
-                    .any(|s| {
-                        matches!(&s.shape, egui::Shape::Rect(r)
-                            if !r.stroke.is_empty() && (r.rect.min - ring.min).length() < 0.01
-                                && (r.rect.max - ring.max).length() < 0.01)
-                    })
-                    .then_some(id)
-            })
-            .collect()
-    };
-    let place = |harness: &Harness<'static, App>, n: usize| {
-        harness.state().registry.places()[format!("basic.list.row_{n}").as_str()].center()
-    };
-    let selected = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list;
-    let key = |harness: &mut Harness<'static, App>, key: egui::Key| {
-        harness.key_press(key);
-        harness.run_steps(SETTLE);
-    };
-    // a click on the second row: current and selected, no ring
-    let at = place(&harness, 2);
-    click(&mut harness, at, egui::Modifiers::NONE);
-    assert_eq!(selected(&harness), Some(1), "the second row chosen");
-    assert!(
-        ringed(&harness).is_empty(),
-        "a click: {:?}",
-        ringed(&harness)
-    );
-    let second = harness
-        .ctx
-        .memory(egui::Memory::focused)
-        .ok_or("the row has the focus")?;
-    // a Ctrl+click on it takes the selection and keeps it current, ringed: a click gave the focus
-    let at = place(&harness, 2);
-    click(&mut harness, at, egui::Modifiers::CTRL);
-    assert_eq!(selected(&harness), None, "the Ctrl+click");
-    assert_eq!(ringed(&harness), ["basic.list.row_2"], "kept current");
-    let lines: Vec<egui::Stroke> = harness
-        .output()
-        .shapes
-        .iter()
-        .filter_map(|s| match &s.shape {
-            egui::Shape::Rect(r) if !r.stroke.is_empty() => Some(r.stroke),
-            _ => None,
-        })
-        .collect();
-    assert!(lines.contains(&pen), "the ring in K267's line: {lines:?}");
-    // the window inactive: no ring; active again: the ring back
-    harness.input_mut().focused = false;
-    harness.run_steps(SETTLE);
-    assert!(ringed(&harness).is_empty(), "the window inactive");
-    harness.input_mut().focused = true;
-    harness.run_steps(SETTLE);
-    assert_eq!(ringed(&harness), ["basic.list.row_2"], "the window back");
-    // the keys from it: Up selects the first row; Up again changes nothing
-    key(&mut harness, egui::Key::ArrowUp);
-    assert_eq!(selected(&harness), Some(0), "Up");
-    key(&mut harness, egui::Key::ArrowUp);
-    assert_eq!(selected(&harness), Some(0), "Up at the first row");
-    // a page is the rows wholly in view less one (kde-more.md K275 (3)); the row it aims at is
-    // the disabled third, so it stops short of it
-    assert_eq!(
-        LIST_VISIBLE - 1,
-        LIST_DISABLED,
-        "PageDown aims at the disabled row"
-    );
-    key(&mut harness, egui::Key::PageDown);
-    assert_eq!(
-        selected(&harness),
-        Some(LIST_DISABLED - 1),
-        "PageDown short of the disabled row"
-    );
-    key(&mut harness, egui::Key::End);
-    assert_eq!(selected(&harness), Some(LIST_ROWS - 1), "End");
-    key(&mut harness, egui::Key::Home);
-    assert_eq!(selected(&harness), Some(0), "Home");
-    key(&mut harness, egui::Key::ArrowDown);
-    assert_eq!(selected(&harness), Some(1), "Down");
-    assert!(
-        ringed(&harness).is_empty(),
-        "a selected row: {:?}",
-        ringed(&harness)
-    );
-    harness.state_mut().demo_state.basic_list = None;
-    harness.run_steps(SETTLE);
-    assert_eq!(
-        ringed(&harness),
-        ["basic.list.row_2"],
-        "cleared by the application"
-    );
-    key(&mut harness, egui::Key::Space);
-    assert_eq!(selected(&harness), Some(1), "Space");
-    // Ctrl+Space turns the current row's selection over, the row kept current
-    harness.key_press_modifiers(egui::Modifiers::CTRL, egui::Key::Space);
-    harness.run_steps(SETTLE);
-    assert_eq!(selected(&harness), None, "Ctrl+Space deselects");
-    assert_eq!(ringed(&harness), ["basic.list.row_2"], "kept current");
-    harness.key_press_modifiers(egui::Modifiers::CTRL, egui::Key::Space);
-    harness.run_steps(SETTLE);
-    assert_eq!(selected(&harness), Some(1), "Ctrl+Space selects");
-    // the focus out of the list by Tab, and back by Shift+Tab with no current item: the first
-    // row current, unselected and ringed, not the last row Shift+Tab lands on
-    for _ in 0..LIST_ROWS * 2 {
-        if !harness.state().demo_state.basic_list_focused {
-            break;
-        }
-        key(&mut harness, egui::Key::Tab);
-    }
-    assert!(!harness.state().demo_state.basic_list_focused, "Tab leaves");
-    harness.state_mut().demo_state.basic_list = None;
-    harness.state_mut().demo_state.basic_list_current = None;
-    harness.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Tab);
-    harness.run_steps(SETTLE);
-    assert_eq!(ringed(&harness), ["basic.list.row_1"], "Shift+Tab");
-    assert_eq!(selected(&harness), None, "Shift+Tab selects nothing");
-    key(&mut harness, egui::Key::ArrowDown);
-    assert_eq!(selected(&harness), Some(1), "Down from the first row");
-    // the focus out by Tab and back by Shift+Tab keeps the current item
-    for _ in 0..LIST_ROWS * 2 {
-        if !harness.state().demo_state.basic_list_focused {
-            break;
-        }
-        key(&mut harness, egui::Key::Tab);
-    }
-    harness.state_mut().demo_state.basic_list = None;
-    harness.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Tab);
-    harness.run_steps(SETTLE);
-    assert_eq!(
-        ringed(&harness),
-        ["basic.list.row_2"],
-        "kept through the focus out"
-    );
-    // the program's focus with no current item: the first row
-    harness.ctx.memory_mut(|m| m.surrender_focus(second));
-    harness.run_steps(SETTLE);
-    harness.state_mut().demo_state.basic_list_current = None;
-    harness.ctx.memory_mut(|m| m.request_focus(second));
-    harness.run_steps(SETTLE);
-    assert_eq!(ringed(&harness), ["basic.list.row_1"], "the program");
-    // a press on the scroll bar: the focus with no current item; Down chooses the first row,
-    // Space with none does nothing
-    harness.ctx.memory_mut(|m| m.surrender_focus(second));
-    harness.run_steps(SETTLE);
-    harness.state_mut().demo_state.basic_list_current = None;
-    let bar = harness.state().registry.places()["basic.list.scrollbar"];
-    let at = egui::pos2(bar.center().x, bar.bottom() - 2.0);
-    click(&mut harness, at, egui::Modifiers::NONE);
-    assert!(
-        harness.state().demo_state.basic_list_focused,
-        "the bar focuses the list"
-    );
-    assert!(ringed(&harness).is_empty(), "none current");
-    key(&mut harness, egui::Key::Space);
-    assert_eq!(selected(&harness), None, "Space with none current");
-    harness.key_press_modifiers(egui::Modifiers::CTRL, egui::Key::Space);
-    harness.run_steps(SETTLE);
-    assert_eq!(selected(&harness), None, "Ctrl+Space with none current");
-    key(&mut harness, egui::Key::ArrowDown);
-    assert_eq!(selected(&harness), Some(0), "Down with none current");
-    Ok(())
-}
-
 /// Review N, minors 1 and 2: the Basic list leaves a key with Alt held to the application, and
 /// acts on the keys of one pass in the order they were pressed.
 #[test]
@@ -3479,54 +3435,6 @@ fn the_lists_keys_skip_alt_and_keep_their_order() -> Result<(), String> {
     harness.step();
     harness.run_steps(SETTLE);
     assert_eq!(selected(&harness), Some(0), "End, then Home");
-    Ok(())
-}
-
-/// Review P, should 2, the ruling's L4 and T6: in the Basic list Ctrl with Home, End, PageDown and
-/// PageUp (not measured in a list) reaches the row the key reaches without it and turns that row
-/// over: another row is selected, the selected row deselected; at an edge nothing changes.
-#[test]
-fn the_lists_control_keys_turn_the_target_row_over() -> Result<(), String> {
-    use crate::pages::basic::LIST_ROWS;
-    use egui::Key;
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-    let at = harness.state().registry.places()["basic.list.row_2"].center();
-    harness.hover_at(at);
-    harness.step();
-    for pressed in [true, false] {
-        harness.event(egui::Event::PointerButton {
-            pos: at,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        });
-        harness.step();
-    }
-    harness.run_steps(SETTLE);
-    let selected = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list;
-    let current = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list_current;
-    assert_eq!(selected(&harness), Some(1), "the click");
-    let last = LIST_ROWS - 1;
-    // three rows in view: a page is two; row 2 is disabled
-    for (key, row) in [
-        (Key::End, last),
-        (Key::End, last),
-        (Key::Home, 0),
-        (Key::PageDown, 1),
-        (Key::PageUp, 0),
-        (Key::PageDown, 1),
-    ] {
-        harness.key_press_modifiers(egui::Modifiers::CTRL, key);
-        harness.run_steps(SETTLE);
-        assert_eq!(selected(&harness), Some(row), "Ctrl+{key:?}");
-        assert_eq!(current(&harness), Some(row), "Ctrl+{key:?}");
-    }
-    harness.state_mut().demo_state.basic_list = Some(0);
-    harness.run_steps(SETTLE);
-    harness.key_press_modifiers(egui::Modifiers::CTRL, Key::Home);
-    harness.run_steps(SETTLE);
-    assert_eq!(selected(&harness), None, "Ctrl+Home onto the selected row");
-    assert_eq!(current(&harness), Some(0), "Ctrl+Home");
     Ok(())
 }
 
@@ -3760,7 +3668,8 @@ fn disabled_and_normal_label(r: &native_theme::ResolvedTheme) -> (egui::Color32,
 
 /// The colours each text in the Basic list's disabled row is drawn in: egui's painter fades a
 /// text's colours themselves, its glyphs' and its fallback (`Painter::multiply_opacity`,
-/// epaint's `adjust_colors`), not its `opacity_factor`.
+/// epaint's `adjust_colors`), not its `opacity_factor`. A glyph laid in no colour of its own,
+/// `Color32::PLACEHOLDER`, is drawn in the fallback.
 fn disabled_rows_text(harness: &Harness<'_, App>) -> Vec<Vec<egui::Color32>> {
     use crate::pages::basic::LIST_DISABLED;
     let dead = place_of(harness, &format!("basic.list.row_{}", LIST_DISABLED + 1));
@@ -3774,6 +3683,7 @@ fn disabled_rows_text(harness: &Harness<'_, App>) -> Vec<Vec<egui::Color32>> {
                     .iter()
                     .flat_map(|placed| placed.row.visuals.mesh.vertices.iter())
                     .map(|v| v.color)
+                    .filter(|colour| *colour != egui::Color32::PLACEHOLDER)
                     .chain([t.fallback_color])
                     .collect();
                 seen.dedup();
@@ -3787,8 +3697,8 @@ fn disabled_rows_text(harness: &Harness<'_, App>) -> Vec<Vec<egui::Color32>> {
 /// The Basic list's disabled third row (the ruling on disabled rows, B1, B3, B9, F1, L4;
 /// kde-more.md K275, K276, K277): drawn in `list.highlight(DISABLED | HOVER)` under the pointer
 /// and never selected, though the application names it; Down and Up pass over it, Ctrl+Down and
-/// Ctrl+Up too, choosing the row reached; a press on it or on the scroll bar keeps the current
-/// item and the selection, and with none current a press on it makes none current.
+/// Ctrl+Up too, choosing the row reached. Without [`LIST_DISABLED`](crate::pages::basic::LIST_DISABLED)
+/// told the list, it is selected and the keys stop on it.
 #[test]
 fn the_lists_disabled_row_is_passed_over_and_kept_out() -> Result<(), String> {
     use crate::pages::basic::{LIST_DISABLED, list_query};
@@ -3821,14 +3731,11 @@ fn the_lists_disabled_row_is_passed_over_and_kept_out() -> Result<(), String> {
         harness.run_steps(SETTLE);
     };
     let fills_in = |harness: &Harness<'static, App>, row: egui::Rect| -> Vec<egui::Color32> {
-        harness
-            .output()
-            .shapes
+        flat_shapes(harness)
             .iter()
-            .filter_map(|s| match &s.shape {
-                egui::Shape::Rect(r) if row.expand(0.5).contains_rect(r.rect) => Some(r.fill),
-                _ => None,
-            })
+            .filter_map(as_rect_shape)
+            .filter(|(r, _)| row.expand(0.5).contains_rect(r.rect))
+            .map(|(r, _)| r.fill)
             .collect()
     };
     let fill_of = |state: WidgetState| {
@@ -3857,7 +3764,6 @@ fn the_lists_disabled_row_is_passed_over_and_kept_out() -> Result<(), String> {
         "the disabled hover {hover:?}"
     );
     let selected = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list;
-    let current = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list_current;
     let key = |harness: &mut Harness<'static, App>, held: egui::Modifiers, key: egui::Key| {
         harness.key_press_modifiers(held, key);
         harness.run_steps(SETTLE);
@@ -3878,198 +3784,7 @@ fn the_lists_disabled_row_is_passed_over_and_kept_out() -> Result<(), String> {
     assert_eq!(selected(&harness), Some(LIST_DISABLED + 1), "Ctrl+Down");
     key(&mut harness, egui::Modifiers::CTRL, egui::Key::ArrowUp);
     assert_eq!(selected(&harness), Some(LIST_DISABLED - 1), "Ctrl+Up");
-    // a press on the disabled row, then on the bar, the row before it current: kept
-    let row_before = LIST_DISABLED - 1;
-    for selected_before in [true, false] {
-        let at = place(&harness, LIST_DISABLED).center();
-        click(&mut harness, at, none);
-        if !selected_before {
-            click(&mut harness, at, egui::Modifiers::CTRL);
-        }
-        let held = selected_before.then_some(row_before);
-        assert_eq!(
-            selected(&harness),
-            held,
-            "set up, selected {selected_before}"
-        );
-        let dead = place(&harness, LIST_DISABLED + 1);
-        click(&mut harness, dead.center(), none);
-        assert!(
-            harness.state().demo_state.basic_list_focused,
-            "the press focuses"
-        );
-        assert_eq!(
-            selected(&harness),
-            held,
-            "the press on it, {selected_before}"
-        );
-        assert_eq!(current(&harness), Some(row_before), "the press on it");
-        let bar = harness.state().registry.places()["basic.list.scrollbar"];
-        click(
-            &mut harness,
-            egui::pos2(bar.center().x, bar.top() + 2.0),
-            none,
-        );
-        assert_eq!(selected(&harness), held, "the bar, {selected_before}");
-        assert_eq!(current(&harness), Some(row_before), "the bar");
-    }
-    // none current: a press on it gives the focus alone; Down then chooses the first row
-    let focused = harness.ctx.memory(egui::Memory::focused);
-    if let Some(focused) = focused {
-        harness.ctx.memory_mut(|m| m.surrender_focus(focused));
-    }
-    harness.run_steps(SETTLE);
-    harness.state_mut().demo_state.basic_list = None;
-    harness.state_mut().demo_state.basic_list_current = None;
-    harness.run_steps(SETTLE);
-    let dead = place(&harness, LIST_DISABLED + 1);
-    click(&mut harness, dead.center(), none);
-    assert!(harness.state().demo_state.basic_list_focused, "focused");
-    assert_eq!(current(&harness), None, "none current");
-    key(&mut harness, none, egui::Key::ArrowDown);
-    assert_eq!(selected(&harness), Some(0), "Down chooses the first row");
     Ok(())
-}
-
-/// kde-more.md K293, K300 (the design triage's M20): with no current item in the Basic list, Left and
-/// Right, with Ctrl and without, make the first row current and select it; a right or a middle
-/// press on a row makes it current and selects it, as a left one does.
-#[test]
-fn the_lists_left_right_and_other_presses_act_as_measured() -> Result<(), String> {
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-    let place = |harness: &Harness<'static, App>, n: usize| {
-        harness.state().registry.places()[format!("basic.list.row_{n}").as_str()]
-    };
-    let selected = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list;
-    let current = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list_current;
-    let press = |harness: &mut Harness<'static, App>, at: egui::Pos2, button| {
-        harness.hover_at(at);
-        harness.step();
-        for pressed in [true, false] {
-            harness.event(egui::Event::PointerButton {
-                pos: at,
-                button,
-                pressed,
-                modifiers: egui::Modifiers::NONE,
-            });
-            harness.step();
-        }
-        harness.run_steps(SETTLE);
-    };
-    for button in [egui::PointerButton::Secondary, egui::PointerButton::Middle] {
-        harness.state_mut().demo_state.basic_list = None;
-        harness.state_mut().demo_state.basic_list_current = None;
-        harness.run_steps(SETTLE);
-        let at = place(&harness, 2).center();
-        press(&mut harness, at, button);
-        assert!(
-            harness.state().demo_state.basic_list_focused,
-            "{button:?}: focused"
-        );
-        assert_eq!(current(&harness), Some(1), "{button:?}: current");
-        assert_eq!(selected(&harness), Some(1), "{button:?}: selected");
-    }
-    for held in [egui::Modifiers::NONE, egui::Modifiers::CTRL] {
-        for key in [egui::Key::ArrowLeft, egui::Key::ArrowRight] {
-            harness.state_mut().demo_state.basic_list = None;
-            harness.state_mut().demo_state.basic_list_current = None;
-            harness.run_steps(SETTLE);
-            assert!(
-                harness.state().demo_state.basic_list_focused,
-                "{held:?} {key:?}: the list keeps the focus"
-            );
-            harness.key_press_modifiers(held, key);
-            harness.run_steps(SETTLE);
-            assert_eq!(current(&harness), Some(0), "{held:?} {key:?}: current");
-            assert_eq!(selected(&harness), Some(0), "{held:?} {key:?}: selected");
-        }
-    }
-    Ok(())
-}
-
-/// kde-more.md K282: with a current item the Basic list's Left and Right, with Ctrl and
-/// without, do nothing: the current item, the selection and egui's focus stay.
-#[test]
-fn the_lists_left_and_right_with_a_current_item_do_nothing() -> Result<(), String> {
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-    let at = harness.state().registry.places()["basic.list.row_2"].center();
-    harness.hover_at(at);
-    harness.step();
-    for pressed in [true, false] {
-        harness.event(egui::Event::PointerButton {
-            pos: at,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        });
-        harness.step();
-    }
-    harness.run_steps(SETTLE);
-    let held = harness.ctx.memory(|m| m.focused());
-    assert!(held.is_some(), "the click focuses the list");
-    for modifiers in [egui::Modifiers::NONE, egui::Modifiers::CTRL] {
-        for key in [egui::Key::ArrowLeft, egui::Key::ArrowRight] {
-            harness.key_press_modifiers(modifiers, key);
-            harness.run_steps(SETTLE);
-            let state = &harness.state().demo_state;
-            assert_eq!(
-                state.basic_list_current,
-                Some(1),
-                "{modifiers:?} {key:?}: current"
-            );
-            assert_eq!(state.basic_list, Some(1), "{modifiers:?} {key:?}: selected");
-            assert_eq!(
-                harness.ctx.memory(|m| m.focused()),
-                held,
-                "{modifiers:?} {key:?}: the focus stays"
-            );
-        }
-    }
-    Ok(())
-}
-
-/// The design ruling on probes P1 to P8, P2 (kde-more.md K349): with no current item, Left,
-/// Right, Ctrl+PageUp, Ctrl+PageDown, PageUp, PageDown, Down and Ctrl+Down each make the first row
-/// that is not disabled current and choose it, row 0 where it is enabled, row 1 where it is the
-/// disabled one, Ctrl reported with the Ctrl keys (the showcase's own list has its third row
-/// disabled, so `list_keys` is run with the first disabled too).
-#[test]
-fn the_lists_eight_keys_with_no_current_item_choose_the_first_enabled_row() {
-    use egui::{Key, Modifiers};
-    let ctx = egui::Context::default();
-    for (dead, first) in [(crate::pages::basic::LIST_DISABLED, 0), (0, 1)] {
-        assert_ne!(dead, first, "the first enabled row is not the disabled one");
-        for (held, key) in [
-            (Modifiers::NONE, Key::ArrowLeft),
-            (Modifiers::NONE, Key::ArrowRight),
-            (Modifiers::CTRL, Key::PageUp),
-            (Modifiers::CTRL, Key::PageDown),
-            (Modifiers::NONE, Key::PageUp),
-            (Modifiers::NONE, Key::PageDown),
-            (Modifiers::NONE, Key::ArrowDown),
-            (Modifiers::CTRL, Key::ArrowDown),
-        ] {
-            let mut input = egui::RawInput::default();
-            input.events.push(egui::Event::Key {
-                key,
-                physical_key: None,
-                pressed: true,
-                repeat: false,
-                modifiers: held,
-            });
-            let mut current = None;
-            let mut chosen = None;
-            let mut out = ctx.run_ui(input, |ui| {
-                chosen = crate::pages::basic::list_keys(ui, &mut current, 2, dead);
-            });
-            out.textures_delta.clear();
-            assert_eq!(
-                (current, chosen),
-                (Some(first), Some((first, held.ctrl))),
-                "row {dead} disabled, {held:?} {key:?}"
-            );
-        }
-    }
 }
 
 /// [`open_page`], then `preset` installed through the Theme row's path (`App::install`), on any
@@ -4264,6 +3979,7 @@ macro_rules! per_preset {
             native_theme::Preset::KdeBreeze,
             native_theme::Preset::MacosMonterey,
             native_theme::Preset::MacosTahoe,
+            native_theme::Preset::MacosGoldenGate,
             native_theme::Preset::Windows11,
             native_theme::Preset::Material3,
             native_theme::Preset::Ios13,
@@ -4287,6 +4003,10 @@ macro_rules! per_preset {
         #[test]
         fn macos_tahoe() -> Result<(), String> {
             $run(native_theme::Preset::MacosTahoe $(, $arg)*)
+        }
+        #[test]
+        fn macos_golden_gate() -> Result<(), String> {
+            $run(native_theme::Preset::MacosGoldenGate $(, $arg)*)
         }
         #[test]
         fn windows_11() -> Result<(), String> {
@@ -4919,46 +4639,68 @@ fn toggle_on(r: Option<&native_theme::ResolvedTheme>) -> crate::pages::basic::To
     crate::pages::basic::toggle_on_at(r, ButtonQuery::new(WidgetState::CHECKED))
 }
 
-/// The first bundled preset whose 0.8.0 theme, light, states neither checked colour of the
-/// toggle (`pages::basic::toggle_on_at`), with that theme.
-fn unchecked_preset() -> Result<(&'static str, native_theme::ResolvedTheme), String> {
-    use crate::pages::basic::ToggleOn;
-    use native_theme::{Preset, Theme, ThemeContext};
-    let none = ToggleOn {
-        fill: None,
-        text: None,
-    };
-    Preset::ALL
-        .iter()
-        .find_map(|preset| {
-            let r = Theme::preset(*preset).resolve(&ThemeContext::light());
-            (toggle_on(Some(&r)) == none).then_some((preset.as_str(), r))
-        })
-        .ok_or_else(|| "every preset offered here states a checked fill or label colour".to_owned())
+/// A patch under which `r` states no fill and no label colour for a button of `variant`, which
+/// `query` asks, while on; every bundled preset states both. The resting ones are stated again
+/// for every state, which takes the place of a rule for `CHECKED`
+/// (`PartStyle::from_state`), and then `r`'s own of the pointer over it, pressed and disabled.
+fn unchecked(
+    r: &native_theme::ResolvedTheme,
+    variant: native_theme::ButtonVariant,
+    query: native_theme::ButtonQuery,
+) -> native_theme::ThemePatch {
+    use native_theme::{ButtonRule, PartPatch, TextPatch, ThemePatch, WidgetState};
+    [
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::PRESSED,
+        WidgetState::DISABLED,
+    ]
+    .into_iter()
+    .fold(ThemePatch::new(), |patch, state| {
+        let query = query.with_state(state);
+        patch.button(
+            ButtonRule::new()
+                .variant(variant)
+                .states(state)
+                .body(PartPatch::new().fill(r.button.body(query).fill.clone()))
+                .label(TextPatch::new().color(r.button.label(query).color)),
+        )
+    })
 }
 
-/// Under a preset whose 0.8.0 theme states no checked colours (`button.body(CHECKED).fill`,
-/// `button.label(CHECKED).color`), the Basic page's "On" toggle is egui's own selected button
-/// (`pages::basic::toggle_on_at`, 0.8.0 spec §10 rules 0 and 0a): painted in the fill and the label
+/// [`unchecked`] for the Basic page's toggle, a push button.
+fn unchecked_push(r: &native_theme::ResolvedTheme) -> native_theme::ThemePatch {
+    use native_theme::{ButtonQuery, ButtonVariant, WidgetState};
+    unchecked(
+        r,
+        ButtonVariant::Standard,
+        ButtonQuery::new(WidgetState::NONE),
+    )
+}
+
+/// The preset the toggles' tests lay [`unchecked`] over: a primary button of one plain fill,
+/// another than every fill of the standard and of the flat button.
+const UNCHECKED: &str = "material-3";
+
+/// Under a theme that states no checked colours (`button.body(CHECKED).fill`,
+/// `button.label(CHECKED).color`; [`unchecked`]), the Basic page's "On" toggle is
+/// egui's own selected button (`pages::basic::toggle_on_at`, 0.8.0 spec §10 rules 0 and 0a): painted in the fill and the label
 /// colour of the suggested-action button beside it, egui's selected one too, not in another
 /// state's colours, and its Widget Info names egui's own under *Not themeable* (M9-111).
 #[test]
 fn the_toggle_that_is_on_names_the_home_its_fill_is_drawn_in() -> Result<(), String> {
     use crate::pages::basic::ToggleOn;
     use native_theme::WidgetState;
-    let (key, r) = unchecked_preset()?;
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, key);
-    let installed = harness
-        .state()
-        .atlas
-        .resolved(egui::Theme::Light)
-        .map(|r| toggle_on(Some(r)));
+    let key = UNCHECKED;
+    let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, key, |r| {
+        Some(unchecked_push(r))
+    })?;
     assert_eq!(
-        installed,
-        Some(ToggleOn {
+        toggle_on(Some(&r)),
+        ToggleOn {
             fill: None,
             text: None
-        }),
+        },
         "{key}: the installed theme's toggle"
     );
     let on = button_paint(
@@ -5022,8 +4764,8 @@ fn the_toggle_that_is_on_names_the_home_its_fill_is_drawn_in() -> Result<(), Str
 /// `toggle_on_at` asks each home with the checked flag alone and takes no other state's colours:
 /// without a 0.8.0 theme, and under a theme stating no checked colour, nothing (egui's own
 /// selected button); under a patched `button.body(CHECKED).fill` and `button.label(CHECKED)
-/// .color`, magenta, on a preset stating no checked colour, the Basic page's "On" toggle is
-/// painted in them and its Widget Info names no fallback; with the fill alone patched, the fill is the
+/// .color`, magenta, on a theme stating no checked colour ([`unchecked`]), the Basic page's "On"
+/// toggle is painted in them and its Widget Info names no fallback; with the fill alone patched, the fill is the
 /// patched one and the label egui's selected button's, the suggested-action button's beside it.
 #[test]
 fn the_toggle_takes_the_checked_colours_alone() -> Result<(), String> {
@@ -5044,7 +4786,7 @@ fn the_toggle_takes_the_checked_colours_alone() -> Result<(), String> {
 /// [`the_toggle_takes_the_checked_colours_alone`]'s body.
 fn toggle_takes_the_checked_colours_alone() -> Result<(), String> {
     use crate::pages::basic::ToggleOn;
-    use native_theme::{ButtonRule, Paint, PartPatch, TextPatch, ThemePatch, WidgetState};
+    use native_theme::{ButtonRule, Paint, PartPatch, TextPatch, WidgetState};
     assert_eq!(
         toggle_on(None),
         ToggleOn {
@@ -5054,9 +4796,9 @@ fn toggle_takes_the_checked_colours_alone() -> Result<(), String> {
     );
     let magenta = native_theme::Color::from_srgb8(255, 0, 255, 255);
     let want = egui::Color32::from_rgb(255, 0, 255);
-    let both = |_: &native_theme::ResolvedTheme| {
+    let both = |r: &native_theme::ResolvedTheme| {
         Some(
-            ThemePatch::new().button(
+            unchecked_push(r).button(
                 ButtonRule::new()
                     .states(WidgetState::CHECKED)
                     .body(PartPatch::new().fill(Paint::Solid(magenta)))
@@ -5064,7 +4806,7 @@ fn toggle_takes_the_checked_colours_alone() -> Result<(), String> {
             ),
         )
     };
-    let (key, _) = unchecked_preset()?;
+    let key = UNCHECKED;
     let (harness, r) = open_patched(Page::Basic, egui::Theme::Light, key, both)?;
     assert_eq!(
         toggle_on(Some(&r)),
@@ -5089,9 +4831,9 @@ fn toggle_takes_the_checked_colours_alone() -> Result<(), String> {
         "a stated checked colour is named as unstated: {notes:?}"
     );
 
-    let fill_only = |_: &native_theme::ResolvedTheme| {
+    let fill_only = |r: &native_theme::ResolvedTheme| {
         Some(
-            ThemePatch::new().button(
+            unchecked_push(r).button(
                 ButtonRule::new()
                     .states(WidgetState::CHECKED)
                     .body(PartPatch::new().fill(Paint::Solid(magenta))),
@@ -5513,6 +5255,145 @@ fn a_failed_picks_error_stays_through_the_watchers_rebuilds() {
     assert_eq!(app.theme_error, error, "a rebuild of the failed pick");
 }
 
+/// The title bar Windows draws takes the scheme of the theme shown, not the system's, when that
+/// scheme changes, when the system's does, at each activation of the window and at each of the
+/// watcher's rebuilds, and at no other pass (backlog 4946): the system is light here and the theme
+/// a fixed dark one, then a dark palette, which draws dark in egui's light slot too. Without the
+/// calls winit's own, in the system's scheme, is the last. What a call shows is a run on Windows
+/// to show, as a harness has no window.
+#[test]
+fn a_dark_themes_title_bar_stays_dark_under_a_light_system() {
+    use native_theme::Scheme;
+    use native_theme_showcase_support::title_bar;
+    let mut harness = open_default();
+    let ctx = harness.ctx.clone();
+    harness.input_mut().system_theme = Some(egui::Theme::Light);
+    harness.run_steps(SETTLE);
+    /// The calls of `title_bar::show_scheme` in the next passes, and the last one's scheme.
+    fn asked(harness: &mut Harness<'_, App>) -> (u32, Option<Scheme>) {
+        harness.run_steps(SETTLE);
+        title_bar::take_asked()
+    }
+    let dark = (1, Some(Scheme::Dark));
+    asked(&mut harness);
+
+    // The second call comes after egui's own command, which a change of the theme preference
+    // sends at the end of its frame.
+    harness.state_mut().set_mode(ModeChoice::Dark, &ctx);
+    let twice = (2, Some(Scheme::Dark));
+    assert_eq!(asked(&mut harness), twice, "a switch to Dark");
+    harness.event(egui::Event::WindowFocused(true));
+    assert_eq!(asked(&mut harness), dark, "an activation");
+    harness.event(egui::Event::WindowFocused(false));
+    assert_eq!(asked(&mut harness), (0, None), "the window left");
+    harness.input_mut().system_theme = Some(egui::Theme::Dark);
+    assert_eq!(asked(&mut harness), dark, "the system dark");
+    harness.input_mut().system_theme = Some(egui::Theme::Light);
+    assert_eq!(asked(&mut harness), dark, "the system light");
+    #[cfg(feature = "watch")]
+    {
+        let app = harness.state_mut();
+        let current = app.generation();
+        assert!(App::record_rebuild(&app.rebuilt, current, rebuilt(TEST_PRESET)).is_ok());
+        assert_eq!(asked(&mut harness), dark, "the watcher's rebuild");
+    }
+    harness.state_mut().set_mode(ModeChoice::Light, &ctx);
+    let twice = (2, Some(Scheme::Light));
+    assert_eq!(asked(&mut harness), twice, "a switch to Light");
+    harness.state_mut().choose_palette(Some("nord"), &ctx);
+    assert_eq!(asked(&mut harness), dark, "a dark palette");
+    harness.state_mut().set_mode(ModeChoice::System, &ctx);
+    let twice = (2, Some(Scheme::Dark));
+    assert_eq!(
+        asked(&mut harness),
+        twice,
+        "the system's light mode under the dark palette"
+    );
+}
+
+/// An activation of the window reads the settings no event reports, and the OS theme with them
+/// only where they differ from the last ones read (`App::on_unwatched_settings`). `None`, no
+/// reading yet, stands for other settings, as every reading differs from it: on a platform whose
+/// events report everything two readings are always equal. The kept read of the desktop is marked,
+/// and a new one replaces the mark. Without the comparison each activation would read the theme,
+/// without the thread, or the pass that takes what it read, none would; a run that does not follow
+/// the OS, a capture, starts none.
+#[cfg(feature = "watch")]
+#[test]
+fn an_activation_reads_the_os_theme_where_an_unreported_setting_changed() -> Result<(), String> {
+    use native_theme::watch::UnwatchedSettings;
+    let mark = "the read before the activation";
+    let marked = |app: &App| matches!(&app.system, Some(Err(error)) if error.as_str() == mark);
+    let mut harness = open_default();
+    harness.run_steps(SETTLE);
+
+    harness.event(egui::Event::WindowFocused(true));
+    harness.step();
+    assert!(harness.state().unwatched_rx.is_none(), "a captured run");
+    harness.state_mut().follows_os = true;
+    harness.event(egui::Event::WindowFocused(true));
+    harness.step();
+    let reading = harness.state_mut().unwatched_rx.take();
+    let reading = reading.ok_or("the activation started no reading")?;
+    let now = reading.recv().map_err(|error| error.to_string())?;
+    assert_eq!(now, UnwatchedSettings::read());
+
+    // The reading is put back once it has come, so that the next pass finds it however long the
+    // thread took.
+    for (last, kept, what) in [
+        (Some(now.clone()), true, "unchanged settings"),
+        (None, false, "changed settings"),
+    ] {
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(now.clone()).map_err(|error| error.to_string())?;
+        let app = harness.state_mut();
+        app.unwatched_rx = Some(rx);
+        app.unwatched = last;
+        app.system = Some(Err(mark.to_owned()));
+        harness.step();
+        let app = harness.state();
+        assert!(
+            app.unwatched_rx.is_none(),
+            "{what}: the pass took no reading"
+        );
+        assert_eq!(marked(app), kept, "{what}: the read of the desktop kept");
+        assert_eq!(app.unwatched, Some(now.clone()), "{what}");
+    }
+    Ok(())
+}
+
+/// An activation counts once: eframe calls `App::logic` of a hidden window without a pass
+/// (`Context::run_logic`), which leaves the last pass's input, its `WindowFocused(true)` too.
+/// Counted again, each such call would start a reading, whose repaint brings on the next call.
+#[cfg(feature = "watch")]
+#[test]
+fn a_call_without_a_pass_counts_no_activation_again() {
+    use eframe::App as _;
+    let mut harness = open_default();
+    let ctx = harness.ctx.clone();
+    harness.run_steps(SETTLE);
+    harness.state_mut().follows_os = true;
+    harness.event(egui::Event::WindowFocused(true));
+    harness.step();
+    let app = harness.state_mut();
+    assert!(app.unwatched_rx.take().is_some(), "the activation");
+    let mut frame = eframe::Frame::_new_kittest();
+    let _ = ctx.run_logic(&egui::RawInput::default(), |ctx| {
+        assert!(
+            ctx.input(|i| i.events.contains(&egui::Event::WindowFocused(true))),
+            "the last pass's input is gone, so the test proves nothing"
+        );
+        app.logic(ctx, &mut frame);
+    });
+    assert!(app.unwatched_rx.is_none(), "a call without a pass");
+    harness.event(egui::Event::WindowFocused(true));
+    harness.step();
+    assert!(
+        harness.state().unwatched_rx.is_some(),
+        "the next activation"
+    );
+}
+
 /// The watcher's rebuild reads no mode (`App::rebuild_atlas`), so a mode switch publishes nothing:
 /// a rebuild in flight across it is current and is installed, not dropped for a rebuild of the
 /// same selection.
@@ -5563,6 +5444,60 @@ fn the_themes_are_resolved_at_the_window_s_scale() {
             App::rebuild_selected(&app.selection, &app.rebuilt).expect("the bundled preset builds");
         assert_eq!(scales(&built), [Some(2.0); 2]);
     }
+}
+
+/// The display backend is the one of the window's handle: X11 for both of X11's handles, Wayland
+/// for Wayland's, none for another system's. Were the handle read as the session's type is, a
+/// window through Xwayland would be told Wayland.
+#[test]
+fn the_display_backend_is_the_window_handles() {
+    use native_theme::DisplayBackend;
+    use raw_window_handle::{
+        RawWindowHandle, WaylandWindowHandle, Win32WindowHandle, XcbWindowHandle, XlibWindowHandle,
+    };
+    use std::num::{NonZeroIsize, NonZeroU32};
+    use std::ptr::NonNull;
+    let cases: [(RawWindowHandle, Option<DisplayBackend>); 4] = [
+        (XlibWindowHandle::new(7).into(), Some(DisplayBackend::X11)),
+        (
+            XcbWindowHandle::new(NonZeroU32::MIN).into(),
+            Some(DisplayBackend::X11),
+        ),
+        (
+            WaylandWindowHandle::new(NonNull::dangling()).into(),
+            Some(DisplayBackend::Wayland),
+        ),
+        (Win32WindowHandle::new(NonZeroIsize::MIN).into(), None),
+    ];
+    for (window, want) in cases {
+        assert_eq!(crate::app::display_backend(window), want, "{window:?}");
+    }
+}
+
+/// Both schemes' themes are resolved with the window's display backend
+/// (`ThemeContext::with_display_backend`): on X11, whose font size holds the desktop's text scale
+/// of 1.5 already, the text is not scaled again, on Wayland it is. Were the backend not told, the
+/// two would be alike, as the session's type decides for both.
+#[test]
+fn the_text_is_not_scaled_twice_on_x11() -> Result<(), String> {
+    use native_theme::DisplayBackend;
+    let preset = native_theme::Preset::from_name(TEST_PRESET).ok_or("no 0.8.0 preset")?;
+    let mut os = native_theme::ThemeContext::light().with_text_scale(1.5);
+    os.x11_font_text_scale = Some(1.5);
+    let system = Ok(Box::new(
+        native_theme::Theme::preset(preset).with_context(os),
+    ));
+    for (backend, want) in [(DisplayBackend::X11, 1.0), (DisplayBackend::Wayland, 1.5)] {
+        let mut settings = Settings::for_tests();
+        settings.theme = ThemeChoice::Preset(TEST_PRESET.to_owned());
+        settings.display_backend = Some(backend);
+        let (built, _) = App::rebuild_atlas(&settings, &system).map_err(|e| e.to_string())?;
+        for theme in [egui::Theme::Light, egui::Theme::Dark] {
+            let resolved = built.resolved_for(theme).ok_or("no theme")?;
+            assert_eq!(resolved.context.text_scale, want, "{backend:?} {theme:?}");
+        }
+    }
+    Ok(())
 }
 
 /// Preferences' text-scaling field is the gpui showcase's: 1.0 to 2.25 in steps of 0.25; a drag
@@ -5846,13 +5781,15 @@ fn ui_code_draws_its_text_alone() -> Result<(), String> {
     Ok(())
 }
 
-/// The Containers page's nested `Panel::right` and `CentralPanel` set their own clip rects
-/// (`egui/src/containers/panel.rs:824`, `:1241`), so they must never lie where the page is not
-/// shown: at the window size `main` opens, and with the page scrolled to its end, they stay
-/// below the page tabs, above the status bar and inside the content.
+/// The Containers page's nested panels scroll with the page and are seen only inside it: at the
+/// window size `main` opens, and while the page is scrolled a wheel notch at a time until they
+/// are out of view, what shows of each lies below the page tabs, above the status bar and inside
+/// the content. A panel whose clip replaced its `Ui`'s, as before egui 0.38, would lie over the
+/// page tabs.
 #[test]
 fn the_nested_panels_stay_inside_the_page() {
-    fn check(harness: &Harness<'_, App>, when: &str) {
+    /// Whether any part of a nested panel shows.
+    fn check(harness: &Harness<'_, App>, when: &str) -> bool {
         let records = harness.state().registry.records();
         let rect_of = |kind: &str| {
             records
@@ -5866,8 +5803,14 @@ fn the_nested_panels_stay_inside_the_page() {
             rect_of("TabBar · Pages"),
             rect_of("Status bar"),
         );
-        for kind in ["right panel", "CentralPanel (nested)"] {
+        let mut shows = false;
+        for kind in ["side bar panel", "right panel", "CentralPanel (nested)"] {
             let rect = rect_of(kind);
+            // the visible part of a panel scrolled out of view has no height
+            if !rect.is_positive() {
+                continue;
+            }
+            shows = true;
             assert!(
                 content.contains_rect(rect)
                     && rect.top() >= tabs.bottom()
@@ -5878,27 +5821,50 @@ fn the_nested_panels_stay_inside_the_page() {
                 status.top()
             );
         }
+        shows
     }
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         let mut harness = open_page(Page::Containers, theme);
-        check(&harness, &format!("{theme:?}, at the top"));
-        let last = harness
-            .state()
-            .registry
-            .records()
-            .iter()
-            .rev()
-            .find(|r| r.info.kind == "ui.centered_and_justified")
-            .map(|r| r.id.accesskit_id())
-            .expect("the page's last item");
-        harness
-            .query_all(By::new().predicate(move |n| n.locate().0 == last))
-            .next()
-            .expect("its node")
-            .scroll_to_me();
-        harness.run_steps(3);
-        check(&harness, &format!("{theme:?}, scrolled to the end"));
+        assert!(check(&harness, &format!("{theme:?}, at the top")));
+        // over the page right of its nested scroll areas, which would take the wheel
+        let page = harness.state().registry.places()["chrome.content"];
+        harness.hover_at(page.right_center() - egui::vec2(60.0, 0.0));
+        let mut gone = false;
+        for notch in 0..20 {
+            wheel(&mut harness, egui::vec2(0.0, -30.0));
+            harness.run_steps(2);
+            gone = !check(&harness, &format!("{theme:?}, notch {notch}"));
+        }
+        assert!(gone, "{theme:?}: the page never scrolled its panels away");
     }
+}
+
+/// Every page's scrolling part has the whole room between the page tabs and the status bar at a
+/// text scale of 2 in the 1280 x 720 window, the Containers page's too, whose nested panels
+/// scroll with it, and no page runs under the status bar: under ios-13, whose bars and text are
+/// the tallest. Above its `ScrollArea` the nested panels left the page 31.5 points, and egui's
+/// least height of a scroll area laid it 32.5 under the status bar.
+#[test]
+fn every_page_has_its_room_at_a_text_scale_of_2() -> Result<(), String> {
+    for page in Page::ALL.iter().copied() {
+        let mut harness = open_page_scaled(page, "ios-13", 2.0);
+        harness.run_steps(2);
+        let content = shown_of(&harness, "Central panel")?.1;
+        let status = shown_of(&harness, "Status bar")?.1;
+        assert!(
+            content.bottom() <= status.top() + 0.5,
+            "{page:?}: the content {content:?} runs under the status bar {status:?}"
+        );
+        let tabs = shown_of(&harness, "TabBar · Pages")?.1;
+        let room = status.top() - tabs.bottom();
+        let (view, scrolls) = (harness.state().page_view, harness.state().page_scrolls);
+        // a page shorter than its room has a view as tall as it is
+        assert!(
+            view > room / 2.0 || !scrolls,
+            "{page:?}: {view} of the {room} between the tabs and the status bar scrolls"
+        );
+    }
+    Ok(())
 }
 
 /// The status bar is as tall as its content — one line of `status_bar.label` — and its padding,
@@ -6471,8 +6437,9 @@ fn every_record_notes(harness: &Harness<'_, App>, id: &str, parts: &[&str]) -> b
         .all(|lines| lines.iter().any(|l| parts.iter().all(|p| l.contains(p))))
 }
 
-/// F rows 3, 4, 6 and 7 (M9-134's egui half): under macos-tahoe, which states no toolbar or
-/// status-bar padding, no toolbar item gap and no `layout.container_margin`, the chrome bars are
+/// F rows 3, 4, 6 and 7 (M9-134's egui half): under macos-tahoe, which states no toolbar
+/// padding but the one at its end, none of the status bar's and no `layout.container_margin`,
+/// the chrome bars are
 /// padded as the gpui showcase's are, and Widget Info says so: the toolbar's first button
 /// `TOOLBAR_PADDING` in from the bar's left and top, the menu bar's first title
 /// `MENU_BAR_PADDING` from its left, the status bar gpui-component's `py_1`/`px_2` at the
@@ -6480,13 +6447,13 @@ fn every_record_notes(harness: &Harness<'_, App>, id: &str, parts: &[&str]) -> b
 /// at the sides, each rounded to a whole point a half toward zero,
 /// [`gpui_status_bar_padding`]), where egui's own panel margin stood; the paddings
 /// `toolbar.bar(NONE).padding` and `status_bar.bar.padding`. macos-tahoe is a preset of
-/// another platform here, so it is installed directly. Under [`TEST_PRESET`], which states
+/// another platform here, so it is installed directly. Under material-3, which states
 /// `container_margin` but no toolbar padding, the toolbar's unstated sides are noted as that
 /// margin (I m3, J m3 (a)); kde-breeze states every side of both bars and notes none.
 #[test]
 fn the_chrome_bars_take_the_gpui_showcases_padding_where_the_theme_states_none()
 -> Result<(), String> {
-    use crate::chrome::{MENU_BAR_PADDING, TOOLBAR_PADDING};
+    use crate::chrome::MENU_BAR_PADDING;
     use native_theme::WidgetState;
     use native_theme_egui::padding_of;
     let harness = open_page_under(Page::Basic, egui::Theme::Light, "macos-tahoe");
@@ -6497,12 +6464,10 @@ fn the_chrome_bars_take_the_gpui_showcases_padding_where_the_theme_states_none()
         .ok_or("no 0.8.0 theme installed")?
         .clone();
     assert_eq!(r.layout.container_margin, None);
-    let unstated = |p: [Option<f32>; 4]| p.iter().all(Option::is_none);
-    assert!(
-        unstated(padding_of(&r.toolbar.bar(WidgetState::NONE)))
-            && unstated(padding_of(&r.status_bar.bar))
-    );
-    assert_eq!(r.toolbar.item_gap, None);
+    // the room at the tool bar's end alone is stated (MAC-60.60)
+    let [top, _, bottom, left] = padding_of(&r.toolbar.bar(WidgetState::NONE));
+    assert_eq!([top, bottom, left], [None; 3]);
+    assert_eq!(padding_of(&r.status_bar.bar), [None; 4]);
 
     // a line all round a bar the bar's frame draws inside its padding (datums-decision §11);
     // macos-tahoe states none round the toolbar (core round 66)
@@ -6522,7 +6487,7 @@ fn the_chrome_bars_take_the_gpui_showcases_padding_where_the_theme_states_none()
             &harness,
             "chrome.toolbar",
             &[
-                "not stated by the theme on top, right, bottom, left",
+                "not stated by the theme on top, bottom, left",
                 "TOOLBAR_PADDING"
             ]
         ),
@@ -6591,11 +6556,7 @@ fn the_chrome_bars_take_the_gpui_showcases_padding_where_the_theme_states_none()
         element_notes(&harness, "chrome.status_bar")
     );
 
-    let mut harness = open(
-        egui::Theme::Light,
-        cli(&[("--theme", TEST_PRESET), ("--tab", "basic")]),
-    );
-    harness.run_steps(4);
+    let harness = open_page_under(Page::Basic, egui::Theme::Light, "material-3");
     assert!(
         every_record_notes(
             &harness,
@@ -6605,7 +6566,7 @@ fn the_chrome_bars_take_the_gpui_showcases_padding_where_the_theme_states_none()
                 "layout.container_margin"
             ]
         ),
-        "{TEST_PRESET}: the toolbar's info: {:?}",
+        "material-3: the toolbar's info: {:?}",
         element_notes(&harness, "chrome.toolbar")
     );
 
@@ -6634,7 +6595,6 @@ fn an_unstated_toolbar_padding_lies_inside_the_bars_sided_lines() -> Result<(), 
 
 /// [`an_unstated_toolbar_padding_lies_inside_the_bars_sided_lines`]'s body.
 fn unstated_toolbar_padding_inside_lines() -> Result<(), String> {
-    use crate::chrome::TOOLBAR_PADDING;
     use native_theme::{
         Color, Corners, Paint, PartPatch, Stroke, StrokeAlign, StrokeSide, ThemePatch,
         ToolbarPatch, ToolbarRule, WidgetPatchMap,
@@ -6661,11 +6621,12 @@ fn unstated_toolbar_padding_inside_lines() -> Result<(), String> {
     let (harness, r) = open_patched(Page::Basic, egui::Theme::Light, "macos-tahoe", |r| {
         (r.layout.container_margin.is_none()).then_some(patch)
     })?;
-    assert!(
-        native_theme_egui::padding_of(&r.toolbar.bar(native_theme::WidgetState::NONE))
-            .iter()
-            .all(Option::is_none),
-        "macos-tahoe states no toolbar padding"
+    let [top, _, bottom, left] =
+        native_theme_egui::padding_of(&r.toolbar.bar(native_theme::WidgetState::NONE));
+    assert_eq!(
+        [top, bottom, left],
+        [None; 3],
+        "macos-tahoe states the padding at the bar's end alone (MAC-60.60)"
     );
     let bar = place_of(&harness, "chrome.toolbar");
     let first = place_of(&harness, "chrome.toolbar.command_palette");
@@ -6704,7 +6665,7 @@ fn install_tahoe_without_widget_gap(harness: &mut Harness<'static, App>) -> Resu
 #[test]
 fn without_a_widget_gap_the_settings_and_the_toolbar_take_the_gpui_showcases_gaps()
 -> Result<(), String> {
-    use crate::chrome::{THEME_SETTINGS_GAP, TOOLBAR_GAP};
+    use crate::chrome::THEME_SETTINGS_GAP;
     let mut harness = open(
         egui::Theme::Light,
         cli(&[("--theme", TEST_PRESET), ("--tab", "basic")]),
@@ -6767,7 +6728,7 @@ fn without_a_widget_gap_the_settings_and_the_toolbar_take_the_gpui_showcases_gap
 /// F row 5: where `sidebar.container(NONE).padding` of the installed 0.8.0 theme states some
 /// sides, the side panel keeps them, and a side it leaves unstated takes
 /// `layout.container_margin`, as the gpui showcase's panel does, where egui's own panel margin
-/// stood: windows-11 states the horizontal sides alone, so the panel's top and bottom are the
+/// stood: material-3 states the horizontal sides alone, so the panel's top and bottom are the
 /// margin, and Widget Info says so (I m3, J m3 (a)); adwaita states all four, and the panel
 /// keeps them. No platform offers both presets, so each is installed directly.
 #[test]
@@ -6786,11 +6747,11 @@ fn a_side_panel_side_the_theme_leaves_unstated_takes_the_container_margin() -> R
             })
             .ok_or("the showcase installs no 0.8.0 theme")
     };
-    let harness = open_page_under(Page::Basic, egui::Theme::Light, "windows-11");
+    let harness = open_page_under(Page::Basic, egui::Theme::Light, "material-3");
     let ([top, _, bottom, left], margin) = sides(&harness)?;
-    let margin = margin.ok_or("windows-11 states no layout.container_margin")?;
+    let margin = margin.ok_or("material-3 states no layout.container_margin")?;
     let (Some(left), None, None) = (left, top, bottom) else {
-        return Err("windows-11 states sidebar.container(NONE).padding not across alone".into());
+        return Err("material-3 states sidebar.container(NONE).padding not across alone".into());
     };
     let panel = place_of(&harness, "chrome.side_panel");
     let settings = place_of(&harness, "chrome.side_panel.settings");
@@ -6802,7 +6763,7 @@ fn a_side_panel_side_the_theme_leaves_unstated_takes_the_container_margin() -> R
     ] {
         assert!(
             (distance - expected).abs() < 0.5,
-            "windows-11: the side panel's {what} padding is {distance}, not {expected}"
+            "material-3: the side panel's {what} padding is {distance}, not {expected}"
         );
     }
     assert!(
@@ -6814,7 +6775,7 @@ fn a_side_panel_side_the_theme_leaves_unstated_takes_the_container_margin() -> R
                 "layout.container_margin"
             ]
         ),
-        "windows-11: the side panel's info: {:?}",
+        "material-3: the side panel's info: {:?}",
         element_notes(&harness, "chrome.side_panel")
     );
 
@@ -7870,7 +7831,8 @@ fn records_atlas_note_is_prose() -> Result<(), String> {
 }
 
 /// A field's line on one side (0.8.3 spec, the egui part, E8), 1 and 2 px, on the Basic page's
-/// text area and its focused single-line field, under kde-breeze light: the field's frame
+/// text area and its focused single-line field, under kde-breeze light with square corners (round
+/// ones the line follows, the connector's `part_box`): the field's frame
 /// strokes no side, and the line is painted on that side alone, inside the edge
 /// (`pages::paint_field_edges`, `native_theme_egui::paint_edges`), as wide as stated.
 #[test]
@@ -7881,7 +7843,7 @@ fn a_fields_line_on_one_side_is_painted_on_that_side_alone() -> Result<(), Strin
 /// [`a_fields_line_on_one_side_is_painted_on_that_side_alone`]'s body.
 fn fields_line_on_one_side() -> Result<(), String> {
     use native_theme::{
-        Color, InputRule, Paint, PartPatch, Stroke, StrokeAlign, StrokeSide, ThemePatch,
+        Color, Corners, InputRule, Paint, PartPatch, Stroke, StrokeAlign, StrokeSide, ThemePatch,
     };
     let colour = Color::rgb(0.5, 0.25, 0.75);
     let painted = native_theme_egui::to_color32(colour);
@@ -7903,7 +7865,8 @@ fn fields_line_on_one_side() -> Result<(), String> {
                     }
                 };
                 let stroke = Stroke::sides(line(0), line(1), line(2), line(3), StrokeAlign::Inside);
-                let rule = InputRule::new().field(PartPatch::new().stroke(stroke));
+                let part = PartPatch::new().stroke(stroke).corners(Corners::NONE);
+                let rule = InputRule::new().field(part);
                 let patch = if field == "text area" {
                     ThemePatch::new().text_area(rule)
                 } else {
@@ -8132,12 +8095,12 @@ fn the_basic_page_applies_the_per_call_leaves() -> Result<(), String> {
 /// M9-106 and M9-108: the per-call leaves the connector leaves to the application
 /// (`src/mapping.md`: `dialog.panel.min_size`, `dialog.panel.max_size`,
 /// `button.body(NONE).min_size[0]` and `input.field(NONE).min_size[1]`, DERIVED) reach the palette pages
-/// as they reach Basic. Under windows-11 set directly, which states every one: the Overlays
-/// page's modal is at least the 0.8.0 theme's `dialog.panel.min_size` and at most its
+/// as they reach Basic. Under windows-11 set directly, which states every one but the buttons'
+/// least width, patched here: the Overlays page's modal is at least the 0.8.0 theme's `dialog.panel.min_size` and at most its
 /// `max_size`, under a patch whose least width is past the unpatched preset's
 /// `dialog.panel.max_size[0]`; every `Role::Button` kind of the Buttons and Overlays pages built with
-/// `Button::new` is at least the 0.8.0 theme's `button.body(NONE).min_size[0]` wide, there and
-/// under kde-breeze, whose minimum is wider than egui's buttons; and every `TextEdit (…)` of the
+/// `Button::new` is at least the 0.8.0 theme's `button.body(NONE).min_size[0]` wide, there,
+/// under adwaita and under kde-breeze, whose minimum is wider than egui's buttons; and every `TextEdit (…)` of the
 /// Inputs page at least `input.field(NONE).min_size[1]` tall, there and under adwaita and
 /// material-3, whose fields are taller than egui's. egui's own kinds and its small button keep egui's sizes, as the gpui showcase's small
 /// button keeps gpui-component's, each saying so under *Not themeable*.
@@ -8199,8 +8162,8 @@ fn palette_pages_per_call_leaves() -> Result<(), String> {
         Ok(())
     };
 
-    // windows-11's buttons are as wide as its 64 px already; kde-breeze's 82 px is wider.
-    for preset in ["windows-11", "kde-breeze"] {
+    // adwaita's buttons are as wide as its 50 px already; kde-breeze's 82 px is wider.
+    for preset in ["adwaita", "kde-breeze"] {
         let harness = open_page_under(Page::Buttons, egui::Theme::Light, preset);
         wide_enough(
             &harness,
@@ -8224,23 +8187,27 @@ fn palette_pages_per_call_leaves() -> Result<(), String> {
     }
 
     // windows-11's `dialog.panel` widths patched past the unpatched preset's
-    // `dialog.panel.max_size[0]`, so a modal sized by the unpatched extents is too narrow
+    // `dialog.panel.max_size[0]`, so a modal sized by the unpatched extents is too narrow; its
+    // buttons, which state no least width, given one wider than their texts
     let mut plain_max_w = None;
     let (mut harness, r) = open_patched(Page::Overlays, egui::Theme::Light, "windows-11", |r| {
-        use native_theme::{DialogPatch, PartPatch, ThemePatch, WidgetPatchMap};
+        use native_theme::{ButtonRule, DialogPatch, PartPatch, ThemePatch, WidgetPatchMap};
+        let [_, button_h] = r.button.body(native_theme::WidgetState::NONE).min_size;
         let [max_w, _] = r.dialog.panel.max_size;
         plain_max_w = max_w;
         let min_w = max_w? + 50.0;
         Some(
-            ThemePatch::new().widget_rules(
-                WidgetPatchMap::new().dialog(
-                    DialogPatch::new().panel(
-                        PartPatch::new()
-                            .min_size([Some(min_w), r.dialog.panel.min_size[1]])
-                            .max_size([Some(min_w + 50.0), r.dialog.panel.max_size[1]]),
+            ThemePatch::new()
+                .widget_rules(
+                    WidgetPatchMap::new().dialog(
+                        DialogPatch::new().panel(
+                            PartPatch::new()
+                                .min_size([Some(min_w), r.dialog.panel.min_size[1]])
+                                .max_size([Some(min_w + 50.0), r.dialog.panel.max_size[1]]),
+                        ),
                     ),
-                ),
-            ),
+                )
+                .button(ButtonRule::new().body(PartPatch::new().min_size([Some(150.0), button_h]))),
         )
     })?;
     let panel = &r.dialog.panel;
@@ -9006,7 +8973,7 @@ fn the_text_role_labels_are_drawn_at_their_weight() -> Result<(), String> {
 /// The tables' header rows are `list_header_height` tall where the theme states one
 /// (material-3, macos-monterey), and that height holds the line under them, else a row of the
 /// header font ([`UNSTATED_PRESET`]), `list.header(NONE)`'s padding above and below its line
-/// box, a side the theme leaves unstated the cells' margin, the line below it: so the Basic
+/// ([`laid_line`]), a side the theme leaves unstated the cells' margin, the line below it: so the Basic
 /// table's titles' cells (`basic.table.header`, `table::Look::header_height`); in the Data and
 /// Theme Map
 /// tables, all of the installed 0.8.0 theme, the header and the line under it together are as
@@ -9055,7 +9022,7 @@ fn the_tables_headers_take_the_themes_header_height() -> Result<(), String> {
         let line = list_table(&basic)?.header_stroke.width;
         let want = match stated {
             Some(h) => rule(&rb, h, &header_label, padding + line),
-            None => crate::demo::line_box(&rb, &header_label, size) + padding,
+            None => laid_line(&basic, &rb, &header_label, size) + padding,
         };
         // the titles' cells and the line under them, which a stated height holds and a padding
         // does not (`table::Look::header_height`)
@@ -9400,7 +9367,8 @@ fn the_tables_keep_their_columns_under(preset: native_theme::Preset) -> Result<(
                 })
                 .collect()
         };
-        for _ in 0..80 {
+        // a turn for each row, each of more than a row's height
+        for _ in &manifest.rows {
             if !painted(&map, &longest.home).is_empty() {
                 break;
             }
@@ -9668,17 +9636,39 @@ fn table_query() -> native_theme::ListQuery {
     })
 }
 
+/// The height egui lays a table's line of `label` in, drawn at `drawn`
+/// (`table::Look::row_height`, `header_height`, where the part states no height): its stated
+/// `line_height` as it is, else its size times `typography.line_height_multiplier`, the theme's
+/// font's own row, and no lower than the row of the font drawn in its place, in whole pixels, as
+/// a galley is: a row lower than its galley would leave the ground between it and the next.
+fn laid_line(
+    harness: &Harness<'_, App>,
+    r: &native_theme::ResolvedTheme,
+    label: &native_theme::TextStyle,
+    drawn: f32,
+) -> f32 {
+    use egui::emath::GuiRounding as _;
+    let line = crate::demo::line_box(r, label, drawn);
+    if label.stated.contains(native_theme::TextStated::LINE_HEIGHT) {
+        return line;
+    }
+    let row = harness
+        .ctx
+        .fonts_mut(|f| f.row_height(&egui::FontId::proportional(drawn)));
+    line.max(row)
+        .round_to_pixels(harness.ctx.pixels_per_point())
+        .round_ui()
+}
+
 /// The height of a body row with its grid line, or `header`, the header with the line under
 /// it, of the tables (`table::Look::row_height`, `header_height`, 0.8.3 E7's "Heights"), of the
 /// installed 0.8.0 theme `r` in `harness`, a table's ([`table_query`]): the stated height,
 /// `list.row(NONE).min_size[1]` (the header's `list.header(NONE).min_size[1]`, the row's where
 /// it states neither that nor a padding above and below), as [`rule`] grows it with the part's padding above and below and its line; where the theme states none,
-/// the line box of the label (`list.item_label(NONE)`, `list.header_label(NONE)`) drawn at
-/// `drawn`, that padding and the line; at least the cells' margin and the line; on egui's
-/// layout grid. A
-/// side of the padding the theme leaves unstated is the List scope's cell margin's
-/// ([`list_table`]). A line box is the style's stated `line_height`, else its size times
-/// `typography.line_height_multiplier`.
+/// the line of the label (`list.item_label(NONE)`, `list.header_label(NONE)`) drawn at
+/// `drawn` ([`laid_line`]), that padding and the line; at least the cells' margin and the line;
+/// on egui's layout grid. A side of the padding the theme leaves unstated is the List scope's
+/// cell margin's ([`list_table`]).
 fn table_row(
     harness: &Harness<'_, App>,
     r: &native_theme::ResolvedTheme,
@@ -9706,11 +9696,6 @@ fn table_row(
     };
     let [top, _, bottom, _] = native_theme_egui::padding_of(&part);
     let padding = top.unwrap_or(margin_top) + bottom.unwrap_or(margin_bottom);
-    let line_box = if style.stated.contains(native_theme::TextStated::LINE_HEIGHT) {
-        style.line_height
-    } else {
-        drawn * r.typography.line_height_multiplier
-    };
     // the header's line, and a body row's grid line, which its stated height holds (kde-more.md
     // K152) and egui_extras lays in a gap of its own below it (`TableStyle::row_stroke`)
     let line = if header {
@@ -9721,7 +9706,7 @@ fn table_row(
     // a stated height holds the line, a padding does not (`table::Look::header_height`)
     let height = match stated {
         Some(h) => rule(r, h, &style, padding + line),
-        None => line_box + padding + line,
+        None => laid_line(harness, r, &style, drawn) + padding + line,
     };
     // at least the cells' margin and the line, an inner height of 0
     // (`table::Look::header_overrun`)
@@ -9926,10 +9911,11 @@ fn the_basic_list_rows_are_the_stated_text_line_and_padding() {
 /// a framed view's first row starts 2 in from the frame's outer edge, its line and the blank
 /// pixel after it (kde.md D42; kde-more.md K267: the cell of row 0 at x 2, y 2 of the view), the
 /// frame 1 + 1 + 3 x 24 + 1 + 1 = 76 high, and the scroll bar ends 2 inside the frame's right
-/// edge; under adwaita, which states no padding, the rows start 1 in, after the line alone.
+/// edge; under material-3, which states no padding, the rows start 1 in, after the line alone,
+/// and under adwaita, which states no line either, at the frame's edge.
 #[test]
 fn the_basic_list_rows_lie_inside_the_frames_padding() {
-    for (preset, inset) in [("kde-breeze", 2.0), ("adwaita", 1.0)] {
+    for (preset, inset) in [("kde-breeze", 2.0), ("material-3", 1.0), ("adwaita", 0.0)] {
         let harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
         let frame = place_of(&harness, "basic.list.frame");
         let row = place_of(&harness, "basic.list.row_1");
@@ -10793,29 +10779,41 @@ fn the_basic_tab_bar_lies_on_its_stated_line() -> Result<(), String> {
     Ok(())
 }
 
-/// M9-110: the Basic list's and table's fills keep inside their frame's rounded corners, on the
-/// 0.8.0 model; a highlight that states its corners (kde-breeze's list, issue #4's L4, and its
-/// table, square) is the row inset by its margin, rounded by them, whatever it meets. The
-/// frame (`pages/basic.rs`, `list_frame`) is rounded by `list.container(NONE).corners` and has
-/// no margin, so its content lies inside its stroke, where the frame's inner radius is the
-/// radius less the width. Under adwaita, kde-breeze and macos-tahoe set
-/// directly, whose list frames are rounded: the table's header fill is rounded by the inner
-/// radius at the top and square at the bottom, the selected last row at the bottom and square
-/// at the top; the list's selected row at the corners where it meets the frame, the first row
-/// at the top, the last row shown at the bottom (the disabled row, never selected: its hover's
-/// highlight), and square in between. On the right only where
-/// the bar floats over the rows (adwaita, macos-tahoe), so a row is the list's width:
-/// kde-breeze's bar takes its groove beside them. macos-tahoe's 0.5 pt line puts the frame's
-/// inside on a half point, and the list's scroll area lays its rows out on whole pixels
-/// (`egui/src/containers/scroll_area.rs:797-803`), half a point off it: a row there still meets
-/// the frame. Under kde-breeze, which states the header's section fills, a section with the
+/// `page` under `preset` light, its lists in a frame with a line and round corners: the
+/// preset's own where it states them, and given to adwaita's (1 px, 9 round) and to macos-tahoe's
+/// (0.5 px, 6 round), which state neither.
+fn open_round_framed(page: Page, preset: &str) -> Result<Harness<'static, App>, String> {
+    use native_theme::{Color, Corners, ListRule, PartPatch, Stroke, ThemePatch};
+    let (width, radius) = match preset {
+        "adwaita" => (1.0, 9.0),
+        "macos-tahoe" => (0.5, 6.0),
+        _ => return Ok(open_page_under(page, egui::Theme::Light, preset)),
+    };
+    let frame = PartPatch::new()
+        .stroke(Stroke::uniform(width, Color::rgb(0.5, 0.5, 0.5)))
+        .corners(Corners::uniform(radius));
+    let patch = ThemePatch::new().list(ListRule::new().container(frame));
+    open_patched(page, egui::Theme::Light, preset, |_| Some(patch)).map(|(harness, _)| harness)
+}
+
+/// M9-110: the Basic table's fills keep inside its frame's rounded corners, on the
+/// 0.8.0 model; a highlight that states its corners (kde-breeze's, square) is the row inset by
+/// its margin, rounded by them, whatever it meets. The frame is rounded by
+/// `list.container(NONE).corners`, so its content lies inside its stroke and padding, where the
+/// frame's inner radius is the radius less both. Under adwaita, kde-breeze and macos-tahoe set
+/// directly, their list frames rounded ([`open_round_framed`]): the table's header fill is rounded by the inner
+/// radius at the top and square at the bottom, and the selected last row is square where it
+/// states no corners, the frame's corners drawn over it. macos-tahoe's 0.5 pt line puts the
+/// frame's inside on a half point. Under kde-breeze, which states the header's section fills, a
+/// section with the
 /// pointer on it, and pressed, is filled rounded by the inner radius where it meets the frame:
 /// the first section's top-left corner, the last's top-right, square elsewhere. Each fill is the
-/// `Shape::Rect` at its element's place in its colour.
+/// `Shape::Rect` at its element's place in its colour. The list's are the widgets crate's own
+/// test's (`list_view::a_list_is_drawn_as_a_plain_list`).
 #[test]
-fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(), String> {
+fn the_basic_tables_fills_keep_inside_the_frames_corners() -> Result<(), String> {
     use crate::demo::{drawn_fill, drawn_state_fill};
-    use crate::pages::basic::{LIST_DISABLED, LIST_VISIBLE, TABLE_ROWS, TABLE_SELECTED};
+    use crate::pages::basic::{TABLE_ROWS, TABLE_SELECTED};
     use native_theme::{ListKind, ListQuery, ListVariant, PartStated, WidgetState};
     use native_theme_egui::{radius_of, stroke_width_of};
 
@@ -10827,15 +10825,11 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
     ) -> egui::CornerRadius {
         let found: Vec<egui::CornerRadius> = flat_shapes(harness)
             .iter()
-            .filter_map(|shape| match shape {
-                egui::Shape::Rect(r)
-                    if fill.map_or(r.fill.a() > 0, |fill| r.fill == fill)
-                        && near_rect(r.rect, place) =>
-                {
-                    Some(r.corner_radius)
-                }
-                _ => None,
+            .filter_map(as_rect_shape)
+            .filter(|(r, _)| {
+                fill.map_or(r.fill.a() > 0, |fill| r.fill == fill) && near_rect(r.rect, place)
             })
+            .map(|(r, _)| r.corner_radius)
             .collect();
         let near: Vec<(egui::Rect, egui::Color32)> = flat_shapes(harness)
             .iter()
@@ -10911,38 +10905,24 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
         TABLE_ROWS.len(),
         "the table's last row is selected"
     );
-    let last = LIST_VISIBLE - 1;
-    assert!(last > 1, "the list shows a row between its first and last");
-    let mut bars = Vec::new();
     let mut off_grid = false;
-    let mut stated_corners = Vec::new();
     for preset in ["adwaita", "kde-breeze", "macos-tahoe"] {
-        let mut harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
+        let mut harness = open_round_framed(Page::Basic, preset)?;
         let row = place_of(&harness, &format!("basic.table.row_{}", TABLE_SELECTED + 1));
         click_row(&mut harness, row);
         let r = harness.state().atlas.resolved(egui::Theme::Light).cloned();
         assert!(r.is_some(), "{preset}'s 0.8.0 theme is installed");
         let Some(r) = r else { continue };
         let l = &r.list;
-        let mut inner_of = |variant: ListVariant| {
-            let frame = l.container(query(variant, WidgetState::NONE));
+        let table_inner = {
+            let frame = l.container(query(ListVariant::Table, WidgetState::NONE));
             let width = stroke_width_of(&frame).unwrap_or_default();
             off_grid |= width.fract() != 0.0;
             // the table's frame (`table::Table`) holds its padding too
             let [top, _, _, left] = native_theme_egui::padding_of(&frame);
-            let padding = match variant {
-                ListVariant::Table => top.unwrap_or_default().max(left.unwrap_or_default()),
-                _ => 0.0,
-            };
+            let padding = top.unwrap_or_default().max(left.unwrap_or_default());
             radius((radius_of(&frame).unwrap_or_default() - width - padding).max(0.0)).nw
         };
-        let (inner, table_inner) = (inner_of(ListVariant::Plain), inner_of(ListVariant::Table));
-        assert!(
-            inner > 0,
-            "{preset}: the list's frame is rounded inside its line"
-        );
-        let floats = r.scrollbar.overlay_mode;
-        bars.push(floats);
         let places = harness.state().registry.places().clone();
 
         // The table (`table::Table`): egui_extras fills the header cell by cell, the first
@@ -10985,10 +10965,12 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
             lit(&table_lit, selected).intersect(table_in),
             harness.ctx.pixels_per_point(),
         );
-        // the highlight, over the row's own fill where the theme states one
+        // the highlight, over the row's own fill where the theme states one; on the continuous
+        // curve (macos-tahoe) a path short of its corners, which has no corners of egui's
+        let on_curve = table_lit.corners.curve == native_theme::CornerCurve::Continuous;
         assert_eq!(
             corners_of(&harness, selected, drawn_fill(&table_lit)),
-            radius_of(&table_lit).map_or(egui::CornerRadius::ZERO, radius),
+            (radius_of(&table_lit).filter(|_| !on_curve)).map_or(egui::CornerRadius::ZERO, radius),
             "{preset}: the table's selected last row"
         );
         let frame = places["basic.table.frame"];
@@ -10996,9 +10978,18 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
         let lit_at = shapes
             .iter()
             .position(|s| {
-                matches!(s, egui::Shape::Rect(r) if r.fill.a() > 0 && near_rect(r.rect, selected))
+                as_rect_shape(s).is_some_and(|(r, _)| r.fill.a() > 0 && near_rect(r.rect, selected))
             })
             .ok_or_else(|| format!("{preset}: the selected row's highlight"))?;
+        if let Some(egui::Shape::Path(path)) = shapes.get(lit_at).filter(|_| on_curve) {
+            let corner = selected.left_top();
+            assert!(
+                path.points.iter().all(|at| at.distance(corner) > 1.0),
+                "{preset}: the highlight's corner is square"
+            );
+        } else {
+            assert!(!on_curve, "{preset}: the highlight is not on its curve");
+        }
         let after = shapes.get(lit_at..).unwrap_or_default();
         let arc = radius_of(&l.container(table_rest)).unwrap_or_default();
         let corner_fills = after
@@ -11034,52 +11025,6 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
                     })
                 }),
                 "{preset}: the frame's line once more over the corners"
-            );
-        }
-
-        let list_lit = l.highlight(query(ListVariant::Plain, WidgetState::SELECTED));
-        let stated = radius_of(&list_lit);
-        stated_corners.push(stated.is_some());
-        for row in 0..=last {
-            let left = |at: bool| if at { inner } else { 0 };
-            let right = |at: bool| if at && floats { inner } else { 0 };
-            let (top, bottom) = (row == 0, row == last);
-            let want = stated.map_or(
-                corners(left(top), right(top), left(bottom), right(bottom)),
-                radius,
-            );
-            let id = format!("basic.list.row_{}", row + 1);
-            // the last row shown is the disabled one, never selected: its hover's highlight,
-            // laid as the selected one's
-            let dead = row == LIST_DISABLED;
-            let place = harness.state().registry.places()[id.as_str()];
-            let (part, want) = if dead {
-                let hovered = WidgetState::DISABLED.union(WidgetState::HOVER);
-                let part = l.highlight(query(ListVariant::Plain, hovered));
-                let want = radius_of(&part).map_or(
-                    corners(left(top), right(top), left(bottom), right(bottom)),
-                    radius,
-                );
-                harness.state_mut().demo_state.basic_list = None;
-                harness.hover_at(place.center());
-                (part, want)
-            } else {
-                harness.state_mut().demo_state.basic_list = Some(row);
-                (list_lit.clone(), want)
-            };
-            harness.run_steps(4);
-            // a theme stating it transparent (macos-tahoe) draws none: no corners; nor does one
-            // whose list states no interaction (`RowLook::of`)
-            let lights = l.interaction == Some(native_theme::ListInteraction::QtItemView);
-            if dead && (!lights || drawn_state_fill(&part).is_none_or(|fill| fill.a() == 0)) {
-                continue;
-            }
-            let place = harness.state().registry.places()[id.as_str()];
-            let what = if dead { "hovered" } else { "selected" };
-            assert_eq!(
-                corners_of(&harness, lit(&part, place), None),
-                want,
-                "{preset}: the list's {what} {id}"
             );
         }
 
@@ -11126,48 +11071,8 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
             harness.run_steps(3);
         }
     }
-    assert!(
-        stated_corners.contains(&true) && stated_corners.contains(&false),
-        "a highlight with corners of its own and one without: {stated_corners:?}"
-    );
-    assert!(
-        bars.contains(&true) && bars.contains(&false),
-        "a floating bar and one beside the rows: {bars:?}"
-    );
     assert!(off_grid, "a list line off the whole-pixel grid");
     Ok(())
-}
-
-/// The first point of the outline of `rect`, rounded by `radius`, that lies past an arc of
-/// `inside`, a rounded rectangle of radius `inner`: in the square of one of its corners, and
-/// farther than `inner` from that arc's centre, by more than egui's layout grid moves a
-/// rectangle's two edges (`emath-0.38.0/src/gui_rounding.rs`, `GUI_ROUNDING`).
-fn past_an_arc(
-    rect: egui::Rect,
-    radius: egui::CornerRadius,
-    (inside, inner): (egui::Rect, f32),
-) -> Option<egui::Pos2> {
-    const STEPS: u8 = 8;
-    let slack = egui::Vec2::splat(egui::emath::GUI_ROUNDING).length();
-    let most = 0.5 * rect.width().min(rect.height());
-    let corners = [
-        (rect.left_top(), [1.0, 1.0], radius.nw),
-        (rect.right_top(), [-1.0, 1.0], radius.ne),
-        (rect.left_bottom(), [1.0, -1.0], radius.sw),
-        (rect.right_bottom(), [-1.0, -1.0], radius.se),
-    ];
-    corners.into_iter().find_map(|(corner, [x, y], radius)| {
-        let radius = f32::from(radius).min(most);
-        (0..=STEPS).find_map(|step| {
-            let turn = std::f32::consts::FRAC_PI_2 * f32::from(step) / f32::from(STEPS);
-            let at = corner + radius * egui::vec2(x * (1.0 - turn.cos()), y * (1.0 - turn.sin()));
-            // how far in from the inside's nearer edges the point lies
-            let dx = (at.x - inside.left()).min(inside.right() - at.x);
-            let dy = (at.y - inside.top()).min(inside.bottom() - at.y);
-            let past = dx < inner && dy < inner && (inner - dx).hypot(inner - dy) > inner + slack;
-            past.then_some(at)
-        })
-    })
 }
 
 /// The box a closed path is drawn in: its points' bounds, grown to its line's outer edge by the
@@ -11242,363 +11147,72 @@ fn wheel(harness: &mut Harness<'_, App>, delta: egui::Vec2) {
     });
 }
 
-/// Probe Q1 (K472): from a view scrolled part of a row the Basic list pages the rows its
-/// view's height holds whole less one, as from a whole-row scroll (KDE's list 5 of 6.5), not
-/// the fewer it shows whole then: under kde-breeze, three rows in view, the fourth row current
-/// and cut 7 points at the top, Page Down reaches the sixth, then shown whole by the least
-/// scroll; Page Up on the first row cut at the top moves nothing and scrolls nothing.
+/// Under adwaita, whose `list.interaction` is a `GtkListBox`'s, the Basic list's left button
+/// chooses its row and gives it the focus at the release, not at the press (GN-89.8), the right
+/// and the middle one choose nothing (GN-89.9), and Down chooses the next row that can be
+/// chosen (GN-89.1), passing over the disabled one.
 #[test]
-fn a_page_of_the_basic_list_from_a_view_scrolled_part_of_a_row() -> Result<(), String> {
-    use crate::pages::basic::LIST_VISIBLE;
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-    let place = |harness: &Harness<'static, App>, n: usize| {
-        harness.state().registry.places()[format!("basic.list.row_{n}").as_str()]
-    };
-    let selected = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list;
-    let key = |harness: &mut Harness<'static, App>, key: egui::Key| {
-        harness.key_press(key);
-        harness.run_steps(30);
-    };
-    let start = place(&harness, 1);
-    let stride = place(&harness, 2).top() - start.top();
-    let view_top = start.top();
-    // the view holds its rows whole, the gaps between them and none after the last
-    let view_bottom = view_top + LIST_VISIBLE as f32 * stride - (stride - start.height());
-    // the first row current, cut 7 points at the top: Page Up does nothing
-    harness.hover_at(start.center());
-    harness.step();
-    harness.event(egui::Event::PointerButton {
-        pos: start.center(),
-        button: egui::PointerButton::Primary,
-        pressed: true,
-        modifiers: egui::Modifiers::NONE,
-    });
-    harness.step();
-    harness.event(egui::Event::PointerButton {
-        pos: start.center(),
-        button: egui::PointerButton::Primary,
-        pressed: false,
-        modifiers: egui::Modifiers::NONE,
-    });
-    harness.run_steps(30);
-    assert_eq!(selected(&harness), Some(0), "the first row chosen");
-    wheel(&mut harness, egui::vec2(0.0, -7.0));
-    harness.run_steps(30);
-    let cut = view_top - place(&harness, 1).top();
-    assert!((cut - 7.0).abs() < 0.5, "the first row cut {cut}");
-    key(&mut harness, egui::Key::PageUp);
-    assert_eq!(selected(&harness), Some(0), "Page Up on the cut first row");
-    let still = view_top - place(&harness, 1).top();
-    assert!((still - 7.0).abs() < 0.5, "Page Up scrolled to {still}");
-    // the fourth row current (Down passes over the disabled third), then cut 7 at the top
-    key(&mut harness, egui::Key::ArrowDown);
-    key(&mut harness, egui::Key::ArrowDown);
-    assert_eq!(selected(&harness), Some(3), "Down twice");
-    // the places of rows past the first ones shown, from the first row's: the rows are one
-    // stride apart (only the first rows laid are named)
-    let top_of =
-        |harness: &Harness<'static, App>, row: usize| place(harness, 1).top() + row as f32 * stride;
-    let fourth = top_of(&harness, 3);
-    wheel(&mut harness, egui::vec2(0.0, -(fourth - view_top + 7.0)));
-    harness.run_steps(30);
-    let cut = view_top - top_of(&harness, 3);
-    assert!((cut - 7.0).abs() < 0.5, "the fourth row cut {cut}");
-    key(&mut harness, egui::Key::PageDown);
-    let reached = 3 + LIST_VISIBLE - 1;
-    assert_eq!(
-        selected(&harness),
-        Some(reached),
-        "Page Down: the rows the view holds whole less one"
-    );
-    // the row reached lies whole in view already: the least scroll is none (KDE's list: 7
-    // stays 7 where the row lies whole)
-    let bottom = top_of(&harness, reached) + start.height();
-    assert!(
-        bottom <= view_bottom + 0.5,
-        "row {reached} to {bottom}, the view to {view_bottom}"
-    );
-    let cut = view_top - top_of(&harness, 3);
-    assert!((cut - 7.0).abs() < 0.5, "Page Down scrolled to {cut}");
-    Ok(())
-}
-
-/// K569 for the Basic list: End, Home and Down to a row out of the view paint the row whole in
-/// the key's own frame, as KDE's view paints it in the first frame after the key, where egui's
-/// scroll alone showed the view as it was (review AA, S6).
-#[test]
-fn a_key_shows_the_basic_lists_row_in_its_own_frame() -> Result<(), String> {
-    use crate::pages::basic::{LIST_DISABLED, LIST_ROWS, LIST_VISIBLE};
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-    let place = |harness: &Harness<'static, App>, n: usize| {
-        harness.state().registry.places()[format!("basic.list.row_{n}").as_str()]
-    };
-    let selected = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list;
-    let start = place(&harness, 1);
-    let stride = place(&harness, 2).top() - start.top();
-    let view_top = start.top();
-    let view_bottom = view_top + LIST_VISIBLE as f32 * stride - (stride - start.height());
-    harness.hover_at(start.center());
-    harness.step();
-    for pressed in [true, false] {
-        harness.event(egui::Event::PointerButton {
-            pos: start.center(),
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        });
-        harness.step();
-    }
-    harness.run_steps(30);
-    assert_eq!(selected(&harness), Some(0), "the first row chosen");
-    // each key in a frame of its own, its release in the next
-    let key = |harness: &mut Harness<'static, App>, key: egui::Key, pressed: bool| {
-        harness.event(egui::Event::Key {
-            key,
-            physical_key: None,
-            pressed,
-            repeat: false,
-            modifiers: egui::Modifiers::NONE,
-        });
-        harness.step();
-    };
-    // Down passes over the disabled row, past the view's last row
-    let down = (1..LIST_ROWS)
-        .filter(|&row| row != LIST_DISABLED)
-        .take(LIST_VISIBLE);
-    let mut steps = vec![(egui::Key::End, LIST_ROWS - 1), (egui::Key::Home, 0)];
-    steps.extend(down.map(|row| (egui::Key::ArrowDown, row)));
-    for (pressed_key, row) in steps {
-        key(&mut harness, pressed_key, true);
-        assert_eq!(selected(&harness), Some(row), "{pressed_key:?} to {row}");
-        // only the first rows laid are named: the rows are one stride apart
-        let top = place(&harness, 1).top() + row as f32 * stride;
-        let bottom = top + start.height();
-        assert!(
-            top >= view_top - 0.5 && bottom <= view_bottom + 0.5,
-            "{pressed_key:?}: row {row} at {top} to {bottom} in the key's frame, the view \
-             {view_top} to {view_bottom}"
-        );
-        key(&mut harness, pressed_key, false);
-        harness.run_steps(30);
-    }
-    Ok(())
-}
-
-/// Probes Q1 and Q6 (K465, K505): under kde-breeze a double click on a row of the Basic
-/// list the view shows in part, its second press 5 points right of the first, ends the wait its
-/// first press began with no scroll; a second press 6 points off is no double click and starts
-/// the wait anew, whose end shows the row whole.
-#[test]
-fn a_double_click_on_the_basic_list_ends_the_wait_with_no_scroll() -> Result<(), String> {
-    for (off, double) in [(5.0, true), (6.0, false)] {
-        let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-        let first =
-            |harness: &Harness<'static, App>| harness.state().registry.places()["basic.list.row_1"];
-        let start = first(&harness);
-        let row = start.height();
-        harness.hover_at(start.center());
-        harness.step();
-        wheel(&mut harness, egui::vec2(0.0, -0.5 * row));
-        harness.run_steps(30);
-        let top = first(&harness).top();
-        let at = egui::pos2(start.center().x, start.top() + 2.75 * row);
-        let second = at + egui::vec2(off, 0.0);
-        harness.hover_at(at);
-        harness.step();
-        // two presses 0.1 s apart, each released 0.05 s after it, in egui's input time
-        let pressed = harness.ctx.input(|i| i.time) + 0.05;
-        for (pos, pressed_now, time) in [
-            (at, true, pressed),
-            (at, false, pressed + 0.05),
-            (second, true, pressed + 0.1),
-            (second, false, pressed + 0.15),
-        ] {
-            harness.event(egui::Event::PointerMoved(pos));
-            harness.event(egui::Event::PointerButton {
-                pos,
-                button: egui::PointerButton::Primary,
-                pressed: pressed_now,
-                modifiers: egui::Modifiers::NONE,
-            });
-            harness.input_mut().time = Some(time);
-            harness.step();
-        }
-        assert_eq!(
-            harness.state().demo_state.basic_list,
-            Some(3),
-            "{off} points off: the clicks choose the fourth row"
-        );
-        harness.input_mut().time = None;
-        harness.run_steps(60);
-        let now = first(&harness).top();
-        let want = if double { top } else { start.top() - row };
-        assert!(
-            (now - want).abs() < 0.5,
-            "{off} points off: the first row at {now}, not {want}: no scroll after a double \
-             click, the fourth row's bottom at the view's after two clicks"
-        );
-    }
-    Ok(())
-}
-
-/// Probe Q13: under kde-breeze a press on the Basic list's second row, Down, and a press of the
-/// same button on the second row again within the interval: the second press is a double
-/// click's and changes nothing, the fourth row staying current, selected and focused where the
-/// key put it, of the left button, of the right and of the middle (K560, K564); each press
-/// and its release in one pass too.
-#[test]
-fn a_key_between_two_presses_keeps_the_basic_lists_row() -> Result<(), String> {
+fn under_adwaita_the_basic_list_chooses_at_the_release() -> Result<(), String> {
     use egui::PointerButton::{Middle, Primary, Secondary};
-    let cases = [Primary, Secondary, Middle]
-        .into_iter()
-        .flat_map(|button| [(button, false), (button, true)]);
-    for (button, one_pass) in cases {
-        let what = format!("{button:?}, one pass {one_pass}");
-        let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-        let at = harness.state().registry.places()["basic.list.row_2"].center();
-        harness.hover_at(at);
-        harness.step();
-        let start = harness.ctx.input(|i| i.time) + 0.05;
-        let tap = |harness: &mut Harness<'static, App>, time: f64| {
-            for (pressed, time) in [(true, time), (false, time + 0.02)] {
-                harness.event(egui::Event::PointerButton {
-                    pos: at,
-                    button,
-                    pressed,
-                    modifiers: egui::Modifiers::NONE,
-                });
-                if !(one_pass && pressed) {
-                    harness.input_mut().time = Some(time);
-                    harness.step();
-                }
-            }
-        };
-        tap(&mut harness, start);
-        let state = &harness.state().demo_state;
-        assert_eq!(state.basic_list, Some(1), "{what}: the first press");
-        harness.key_press(egui::Key::ArrowDown);
-        harness.input_mut().time = Some(start + 0.1);
-        harness.step();
-        // Down passes over the disabled third row (`pages::basic::LIST_DISABLED`)
-        let state = &harness.state().demo_state;
-        assert_eq!(state.basic_list, Some(3), "{what}: the key");
-        tap(&mut harness, start + 0.15);
-        harness.input_mut().time = None;
-        harness.run_steps(5);
-        let state = &harness.state().demo_state;
-        assert_eq!(state.basic_list, Some(3), "{what}: kept selected");
-        assert_eq!(state.basic_list_current, Some(3), "{what}: kept current");
-        assert!(state.basic_list_focused, "{what}: the list focused");
-        assert!(
-            harness.query_all_by_label("Item 4").any(|n| n.is_focused()),
-            "{what}: the focus kept on the current row"
-        );
-    }
-    Ok(())
-}
-
-/// The design ruling on probes P1 to P8, R1 (kde-more.md K303, K348): a press on a
-/// row of the Basic list the view shows in part scrolls nothing; the double-click interval
-/// (kde-breeze's `timings.double_click_ms`, 400, K83) and 100 ms after the press (K503) the
-/// list scrolls the least that shows it whole, its bottom at the view's; under windows-11, which
-/// states no interval, a press scrolls nothing. Down then scrolls at once under kde-breeze;
-/// windows-11 states no `list.interaction`, so no key moves its list.
-#[test]
-fn a_press_on_the_basic_list_shows_its_row_whole_one_double_click_interval_later()
--> Result<(), String> {
-    for (preset, waits) in [("kde-breeze", true), ("windows-11", false)] {
-        let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, preset);
-        let interval = harness
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "adwaita");
+    assert_eq!(
+        harness
             .state()
             .atlas
-            .resolved(egui::Theme::Dark)
-            .ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?
-            .timings
-            .double_click_ms;
-        assert_eq!(
-            interval.is_some(),
-            waits,
-            "{preset}: the interval {interval:?}"
-        );
-        let first =
-            |harness: &Harness<'static, App>| harness.state().registry.places()["basic.list.row_1"];
-        let start = first(&harness);
-        let row = start.height();
-        // the view half a row down: the fourth row shown in its top half
-        harness.hover_at(start.center());
-        harness.step();
-        wheel(&mut harness, egui::vec2(0.0, -0.5 * row));
+            .resolved(egui::Theme::Light)
+            .and_then(|r| r.list.interaction),
+        Some(native_theme::ListInteraction::GtkListBox),
+        "the premise: adwaita states GTK's list box"
+    );
+    let first = place_of(&harness, "basic.list.row_1").center();
+    let chosen = |harness: &Harness<'_, App>| harness.state().demo_state.basic_list;
+    let focused = |harness: &Harness<'_, App>| harness.ctx.memory(|m| m.focused());
+    assert_eq!(
+        chosen(&harness),
+        Some(1),
+        "the premise: the second row chosen"
+    );
+    for button in [Secondary, Middle] {
+        press_down(&mut harness, first, button);
+        release(&mut harness, first, button);
+        assert_eq!(chosen(&harness), Some(1), "{button:?}");
+        assert_eq!(focused(&harness), None, "{button:?} moves no focus");
+        // past the double-click time
         harness.run_steps(30);
-        let top = first(&harness).top();
-        assert!(
-            (top - (start.top() - 0.5 * row)).abs() < 0.5,
-            "{preset}: the view half a row down, the first row at {top}"
-        );
-        let at = egui::pos2(start.center().x, start.top() + 2.75 * row);
-        harness.hover_at(at);
-        harness.step();
-        // the press 0.05 s on, the release 0.05 s after it, a pass 0.05 s short of the
-        // wait's end, in egui's input time (`RawInput::time`)
-        let pressed = harness.ctx.input(|i| i.time) + 0.05;
-        for (pressed_now, time) in [(true, pressed), (false, pressed + 0.05)] {
-            harness.event(egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed: pressed_now,
-                modifiers: egui::Modifiers::NONE,
-            });
-            harness.input_mut().time = Some(time);
-            harness.step();
-        }
-        assert_eq!(
-            harness.state().demo_state.basic_list,
-            Some(3),
-            "{preset}: the click chooses the fourth row"
-        );
-        harness.input_mut().time = Some(pressed + 0.45);
-        harness.step();
-        assert!(
-            (first(&harness).top() - top).abs() < 0.5,
-            "{preset}: no scroll before the wait's end"
-        );
-        // the harness's own steps again (`RawInput::time` none: egui adds `predicted_dt`)
-        harness.input_mut().time = None;
-        harness.run_steps(30);
-        let want = if waits { start.top() - row } else { top };
-        let now = first(&harness).top();
-        assert!(
-            (now - want).abs() < 0.5,
-            "{preset}: the first row at {now}, not {want}: the fourth row's bottom at the view's \
-             where the theme states an interval, else no scroll"
-        );
-        if !waits {
-            continue;
-        }
-        // a key's scroll comes at once, the row's bottom at the view's too (kde-more.md K298)
+    }
+    press_down(&mut harness, first, Primary);
+    assert_eq!(chosen(&harness), Some(1), "held: the row before stays");
+    assert_eq!(focused(&harness), None, "held: no focus");
+    release(&mut harness, first, Primary);
+    assert_eq!(chosen(&harness), Some(0), "the release chooses the row");
+    assert!(
+        focused(&harness).is_some(),
+        "the release gives the row the focus"
+    );
+    for want in [1, 3] {
         harness.key_press(egui::Key::ArrowDown);
-        harness.run_steps(30);
-        assert_eq!(
-            harness.state().demo_state.basic_list,
-            Some(4),
-            "{preset}: Down"
-        );
-        let now = first(&harness).top();
-        let want = start.top() - 2.0 * row;
-        assert!(
-            (now - want).abs() < 0.5,
-            "{preset}: after Down the first row at {now}, not {want}"
-        );
+        harness.run_steps(3);
+        assert_eq!(chosen(&harness), Some(want), "Down");
     }
     Ok(())
 }
 
-/// Review AH, S1: under adwaita, which states no `list.interaction`, the Basic list is
-/// press-only: a left press chooses its row, a right and a middle press choose nothing, a
-/// Ctrl+click on the chosen row leaves it chosen, no key moves the choice, and a press gives no
-/// row the focus.
+/// Review AH, S1: under material-3, which states no `list.interaction`, the Basic list is
+/// press-only: a left press chooses its row, before its release, a right and a middle press
+/// choose nothing, a Ctrl+click on the chosen row leaves it chosen, no key moves the choice, and
+/// a press gives no row the focus.
 #[test]
-fn under_adwaita_the_basic_list_is_press_only() -> Result<(), String> {
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "adwaita");
+fn a_basic_list_of_no_stated_interaction_is_press_only() -> Result<(), String> {
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "material-3");
+    assert_eq!(
+        harness
+            .state()
+            .atlas
+            .resolved(egui::Theme::Light)
+            .and_then(|r| r.list.interaction),
+        None,
+        "the premise: material-3 states no interaction"
+    );
     let place = |harness: &Harness<'static, App>, n: usize| {
         harness.state().registry.places()[format!("basic.list.row_{n}").as_str()]
     };
@@ -11619,6 +11233,24 @@ fn under_adwaita_the_basic_list_is_press_only() -> Result<(), String> {
     };
     let none = egui::Modifiers::NONE;
     let mut fails = Vec::new();
+    // the press alone, before its release
+    let first = place(&harness, 1).center();
+    harness.hover_at(first);
+    harness.step();
+    for (pressed, before) in [(true, Some(1)), (false, Some(0))] {
+        let chosen = harness.state().demo_state.basic_list;
+        if chosen != before {
+            fails.push(format!("before pressed {pressed}: {chosen:?}"));
+        }
+        harness.event(egui::Event::PointerButton {
+            pos: first,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: none,
+        });
+        harness.step();
+    }
+    harness.run_steps(30);
     let second = place(&harness, 2).center();
     harness.hover_at(second);
     harness.step();
@@ -11630,11 +11262,10 @@ fn under_adwaita_the_basic_list_is_press_only() -> Result<(), String> {
     if let Some(id) = harness.ctx.memory(|m| m.focused()) {
         fails.push(format!("the press's focus: {id:?}"));
     }
-    let third = place(&harness, 3).center();
     for button in [egui::PointerButton::Secondary, egui::PointerButton::Middle] {
-        harness.hover_at(third);
+        harness.hover_at(first);
         harness.step();
-        press(&mut harness, third, button, none);
+        press(&mut harness, first, button, none);
         let chosen = harness.state().demo_state.basic_list;
         if chosen != Some(1) {
             fails.push(format!("{button:?}: {chosen:?}"));
@@ -11659,373 +11290,6 @@ fn under_adwaita_the_basic_list_is_press_only() -> Result<(), String> {
         fails.push(format!("Down: {chosen:?}"));
     }
     assert!(fails.is_empty(), "{fails:?}");
-    Ok(())
-}
-
-/// R1 as kde-more.md K362 amends it, on the Basic list under kde-breeze: a wheel during the
-/// wait a press on a row shown in part started (a quarter row back up, the row still in part)
-/// ends it, so the list does not scroll at the interval's end and stays where the wheel left it;
-/// a key that chooses a row during a wait ends it too (Down, its own scroll at once), as does one
-/// that changes nothing (F5, K363); the Tab that takes the focus out of the list does not.
-#[test]
-fn a_wheel_or_a_key_during_the_basic_lists_wait_ends_it() -> Result<(), String> {
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-    let first =
-        |harness: &Harness<'static, App>| harness.state().registry.places()["basic.list.row_1"];
-    let start = first(&harness);
-    let row = start.height();
-    harness.hover_at(start.center());
-    harness.step();
-    wheel(&mut harness, egui::vec2(0.0, -0.5 * row));
-    harness.run_steps(30);
-    let at = egui::pos2(start.center().x, start.top() + 2.75 * row);
-    let press = |harness: &mut Harness<'static, App>| {
-        harness.hover_at(at);
-        harness.step();
-        let pressed = harness.ctx.input(|i| i.time) + 0.05;
-        for (pressed_now, time) in [(true, pressed), (false, pressed + 0.05)] {
-            harness.event(egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed: pressed_now,
-                modifiers: egui::Modifiers::NONE,
-            });
-            harness.input_mut().time = Some(time);
-            harness.step();
-        }
-        pressed
-    };
-    let pressed = press(&mut harness);
-    assert_eq!(
-        harness.state().demo_state.basic_list,
-        Some(3),
-        "the click chooses the fourth row"
-    );
-    wheel(&mut harness, egui::vec2(0.0, 0.25 * row));
-    harness.input_mut().time = Some(pressed + 0.15);
-    harness.step();
-    harness.input_mut().time = Some(pressed + 0.2);
-    harness.step();
-    harness.input_mut().time = None;
-    harness.run_steps(30);
-    let want = start.top() - 0.25 * row;
-    let now = first(&harness).top();
-    assert!(
-        (now - want).abs() < 0.5,
-        "the first row at {now}, not {want}: the wheel's place, no scroll at the wait's end"
-    );
-    let _ = press(&mut harness);
-    assert!(
-        harness.state().demo_state.basic_list_wait.is_some(),
-        "the second press waits"
-    );
-    harness.key_press(egui::Key::ArrowDown);
-    harness.step();
-    assert_eq!(harness.state().demo_state.basic_list, Some(4), "Down");
-    assert_eq!(
-        harness.state().demo_state.basic_list_wait,
-        None,
-        "Down ends the wait"
-    );
-    // K363: a key that changes nothing ends it too; the Tab that takes the focus out does not
-    let _ = press(&mut harness);
-    harness.key_press(egui::Key::F5);
-    harness.step();
-    assert_eq!(
-        harness.state().demo_state.basic_list_wait,
-        None,
-        "F5 ends the wait"
-    );
-    let _ = press(&mut harness);
-    for _ in 0..crate::pages::basic::LIST_ROWS * 2 {
-        if !harness.state().demo_state.basic_list_focused {
-            break;
-        }
-        harness.key_press(egui::Key::Tab);
-        harness.step();
-    }
-    assert!(
-        !harness.state().demo_state.basic_list_focused,
-        "Tab takes the focus out of the list"
-    );
-    assert!(
-        harness.state().demo_state.basic_list_wait.is_some(),
-        "the focus leaving keeps the wait"
-    );
-    // K363 (1): a key pressed while another widget holds the focus is not the list's
-    harness.key_press(egui::Key::F5);
-    harness.step();
-    assert!(
-        harness.state().demo_state.basic_list_wait.is_some(),
-        "F5 to another widget keeps the wait"
-    );
-    harness.input_mut().time = None;
-    Ok(())
-}
-
-/// Review S, question (b): the Basic list is one stop of the Tab key, as KDE's list: one Tab or
-/// one Shift+Tab from any of its rows takes the focus out of it, the arrows moving inside it.
-#[test]
-fn the_basic_list_is_one_tab_stop() -> Result<(), String> {
-    for (row, back) in [(0, false), (1, false), (0, true), (1, true)] {
-        let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-        let start = harness.state().registry.places()["basic.list.row_1"];
-        let at = egui::pos2(
-            start.center().x,
-            start.top() + (row as f32 + 0.5) * start.height(),
-        );
-        harness.hover_at(at);
-        harness.step();
-        for pressed in [true, false] {
-            harness.event(egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: egui::Modifiers::NONE,
-            });
-            harness.step();
-        }
-        harness.run_steps(SETTLE);
-        assert!(
-            harness.state().demo_state.basic_list_focused,
-            "row {row}: the press focused the list"
-        );
-        let modifiers = if back {
-            egui::Modifiers::SHIFT
-        } else {
-            egui::Modifiers::NONE
-        };
-        harness.key_press_modifiers(modifiers, egui::Key::Tab);
-        harness.run_steps(SETTLE);
-        assert!(
-            !harness.state().demo_state.basic_list_focused,
-            "row {row}, back {back}: one Tab leaves the list"
-        );
-        assert_eq!(
-            harness.state().demo_state.basic_list_current,
-            Some(row),
-            "row {row}: the current item kept"
-        );
-    }
-    Ok(())
-}
-
-/// The R1 rule on the Basic list under kde-breeze: a key's release ends no wait (K444): Ctrl
-/// let go after a Ctrl+Shift+click, Shift still held, and then
-/// Shift; a Ctrl pressed again ends it.
-#[test]
-fn letting_go_of_a_modifier_keeps_the_basic_lists_wait() -> Result<(), String> {
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-    let start = harness.state().registry.places()["basic.list.row_1"];
-    let at = egui::pos2(start.center().x, start.top() + 1.5 * start.height());
-    harness.hover_at(at);
-    let mut time = harness.ctx.input(|i| i.time) + 0.05;
-    harness.input_mut().time = Some(time);
-    harness.step();
-    let held = egui::Modifiers::CTRL | egui::Modifiers::SHIFT;
-    let mut pass = |harness: &mut Harness<'static, App>, events: Vec<egui::Event>| {
-        for event in events {
-            harness.event(event);
-        }
-        time += 0.02;
-        harness.input_mut().time = Some(time);
-        harness.step();
-        harness.state().demo_state.basic_list_wait.is_some()
-    };
-    let button = |pressed| egui::Event::PointerButton {
-        pos: at,
-        button: egui::PointerButton::Primary,
-        pressed,
-        modifiers: held,
-    };
-    let _ = pass(
-        &mut harness,
-        vec![egui::Event::ModifiersChanged(held), button(true)],
-    );
-    assert!(pass(&mut harness, vec![button(false)]), "the press waits");
-    for left in [egui::Modifiers::SHIFT, egui::Modifiers::NONE] {
-        let kept = pass(&mut harness, vec![egui::Event::ModifiersChanged(left)]);
-        assert!(kept, "{left:?}: a release keeps the wait");
-    }
-    let ended = !pass(
-        &mut harness,
-        vec![egui::Event::ModifiersChanged(egui::Modifiers::CTRL)],
-    );
-    assert!(ended, "Ctrl pressed ends it");
-    harness.input_mut().time = None;
-    Ok(())
-}
-
-/// kde-more.md K363 on the Basic list under kde-breeze: Ctrl+Tab and Escape, which both leave the list the
-/// focus, each end the wait a press on a row started, as any key the list receives; Escape
-/// leaves the current item and the selection too, a second Escape the same (K381).
-#[test]
-fn ctrl_tab_and_escape_end_the_basic_lists_wait() -> Result<(), String> {
-    for (modifiers, key) in [
-        (egui::Modifiers::CTRL, egui::Key::Tab),
-        (egui::Modifiers::NONE, egui::Key::Escape),
-    ] {
-        let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-        let start = harness.state().registry.places()["basic.list.row_1"];
-        // the second row: the third is the disabled one
-        let at = egui::pos2(start.center().x, start.top() + 1.5 * start.height());
-        harness.hover_at(at);
-        let time = harness.ctx.input(|i| i.time) + 0.05;
-        harness.input_mut().time = Some(time);
-        harness.step();
-        for (pressed, time) in [(true, time + 0.02), (false, time + 0.04)] {
-            harness.event(egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: egui::Modifiers::NONE,
-            });
-            harness.input_mut().time = Some(time);
-            harness.step();
-        }
-        assert!(
-            harness.state().demo_state.basic_list_wait.is_some(),
-            "{key:?}: the press waits"
-        );
-        harness.key_press_modifiers(modifiers, key);
-        harness.step();
-        assert_eq!(
-            harness.state().demo_state.basic_list_wait,
-            None,
-            "{modifiers:?} {key:?} ends the wait"
-        );
-        harness.input_mut().time = None;
-        for _ in 0..2 {
-            harness.key_press_modifiers(modifiers, key);
-            harness.run_steps(SETTLE);
-            let shown = &harness.state().demo_state;
-            assert!(shown.basic_list_focused, "{modifiers:?} {key:?}: focused");
-            if key == egui::Key::Escape {
-                assert_eq!(shown.basic_list_current, Some(1), "Escape: current kept");
-                assert_eq!(shown.basic_list, Some(1), "Escape: selection kept");
-            }
-        }
-    }
-    Ok(())
-}
-
-/// kde-more.md K363 (3) on the Basic list under kde-breeze: a press on the scroll bar's handle that moves
-/// nothing ends no wait, in a list the wheel scrolled first to a place egui's reckoning of a
-/// pressed handle does not keep to the bit (0.37 of a row).
-#[test]
-fn a_press_on_the_basic_lists_handle_that_moves_nothing_keeps_the_wait() -> Result<(), String> {
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-    let places = |harness: &Harness<'static, App>, id: &str| harness.state().registry.places()[id];
-    let start = places(&harness, "basic.list.row_1");
-    let row = start.height();
-    harness.hover_at(start.center());
-    harness.step();
-    wheel(&mut harness, egui::vec2(0.0, -0.37 * row));
-    harness.run_steps(30);
-    let at = egui::pos2(start.center().x, start.top() + 2.75 * row);
-    // a hover, a press and its release 20 ms apart from `time` on
-    let click = |harness: &mut Harness<'static, App>, at: egui::Pos2, time: f64| {
-        harness.hover_at(at);
-        harness.input_mut().time = Some(time);
-        harness.step();
-        for (pressed, time) in [(true, time + 0.02), (false, time + 0.04)] {
-            harness.event(egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: egui::Modifiers::NONE,
-            });
-            harness.input_mut().time = Some(time);
-            harness.step();
-        }
-    };
-    let time = harness.ctx.input(|i| i.time) + 0.05;
-    click(&mut harness, at, time);
-    assert!(
-        harness.state().demo_state.basic_list_wait.is_some(),
-        "the press on a row waits"
-    );
-    let offset = harness.state().demo_state.basic_list_offset;
-    let handle = places(&harness, "basic.list.scrollbar.thumb").center();
-    click(&mut harness, handle, time + 0.1);
-    let now = harness.state().demo_state.basic_list_offset;
-    let moved = offset.zip(now).map(|(was, now)| (now - was).abs());
-    assert!(
-        moved.is_some_and(|moved| moved < 0.01),
-        "the press moved {offset:?} to {now:?}"
-    );
-    assert!(
-        harness.state().demo_state.basic_list_wait.is_some(),
-        "the press on the handle keeps the wait"
-    );
-    harness.input_mut().time = None;
-    Ok(())
-}
-
-/// Review S, question (a), on the Basic list under kde-breeze: a scroll still moving at the
-/// press, egui smoothing one notch of a mouse wheel over a tenth of a second, ends no wait; a
-/// notch of the user's after the press, while it still moves, ends it.
-#[test]
-fn a_scroll_moving_at_the_press_ends_no_wait_in_the_basic_list() -> Result<(), String> {
-    for again in [false, true] {
-        let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-        let start = harness.state().registry.places()["basic.list.row_1"];
-        let at = egui::pos2(start.center().x, start.top() + 0.5 * start.height());
-        harness.hover_at(at);
-        harness.step();
-        let mut time = harness.ctx.input(|i| i.time) + 0.05;
-        // one pass a sixtieth of a second after the last, with `events`
-        let mut pass = |harness: &mut Harness<'static, App>, events: Vec<egui::Event>| {
-            for event in events {
-                harness.event(event);
-            }
-            time += 1.0 / 60.0;
-            harness.input_mut().time = Some(time);
-            harness.step();
-            harness.state().demo_state.basic_list_offset
-        };
-        let notch = || {
-            vec![egui::Event::MouseWheel {
-                unit: egui::MouseWheelUnit::Line,
-                delta: egui::vec2(0.0, -1.0),
-                phase: egui::TouchPhase::Move,
-                source: egui::MouseWheelSource::Wheel,
-                modifiers: egui::Modifiers::NONE,
-            }]
-        };
-        let button = |pressed| {
-            vec![egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: egui::Modifiers::NONE,
-            }]
-        };
-        let before = pass(&mut harness, notch());
-        let _ = pass(&mut harness, Vec::new());
-        let moving = pass(&mut harness, Vec::new());
-        assert_ne!(before, moving, "still moving");
-        let _ = pass(&mut harness, button(true));
-        let pressed = pass(&mut harness, button(false));
-        assert!(
-            harness.state().demo_state.basic_list_wait.is_some(),
-            "the press waits"
-        );
-        if again {
-            let _ = pass(&mut harness, notch());
-        }
-        let mut last = pass(&mut harness, Vec::new());
-        assert_ne!(pressed, last, "moving after the press");
-        for _ in 0..12 {
-            last = pass(&mut harness, Vec::new());
-        }
-        assert_eq!(
-            harness.state().demo_state.basic_list_wait.is_some(),
-            !again,
-            "again {again}: the wait kept, unless the user scrolled again ({last:?})"
-        );
-        harness.input_mut().time = None;
-    }
     Ok(())
 }
 
@@ -12089,80 +11353,20 @@ fn a_ctrl_double_click_deselects_the_basic_lists_row_once() -> Result<(), String
     Ok(())
 }
 
-/// Review T, should 7, on the Basic list under kde-breeze: a scroll of the user's during the
-/// wait that moves the list less than half a device pixel a pass ends it once its moves add up
-/// to half a pixel (K362), as a faster one does.
-#[test]
-fn a_slow_scroll_during_the_basic_lists_wait_ends_it() -> Result<(), String> {
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-    let start = harness.state().registry.places()["basic.list.row_1"];
-    let at = egui::pos2(start.center().x, start.top() + 0.5 * start.height());
-    harness.hover_at(at);
-    harness.step();
-    let mut time = harness.ctx.input(|i| i.time) + 0.05;
-    for pressed in [true, false] {
-        harness.event(egui::Event::PointerButton {
-            pos: at,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        });
-        time += 1.0 / 60.0;
-        harness.input_mut().time = Some(time);
-        harness.step();
-    }
-    assert!(
-        harness.state().demo_state.basic_list_wait.is_some(),
-        "the press waits"
-    );
-    let pixel = 0.5 / harness.ctx.pixels_per_point();
-    let first = harness.state().demo_state.basic_list_offset;
-    let mut last = first;
-    for _ in 0..8 {
-        wheel(&mut harness, egui::vec2(0.0, -0.2 * pixel));
-        time += 1.0 / 60.0;
-        harness.input_mut().time = Some(time);
-        harness.step();
-        let now = harness.state().demo_state.basic_list_offset;
-        let step = last.zip(now).map(|(was, now)| (now - was).abs());
-        assert!(
-            step.is_some_and(|step| step < pixel),
-            "a pass moved {last:?} to {now:?}"
-        );
-        last = now;
-    }
-    let moved = first.zip(last).map(|(was, now)| (now - was).abs());
-    assert!(
-        moved.is_some_and(|moved| moved >= pixel),
-        "moved {first:?} to {last:?}"
-    );
-    assert_eq!(
-        harness.state().demo_state.basic_list_wait,
-        None,
-        "the moves added up end the wait"
-    );
-    harness.input_mut().time = None;
-    Ok(())
-}
-
-/// The Basic list's solid scroll bar keeps inside its frame's arcs, at rest and scrolled to the
+/// The Basic list's solid scroll bar is placed where it is drawn, at rest and scrolled to the
 /// end, under material-3, whose groove has a fill out to the frame's line, and under kde-breeze,
-/// whose groove has none and whose thumb lies farther in than the inside's radius, so the bar is
-/// the inside's whole height. The frame's inside is its place less its line, rounded by
-/// `list.container(NONE)`'s radius less that line; the groove is the first of the shapes
-/// `native_scroll` draws for the track, the whole room beside the rows, and the thumb, after it,
-/// is in the theme's fill of a view without the focus. No corner of one that has a fill lies past
-/// an arc; the groove is the inside's height less, at each end, how far down the arc a square end
-/// meets it, the groove's where it has a fill, else the thumb's; the parity list's bar is the one
-/// drawn.
+/// whose groove has none. The frame's inside is its place less its line and its padding; the
+/// groove is the first of the shapes the widgets crate's list draws for the track, the whole
+/// room beside the rows and the inside's whole height (the frame's corners are drawn over what
+/// of it lies past an arc), and the thumb, after it, is in the theme's fill of a view without the
+/// focus.
 #[test]
-fn the_basic_lists_scroll_bar_keeps_inside_the_frames_corners() -> Result<(), String> {
+fn the_basic_lists_scroll_bar_is_placed_as_drawn() -> Result<(), String> {
     use crate::pages::basic::{LIST_ROWS, LIST_VISIBLE};
     use native_theme::WidgetState;
     const SLACK: f32 = egui::emath::GUI_ROUNDING;
     let close = |a: f32, b: f32| (a - b).abs() <= SLACK;
     let mut wrong = Vec::new();
-    let mut shortened = Vec::new();
     for preset in ["material-3", "kde-breeze"] {
         let mut harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
         let r = harness
@@ -12177,12 +11381,14 @@ fn the_basic_lists_scroll_bar_keeps_inside_the_frames_corners() -> Result<(), St
         let thumb_fill =
             crate::demo::drawn_fill(&r.scrollbar.thumb(vertical(WidgetState::UNFOCUSED_VIEW)))
                 .ok_or_else(|| format!("{preset}: no thumb fill"))?;
-        let clear = crate::demo::drawn_fill(&r.scrollbar.track(vertical(WidgetState::NONE)))
-            == Some(egui::Color32::TRANSPARENT);
+        let room = {
+            let track = r.scrollbar.track(vertical(WidgetState::NONE)).padding;
+            let thumb = r.scrollbar.thumb(vertical(WidgetState::NONE)).margin;
+            (track.top + thumb.top, track.bottom + thumb.bottom)
+        };
         let width = native_theme_egui::stroke_width_of(&part).unwrap_or_default();
         // inside the line and the padding the theme states (kde-breeze's blank pixel, kde.md D42)
         let [pt, pr, pb, pl] = native_theme_egui::padding_of(&part).map(Option::unwrap_or_default);
-        let inner = native_theme_egui::radius_of(&part).unwrap_or_default() - width - pt.max(pl);
         let within = |frame: egui::Rect| {
             let line_in = frame.shrink(width);
             egui::Rect::from_min_max(
@@ -12192,19 +11398,7 @@ fn the_basic_lists_scroll_bar_keeps_inside_the_frames_corners() -> Result<(), St
         };
         let style = scope_style(&harness, native_theme_egui::Role::List)?;
         let scroll = style.spacing.scroll;
-        assert!(
-            inner > 0.0 && !scroll.floating,
-            "{preset}: the list's frame is rounded inside its line, and its bar is solid"
-        );
-        // the arc's height at the bar's outer side, from its centre's circle
-        let off = if clear { scroll.bar_outer_margin } else { 0.0 };
-        let inset = if off < inner {
-            let across = inner - off;
-            inner - (inner * inner - across * across).sqrt()
-        } else {
-            0.0
-        };
-        shortened.push(inset > 0.0);
+        assert!(!scroll.floating, "{preset}: the list's bar is solid");
         let places = harness.state().registry.places().clone();
         let row = places["basic.list.row_1"].height();
         harness.hover_at(places["basic.list.row_1"].center());
@@ -12234,25 +11428,15 @@ fn the_basic_lists_scroll_bar_keeps_inside_the_frames_corners() -> Result<(), St
             if !close(thumb.width(), scroll.bar_width) {
                 wrong.push(format!("{at}: the thumb is {thumb:?}"));
             }
-            for (what, rect) in [("groove", groove), ("thumb", thumb)] {
-                if what == "groove" && clear {
-                    continue;
-                }
-                if let Some(point) = past_an_arc(rect, egui::CornerRadius::ZERO, (inside, inner)) {
-                    wrong.push(format!(
-                        "{at}: the {what} {rect:?} lies past an arc of radius {inner} of \
-                         {inside:?} at {point:?}"
-                    ));
-                }
-            }
-            let track = inside.y_range().shrink(inset);
+            let track = inside.y_range();
             if !close(groove.top(), track.min) || !close(groove.bottom(), track.max) {
                 wrong.push(format!("{at}: the groove {groove:?}, want {track:?}"));
             }
+            // the theme's room at the groove's ends (kde-breeze's 3, kde-more.md K300)
             let (end, want) = if at_end {
-                (thumb.bottom(), track.max)
+                (thumb.bottom(), track.max - room.1)
             } else {
-                (thumb.top(), track.min)
+                (thumb.top(), track.min + room.0)
             };
             // the thumb is drawn on whole pixels, one of them a point here
             if (end - want).abs() > 0.5 {
@@ -12278,11 +11462,6 @@ fn the_basic_lists_scroll_bar_keeps_inside_the_frames_corners() -> Result<(), St
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    assert_eq!(
-        shortened,
-        [true, false],
-        "a bar the arcs shorten, and one they do not"
-    );
     Ok(())
 }
 
@@ -12451,12 +11630,13 @@ fn drawn_line(
 /// recorded as `title`, in light: the smallest rectangle round that title stroked as wide as
 /// the frame's line, in any state's colour, and not filled, as the line is drawn after the
 /// table ([`drawn_line`]); where the frame has no line, the
-/// smallest round it filled in its fill.
+/// smallest round it and the first body cell filled in its fill, as the header may be in the
+/// same one.
 fn table_frame(harness: &Harness<'_, App>, kind: &str) -> Result<egui::Rect, String> {
-    let title = if kind == "theme map" {
-        "theme map header"
+    let (title, cell) = if kind == "theme map" {
+        ("theme map header", "theme map cell")
     } else {
-        "table header"
+        ("table header", "table cell")
     };
     let r = harness
         .state()
@@ -12466,14 +11646,18 @@ fn table_frame(harness: &Harness<'_, App>, kind: &str) -> Result<egui::Rect, Str
     let rest = native_theme::WidgetState::NONE;
     let table = native_theme::ListVariant::Table;
     let (frame, _) = crate::pages::basic::list_frame(Some(r), table, rest);
-    let record = harness
-        .state()
-        .registry
-        .records()
-        .iter()
-        .find(|r| r.info.kind == title)
-        .map(|r| r.whole)
-        .ok_or_else(|| format!("the table {kind:?} records no title"))?;
+    let first = |of: &str| {
+        let records = harness.state().registry.records();
+        let found = records.iter().find(|r| r.info.kind == of);
+        found
+            .map(|r| r.whole)
+            .ok_or_else(|| format!("the table {kind:?} records no {of}"))
+    };
+    let record = if frame.stroke.is_empty() {
+        first(title)?.union(first(cell)?)
+    } else {
+        first(title)?
+    };
     // a rectangle, or a line on Qt's path at the frame's stated inset (probe FP), the box it
     // lies in that inset out from the path, not the path's own outline (kde-breeze's 1 px line
     // at 0.5005, the outline 0.0005 inside the box)
@@ -12657,12 +11841,16 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
             };
             // The fills of `row` in `colour`: what is wrong with them, a cell's each where
             // egui_extras paints them (the header's fill), side by side across the table,
-            // rounded by `corners` at the first and the last cell; else one across the table,
-            // square, as `table::Rows::row` paints a row's (the frame's corners are drawn over
+            // rounded by `corners` at the first and the last cell; else one across the table, or
+            // across the highlight's box in the row, as `table::Rows::row` paints a row's (the
+            // frame's corners are drawn over
             // it, `the_theme_maps_scrolled_table_keeps_inside_the_frames_corners`).
+            let across = |row: egui::Rangef| {
+                egui::Rect::from_x_y_ranges(egui::Rangef::new(inside.left(), right), row)
+            };
             let row_fill = |harness: &Harness<'_, App>,
                             what: &str,
-                            row: egui::Rangef,
+                            row: egui::Rect,
                             colour: egui::Color32,
                             ([first, last], cells): ([egui::CornerRadius; 2], bool)|
              -> Option<String> {
@@ -12675,10 +11863,10 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                     .iter()
                     .filter(|r| {
                         r.fill == colour
-                            && close(r.rect.top(), row.min)
-                            && close(r.rect.bottom(), row.max)
-                            && r.rect.left() >= inside.left() - SLACK
-                            && r.rect.right() <= right + SLACK
+                            && close(r.rect.top(), row.top())
+                            && close(r.rect.bottom(), row.bottom())
+                            && r.rect.left() >= row.left() - SLACK
+                            && r.rect.right() <= row.right() + SLACK
                     })
                     .map(|r| (r.rect, r.corner_radius))
                     .collect();
@@ -12688,8 +11876,10 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                     .all(|pair| close(pair[0].0.right(), pair[1].0.left()));
                 let spans = found
                     .first()
-                    .is_some_and(|(r, _)| close(r.left(), inside.left()))
-                    && found.last().is_some_and(|(r, _)| close(r.right(), right));
+                    .is_some_and(|(r, _)| close(r.left(), row.left()))
+                    && found
+                        .last()
+                        .is_some_and(|(r, _)| close(r.right(), row.right()));
                 let rounded = found.iter().enumerate().all(|(i, (_, got))| {
                     let mut want = egui::CornerRadius::ZERO;
                     if i == 0 {
@@ -12703,9 +11893,8 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 let right_fill = found.len() == columns && side_by_side && spans && rounded;
                 (!right_fill).then(|| {
                     format!(
-                        "{at}: {what} in {row:?}, {colour:?}, from {} to {right}, rounded \
+                        "{at}: {what} in {row:?}, {colour:?}, rounded \
                          {first:?} {last:?}: {found:?}; in that colour: {:?}",
-                        inside.left(),
                         rects(harness)
                             .iter()
                             .filter(|r| r.fill == colour)
@@ -12814,7 +12003,7 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 wrong.extend(row_fill(
                     &harness,
                     "the header",
-                    header,
+                    across(header),
                     table.header_fill,
                     ([nw, ne], true),
                 ));
@@ -12914,7 +12103,7 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
             wrong.extend(row_fill(
                 &harness,
                 "the stripe",
-                row(1),
+                across(row(1)),
                 visuals.table_stripe_fill(),
                 ([square, square], false),
             ));
@@ -12935,12 +12124,35 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 .map(|cell| egui::Rect::from_x_y_ranges(cell.left()..=right, cell.y_range()))
                 .ok_or("the selected row has no cell")?;
             click_row(&mut harness, selected_row);
+            // the highlight's box in the row, its margin in from the row's edges (windows-11: 4
+            // at the sides, 2 above and below), and its corners; under macos-monterey the whole
+            // row's, square, in a table with stripes as this one (MAC-60.58)
+            let highlight = r.list.highlight(table_query());
+            let whole = r.list.striped_highlight_fills_row == Some(true);
+            let margin = highlight.margin;
+            let lit_in = |rect: egui::Rect| {
+                if whole {
+                    return rect;
+                }
+                egui::Rect::from_min_max(
+                    rect.min + egui::vec2(margin.left, margin.top),
+                    rect.max - egui::vec2(margin.right, margin.bottom),
+                )
+            };
+            let lit_corners = native_theme_egui::radius_of(&highlight)
+                .filter(|_| !whole)
+                .map_or(square, |radius| {
+                    native_theme_egui::convert::to_corner_radius(square, radius)
+                });
+            if lit_corners != square {
+                covered.insert("a highlight's own corners");
+            }
             wrong.extend(row_fill(
                 &harness,
                 "the selected row",
-                row(selected),
+                lit_in(across(row(selected))),
                 selected_fill,
-                ([square, square], false),
+                ([lit_corners, lit_corners], false),
             ));
             // The last row, neither striped nor selected at rest: under the pointer, then
             // selected.
@@ -12954,29 +12166,22 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
             harness.hover_at(over);
             harness.run_steps(3);
             // the hover is the row's, which a click selects, or, where the theme states
-            // `list.interaction`, the hovered cell's alone, the last one's here, as a table's in
-            // Breeze (kde-more.md K275 (1)), square
-            let by_cell = r.list.interaction.is_some();
+            // `list.interaction` `QtItemView`, the hovered cell's alone, the last one's here, as
+            // a table's in Breeze (kde-more.md K275 (1))
+            let by_cell = r.list.interaction == Some(native_theme::ListInteraction::QtItemView);
             let colour = visuals.table_hovered_row_fill();
             let cell = last_title.ok_or("the Data table has no title")?;
-            let span = row(last);
-            let lit: Vec<egui::Rect> = rects(&harness)
-                .iter()
-                .filter(|r| {
-                    r.fill == colour
-                        && close(r.rect.top(), span.min)
-                        && close(r.rect.bottom(), span.max)
-                        && r.corner_radius == square
-                })
-                .map(|r| r.rect)
-                .collect();
-            let from = if by_cell { cell.left() } else { inside.left() };
-            let the_part = |r: &egui::Rect| close(r.left(), from) && close(r.right(), right);
-            if colour.a() > 0 && !(lit.len() == 1 && lit.iter().all(the_part)) {
-                wrong.push(format!(
-                    "{at}: the hovered part {from} to {right} in {colour:?}: {lit:?}"
-                ));
+            let mut hovered = across(row(last));
+            if by_cell {
+                hovered.min.x = cell.left();
             }
+            wrong.extend(row_fill(
+                &harness,
+                "the hovered part",
+                lit_in(hovered),
+                colour,
+                ([lit_corners, lit_corners], false),
+            ));
             // selected with the pointer gone, which would add `HOVER` to its state
             harness.remove_cursor();
             harness.state_mut().demo_state.table_selected = Some(last);
@@ -12984,9 +12189,9 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
             wrong.extend(row_fill(
                 &harness,
                 "the selected last row",
-                row(last),
+                lit_in(across(row(last))),
                 selected_fill,
-                ([square, square], false),
+                ([lit_corners, lit_corners], false),
             ));
         }
     }
@@ -12997,6 +12202,7 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
         [
             "a bar that floats",
             "a bar that takes room",
+            "a highlight's own corners",
             "column_stroke",
             "header_fill",
             "header_stroke",
@@ -13203,7 +12409,7 @@ fn the_theme_maps_right_corners_are_the_frames_where_no_bar_is_shown() -> Result
 
 /// The Theme Map's table keeps inside its frame's arcs where its rows overrun their view, under
 /// material-3 and kde-breeze, whose bar takes room, and adwaita, whose bar floats over the cells
-/// and is shown under the pointer: at rest and scrolled by one row, each of the frame's rounded
+/// and is shown under the pointer, its list frame rounded ([`open_round_framed`]): at rest and scrolled by one row, each of the frame's rounded
 /// corners is filled outside its arc in one colour, what lies behind the table, after every fill
 /// in the frame that reaches into it, as its clip shows it, and the frame's line is stroked once
 /// after the four (`table::Table`); the body's view, which the bar is as tall as, ends inside
@@ -13316,7 +12522,7 @@ fn the_theme_maps_scrolled_table_keeps_inside_the_frames_corners() -> Result<(),
     let mut wrong = Vec::new();
     let mut floats = Vec::new();
     for preset in ["material-3", "kde-breeze", "adwaita"] {
-        let mut harness = open_page_under(Page::ThemeMap, egui::Theme::Light, preset);
+        let mut harness = open_round_framed(Page::ThemeMap, preset)?;
         let r = harness
             .state()
             .atlas
@@ -13390,7 +12596,14 @@ fn the_theme_maps_scrolled_table_keeps_inside_the_frames_corners() -> Result<(),
 
         // The bar: a thumb on its groove, the bar's whole room wide where it takes room.
         let (room, margin) = if scroll.floating {
-            (scroll.bar_width, scroll.bar_outer_margin)
+            // the groove painted in the middle of its width where the theme states one
+            // (adwaita: 8 of 24, gnome-rows.md GN-84.19)
+            let painted = r.scrollbar.track_painted_width;
+            let painted = painted.map_or(scroll.bar_width, |w| w.min(scroll.bar_width));
+            (
+                painted,
+                scroll.bar_outer_margin + 0.5 * (scroll.bar_width - painted),
+            )
         } else {
             (scroll.allocated_width(), 0.0)
         };
@@ -13406,10 +12619,15 @@ fn the_theme_maps_scrolled_table_keeps_inside_the_frames_corners() -> Result<(),
                 .collect::<Vec<_>>()
         };
         let (_, inside) = table(&harness, width, padding)?;
-        harness.hover_at(egui::pos2(
-            inside.right() - scroll.bar_outer_margin - 0.5 * scroll.bar_width,
-            inside.center().y,
-        ));
+        // the middle of the bar: of one over the cells as wide as it is at rest (adwaita's 11),
+        // where egui senses it
+        let track = native_theme::StyleQuery::new(WidgetState::NONE)
+            .orientation(native_theme::Orientation::Vertical);
+        let middle = match r.scrollbar.track(track).min_size[0] {
+            Some(rest) if scroll.floating => 0.5 * rest,
+            _ => scroll.bar_outer_margin + 0.5 * scroll.bar_width,
+        };
+        harness.hover_at(egui::pos2(inside.right() - middle, inside.center().y));
         harness.run_steps(30);
         let mut tops = Vec::new();
         for scrolled in [false, true] {
@@ -13430,10 +12648,11 @@ fn the_theme_maps_scrolled_table_keeps_inside_the_frames_corners() -> Result<(),
                 wrong.push(format!("{at}: the thumb is not shown"));
             }
             tops.push(thumb.top());
-            if !close(groove.bottom(), inside.bottom()) {
+            // the groove ends its margin before the view (adwaita's 9, gnome-rows.md GN-92.30)
+            let end = groove.bottom() + r.scrollbar.track(track).margin.bottom;
+            if !close(end, inside.bottom()) {
                 wrong.push(format!(
-                    "{at}: the body's view ends at {}, not at {inside:?}'s bottom",
-                    groove.bottom()
+                    "{at}: the body's view ends at {end}, not at {inside:?}'s bottom"
                 ));
             }
             let lowest = drawn
@@ -13449,7 +12668,7 @@ fn the_theme_maps_scrolled_table_keeps_inside_the_frames_corners() -> Result<(),
                     _ => None,
                 })
                 .fold(f32::NEG_INFINITY, f32::max);
-            if lowest > groove.bottom() + SLACK {
+            if lowest > end + SLACK {
                 wrong.push(format!("{at}: a fill ends at {lowest}, below the view"));
             }
         }
@@ -13499,22 +12718,18 @@ fn the_theme_maps_scrolled_table_keeps_inside_the_frames_corners() -> Result<(),
     Ok(())
 }
 
-/// E5 (issue #4's leftovers): a hovered, unselected row is outlined, inside the row's fill and
-/// on its shape. The Basic list's first row, item 2 selected, on the 0.8.0 model: in
+/// E5 (issue #4's leftovers): a hovered, unselected row is outlined. The Basic list's first row,
+/// item 2 selected, on the 0.8.0 model: in
 /// `list.highlight(HOVER).stroke` where a rule states it, kde-breeze light's 1 px line, else in
-/// egui's own hovered row's, the List scope's `widgets.hovered.bg_stroke` (0.8.0 spec §10, rule 0:
-/// adwaita states none), the one `Shape::Rect` so stroked inside its place, with its fill's
-/// corners. The command palette's second row, the first highlighted: in the colour of
-/// `list.highlight(HOVER).stroke` where a rule states one, as wide as it states, else
-/// `layout.border_width`, round it on the frame egui fills it in, at that frame's place and
-/// radius.
+/// none (adwaita states none), the one box so stroked inside its
+/// place. The command palette's second row, the pointer moved to it, takes the highlight
+/// instead (`chrome::command_palette`), and no row of it is outlined as a hovered one.
 #[test]
 fn a_hovered_list_row_is_outlined_where_the_theme_states_it() {
     for preset in ["kde-breeze", "adwaita"] {
         use native_theme::{PartStated, WidgetState};
         let mut harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
-        // The list on the 0.8.0 model: the hovered row's outline where a rule states it, else
-        // egui's own hovered row's, the List scope's `widgets.hovered.bg_stroke`.
+        // The list on the 0.8.0 model: the hovered row's outline where a rule states it.
         let r = harness.state().atlas.resolved(egui::Theme::Light).cloned();
         assert!(r.is_some(), "{preset}'s 0.8.0 theme is installed");
         let Some(r) = r else { continue };
@@ -13556,14 +12771,15 @@ fn a_hovered_list_row_is_outlined_where_the_theme_states_it() {
         let place = harness.state().registry.places()["basic.list.row_1"];
         harness.hover_at(place.center());
         harness.run_steps(3);
-        let shapes: Vec<egui::epaint::RectShape> = harness
-            .output()
-            .shapes
+        // the row's box on whole pixels, as it is filled (adwaita's row is 21.75 high)
+        let filled =
+            egui::emath::GuiRounding::round_to_pixels(place, harness.ctx.pixels_per_point());
+        // a path's box is its points' bounds, to f32's last bits
+        let shapes: Vec<egui::epaint::RectShape> = flat_shapes(&harness)
             .iter()
-            .filter_map(|clipped| match &clipped.shape {
-                egui::Shape::Rect(r) if place.contains_rect(r.rect) => Some(r.clone()),
-                _ => None,
-            })
+            .filter_map(as_rect_shape)
+            .map(|(r, _)| r)
+            .filter(|r| filled.expand(0.01).contains_rect(r.rect))
             .collect();
         let fills: Vec<_> = shapes
             .iter()
@@ -13589,32 +12805,8 @@ fn a_hovered_list_row_is_outlined_where_the_theme_states_it() {
                 let line = over(stroke.color, ground);
                 assert!(near(ground, [236.0, 245.0, 251.0]), "{preset}: {ground:?}");
                 assert!(near(line, [202.0, 228.0, 246.0]), "{preset}: {line:?}");
-                assert_eq!(lines[0].stroke_kind, egui::StrokeKind::Inside, "{preset}");
-                assert_eq!(
-                    lines[0].corner_radius, fills[0].corner_radius,
-                    "{preset}: the outline on the fill's shape"
-                );
             }
-            None => {
-                // egui's own hovered row's line, which the row's Widget Info names as egui's
-                // own where egui draws one, and nothing else
-                let named = harness
-                    .state()
-                    .registry
-                    .records()
-                    .iter()
-                    .filter(|r| r.info.kind == "List row" && near_rect(r.rect, place))
-                    .flat_map(|r| r.info.not_themeable.iter())
-                    .any(|(what, note)| {
-                        *what == crate::pages::basic::OWN_ROW && note.contains("stroke")
-                    });
-                assert!(lines.len() <= 1, "{preset}: {lines:?}");
-                assert_eq!(
-                    lines.len() == 1,
-                    named,
-                    "{preset}: egui's own outline {lines:?}, named in Widget Info {named}"
-                );
-            }
+            None => assert!(lines.is_empty(), "{preset}: no outline stated: {lines:?}"),
         }
 
         open_palette(&mut harness);
@@ -13634,211 +12826,27 @@ fn a_hovered_list_row_is_outlined_where_the_theme_states_it() {
         );
         harness.hover_at(row.center());
         harness.run_steps(3);
-        // Every rectangle so stroked in the pass, and egui's own frame of the row: the fill
-        // the hovered `selectable_label` paints at the outline's place, with its radius.
-        let shapes: Vec<egui::epaint::RectShape> = harness
+        assert_eq!(
+            palette_selected(&harness),
+            vec![1],
+            "{preset}: the row the pointer moved to is highlighted"
+        );
+        let lines: Vec<egui::Rect> = harness
             .output()
             .shapes
             .iter()
             .filter_map(|clipped| match &clipped.shape {
-                egui::Shape::Rect(r) => Some(r.clone()),
+                egui::Shape::Rect(r) if r.fill.a() == 0 && outline == Some(r.stroke) => {
+                    Some(r.rect)
+                }
                 _ => None,
             })
             .collect();
-        let lines: Vec<_> = shapes
-            .iter()
-            .filter(|r| outline.is_some_and(|stroke| r.stroke == stroke))
-            .collect();
-        match outline {
-            Some(_) => {
-                assert_eq!(
-                    lines.len(),
-                    1,
-                    "{preset}: the hovered palette row's outline"
-                );
-                let line = lines[0];
-                assert_eq!(line.stroke_kind, egui::StrokeKind::Inside, "{preset}");
-                assert!(
-                    line.rect.contains_rect(row),
-                    "{preset}: {:?} round the row {row:?}",
-                    line.rect
-                );
-                assert!(
-                    shapes.iter().any(|r| r.fill.a() > 0
-                        && near_rect(r.rect, line.rect)
-                        && r.corner_radius == line.corner_radius),
-                    "{preset}: the outline on the row's frame"
-                );
-            }
-            None => {
-                // the row's frame, the smallest filled rectangle round the row, egui's own: no
-                // line lies on it but the stroke egui draws with that fill
-                let frame = shapes
-                    .iter()
-                    .filter(|r| r.fill.a() > 0 && r.rect.contains_rect(row))
-                    .min_by(|a, b| a.rect.area().total_cmp(&b.rect.area()))
-                    .map(|r| r.rect)
-                    .expect("egui's frame of the hovered row");
-                let others: Vec<_> = shapes
-                    .iter()
-                    .filter(|r| stroked(r) && r.fill.a() == 0 && near_rect(r.rect, frame))
-                    .collect();
-                assert!(others.is_empty(), "{preset}: {others:?}");
-            }
-        }
+        assert!(
+            lines.is_empty(),
+            "{preset}: a hovered palette row's outline at {lines:?}"
+        );
     }
-}
-
-/// E5: a hovered row the list's view cuts keeps its outline on its fill's shape: under
-/// kde-breeze light, on the 0.8.0 model, the first row scrolled partly out at the top, its
-/// highlight rounded by `list.highlight(HOVER).corners` and cut by the view, as Breeze clips a
-/// row to the view, draws no line along the view's edge and no line pixel outside the fill's
-/// arcs.
-/// Both shapes are tessellated as epaint draws them, each clipped to its clip rectangle, and
-/// sampled at every pixel's centre of the fill: the line covers no pixel more than the fill does.
-#[test]
-fn a_hovered_row_cut_by_the_list_view_is_outlined_on_its_fill() {
-    /// How much of the pixel at `p` the meshes of `shape` cover: the largest vertex alpha
-    /// interpolated over the triangles holding `p`, over the shape's own alpha; 0 outside its
-    /// clip rectangle.
-    fn coverage(
-        ctx: &egui::Context,
-        shape: &egui::epaint::ClippedShape,
-        alpha: u8,
-        p: egui::Pos2,
-    ) -> f32 {
-        let ppp = ctx.pixels_per_point();
-        let mut most: f32 = 0.0;
-        for clipped in ctx.tessellate(vec![shape.clone()], ppp) {
-            let egui::epaint::Primitive::Mesh(mesh) = clipped.primitive else {
-                continue;
-            };
-            if !clipped.clip_rect.contains(p) {
-                continue;
-            }
-            for tri in mesh.indices.as_chunks::<3>().0 {
-                let [a, b, c] = tri.map(|i| mesh.vertices[i as usize]);
-                let d =
-                    (b.pos - a.pos).x * (c.pos - a.pos).y - (c.pos - a.pos).x * (b.pos - a.pos).y;
-                if d.abs() < f32::EPSILON {
-                    continue;
-                }
-                let u = ((b.pos - p).x * (c.pos - p).y - (c.pos - p).x * (b.pos - p).y) / d;
-                let v = ((c.pos - p).x * (a.pos - p).y - (a.pos - p).x * (c.pos - p).y) / d;
-                let w = 1.0 - u - v;
-                if u >= 0.0 && v >= 0.0 && w >= 0.0 {
-                    let a_of = |vx: egui::epaint::Vertex| f32::from(vx.color.a());
-                    most = most.max((u * a_of(a) + v * a_of(b) + w * a_of(c)) / f32::from(alpha));
-                }
-            }
-        }
-        most
-    }
-    use crate::demo::drawn_state_fill;
-    use native_theme::WidgetState;
-    use native_theme_egui::{state_stroke_color_of, stroke_width_of};
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
-    let r = harness.state().atlas.resolved(egui::Theme::Light).cloned();
-    assert!(r.is_some(), "kde-breeze's 0.8.0 theme is installed");
-    let Some(r) = r else { return };
-    // the list has not the focus: its rows are the Inactive group's (kde-more.md K310)
-    let hover = r
-        .list
-        .highlight(WidgetState::HOVER.union(WidgetState::UNFOCUSED_VIEW));
-    let parts = (
-        stroke_width_of(&hover),
-        state_stroke_color_of(&hover),
-        drawn_state_fill(&hover),
-    );
-    assert!(
-        parts.0.is_some() && parts.1.is_some() && parts.2.is_some(),
-        "kde-breeze fills and outlines a hovered row: {parts:?}"
-    );
-    let (Some(width), Some(edge), Some(hover_fill)) = parts else {
-        return;
-    };
-    let outline = egui::Stroke::new(width, edge);
-    harness.state_mut().demo_state.basic_list = Some(1);
-    harness.run_steps(SETTLE);
-    let place = harness.state().registry.places()["basic.list.row_1"];
-    harness.hover_at(place.center());
-    harness.run_steps(SETTLE);
-    harness.event(egui::Event::MouseWheel {
-        unit: egui::MouseWheelUnit::Point,
-        delta: egui::vec2(0.0, -(place.height() / 3.0).round()),
-        phase: egui::TouchPhase::Move,
-        source: egui::MouseWheelSource::Unknown,
-        modifiers: egui::Modifiers::NONE,
-    });
-    harness.run_steps(3 * SETTLE);
-    let row = harness.state().registry.places()["basic.list.row_1"];
-    harness.hover_at(egui::pos2(row.center().x, row.bottom() - 2.0));
-    harness.run_steps(SETTLE);
-    let shapes = harness.output().shapes.clone();
-    let fills: Vec<_> = shapes
-        .iter()
-        .filter_map(|s| match &s.shape {
-            egui::Shape::Rect(r) if r.fill == hover_fill && r.rect.intersects(row) => Some((s, r)),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(fills.len(), 1, "the hovered row's fill");
-    let (fill_shape, fill) = fills[0];
-    assert!(
-        fill.rect.top() > row.top() && fill.rect.top() < row.bottom(),
-        "the first row cut at the top: {:?} of {row:?}",
-        fill.rect
-    );
-    assert!(
-        fill.corner_radius.nw > 0,
-        "the cut row's fill is rounded where it meets the frame"
-    );
-    let lines: Vec<_> = shapes
-        .iter()
-        .filter(|s| {
-            matches!(&s.shape, egui::Shape::Rect(r)
-                if r.stroke == outline && r.rect.intersects(row))
-        })
-        .collect();
-    assert_eq!(lines.len(), 1, "the hovered row's outline");
-    let ctx = harness.ctx.clone();
-    let ppp = ctx.pixels_per_point();
-    let fill_alpha = hover_fill.a();
-    let mut drawn = 0;
-    let mut outside = Vec::new();
-    let (x0, x1) = (
-        (fill.rect.left() * ppp).floor() as i32,
-        (fill.rect.right() * ppp).ceil() as i32,
-    );
-    let (y0, y1) = (
-        (fill.rect.top() * ppp).floor() as i32,
-        (fill.rect.bottom() * ppp).ceil() as i32,
-    );
-    for y in y0..y1 {
-        for x in x0..x1 {
-            let p = egui::pos2((x as f32 + 0.5) / ppp, (y as f32 + 0.5) / ppp);
-            let line = coverage(&ctx, lines[0], outline.color.a(), p);
-            if line > 0.0 {
-                drawn += 1;
-            }
-            let under = coverage(&ctx, fill_shape, fill_alpha, p);
-            if line > under + 0.1 {
-                outside.push((p, line, under));
-            }
-        }
-    }
-    assert!(drawn > 0, "the outline is drawn");
-    assert!(
-        outside.is_empty(),
-        "line pixels outside the fill: {outside:?}"
-    );
-    let top_line = (x0..x1)
-        .map(|x| egui::pos2((x as f32 + 0.5) / ppp, fill.rect.top() + 0.5 / ppp))
-        .filter(|p| p.x > fill.rect.left() + 2.0 * fill.corner_radius.nw as f32)
-        .filter(|p| p.x < fill.rect.right() - 2.0 * fill.corner_radius.ne as f32)
-        .filter(|p| coverage(&ctx, lines[0], outline.color.a(), *p) > 0.0)
-        .count();
-    assert_eq!(top_line, 0, "no line along the view's edge");
 }
 
 /// E3 (issue #4's leftovers): the menu bar is filled with the installed 0.8.0 theme's
@@ -13950,8 +12958,8 @@ fn menu_bar_takes_the_toolbar_fill_and_its_open_title_the_open_fill() -> Result<
 /// `menu.panel(NONE).padding` on each side the theme states it, else by
 /// `popover.panel.padding`, inside the popup's line, `menu.panel(NONE)`'s stroke where the
 /// theme states it, else `popover.panel`'s: kde-breeze light 3 + 1 from the frame's edge on
-/// the top and the left; adwaita states no menu panel padding, and its item lies
-/// `popover.panel.padding` inside the line. Under kde-breeze with the menu panel's stroke
+/// the top and the left; material-3 states no menu panel padding and no line, and its item lies
+/// `popover.panel.padding` inside the popover's line, patched to 1 px. Under kde-breeze with the menu panel's stroke
 /// patched to magenta and its padding to twice the preset's, which the
 /// unpatched `menu.panel(NONE)` stroke colour and padding are not, the frame is drawn in the
 /// patched line and the item lies twice as far inside it. The frame is the `Shape::Rect` egui
@@ -13966,7 +12974,8 @@ fn the_open_menu_insets_its_first_item_by_the_panel_padding() -> Result<(), Stri
 fn open_menu_insets_first_item() -> Result<(), String> {
     use crate::demo::drawn_fill;
     use native_theme::{
-        Color, Edges, MenuRule, PartPatch, ResolvedTheme, Stroke, ThemePatch, WidgetState,
+        Color, Edges, MenuRule, PartPatch, PopoverPatch, ResolvedTheme, Stroke, ThemePatch,
+        WidgetPatchMap, WidgetState,
     };
     use native_theme_egui::{padding_of, stroke_color_of, stroke_width_of};
     fn walk(shape: &egui::Shape, out: &mut Vec<egui::epaint::RectShape>) {
@@ -14045,20 +13054,26 @@ fn open_menu_insets_first_item() -> Result<(), String> {
             egui::vec2(side(3, "left")?, side(0, "top")?),
         ))
     }
-    for preset in ["kde-breeze", "adwaita"] {
-        let mut harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
-        let r = harness
-            .state()
-            .atlas
-            .resolved(egui::Theme::Light)
-            .ok_or(format!("{preset}: no 0.8.0 theme installed"))?
-            .clone();
-        let menu = padding_of(&r.menu.panel(WidgetState::NONE));
+    for preset in ["kde-breeze", "material-3"] {
+        let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, preset, |_| {
+            let lined =
+                PartPatch::new().stroke(Stroke::uniform(1.0, Color::new(0.0, 0.0, 1.0, 1.0)));
+            let popover = PopoverPatch::new().panel(lined);
+            Some(match preset {
+                "material-3" => {
+                    ThemePatch::new().widget_rules(WidgetPatchMap::new().popover(popover))
+                }
+                _ => ThemePatch::new(),
+            })
+        })?;
+        let own = r.menu.panel(WidgetState::NONE);
+        let menu = padding_of(&own);
+        assert_eq!(stroke_width_of(&r.popover.panel), Some(1.0), "{preset}");
         if preset == "kde-breeze" {
             assert_eq!(menu, [Some(3.0); 4], "{preset}: menu.panel(NONE).padding");
-            assert_eq!(stroke_width_of(&r.popover.panel), Some(1.0));
         } else {
             assert_eq!(menu, [None; 4], "{preset} states no menu panel padding");
+            assert_eq!(stroke_width_of(&own), None, "{preset} states no menu line");
         }
         let (inset, want) = inset(&mut harness, &r, preset)?;
         assert!(
@@ -14115,7 +13130,7 @@ fn open_menu_insets_first_item() -> Result<(), String> {
 /// the header take a table's `list.header_separator` fill where the theme states it, the column line over
 /// the rows `list.grid_color`: kde-breeze light's Breeze `WindowText` at `frameContrast`,
 /// #23262933 (docs/platform-facts.md §2.15), laid once over the header's fill; adwaita states
-/// no line's width, and draws none, egui_extras' own.
+/// its own clear (gnome-rows.md GN-91.3) and no line's width, and draws none.
 #[test]
 fn the_table_headers_lines_take_the_header_separator_colour() -> Result<(), String> {
     use native_theme::ListVariant;
@@ -14138,7 +13153,7 @@ fn the_table_headers_lines_take_the_header_separator_colour() -> Result<(), Stri
             );
             stated.unwrap_or(grid)
         } else {
-            assert_eq!(stated, None, "{preset}");
+            assert_eq!(stated, Some(egui::Color32::TRANSPARENT), "{preset}");
             grid
         };
         let header = place_of(&harness, "basic.table.header");
@@ -14294,7 +13309,7 @@ fn the_table_headers_lines_take_the_header_separator_colour() -> Result<(), Stri
 /// `docs/archive/todo_v0.7.2_kde-open-items-steps6-7-spec.md`), on the 0.8.0 model: kde-breeze
 /// light states its hovered section's fill, `list.header(HOVER)`, which also answers the
 /// pressed query, so the page's pressed section
-/// (`the_basic_list_and_table_fills_keep_inside_the_frames_corners`) does not tell them apart.
+/// (`the_basic_tables_fills_keep_inside_the_frames_corners`) does not tell them apart.
 /// The Basic table holds a selected row, so each of its sections is asked `SELECTED` too, as
 /// Qt's table draws a section over a selected cell (0.8.3 E7, CA 10). Patched with a fill of
 /// its own for `PRESSED`, which the query `HOVER | PRESSED | SELECTED` takes, `HOVER` and
@@ -14658,12 +13673,11 @@ fn stated_list_and_menu_rows_hold_their_text_at_every_text_scale() -> Result<(),
         let row = r.list.row(WidgetState::NONE);
         if let Some(h) = row.min_size[1] {
             seen.0 += 1;
-            // the list's rows take the List scope's button padding on a side the theme leaves
-            // unstated (`pages/basic.rs`, `row_metrics`), which the List role leaves the base
-            // style's
-            let own = harness.ctx.global_style().spacing.button_padding.y;
+            // the list's rows take egui's own cell margin on a side the theme leaves unstated
+            // (the widgets crate's `list::List`)
+            let own = egui::style::TableStyle::default().cell_margin;
             let [top, _, bottom, _] = padding_of(&row);
-            let padding = top.unwrap_or(own) + bottom.unwrap_or(own);
+            let padding = top.unwrap_or(own.topf()) + bottom.unwrap_or(own.bottomf());
             check(
                 "basic.list.row_1",
                 egui::emath::GuiRounding::round_ui(rule(
@@ -14805,9 +13819,7 @@ fn the_expander_header_is_its_stated_height_by_the_row_rule() -> Result<(), Stri
             // egui paints a header only where its clip shows it
             // (`egui/src/containers/collapsing_header.rs:598`), so the header is scrolled into
             // the page's view for its title to be painted; it is read by its whole rectangle
-            // (`demo.rs`, `Record::whole`), as the view can be shorter than the header: under
-            // ios-13 at 2 the Containers page's fixed nested panels leave its view 31.5 tall in
-            // the 1280 x 720 window, the header 58.
+            // (`demo.rs`, `Record::whole`), as the view may cut it.
             harness.get_by_label(title).scroll_to_me();
             harness.run_steps(4);
             let painted = harness
@@ -15355,7 +14367,8 @@ fn a_tool_bars_groups_are_parted_by_the_stated_line() -> Result<(), String> {
         assert_eq!(lines, [want], "{theme:?}");
         assert_eq!(room.width(), 8.0, "{theme:?}");
     }
-    let harness = open_page_under(Page::Buttons, egui::Theme::Light, "adwaita");
+    // adwaita states one, of GNOME's tool bars
+    let harness = open_page_under(Page::Buttons, egui::Theme::Light, TEST_PRESET);
     let records = harness.state().registry.records();
     let own = records
         .iter()
@@ -15850,7 +14863,8 @@ fn no_widget_changes_size_when_hovered_on(
 
 /// The side panel opens at the theme's `sidebar.width` (0.8.3 spec, the egui part, E8): Breeze's
 /// settings list's 300 (K116), and 260, test data no platform states, which tells the theme's
-/// width from `LEFT_PANEL_WIDTH`. A resizable panel keeps the width it opened at, so the panel's
+/// width from `LEFT_PANEL_WIDTH`, and a part of the window's width, test data too, as that part of
+/// the showcase's window. A resizable panel keeps the width it opened at, so the panel's
 /// stored state is cleared for it to open again under the patched theme.
 #[test]
 fn the_side_panel_opens_at_the_themes_sidebar_width() -> Result<(), String> {
@@ -15860,8 +14874,15 @@ fn the_side_panel_opens_at_the_themes_sidebar_width() -> Result<(), String> {
 /// [`the_side_panel_opens_at_the_themes_sidebar_width`]'s body.
 fn side_panel_sidebar_width() -> Result<(), String> {
     use native_theme::{SidebarPatch, SidebarWidth, ThemePatch, WidgetPatchMap};
-    for width in [300.0, 260.0] {
-        let stated = SidebarWidth::Fixed(width);
+    for stated in [
+        SidebarWidth::Fixed(300.0),
+        SidebarWidth::Fixed(260.0),
+        SidebarWidth::Fraction {
+            of_window: 0.25,
+            min: 180.0,
+            max: None,
+        },
+    ] {
         let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, "kde-breeze", |_| {
             Some(
                 ThemePatch::new()
@@ -15880,7 +14901,12 @@ fn side_panel_sidebar_width() -> Result<(), String> {
             .get("chrome.side_panel")
             .copied()
             .ok_or("the side panel is not placed")?;
-        assert_eq!(panel.width(), width, "the side panel as it opens");
+        let width = stated.in_window(harness.ctx.content_rect().width());
+        assert_eq!(
+            panel.width(),
+            width,
+            "{stated:?}: the side panel as it opens"
+        );
     }
     Ok(())
 }
@@ -16239,47 +15265,51 @@ fn groups_and_columns_are_a_section_gap_apart() -> Result<(), String> {
     Ok(())
 }
 
-/// 0.8.0 spec §10 rule 0 (M9-105 had none): under macos-tahoe's 0.8.0 theme, which states no
-/// `layout.section_gap`, the Basic page puts egui's own gaps where the theme states none, as
-/// `column_count` counts: adjacent columns' `Ui`s the page style's `item_spacing.x` apart, egui's
-/// gap between columns (egui-0.37.0 `src/ui.rs:2665`), and in each column the second group's
-/// heading `item_spacing.y` below the first group's bottom, egui's gap between the widgets of a
-/// top-down `Ui` (`src/layout.rs:759`), and at its own `Ui`'s top.
+/// Under macos-tahoe's theme, which states no `layout.section_gap`, the Basic page's columns and
+/// groups are the three showcases' own gap apart, one line of the body's text
+/// (`native_theme_showcase_support::section_gap`), as `column_count` counts: adjacent columns'
+/// `Ui`s, and in each column the second group's heading below the first group's bottom, at its own
+/// `Ui`'s top; a heading's Widget Info says so. Without the code the gaps are egui's item spacing,
+/// another number than the other two showcases'.
 #[test]
-fn the_basic_columns_and_groups_are_egui_s_own_gap_apart_where_the_theme_states_none() {
+fn the_basic_columns_and_groups_are_a_line_apart_where_the_theme_states_no_gap() {
     let harness = open_page_under(Page::Basic, egui::Theme::Light, "macos-tahoe");
     let state = harness.state();
-    assert_eq!(
-        state
-            .atlas
-            .resolved(egui::Theme::Light)
-            .map(|r| r.layout.section_gap),
-        Some(None),
-        "macos-tahoe states no layout.section_gap"
+    let Some(r) = state.atlas.resolved(egui::Theme::Light) else {
+        panic!("no theme installed");
+    };
+    assert_eq!(r.layout.section_gap, None, "macos-tahoe states a gap");
+    let body = &r.typography.body;
+    assert!(
+        body.stated.contains(native_theme::TextStated::LINE_HEIGHT),
+        "macos-tahoe states no body line"
     );
-    let own = harness
-        .ctx
-        .style_of(egui::Theme::Light)
-        .spacing
-        .item_spacing;
+    let own = section_gap(None, body.line_height);
+    assert_eq!(crate::demo::section_gap(r), own);
     assert_eq!(
         column_rule(&harness, egui::Theme::Light).gap,
-        own.x,
-        "the rule counts egui's own gap between columns"
+        own,
+        "the rule counts the showcases' own gap between columns"
     );
+    let noted = (state.registry.records().iter())
+        .filter(|record| record.info.kind == "heading")
+        .all(|record| {
+            (record.info.not_themeable.iter())
+                .any(|(_, note)| note.contains("layout.section_gap") && note.contains("own"))
+        });
+    assert!(noted, "a heading whose Widget Info names no gap");
     let places = state.registry.places();
     let columns: Vec<egui::Rect> = (1..)
         .map_while(|n| places.get(&format!("basic.column_{n}")).copied())
         .collect();
     assert!(columns.len() >= 3, "the columns: {columns:?}");
     // Each column's edges are on whole pixels, each rounded on its own (exceptions 548): two
-    // columns `own.x` apart are that within a pixel.
+    // columns `own` apart are that within a pixel.
     for pair in columns.windows(2) {
         let gap = pair[1].left() - pair[0].right();
         assert!(
-            (gap - own.x).abs() <= 1.0,
-            "two adjacent columns are {gap} apart, not {}: {columns:?}",
-            own.x
+            (gap - own).abs() <= 1.0,
+            "two adjacent columns are {gap} apart, not {own}: {columns:?}"
         );
     }
     let records = state.registry.records();
@@ -16310,11 +15340,10 @@ fn the_basic_columns_and_groups_are_egui_s_own_gap_apart_where_the_theme_states_
             panic!("column {n}: the second group has no heading");
         };
         assert!(
-            (heading - first.bottom() - own.y).abs() < 0.5 && (heading - second.top()).abs() < 0.5,
+            (heading - first.bottom() - own).abs() < 0.5 && (heading - second.top()).abs() < 0.5,
             "column {n}: the second group's heading starts {} below the first group's bottom, \
-             not {}, {} below its own Ui's top",
+             not {own}, {} below its own Ui's top",
             heading - first.bottom(),
-            own.y,
             heading - second.top()
         );
     }
@@ -16514,10 +15543,13 @@ fn the_basic_page_has_every_group_in_its_column() {
             .filter(|r| r.info.kind == "List row")
             .map(|r| r.rect)
             .collect();
-        assert_eq!(rows.len(), 8, "{preset}: the list's rows");
         // A record holds the rect a widget can be hovered in, clipped to what is shown
-        // (`Response::interact_rect`): a row scrolled out of the list has none.
-        let shown = rows.iter().filter(|r| r.is_positive()).count();
+        // (`Response::interact_rect`): a row laid out of the list's view has none, to f32's last
+        // bits.
+        let shown = rows
+            .iter()
+            .filter(|r| r.is_positive() && r.height() > 0.5)
+            .count();
         assert_eq!(shown, 3, "{preset}: the rows the list shows");
         let row = rows[0].height();
         assert!(
@@ -16659,10 +15691,11 @@ fn count_boundary(rule: &crate::pages::basic::ColumnRule, segmented: f32, column
 }
 
 /// The window resized so the content panel is `width` wide: the side panel keeps its width, so
-/// the panel grows with the window.
+/// the panel grows with the window; or it takes a part of the window's (macos-tahoe's
+/// `sidebar.width`, 0.15 of it), and each step then leaves that part of what it was off.
 fn set_content_width(harness: &mut Harness<'_, App>, width: f32) {
     let mut window = crate::WINDOW_SIZE;
-    for _ in 0..3 {
+    for _ in 0..8 {
         let now = harness.state().demo_state.content_width;
         if (now - width).abs() < 0.01 {
             return;
@@ -16693,7 +15726,9 @@ fn open_curving_out(
     open_curving_out_at(theme, radius, 1.0, edit_next)
 }
 
-/// [`open_curving_out`] at `pixels_per_point` physical pixels per point.
+/// [`open_curving_out`] at `pixels_per_point` physical pixels per point, in a window twice as
+/// high, whose page shows the Basic page's tab bar whole: in the window's own height the page's
+/// end cuts the bar and its clip the flares at the tabs' feet.
 fn open_curving_out_at(
     theme: egui::Theme,
     radius: Option<f32>,
@@ -16705,6 +15740,7 @@ fn open_curving_out_at(
         cli(&[("--theme", TEST_PRESET), ("--tab", "basic")]),
         pixels_per_point,
     );
+    harness.set_size(egui::vec2(crate::WINDOW_SIZE.x, 2.0 * crate::WINDOW_SIZE.y));
     harness.run_steps(4);
     install_under(&mut harness, theme, "windows-11");
     let atlas = harness.state().atlas.edited(|r| {
@@ -16719,30 +15755,53 @@ fn open_curving_out_at(
     Ok(harness)
 }
 
+/// Where the box of the selected tab `one_id` is drawn: the installed 0.8.0 theme's
+/// `tab.tab(SELECTED).margin` from the place the tab takes, outside it where the margin is below
+/// zero (windows-11's -1 at the two sides, windows-rows.md W-89).
+fn selected_tab_box(harness: &Harness<'_, App>, one_id: &str) -> Result<egui::Rect, String> {
+    let places = harness.state().registry.places();
+    let place = places
+        .get(one_id)
+        .ok_or_else(|| format!("{one_id} is not placed"))?;
+    let atlas = &harness.state().atlas;
+    let r = (atlas.resolved(harness.ctx.theme())).ok_or("no 0.8.0 theme installed")?;
+    let margin = r.tab.tab(native_theme::WidgetState::SELECTED).margin;
+    Ok(egui::Rect::from_min_max(
+        place.min + egui::vec2(margin.left, margin.top),
+        place.max - egui::vec2(margin.right, margin.bottom),
+    ))
+}
+
 /// The fill and the outline the selected tab `one_id` of the bar `bar_id` of [`TAB_BARS`] has
-/// its flares painted in: the Basic bar's the ones egui draws that tab's frame in, its tab
+/// its flares painted in: the ones that tab's box is drawn in, its tab
 /// scope's selected button's, which the connector writes from the installed 0.8.0 theme's
-/// `tab.tab(SELECTED)` (`demo::TabLook::of`), on each of the three bars.
+/// `tab.tab(SELECTED)` (`demo::TabLook::of`), on each of the three bars. The outline is that of
+/// the box reaching below the tab's where the tab is open to its page (`demo::open_outline`), else
+/// its frame's.
 fn flare_paint(
     harness: &Harness<'_, App>,
     one_id: &str,
 ) -> Result<(egui::Color32, egui::Stroke), String> {
-    let one = harness
-        .state()
-        .registry
-        .places()
-        .get(one_id)
-        .copied()
-        .ok_or_else(|| format!("{one_id} is not placed"))?;
-    harness
-        .output()
-        .shapes
+    let drawn = selected_tab_box(harness, one_id)?;
+    let shapes = &harness.output().shapes;
+    let (fill, closed) = shapes
         .iter()
         .find_map(|clipped| match &clipped.shape {
-            egui::Shape::Rect(s) if near_rect(s.rect, one) => Some((s.fill, s.stroke)),
+            egui::Shape::Rect(s) if near_rect(s.rect, drawn) => Some((s.fill, s.stroke)),
             _ => None,
         })
-        .ok_or_else(|| format!("{one_id}: no frame is painted on the tab"))
+        .ok_or_else(|| format!("{one_id}: no frame is painted on the tab"))?;
+    let open = shapes.iter().find_map(|clipped| match &clipped.shape {
+        egui::Shape::Rect(s)
+            if s.fill == egui::Color32::TRANSPARENT
+                && s.rect.bottom() > drawn.bottom()
+                && near_rect(s.rect.with_max_y(drawn.bottom()), drawn) =>
+        {
+            Some(s.stroke)
+        }
+        _ => None,
+    });
+    Ok((fill, open.unwrap_or(closed)))
 }
 
 /// The three tab bars `demo::tab_bar` draws: each bar's element, its first tab's, which is the
@@ -16856,6 +15915,11 @@ fn the_tools_areas_line_and_block_stand_on_k950s_rows() -> Result<(), String> {
 /// members: `table::Table` sets a row's and a title's fills as one `Shape::Vec` in a shape it
 /// reserved before the cells.
 fn flat_shapes(harness: &Harness<'_, App>) -> Vec<egui::Shape> {
+    flattened(&harness.output().shapes)
+}
+
+/// `shapes` in paint order, each `Shape::Vec` opened into its members, one within another too.
+fn flattened(shapes: &[egui::epaint::ClippedShape]) -> Vec<egui::Shape> {
     fn walk(shape: &egui::Shape, out: &mut Vec<egui::Shape>) {
         match shape {
             egui::Shape::Vec(inner) => inner.iter().for_each(|s| walk(s, out)),
@@ -16863,7 +15927,7 @@ fn flat_shapes(harness: &Harness<'_, App>) -> Vec<egui::Shape> {
         }
     }
     let mut out = Vec::new();
-    for clipped in &harness.output().shapes {
+    for clipped in shapes {
         walk(&clipped.shape, &mut out);
     }
     out
@@ -17017,7 +16081,8 @@ fn the_page_tabs_scroll_the_open_tab_into_view() {
 
 /// docs/platform-facts.md §2.11 `active_outward_corner_radius`: under windows-11 with a radius
 /// of 4 and its outline of 1, each of the three tab bars draws the selected tab's two flares
-/// with the numbers every connector's test shares (GPUI Kit 0.8.0 spec §12.2) -- the left about
+/// with the numbers every connector's test shares (GPUI Kit 0.8.0 spec §12.2), `x0`, `x1` and
+/// `y1` the edges of the box the tab is drawn in ([`selected_tab_box`]) -- the left about
 /// `(x0 - 3, y1 - 4)`, clipped to `[x0 - 3, x0 + 1] x [y1 - 4, y1]`, the right about
 /// `(x1 + 3, y1 - 4)`, clipped to `[x1 - 1, x1 + 3] x [y1 - 4, y1]`; in each, the fill an
 /// annulus from 3 to `4 * sqrt(2) + 1` in the selected tab's fill, then the outline one from 3
@@ -17062,7 +16127,8 @@ fn the_tab_bars_draw_the_selected_tabs_outward_corners() -> Result<(), String> {
                 "{theme:?} {bar_id}: windows-11's outline"
             );
             let outline = outline.color;
-            let drawn = egui::emath::GuiRounding::round_to_pixels(one, 1.0);
+            let one_box = selected_tab_box(&harness, one_id)?;
+            let drawn = egui::emath::GuiRounding::round_to_pixels(one_box, 1.0);
             let (x0, x1, y1) = (drawn.min.x, drawn.max.x, drawn.max.y);
             // (the square's left edge, the centre's x)
             let feet = [(x0 - 3.0, x0 - 3.0), (x1 - 1.0, x1 + 3.0)];
@@ -17121,13 +16187,13 @@ fn the_tab_bars_draw_the_selected_tabs_outward_corners() -> Result<(), String> {
                     *ix != strip_ix
                         && !flares.contains(ix)
                         && at.is_positive()
-                        && [one, two]
+                        && [one_box, two]
                             .iter()
                             .any(|tab| tab.expand(0.5).contains_rect(at))
                 })
                 .map(|(ix, _)| ix)
                 .collect();
-            for tab in [one, two] {
+            for tab in [one_box, two] {
                 assert!(
                     shapes.iter().any(|c| {
                         let at = c.shape.visual_bounding_rect();
@@ -17179,12 +16245,9 @@ fn at_a_fractional_scale_the_flares_sit_on_the_tabs_pixel_grid() -> Result<(), S
     let harness = open_curving_out_at(egui::Theme::Light, Some(4.0), ppp, |_| {})?;
     assert!(near(harness.ctx.pixels_per_point(), ppp));
     let shapes = &harness.output().shapes;
-    let places = harness.state().registry.places();
     let mut off_grid = Vec::new();
     for [_, one_id, _] in TAB_BARS {
-        let Some(one) = places.get(one_id).copied() else {
-            panic!("{one_id} is not placed");
-        };
+        let one = selected_tab_box(&harness, one_id)?;
         let tab = one.round_to_pixels(ppp);
         if !near_rect(tab, one) {
             off_grid.push(one_id);
@@ -17213,7 +16276,85 @@ fn at_a_fractional_scale_the_flares_sit_on_the_tabs_pixel_grid() -> Result<(), S
     Ok(())
 }
 
-/// Without an outline (`tab.tab(SELECTED)`'s stroke none on the installed 0.8.0 theme), each
+/// The lines a theme states at the tabs are drawn: `tab.separator`'s between the first two tabs of
+/// each of the three bars, one each, and `tab.bar`'s lower one along each, in the last row of its
+/// tabs, laid in no way windows-11 states, beside the selected tab and its flare and not under
+/// them (windows-rows.md W-89). Without the calls no rectangle has either colour there.
+#[test]
+fn the_tab_bars_draw_the_themes_lines() -> Result<(), String> {
+    const BETWEEN: egui::Color32 = egui::Color32::from_rgb(255, 0, 254);
+    const UNDER: egui::Color32 = egui::Color32::from_rgb(0, 255, 254);
+    let patch = native_theme::ThemePatch::from_toml(
+        "[[widgets.tab.rules]]\nstates = []\nseparator.fill = \"#ff00fe\"\n\
+         separator.min_size = [1.0, 16.0]\nbar.stroke = { \
+         top = { width = 0.0, paint = \"none\" }, \
+         right = { width = 0.0, paint = \"none\" }, \
+         bottom = { width = 1.0, paint = \"#00fffe\" }, \
+         left = { width = 0.0, paint = \"none\" } }\n",
+    )
+    .map_err(|e| e.to_string())?;
+    let harness = open_curving_out(egui::Theme::Light, Some(4.0), |r| r.apply_patch(&patch))?;
+    // what shows of each rectangle filled in `colour`
+    let filled = |colour: egui::Color32| -> Vec<egui::Rect> {
+        let shapes = harness.output().shapes.iter();
+        shapes
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(r) if r.fill == colour => {
+                    Some(r.rect.intersect(clipped.clip_rect))
+                }
+                _ => None,
+            })
+            .filter(egui::Rect::is_positive)
+            .collect()
+    };
+    for [bar_id, one_id, two_id] in TAB_BARS {
+        let (one, two) = (
+            element_rect(&harness, one_id)?,
+            element_rect(&harness, two_id)?,
+        );
+        let between: Vec<_> = filled(BETWEEN)
+            .into_iter()
+            .filter(|line| {
+                one.y_range().contains(line.center().y)
+                    && line.center().x > one.center().x
+                    && line.center().x < two.center().x
+            })
+            .collect();
+        let [line] = between.as_slice() else {
+            return Err(format!("{bar_id}: {between:?} between {one:?} and {two:?}"));
+        };
+        assert!(
+            near(line.width(), 1.0) && near(line.height(), 16.0),
+            "{line:?}"
+        );
+        let bar = element_rect(&harness, bar_id)?;
+        let one = selected_tab_box(&harness, one_id)?;
+        let under: Vec<_> = filled(UNDER)
+            .into_iter()
+            .filter(|line| bar.expand(1.0).contains_rect(*line))
+            .collect();
+        // from the flare's foot, its radius of 4 less the outline of 1 out of the tab's box (W-89)
+        let open = one.x_range().expand(3.0);
+        assert!(
+            under.iter().any(|line| near(line.left(), open.max)),
+            "{bar_id}: {under:?} in {bar:?} beside {one:?}"
+        );
+        // the tabs' last row, on the pixels their bottom edge is rounded to
+        let last = two.bottom().round();
+        assert!(
+            under.iter().all(|line| {
+                (line.right() <= open.min + 1e-3 || line.left() >= open.max - 1e-3)
+                    && near(line.top(), last - 1.0)
+                    && near(line.bottom(), last)
+            }),
+            "{bar_id}: {under:?} under {one:?}, or not in the last row of {two:?}"
+        );
+    }
+    Ok(())
+}
+
+/// Without an outline (`tab.tab(SELECTED)`'s stroke none on the installed 0.8.0 theme, and with
+/// it none of the margin that lays windows-11's side lines over the neighbours, W-89), each
 /// flare is the fill alone, an annulus from the radius, 4, to `4 * sqrt(2) + 1`, in a square at
 /// the tab's outer edge, and no strip covers a bottom edge the tab does not have.
 #[test]
@@ -17222,9 +16363,11 @@ fn without_an_outline_the_fill_begins_at_the_radius() -> Result<(), String> {
     let harness = open_curving_out(egui::Theme::Light, Some(4.0), |r| {
         r.apply_patch(
             &ThemePatch::new().tab(
-                TabRule::new()
-                    .states(WidgetState::SELECTED)
-                    .tab(PartPatch::new().stroke(Stroke::None)),
+                TabRule::new().states(WidgetState::SELECTED).tab(
+                    PartPatch::new()
+                        .stroke(Stroke::None)
+                        .margin(native_theme::Edges::all(0.0)),
+                ),
             ),
         );
     })?;
@@ -17233,13 +16376,7 @@ fn without_an_outline_the_fill_begins_at_the_radius() -> Result<(), String> {
     for [bar_id, one_id, _] in TAB_BARS {
         let (fill, outline) = flare_paint(&harness, one_id)?;
         assert_eq!(outline.width, 0.0, "{bar_id}: the outline is still drawn");
-        let one = harness
-            .state()
-            .registry
-            .places()
-            .get(one_id)
-            .copied()
-            .ok_or_else(|| format!("{one_id} is not placed"))?;
+        let one = selected_tab_box(&harness, one_id)?;
         let drawn = egui::emath::GuiRounding::round_to_pixels(one, 1.0);
         let (x0, x1, y1) = (drawn.min.x, drawn.max.x, drawn.max.y);
         for (left, cx) in [(x0 - 4.0, x0 - 4.0), (x1, x1 + 4.0)] {
@@ -17307,13 +16444,7 @@ fn without_the_radius_the_tab_bars_draw_no_flares() -> Result<(), String> {
         assert!(circles.is_empty(), "{radius:?}: circles drawn: {circles:?}");
         for [_, one_id, _] in TAB_BARS {
             let (fill, _) = flare_paint(&harness, one_id)?;
-            let one = harness
-                .state()
-                .registry
-                .places()
-                .get(one_id)
-                .copied()
-                .ok_or_else(|| format!("{one_id} is not placed"))?;
+            let one = selected_tab_box(&harness, one_id)?;
             let strip = egui::Rect::from_min_max(
                 egui::pos2(one.min.x + 1.0, one.max.y - 1.0),
                 egui::pos2(one.max.x - 1.0, one.max.y),
@@ -17355,13 +16486,7 @@ fn a_bottom_indicator_lies_under_the_flares() -> Result<(), String> {
     let accent = egui::Color32::from_rgb(255, 0, 255);
     for [_, one_id, _] in TAB_BARS {
         let (fill, _) = flare_paint(&harness, one_id)?;
-        let one = harness
-            .state()
-            .registry
-            .places()
-            .get(one_id)
-            .copied()
-            .ok_or_else(|| format!("{one_id} is not placed"))?;
+        let one = selected_tab_box(&harness, one_id)?;
         let drawn = egui::emath::GuiRounding::round_to_pixels(one, 1.0);
         let (x0, x1, y1) = (drawn.min.x, drawn.max.x, drawn.max.y);
         let strip =
@@ -17511,9 +16636,10 @@ fn basic_page_makes_room_for_both_flares() -> Result<(), String> {
 /// 0.8.0 spec §10 rule 0, per length: the Basic page's column rule takes a layout length the theme
 /// leaves unstated as the space egui itself puts at that place, never 0 — the page margin as
 /// egui's own central panel margin (egui-0.37.0 `src/containers/frame.rs:191-193`,
-/// `inner_margin(8)`), the gap between columns and between a row's widgets as the page style's
-/// `item_spacing.x` (`Ui::columns`, `src/ui.rs:2665`) — under kde-breeze's 0.8.0 theme with its
-/// window margin, section gap and widget gap unstated, and without a 0.8.0 theme; a stated length
+/// `inner_margin(8)`), the gap between a row's widgets, and without a theme between columns, as the
+/// page style's `item_spacing.x` (`Ui::columns`, `src/ui.rs:2665`) — under kde-breeze's 0.8.0
+/// theme with its window margin, section gap and widget gap unstated, and without a 0.8.0 theme; the
+/// theme's unstated section gap is the three showcases' own, a line of its body; a stated length
 /// is the theme's. The page style's item spacing is set apart from egui's default, so the rule is
 /// seen to read it.
 #[test]
@@ -17527,10 +16653,15 @@ fn the_column_rule_takes_an_unstated_layout_length_as_egui_s_own() -> Result<(),
     unstated.layout.window_margin = None;
     unstated.layout.section_gap = None;
     unstated.layout.widget_gap = None;
-    for (what, r) in [("unstated", Some(&unstated)), ("no 0.8.0 theme", None)] {
+    let line = crate::demo::section_gap(&unstated);
+    assert!(line > 5.0, "a line of the body's text is {line}");
+    for (what, r, gap) in [
+        ("unstated", Some(&unstated), line),
+        ("no 0.8.0 theme", None, 5.0),
+    ] {
         let rule = ColumnRule::of(r, &own);
         assert_eq!(rule.margin, 8.0, "{what}: egui's own central panel margin");
-        assert_eq!(rule.gap, 5.0, "{what}: egui's own gap between columns");
+        assert_eq!(rule.gap, gap, "{what}: the gap between columns");
         assert_eq!(
             rule.widget_gap, 5.0,
             "{what}: egui's own gap between a row's widgets"
@@ -17571,8 +16702,10 @@ fn the_column_rule_takes_an_unstated_layout_length_as_egui_s_own() -> Result<(),
 /// `apply_base`), else egui's own `ScrollStyle` stays, so the column rule takes the bar's
 /// floating and its width both from the theme only then, and else both from the page style:
 /// under every bundled preset in both schemes the rule's bar is the one the installed style
-/// lays out, floating where egui's style floats and as wide as it allocates (its `bar_width`
-/// where it floats, `allocated_width()` where it does not); and with a page style whose scroll
+/// lays out, floating where egui's style floats and as wide as it allocates where it does not
+/// (`allocated_width()`); where it floats the style holds the bar under the pointer, its groove
+/// the handle and the margins beside it, and the rule the groove at rest (adwaita's 24 and 11,
+/// gnome-rows.md GN-84.19); and with a page style whose scroll
 /// style is set apart from egui's default, the rule takes the theme's bar exactly where both
 /// widths are stated, and the page style's where either is not (every bundled preset states
 /// both today, in both schemes, so only a theme of the future reaches the page style's bar).
@@ -17600,18 +16733,25 @@ fn the_column_rule_takes_the_scroll_bar_the_connector_lays_out() -> Result<(), S
                 "{preset} {theme:?}: the rule's bar floats where the installed style's does not, \
                  or the reverse"
             );
-            let width = if laid.floating {
-                laid.bar_width
-            } else {
-                laid.allocated_width()
-            };
-            assert!(
-                (rule.groove - width).abs() < 1e-4,
-                "{preset} {theme:?}: the rule's groove {} against the installed style's {width}",
-                rule.groove
-            );
             let groove = r.scrollbar.track(vertical()).min_size[0];
             let thumb = r.scrollbar.thumb(vertical()).min_size[0];
+            let (holds, want) = if laid.floating {
+                let pointed = StyleQuery::<()>::new(WidgetState::HOVER | WidgetState::HOVER_WITHIN)
+                    .orientation(Orientation::Vertical);
+                (
+                    laid.bar_inner_margin + laid.bar_width + laid.bar_outer_margin,
+                    r.scrollbar.track(pointed).min_size[0],
+                )
+            } else {
+                (laid.allocated_width(), Some(rule.groove))
+            };
+            let want = want.ok_or_else(|| format!("{preset} {theme:?}: no groove's width"))?;
+            assert!(
+                (holds - want).abs() < 1e-4,
+                "{preset} {theme:?}: the installed style's bar is {holds} wide, not {want}, the \
+                 rule's groove {}",
+                rule.groove
+            );
             let apart = ColumnRule::of(Some(r), &own);
             match (groove, thumb) {
                 (Some(groove), Some(_)) => {
@@ -17680,11 +16820,11 @@ fn the_column_rule_counts_an_unstated_tab_gap_as_the_rows_own() -> Result<(), St
 }
 
 /// The Basic page's tabs on the 0.8.0 model (`demo::TabLook::of`): under each bundled preset
-/// that leaves `tab.item_gap` unstated (ios-13, macos-monterey, macos-tahoe, material-3), the two
+/// that leaves `tab.item_gap` unstated (ios-13, material-3), the two
 /// tabs stand the tab scope's own `item_spacing.x` apart (0.8.0 spec §10 rule 0), the gap egui lays
 /// a row's widgets out by and where stated the connector's `layout.widget_gap`, not side by side
-/// as 0.7.2 drew them, and the bar's Widget Info names it; under one stating it (kde-breeze),
-/// the stated gap. A patched `tab.tab(NONE).min_size[0]` widens the tabs, so the page reads the
+/// as 0.7.2 drew them, and the bar's Widget Info names it; under one stating it, the stated gap
+/// (kde-breeze's and the macOS presets' 0, macos.md 82, adwaita's 8, GN-46). A patched `tab.tab(NONE).min_size[0]` widens the tabs, so the page reads the
 /// 0.8.0 theme.
 #[test]
 fn the_basic_tabs_stand_the_tab_scopes_gap_apart() -> Result<(), String> {
@@ -17754,7 +16894,7 @@ fn basic_tabs_gap_apart() -> Result<(), String> {
     }
     assert_eq!(
         unstated,
-        ["macos-monterey", "macos-tahoe", "material-3", "ios-13"],
+        ["material-3", "ios-13"],
         "the presets leaving tab.item_gap unstated"
     );
     let stock = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
@@ -18263,7 +17403,9 @@ fn a_set_preference_is_a_selected_switch() -> Result<(), String> {
     let preset = native_theme::Preset::from_name(TEST_PRESET).ok_or("no 0.8.0 preset")?;
     let mut os = native_theme::ThemeContext::light();
     os.motion = native_theme::MotionPreference::Reduced;
-    let system = Ok(native_theme::Theme::preset(preset).with_context(os));
+    let system = Ok(Box::new(
+        native_theme::Theme::preset(preset).with_context(os),
+    ));
     let atlas = preset_atlas_on(TEST_PRESET, &system).map_err(|e| e.to_string())?;
     assert!(atlas.asked().reduce_motion, "the OS's request is asked for");
     harness.state_mut().settings.prefs = None;
@@ -18860,6 +18002,15 @@ fn showcase_sources() -> Vec<(String, String)> {
         .collect()
 }
 
+/// Whether the file at `path` holds the showcase's tests: `tests.rs`, or one of the folder `tests`.
+fn holds_tests(path: &str) -> bool {
+    let path = Path::new(path);
+    path.ends_with("tests.rs")
+        || path
+            .parent()
+            .is_some_and(|folder| folder.ends_with("tests"))
+}
+
 /// The body of every string literal in `raw`, comments and char literals skipped: the walk
 /// `blanked` makes, keeping what it blanks between the quotes.
 fn string_literals(raw: &str) -> Vec<String> {
@@ -18903,7 +18054,7 @@ fn every_rendered_character_is_in_the_installed_fonts() {
     harness.run_steps(SETTLE);
     let mut texts: Vec<String> = showcase_raw_sources()
         .into_iter()
-        .filter(|(path, _)| !path.ends_with("tests.rs"))
+        .filter(|(path, _)| !holds_tests(path))
         .flat_map(|(_, raw)| string_literals(&raw))
         .collect();
     assert!(
@@ -18911,7 +18062,8 @@ fn every_rendered_character_is_in_the_installed_fonts() {
         "the scan read no string of the showcase"
     );
     let manifest = Manifest::parse(MANIFEST).expect("the manifest parses");
-    for row in &manifest.rows {
+    let of_groups = manifest.groups.iter().map(|group| &group.row);
+    for row in manifest.rows.iter().chain(of_groups) {
         texts.push(row.home.clone());
         texts.extend(
             [&row.tested_by, &row.sub_tag, &row.upstream]
@@ -19102,7 +18254,7 @@ fn only_app_adopt_installs_or_clears_an_atlas() {
     let mut in_adopt = 0;
     let mut adopt_clears_the_cache = false;
     for (path, source) in showcase_sources() {
-        if path.ends_with("tests.rs") {
+        if holds_tests(&path) {
             continue;
         }
         // `App::adopt_pair`'s body, from its first brace to the one that closes it.
@@ -19210,8 +18362,7 @@ fn every_role_and_surface_is_demonstrated() {
     }
     // A drop-down's list is laid in `Role::ComboBoxList` only where the theme states
     // `combo_box.list` or `combo_box.item` (`combo_box::list_role`), which the test preset does
-    // not, as no bundled preset but kde-breeze does: the Basic page's drop-down and the theme
-    // settings' under kde-breeze show it.
+    // not and kde-breeze does: the Basic page's drop-down and the theme settings' show it there.
     collect(&open_page_under(
         Page::Basic,
         egui::Theme::Light,
@@ -19496,10 +18647,10 @@ fn the_showcase_hardcodes_no_style_values() {
     );
     let mut findings = Vec::new();
     let mut calls_seen = 0usize;
-    // The tests' own pointer offsets are not style values: `tests.rs` is not scanned.
+    // The tests' own pointer offsets and window sizes are not style values: they are not scanned.
     for (path, source) in showcase_sources()
         .into_iter()
-        .filter(|(path, _)| !path.ends_with("tests.rs"))
+        .filter(|(path, _)| !holds_tests(path))
     {
         calls_seen += SIZE_CALLS
             .iter()
@@ -19649,6 +18800,62 @@ fn a_ms_home_reads_its_value() -> Result<(), String> {
     assert!(
         row.sinks.iter().any(|s| how.contains(&s.path)),
         "the route {how:?} is not the timings.tooltip_show_ms row's"
+    );
+    Ok(())
+}
+
+/// A home with no row of its own is routed by what holds it: a home beside a row's (`also`) by
+/// that row, a field of an entry by the entry's row, any other by its `[[groups]]` entry, a text
+/// style by the group of its size. Without it Widget Info says of each that no row holds it.
+#[test]
+fn a_home_without_a_row_is_routed_by_what_holds_it() -> Result<(), Box<dyn std::error::Error>> {
+    let manifest = Manifest::parse(
+        r#"
+["list.row(NONE).padding.top"]
+also = ["list.row(NONE; variant=Table).padding.top"]
+verdict = "scoped"
+sinks = [{ path = "visuals.table.cell_margin.top", scope = "list" }]
+
+["dialog.header_padding"]
+verdict = "unmappable"
+sub_tag = "widgets-crate"
+upstream = "native-theme-egui-widgets: dialog::Dialog; egui has none"
+
+[[groups]]
+homes = ["badge.label.*"]
+verdict = "unmappable"
+sub_tag = "egui-limited"
+upstream = "egui: a badge"
+
+[[groups]]
+homes = ["tooltip.*"]
+verdict = "unmappable"
+sub_tag = "egui-limited"
+upstream = "native-theme-egui: native_tooltip; egui's Tooltip has none"
+
+[[groups]]
+homes = ["badge.*"]
+verdict = "derived"
+tested_by = "T14(b)"
+"#,
+    )?;
+    let how = |home: &str| crate::info::how_line(&manifest, home, &[Seam::Base]);
+    assert!(
+        how("list.row(NONE; variant=Table).padding.top").contains("visuals.table.cell_margin.top")
+    );
+    assert_eq!(
+        how("dialog.header_padding.top"),
+        "egui: native-theme-egui-widgets dialog::Dialog paints it"
+    );
+    assert_eq!(
+        how("tooltip.dismissal"),
+        "egui: no Style field; native-theme-egui's native_tooltip; egui's Tooltip has none"
+    );
+    assert_eq!(how("badge.label"), "not reachable: egui lacks a badge");
+    assert!(how("badge.panel.fill").starts_with("egui: per call, no Style field; "));
+    assert_eq!(
+        how("card.no_such_home"),
+        "not reachable: no mapping.toml row holds it"
     );
     Ok(())
 }
@@ -20161,6 +19368,13 @@ fn the_model_only_button_homes_name_the_call_that_draws_them() -> Result<(), Str
         ),
         ("toolbar.button(NONE).fill", i::TOOL_REST_FILL),
         ("toolbar.button(NONE).corners", i::TOOL_REST_CORNERS),
+        ("toolbar.button(NONE).padding.top", i::TOOL_OWN_PAD_TOP),
+        ("toolbar.button(NONE).padding.right", i::TOOL_OWN_PAD_LEFT),
+        ("toolbar.button(NONE).padding.bottom", i::TOOL_OWN_PAD_TOP),
+        ("toolbar.button(NONE).padding.left", i::TOOL_OWN_PAD_LEFT),
+        ("toolbar.button(NONE).min_size[0]", i::TOOL_LEAST_SIZE),
+        ("toolbar.button(NONE).min_size[1]", i::TOOL_LEAST_SIZE),
+        ("toolbar.image_button_width", i::TOOL_IMAGE_WIDTH),
         ("toolbar.button(NONE).stroke.color", i::TOOL_REST_EDGE),
         ("toolbar.button(NONE).stroke.width", i::TOOL_REST_EDGE),
         ("toolbar.button(HOVER).stroke.width", i::TOOL_HOVER_WIDTH),
@@ -20887,8 +20101,7 @@ fn the_tab_labels_weight_face_is_registered_by_semibold() -> Result<(), String> 
     Ok(())
 }
 
-/// The Basic page paints the List's frame per call (`pages::basic::list_frame`) and rounds the
-/// rows' fills where they meet it (`inner_corners`), and the widget crate's `table::Table` the
+/// The widget crate's `table::Table`, which its `list::List` is one of, paints the List's and the
 /// table's frame and the corners of the fills that meet it, so their routes name that call, not
 /// the `Role::List` scope's style field `mapping.toml` names for the connector: the
 /// frames' and the rows' radius and width (the frames' fill and line colour are per-call rows of
@@ -20924,14 +20137,7 @@ fn the_list_and_table_frame_routes_name_the_call_that_paints_them() {
             }
             checked += 1;
             let how = crate::info::listed_how(&manifest, &element.id, leaf, &seams);
-            let call = if id.starts_with("basic.table.") {
-                "table::Table"
-            } else if id.ends_with(".frame") {
-                "list_frame"
-            } else {
-                "inner_corners"
-            };
-            if !how.contains(call) || how.contains("visuals.") {
+            if !how.contains("table::Table") || how.contains("visuals.") {
                 wrong.push(format!("{} {leaf}: {how:?}", element.id));
             }
         }
@@ -20944,13 +20150,10 @@ fn the_list_and_table_frame_routes_name_the_call_that_paints_them() {
     );
     // Only the rows' ids name their elements by prefix: an element under the header or a frame
     // is not that element.
-    for (id, call) in [
-        ("basic.table.header.name", "inner_corners"),
-        ("basic.list.frame.edge", "list_frame"),
-    ] {
+    for id in ["basic.table.header.name", "basic.list.frame.edge"] {
         let how = crate::info::listed_how(&manifest, id, "list.container(NONE).corners", &seams);
         assert!(
-            !how.contains(call),
+            !how.contains("table::Table"),
             "{id} takes another element's route: {how:?}"
         );
     }
@@ -21047,13 +20250,13 @@ fn the_basic_table_alone_names_the_table_style() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// A selected list or table row takes its unfocused look per call (a List row in
-/// `pages::basic::RowLook::of`, a table row in the widget crate's `table::Rows::row` and its
-/// label in `table::Look::body`, the highlight and the label queried with `UNFOCUSED_VIEW`), so
+/// A selected list or table row takes its unfocused look per call (in the widget crate's
+/// `table::Rows::row`, its label in `table::Look::body`, the highlight and the label queried
+/// with `UNFOCUSED_VIEW`), so
 /// the routes of its and its label's `colors.selection.unfocused_*` homes name that call and
 /// when it takes them.
 #[test]
-fn the_selected_rows_unfocused_pair_routes_name_row_look() {
+fn the_selected_rows_unfocused_pair_routes_name_the_call_that_takes_it() {
     let manifest =
         Manifest::parse(MANIFEST).unwrap_or_else(|error| panic!("the manifest parses: {error}"));
     let seams = [crate::demo::Seam::Role(
@@ -21076,10 +20279,9 @@ fn the_selected_rows_unfocused_pair_routes_name_row_look() {
             }
             checked += 1;
             let how = crate::info::listed_how(&manifest, id, leaf, &seams);
-            let call = match (id.starts_with("basic.table."), leaf) {
-                (false, _) => "RowLook::of",
-                (true, "colors.selection.unfocused_background") => "table::Rows::row",
-                (true, _) => "table::Look::body",
+            let call = match leaf {
+                "colors.selection.unfocused_background" => "table::Rows::row",
+                _ => "table::Look::body",
             };
             if !how.contains(call) || !how.contains("not focused") {
                 wrong.push(format!("{id} {leaf}: {how:?}"));
@@ -22674,7 +21876,8 @@ fn the_text_pages_link_inside_a_text_is_no_tab_stop() -> Result<(), String> {
 }
 
 /// A theme that states the tab bar's stroke but no `tab.layout`: the rule under the page tabs is
-/// the stroke's bottom side, in the rule's own row, as the theme states it.
+/// the stroke's bottom side, in the last row of the tabs (windows-rows.md W-89), and the page
+/// begins right under it.
 #[test]
 fn a_stated_bar_stroke_with_no_layout_is_the_rule() -> Result<(), String> {
     on_big_stack(stated_bar_stroke_with_no_layout)
@@ -22702,12 +21905,19 @@ fn stated_bar_stroke_with_no_layout() -> Result<(), String> {
         (rule.height() - line.width).abs() < 0.01,
         "the rule as thick as the line: {rule:?}"
     );
+    let bar = place_of(&harness, "chrome.page_tabs");
+    let tab = place_of(&harness, "chrome.page_tabs.buttons");
+    assert!(
+        near(rule.bottom(), bar.bottom()) && near(rule.bottom(), tab.bottom()),
+        "the rule in the last row of {tab:?} in {bar:?}: {rule:?}"
+    );
+    // painted on the pixels the bar's box is rounded to
+    let row = egui::emath::GuiRounding::round_to_pixels(rule, harness.ctx.pixels_per_point());
     let drawn = flat_shapes(&harness).iter().any(|s| {
         matches!(s, egui::Shape::Rect(drawn)
-            if drawn.fill == line.color && rule.expand(1e-3).contains_rect(drawn.rect)
-                && drawn.rect.width() > 0.0)
+            if drawn.fill == line.color && near_rect(drawn.rect, row))
     });
-    assert!(drawn, "the line drawn in {:?} in {rule:?}", line.color);
+    assert!(drawn, "the line drawn in {:?} in {row:?}", line.color);
     Ok(())
 }
 
@@ -22774,11 +21984,30 @@ fn fills_over(
         .collect()
 }
 
+/// Each scroll button's arrow is a chevron, not the arrow of the navigation, and points to where
+/// the button stands, from left to right and from right to left; the desktop's icon themes have
+/// the glyph as `pan-start-symbolic` and `pan-end-symbolic`. Without the code the two are
+/// `NavBack` and `NavForward`.
+#[test]
+fn a_notebooks_scroll_arrows_are_the_chevrons_to_their_ends() {
+    use crate::demo::NotebookEnd::{Back, Forward};
+    use native_theme::icons::{IconRole, IconSet, icon_name};
+    for (end, mirrored, role, name) in [
+        (Back, false, IconRole::ChevronStart, "pan-start-symbolic"),
+        (Forward, false, IconRole::ChevronEnd, "pan-end-symbolic"),
+        (Back, true, IconRole::ChevronEnd, "pan-end-symbolic"),
+        (Forward, true, IconRole::ChevronStart, "pan-start-symbolic"),
+    ] {
+        assert_eq!(end.arrow(mirrored), role, "{end:?} {mirrored}");
+        assert_eq!(icon_name(role, IconSet::Freedesktop), Some(name));
+    }
+}
+
 /// GN-77: at the strip's start the back button is insensitive, its arrow `tab.scroll_arrow
 /// (DISABLED)`'s opacity 0.3, no fill; the forward one, which can move, at `NONE`'s: opacity 1,
 /// no fill at rest; hovered and pressed the fill of `tab.scroll_button(HOVER)` and `(PRESSED)`
 /// over its whole box with its corners; each arrow `tab.scroll_arrow`'s size, centred, the two
-/// arrows two icons (`NavBack`, `NavForward`). And the buttons are no focus stop: Tab never
+/// arrows two icons (`ChevronStart`, `ChevronEnd`). And the buttons are no focus stop: Tab never
 /// lands on them (no row states that GTK's arrows take the focus). The arrows are the
 /// freedesktop set's icons, adwaita's: without `system-icons` no arrow is drawn
 /// (`demo::notebook_button`).
@@ -22805,7 +22034,7 @@ fn notebooks_scroll_buttons_take_each_states_look() -> Result<(), String> {
         (opacity(S::DISABLED) - opacity(S::NONE)).abs() > 0.1,
         "the premise: the insensitive arrow fades"
     );
-    let tint = |state| egui::Color32::WHITE.gamma_multiply(opacity(state));
+    let tint = |state| scroll_arrow_tint(&r, state);
     let icon = |harness: &Harness<'_, App>, place: egui::Rect| {
         let icons = icons_in(harness, place);
         match icons.as_slice() {
@@ -22931,15 +22160,13 @@ fn newly_selected_tab_brought_into_view() -> Result<(), String> {
         laid.left() >= back.right() - 1.0 - 0.25 && laid.right() <= forward.left() + 1.0 + 0.25,
         "between the buttons: {laid:?}"
     );
-    let opacity =
-        native_theme_egui::convert::unit_interval(r.tab.scroll_arrow(S::DISABLED).opacity);
     let (_, tint) = icons_in(&harness, forward)
         .first()
         .copied()
         .ok_or("no forward arrow")?;
     assert_eq!(
         tint,
-        egui::Color32::WHITE.gamma_multiply(opacity),
+        scroll_arrow_tint(&r, S::DISABLED),
         "the forward button at the strip's end: insensitive"
     );
     Ok(())
@@ -23004,8 +22231,22 @@ fn release(harness: &mut Harness<'_, App>, at: egui::Pos2, button: egui::Pointer
     harness.run_steps(SETTLE);
 }
 
-/// Whether the notebook's scroll button at `place` draws its arrow disabled: the tint of
-/// `tab.scroll_arrow(DISABLED)`'s opacity, which differs from `NONE`'s (GN-77).
+/// The tint of a notebook's scroll arrow at `state`: the alpha of `tab.scroll_arrow(<state>)`'s
+/// colour, in which the icon is loaded made opaque, at the part's opacity (adwaita 0.8, and
+/// 0.3 of it disabled, GN-77).
+#[cfg(feature = "system-icons")]
+fn scroll_arrow_tint(
+    r: &native_theme::ResolvedTheme,
+    state: native_theme::WidgetState,
+) -> egui::Color32 {
+    let arrow = r.tab.scroll_arrow(state);
+    let alpha = native_theme_egui::to_color32(arrow.color).a();
+    egui::Color32::from_white_alpha(alpha)
+        .gamma_multiply(native_theme_egui::convert::unit_interval(arrow.opacity))
+}
+
+/// Whether the notebook's scroll button at `place` draws its arrow disabled: in the tint of
+/// `tab.scroll_arrow(DISABLED)`, which differs from `NONE`'s (GN-77).
 #[cfg(feature = "system-icons")]
 fn scroll_arrow_disabled(
     harness: &Harness<'_, App>,
@@ -23013,11 +22254,7 @@ fn scroll_arrow_disabled(
     place: egui::Rect,
 ) -> Result<bool, String> {
     use native_theme::WidgetState as S;
-    let tint = |state| {
-        egui::Color32::WHITE.gamma_multiply(native_theme_egui::convert::unit_interval(
-            r.tab.scroll_arrow(state).opacity,
-        ))
-    };
+    let tint = |state| scroll_arrow_tint(r, state);
     assert_ne!(
         tint(S::DISABLED),
         tint(S::NONE),
@@ -23886,28 +23123,45 @@ fn the_basic_edit_button_takes_the_checked_toolbar_buttons_hovered_and_pressed_l
 
 /// A toolbar button at rest is filled and rounded as `toolbar.button(NONE)` states, on the
 /// Basic page's icon row and in the chrome's toolbar: macos-tahoe light's rest capsule, #ffffff,
-/// a pill, egui's largest radius (os-probe run 45634379188, macOS 26, toolbar states sheet,
+/// round to half its height (os-probe run 45634379188, macOS 26, toolbar states sheet,
 /// `aqua.normal.toolbar_button` `fill`, `*.normal.toolbar_image` `box`;
 /// native-theme/src/presets/macos.rs, `toolbar_button_rest`, `toolbar_button_corners`),
-/// not the Ghost's transparent one; kde-breeze, which states no rest fill, keeps the Ghost.
+/// not the Ghost's transparent one; kde-breeze, which states its rest fill as none
+/// (kde-more.md K268), keeps the Ghost.
 #[test]
 fn a_toolbar_button_at_rest_is_the_stated_capsule() -> Result<(), String> {
     let capsule = |harness: &Harness<'_, App>, id: &str| {
         let Some(place) = harness.state().registry.places().get(id).copied() else {
             return false;
         };
-        harness
-            .output()
-            .shapes
-            .iter()
-            .any(|clipped| match &clipped.shape {
-                egui::Shape::Rect(r) => {
-                    r.fill == egui::Color32::WHITE
-                        && r.corner_radius == egui::CornerRadius::same(u8::MAX)
-                        && place.contains_rect(r.rect)
-                }
-                _ => false,
+        flat_shapes(harness).iter().any(|shape| match shape {
+            egui::Shape::Rect(r) => {
+                let egui::CornerRadius { nw, ne, sw, se } = r.corner_radius;
+                r.fill == egui::Color32::WHITE
+                    && [nw, ne, sw, se]
+                        .iter()
+                        .all(|corner| 2.0 * f32::from(*corner) >= r.rect.height())
+                    && place.contains_rect(r.rect)
+            }
+            // on the continuous curve, in whole pixels, far in from the box's corners
+            egui::Shape::Path(path) => {
+                let drawn = path_outline(path);
+                let corner = drawn.left_top();
+                path.fill == egui::Color32::WHITE
+                    && framed_at(harness, drawn, place)
+                    && (path.points.iter()).all(|at| at.distance(corner) > 0.15 * drawn.height())
+            }
+            _ => false,
+        })
+    };
+    let near = |harness: &Harness<'_, App>, id: &str| -> Vec<_> {
+        let place = harness.state().registry.places().get(id).copied();
+        flat_shapes(harness)
+            .into_iter()
+            .filter(|s| {
+                place.is_some_and(|p| p.expand(2.0).contains_rect(s.visual_bounding_rect()))
             })
+            .collect()
     };
     let ids = ["basic.icons.copy", "chrome.toolbar.command_palette"];
     let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "macos-tahoe");
@@ -23917,7 +23171,8 @@ fn a_toolbar_button_at_rest_is_the_stated_capsule() -> Result<(), String> {
     for id in ids {
         assert!(
             capsule(&harness, id),
-            "macos-tahoe light: {id} at rest is not the white capsule"
+            "macos-tahoe light: {id} at rest is not the white capsule, but {:?}",
+            near(&harness, id)
         );
         assert!(
             every_record_notes(&harness, id, &[crate::demo::TOOL_REST_NOTE.0]),
@@ -23931,7 +23186,7 @@ fn a_toolbar_button_at_rest_is_the_stated_capsule() -> Result<(), String> {
     for id in ids {
         assert!(
             !capsule(&harness, id),
-            "kde-breeze light: {id} at rest is filled, though the theme states no rest fill"
+            "kde-breeze light: {id} at rest is filled, though the theme states none there"
         );
         assert!(
             every_record_notes(&harness, id, &[crate::demo::GHOST_NOTE.0]),
@@ -24356,7 +23611,8 @@ fn the_disabled_tool_button_takes_the_stated_disabled_look() -> Result<(), Strin
         let mut fills = Vec::new();
         let mut textures = Vec::new();
         for clipped in &harness.output().shapes {
-            if let egui::Shape::Rect(r) = &clipped.shape
+            // the frame on the continuous curve is a path
+            if let Some((r, _)) = as_rect_shape(&clipped.shape)
                 && place.expand(1.0).contains_rect(r.rect)
             {
                 match &r.brush {
@@ -24463,14 +23719,15 @@ fn the_disabled_tool_button_takes_the_stated_disabled_look() -> Result<(), Strin
 /// label (the lib's `a_disabled_tool_button_is_lettered_in_the_disabled_label`), and its icon,
 /// loaded in the scope's text colour, is painted from the texture Save's icon loaded in that
 /// colour takes (a cache hit of the same key in the same context, so an icon loaded in any other
-/// colour fails), not the label at rest. Where the theme states its greys (kde-breeze, light and
+/// colour fails), not the label at rest: windows-11 states the icon's own colour, the label's
+/// (windows.md E140). Where the theme states its greys (kde-breeze, light and
 /// dark), the texture is the greyed icon of the label at rest, drawn at half its strength: the
 /// enabled window text's grey, 37 and 252 (kde-more.md K224), not that of an icon in a tool bar.
 #[cfg(feature = "material-icons")]
 #[test]
 fn the_disabled_tool_button_takes_the_stated_disabled_label() -> Result<(), String> {
     use native_theme::icons::IconRole;
-    use native_theme::{IconStated, TextStated, WidgetState};
+    use native_theme::{IconRenderingMode, IconStated, TextStated, WidgetState};
     use native_theme_egui::icons::{IconKey, custom_icon_to_gray_image, custom_icon_to_image};
     use native_theme_egui::to_color32;
     const ID: &str = "basic.icons.save";
@@ -24499,8 +23756,13 @@ fn the_disabled_tool_button_takes_the_stated_disabled_label() -> Result<(), Stri
             ));
         }
         let icon = r.toolbar.button_icon(WidgetState::DISABLED);
-        let own = icon.from_state.contains(IconStated::COLOR);
-        assert_eq!(own, preset == "kde-breeze", "{preset}'s disabled icon");
+        let stated = icon.from_state.contains(IconStated::COLOR);
+        assert_eq!(stated, preset != "material-3", "{preset}'s disabled icon");
+        let own = stated && icon.rendering_mode == IconRenderingMode::Grayscale;
+        assert_eq!(own, preset == "kde-breeze", "{preset}'s greyed icon");
+        if stated && !own {
+            assert_eq!(icon.color, label.color, "{preset}: one colour for both");
+        }
         let rest = r.toolbar.button_label(WidgetState::NONE).color;
         // kde-breeze's are its greys, drawn at half their strength (K224).
         let (want, tint) = if own {
@@ -24595,6 +23857,44 @@ fn the_disabled_tool_button_takes_the_stated_disabled_label() -> Result<(), Stri
             "{preset}: Save's icon is not loaded in {want:?} \
              (at rest {at_rest:?}, size {size}, painted {painted_size:?})"
         );
+    }
+    Ok(())
+}
+
+/// The Basic page's Save, a disabled tool button, under adwaita: its icon is loaded in
+/// `toolbar.button_icon(DISABLED).color`, the window's text at 30 %, and painted in white, with
+/// no fade by `colors.disabled_opacity`, half, over the colour that is the disabled one already.
+#[cfg(feature = "material-icons")]
+#[test]
+fn a_disabled_tool_icon_in_a_colour_of_its_own_is_dimmed_once() -> Result<(), String> {
+    use native_theme::{IconStated, WidgetState};
+    for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+        let mut harness = open_page_under(Page::Basic, scheme, "adwaita");
+        harness.state_mut().settings.icon = IconSetChoice::Material;
+        harness.run_steps(SETTLE);
+        harness.remove_cursor();
+        harness.run_steps(3);
+        let r = harness
+            .state()
+            .atlas
+            .shown(&harness.ctx)
+            .ok_or("no theme installed")?;
+        assert!(r.colors.disabled_opacity < 1.0, "the premise");
+        let icon = r.toolbar.button_icon(WidgetState::DISABLED);
+        assert!(icon.from_state.contains(IconStated::COLOR), "the premise");
+        let place = place_of(&harness, "basic.icons.save");
+        let painted: Vec<_> = harness
+            .output()
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(r) if place.expand(1.0).contains_rect(r.rect) => {
+                    r.brush.as_ref().map(|_| r.fill)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(painted, [egui::Color32::WHITE], "{scheme:?}");
     }
     Ok(())
 }
@@ -24834,8 +24134,12 @@ fn disabled_os_icon_in_the_label() -> Result<(), String> {
         Some(want),
         "the patched theme's"
     );
-    let key = key.tint(want);
-    let (texture, _, side) = painted(&harness)?;
+    // Coloured in the opaque colour, whose alpha is the picture's tint, laid once.
+    let [red, green, blue, alpha] = want.to_srgba_unmultiplied();
+    let key = key.tint(egui::Color32::from_rgb(red, green, blue));
+    let (texture, tint, side) = painted(&harness)?;
+    assert!(alpha < u8::MAX, "the premise: a translucent colour");
+    assert_eq!(tint, egui::Color32::from_white_alpha(alpha));
     let texture_of = |source| texture_of(&harness.ctx, source, side);
     let in_label = custom_icon_to_image_source(&harness.ctx, &role, &key)
         .ok_or("the fixture has no Save icon")?;
@@ -24848,10 +24152,9 @@ fn disabled_os_icon_in_the_label() -> Result<(), String> {
             "the stylesheet's currentColor is filled in: {text}"
         ));
     }
-    let [red, green, blue, alpha] = want.to_srgba_unmultiplied();
     let coloured = native_theme::icons::colorize_monochrome_svg(
         bytes,
-        native_theme::Color::from_srgb8(red, green, blue, alpha),
+        native_theme::Color::from_srgb8(red, green, blue, u8::MAX),
     );
     let hex = format!("#{red:02x}{green:02x}{blue:02x}");
     let coloured_text = String::from_utf8_lossy(&coloured);
@@ -24884,27 +24187,31 @@ fn disabled_os_icon_in_the_label() -> Result<(), String> {
 /// states it, else `layout.widget_gap`, which the connector's base style carries, and so no
 /// gap of the showcase's own is needed (the 0.7.2 `demo::toolbar_gap`). Copy's label, in place
 /// of an icon the chosen set lacks, sits each stated side of `button.body(NONE).padding` in from
-/// the frame's edge as egui draws that padding ([`egui_button_inset`]): under macos-monterey and
-/// macos-tahoe, whose toolbar buttons keep a half-point border at rest, half a point short of it,
+/// the frame's edge as egui draws that padding ([`egui_button_inset`]), or in the middle of
+/// `toolbar.button(NONE).min_size[1]` where that is higher (macos-monterey's 22): under
+/// macos-monterey with a half-point border patched, half a point short of it,
 /// egui's own whole-point margin, not a padding the showcase reads wrongly; under adwaita, which
 /// draws a toolbar's button of a label alone as a push button
 /// (`toolbar.text_button_as_push_button`), not a tool button's padding. Under kde-breeze,
 /// which states `toolbar.button(HOVER)`'s outline, a hovered Copy is lined in it.
 #[test]
 fn the_basic_icon_buttons_are_the_toolbars_gap_apart_and_outlined_on_hover() -> Result<(), String> {
-    use native_theme::{Preset, WidgetState};
+    use native_theme::{ButtonRule, Color, PartPatch, Preset, Stroke, ThemePatch, WidgetState};
     use native_theme_egui::{state_stroke_color_of, stroke_width_of};
     let mut rounded_away = false;
-    for preset in Preset::ALL.iter().map(|p| p.as_str()) {
-        let mut harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
+    let presets = Preset::ALL.iter().map(|p| (p.as_str(), false));
+    for (preset, half_lined) in presets.chain([("macos-monterey", true)]) {
+        let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, preset, |_| {
+            let line = Stroke::uniform(0.5, Color::new(0.0, 0.0, 0.0, 1.0));
+            let lined = ButtonRule::new().body(PartPatch::new().stroke(line));
+            Some(if half_lined {
+                ThemePatch::new().button(lined)
+            } else {
+                ThemePatch::new()
+            })
+        })?;
         harness.state_mut().settings.icon = IconSetChoice::Freedesktop("no-such-icon-theme".into());
         harness.run_steps(SETTLE);
-        let r = harness
-            .state()
-            .atlas
-            .resolved(egui::Theme::Light)
-            .cloned()
-            .ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?;
         let gap =
             r.toolbar.item_gap.or(r.layout.widget_gap).ok_or_else(|| {
                 format!("{preset} states neither toolbar.item_gap nor widget_gap")
@@ -24964,42 +24271,46 @@ fn the_basic_icon_buttons_are_the_toolbars_gap_apart_and_outlined_on_hover() -> 
             pad = egui::vec2(left.unwrap_or(pad.x), top.unwrap_or(pad.y));
         }
         let shapes = &harness.output().shapes;
-        let frame = shapes
-            .iter()
-            .find_map(|clipped| match &clipped.shape {
-                egui::Shape::Rect(s) if near_rect(s.rect, copy) => Some(s.stroke),
-                _ => None,
-            })
-            .ok_or_else(|| {
-                format!("{preset}: Copy's frame is not painted on its place {copy:?}")
-            })?;
+        let frame = frame_line(&harness, copy).ok_or_else(|| {
+            let near: Vec<_> = flat_shapes(&harness)
+                .iter()
+                .filter_map(as_rect_shape)
+                .filter(|(s, _)| copy.expand(8.0).contains_rect(s.rect))
+                .map(|(s, _)| (s.rect, s.fill))
+                .collect();
+            format!("{preset}: Copy's frame is not painted on its place {copy:?}, but {near:?}")
+        })?;
         let frame = stated_width(frame, &toolbar, harness.ctx.pixels_per_point());
-        let label = shapes
+        let (label, text_height) = shapes
             .iter()
             .find_map(|clipped| match &clipped.shape {
                 egui::Shape::Text(s) if s.galley.job.text == "Copy" && copy.contains(s.pos) => {
-                    Some(s.pos)
+                    Some((s.pos, s.galley.size().y))
                 }
                 _ => None,
             })
             .ok_or_else(|| format!("{preset}: Copy's label is not painted in its place"))?;
+        // a button whose label and padding are lower than `toolbar.button(NONE).min_size[1]` is
+        // that high, its label in the middle
+        let centred = part.min_size[1].map(|least| 0.5 * (least - text_height));
         // a label alone is a push button's where the theme draws it so, not padded as a tool
         // button's (`demo::text_tool_pushed`; `the_basic_tool_buttons_are_one_size`)
         let insets = if r.toolbar.text_button_as_push_button == Some(true) {
             Vec::new()
         } else {
             vec![
-                ("left", pad.x, label.x - copy.left()),
-                ("top", pad.y, label.y - copy.top()),
+                ("left", pad.x, None, label.x - copy.left()),
+                ("top", pad.y, centred, label.y - copy.top()),
             ]
         };
-        for (side, padding, inset) in insets {
+        for (side, padding, centred, inset) in insets {
             let drawn = egui_button_inset(padding, frame);
-            rounded_away |= !near(drawn, padding);
+            rounded_away |= half_lined && !near(drawn, padding);
             assert!(
-                near(inset, drawn),
+                near(inset, centred.into_iter().fold(drawn, f32::max)),
                 "{preset}: Copy's label sits {inset} in from its {side} edge, egui draws a \
-                 padding of {padding} inside a {frame} pt frame {drawn} in"
+                 padding of {padding} inside a {frame} pt frame {drawn} in, and the middle of \
+                 its least height is {centred:?} in"
             );
         }
         let hovered = r.toolbar.button(WidgetState::HOVER);
@@ -25025,8 +24336,8 @@ fn the_basic_icon_buttons_are_the_toolbars_gap_apart_and_outlined_on_hover() -> 
     }
     assert!(
         rounded_away,
-        "no preset's icon button has a border egui's whole-point margin rounds away from its \
-         padding (macos-monterey's half point), so the inset's rule is not shown"
+        "no icon button has a border egui's whole-point margin rounds away from its padding \
+         (the patched half point), so the inset's rule is not shown"
     );
     Ok(())
 }
@@ -25041,16 +24352,6 @@ fn the_basic_icon_buttons_are_the_toolbars_gap_apart_and_outlined_on_hover() -> 
 #[test]
 fn the_basic_tool_buttons_are_one_size() -> Result<(), String> {
     use native_theme::Preset;
-    let line = |harness: &Harness<'static, App>, rect: egui::Rect| {
-        harness
-            .output()
-            .shapes
-            .iter()
-            .find_map(|clipped| match &clipped.shape {
-                egui::Shape::Rect(s) if near_rect(s.rect, rect) => Some(s.stroke),
-                _ => None,
-            })
-    };
     let mut misses = Vec::new();
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         for preset in Preset::ALL.iter().map(|p| p.as_str()) {
@@ -25069,10 +24370,10 @@ fn the_basic_tool_buttons_are_one_size() -> Result<(), String> {
                 let [copy, paste, delete, edit, save] = rects;
                 let mut want = copy.height();
                 if on {
-                    let (Some(off), Some(lit)) = (line(&harness, copy), line(&harness, edit))
-                    else {
+                    let lines = [copy, edit].map(|rect| frame_line(&harness, rect));
+                    let [Some(off), Some(lit)] = lines else {
                         misses.push(format!(
-                            "{preset} {theme:?}: a resting frame is not painted"
+                            "{preset} {theme:?}: a resting frame is not painted: {lines:?}"
                         ));
                         continue;
                     };
@@ -25322,8 +24623,7 @@ fn the_messages_icon_keeps_its_shape_in_its_square() -> Result<(), String> {
     if !near(square.height(), side) {
         misses.push(format!("a square icon drawn {square:?}"));
     }
-    // from the message's corner: the chrome's toolbar above it takes its icons' own shape (the
-    // todo's [error 0.8.4] entry), so a wide one moves the message up
+    // from the message's corner: what stands above it is no part of this
     let from = |rect: egui::Rect, frame: egui::Rect| rect.translate(-frame.min.to_vec2());
     for wide in [true, false] {
         let (got_frame, got_text, picture) = shown(Some(wide))?;
@@ -25666,15 +24966,14 @@ fn a_disabled_strip_and_list_take_the_disabled_parts() -> Result<(), String> {
         found.map(|w| w.rect).ok_or(format!("no {kind}"))
     };
     let filled = |within: egui::Rect| -> Vec<egui::Color32> {
-        let mut fills = Vec::new();
-        for clipped in &shapes {
-            if let egui::Shape::Rect(s) = &clipped.shape
-                && within.expand(0.5).contains_rect(s.rect)
-            {
-                fills.push(s.fill);
-            }
-        }
-        fills
+        // the widgets crate's list sets a row's fills as one shape, a highlight of a fill and a
+        // line as one in it; on Breeze's own path it is a path, not a rectangle
+        flattened(&shapes)
+            .iter()
+            .filter_map(as_rect_shape)
+            .filter(|(part, _)| within.expand(0.5).contains_rect(part.rect))
+            .map(|(part, _)| part.fill)
+            .collect()
     };
     let lettered = |within: egui::Rect, text: &str| {
         shapes.iter().find_map(|clipped| match &clipped.shape {
@@ -25838,9 +25137,10 @@ fn disabled_parts_light_up() -> Result<(), String> {
     Ok(())
 }
 
-/// Where a theme's tabs stand apart (both macOS presets, 8 px), an unselected page tab between two
-/// others keeps both its upper corners, as the theme states them; joined, as kde-breeze's and
-/// windows-11's, it has neither: over every preset that fills an unselected tab, light and dark.
+/// Where a theme's tabs stand apart (material-3 and ios-13, which state no gap, by egui's own
+/// spacing), an unselected page tab between two others keeps both its upper corners, as the
+/// theme states them; joined, as kde-breeze's and windows-11's and the macOS presets'
+/// (macos.md 82), it has neither: over every preset that fills an unselected tab, light and dark.
 #[test]
 fn a_tab_with_a_gap_beside_it_keeps_its_corners() -> Result<(), String> {
     use native_theme::WidgetState;
@@ -25893,7 +25193,7 @@ fn a_tab_with_a_gap_beside_it_keeps_its_corners() -> Result<(), String> {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    for preset in ["macos-tahoe", "macos-monterey"] {
+    for preset in ["material-3", "ios-13"] {
         assert!(apart.contains(&preset), "the case: {apart:?}");
     }
     Ok(())
@@ -26276,13 +25576,25 @@ fn the_data_pages_check_list_and_captions_are_true_under_every_theme() -> Result
 fn a_lists_selected_row_is_unfocused_only_where_the_focus_is_known_elsewhere() -> Result<(), String>
 {
     use crate::pages::basic::list_query;
-    use native_theme::{ListVariant, WidgetState as S};
+    use native_theme::{Color, ListRule, ListVariant, Paint, PartPatch, ThemePatch};
+    use native_theme::{Preset, WidgetState as S};
     let (mut wrong, mut told_apart) = (Vec::new(), 0);
-    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+    let presets = Preset::ALL.iter().map(|p| (p.as_str(), false));
+    // and material-3, which states no `list.interaction`, with the row of a view without the
+    // focus in a fill of its own, as no preset without an interaction states it
+    for (preset, patched) in presets.chain([(TEST_PRESET, true)]) {
         for theme in [egui::Theme::Light, egui::Theme::Dark] {
-            let mut harness = open_page_under(Page::Basic, theme, preset);
-            let r = harness.state().atlas.resolved(theme).cloned();
-            let r = r.ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?;
+            let (mut harness, r) = open_patched(Page::Basic, theme, preset, |_| {
+                let magenta = Paint::Solid(Color::new(1.0, 0.0, 1.0, 1.0));
+                let rule = ListRule::new()
+                    .states(S::SELECTED | S::UNFOCUSED_VIEW)
+                    .highlight(PartPatch::new().fill(magenta));
+                Some(if patched {
+                    ThemePatch::new().list(rule)
+                } else {
+                    ThemePatch::new()
+                })
+            })?;
             let selected = harness.state().demo_state.basic_list.ok_or("no row")?;
             let row = format!("basic.list.row_{}", selected + 1);
             let asked = |view: S| {
@@ -27443,7 +26755,7 @@ fn a_containers_widget_scrolled_to_ends_above_the_status_bar() -> Result<(), Str
 #[test]
 fn a_nested_scroll_areas_widget_scrolled_to_ends_above_the_status_bar() -> Result<(), String> {
     for (page, kinds, out_of_view) in [
-        (Page::Basic, &["List row"][..], true),
+        (Page::Basic, &["list item"][..], true),
         (
             Page::Data,
             &[
@@ -27550,10 +26862,25 @@ fn scrolled_to_above_the_status_bar(
                 }
             }
         }
+        let what = harness
+            .query_all(By::new().predicate(move |n| n.locate().0 == id))
+            .next()
+            .map(|n| {
+                format!(
+                    "{:?} {:?}",
+                    n.accesskit_node().role(),
+                    n.accesskit_node().label()
+                )
+            })
+            .unwrap_or_default();
         let Some((before, after)) = scroll_to(&mut harness, id) else {
             continue;
         };
-        let rect = after.ok_or_else(|| format!("node {id:?} is gone after its scroll"))?;
+        let rect = after.ok_or_else(|| {
+            format!(
+                "node {id:?} ({what}, {kind:?}), at {before:?} before, is gone after its scroll"
+            )
+        })?;
         nested += usize::from(inner);
         let out = |r: egui::Rect| r.top() < top - 0.5 || r.bottom() > status.top() + 0.5;
         hidden += usize::from(inner && out(before));
@@ -27625,12 +26952,11 @@ fn the_page_tabs_hide_no_tab_behind_the_page_menu() -> Result<(), String> {
 /// preset leaving the Table variant's `list.highlight(SELECTED).stroke` unstated, the selected
 /// row has no outline, as egui_extras' own selected row has none (egui_extras-0.38.0
 /// `src/layout.rs`, `StripLayout::add`, a fill alone), whatever the List scope's resting widget
-/// line, which egui's own selectable list row would draw; and the "Table" record names no
-/// outline of egui's own row (`pages::basic::OWN_ROW`). At least one such preset has a visible
+/// line, which egui's own selectable list row would draw. At least one such preset has a visible
 /// resting line, so the test sees the table not take it.
 #[test]
 fn the_basic_tables_selected_row_has_no_outline_where_none_is_stated() -> Result<(), String> {
-    use crate::pages::basic::{OWN_ROW, TABLE_SELECTED};
+    use crate::pages::basic::TABLE_SELECTED;
     use native_theme::{ListKind, ListQuery, ListVariant, PartStated, Preset, WidgetState};
     let mut own_stroke = false;
     for preset in Preset::ALL.iter().map(|p| p.as_str()) {
@@ -27649,16 +26975,6 @@ fn the_basic_tables_selected_row_has_no_outline_where_none_is_stated() -> Result
         if lit.from_state.contains(PartStated::STROKE) {
             continue;
         }
-        let notes: Vec<String> = harness
-            .state()
-            .registry
-            .records()
-            .iter()
-            .filter(|r| r.info.kind == "Table")
-            .flat_map(|r| r.info.not_themeable.iter())
-            .filter(|(what, _)| *what == OWN_ROW)
-            .map(|(_, note)| note.clone())
-            .collect();
         let row = place_of(&harness, &format!("basic.table.row_{}", TABLE_SELECTED + 1));
         let lines: Vec<egui::Stroke> = flat_shapes(&harness)
             .into_iter()
@@ -27677,10 +26993,6 @@ fn the_basic_tables_selected_row_has_no_outline_where_none_is_stated() -> Result
             lines,
             Vec::new(),
             "{preset}: the selected table row's outline, egui_extras' own, none"
-        );
-        assert!(
-            notes.is_empty(),
-            "{preset}: the Table record names egui's own row: {notes:?}"
         );
         let own = scope_widgets(&harness, native_theme_egui::Role::List)?
             .inactive
@@ -28218,7 +27530,7 @@ fn tables_say_where_a_header_is_taller_than_its_padding() -> Result<(), String> 
 
 /// No bundled preset, light or dark, in an active or an inactive window, states a fill the
 /// showcase's own drawing sites read (`demo::drawn_fill`, `demo::drawn_state_fill`) in a form
-/// egui cannot paint, layers that are all gradients: where one did, the site would draw egui's
+/// egui cannot paint, as a radial gradient: where one did, the site would draw egui's
 /// own with only the Theme tab's note naming the home (`demo::drawn_fills_unmapped`, which
 /// holds the list of the parts the sites read).
 #[test]
@@ -28241,18 +27553,13 @@ fn no_bundled_preset_leaves_a_drawn_fill_unmapped() {
     assert!(unmapped.is_empty(), "{unmapped:#?}");
 }
 
-/// The side-panel toggle's checked fill, `button.body(CHECKED; variant=Flat).fill`
-/// (`chrome::toggle_checked`), stated as layers that are all gradients for the flat button
-/// alone, is a drawn fill `demo::drawn_fills_unmapped` reports at its home, and so are the
-/// hovered and pressed checked fills the rule answers too, which the widgets crate's button draws.
-#[test]
-fn the_toggles_checked_flat_fill_is_a_drawn_fill() -> Result<(), String> {
-    use native_theme::{
-        ButtonRule, ButtonVariant, Color, GradientStop, Paint, PaintLayer, PartPatch, Preset,
-        Theme, ThemeContext, ThemePatch, WidgetState,
-    };
-    let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
-        angle_deg: 90.0,
+/// A fill with no colour egui can paint, one radial gradient: a linear one the connector draws
+/// (`native_theme_egui::part_box`), and `fill_of` gives its colour halfway.
+fn unpaintable_fill() -> native_theme::Paint {
+    use native_theme::{Color, GradientStop, Paint, PaintLayer};
+    Paint::layers(vec![PaintLayer::RadialGradient {
+        center: [0.5, 0.5],
+        radius: 0.5,
         stops: std::sync::Arc::from(vec![
             GradientStop {
                 offset: 0.0,
@@ -28264,12 +27571,23 @@ fn the_toggles_checked_flat_fill_is_a_drawn_fill() -> Result<(), String> {
             },
         ]),
         blend: Default::default(),
-    }]);
+    }])
+}
+
+/// The side-panel toggle's checked fill, `button.body(CHECKED; variant=Flat).fill`
+/// (`chrome::toggle_checked`), stated as a radial gradient for the flat button
+/// alone, is a drawn fill `demo::drawn_fills_unmapped` reports at its home, and so are the
+/// hovered and pressed checked fills the rule answers too, which the widgets crate's button draws.
+#[test]
+fn the_toggles_checked_flat_fill_is_a_drawn_fill() -> Result<(), String> {
+    use native_theme::{
+        ButtonRule, ButtonVariant, PartPatch, Preset, Theme, ThemeContext, ThemePatch, WidgetState,
+    };
     let patch = ThemePatch::new().button(
         ButtonRule::new()
             .variant(ButtonVariant::Flat)
             .states(WidgetState::CHECKED)
-            .body(PartPatch::new().fill(gradient)),
+            .body(PartPatch::new().fill(unpaintable_fill())),
     );
     let r = Theme::preset(Preset::KdeBreeze)
         .with_patch(patch)
@@ -28287,7 +27605,7 @@ fn the_toggles_checked_flat_fill_is_a_drawn_fill() -> Result<(), String> {
     Ok(())
 }
 
-/// A fill the theme states as layers that are all gradients, at a home a showcase drawing site
+/// A fill the theme states as a radial gradient, at a home a showcase drawing site
 /// reads (`tab.indicator(SELECTED).fill`, the selected tab's line), at one a companion
 /// widget reads (`switch.track(CHECKED).fill`, the switch), and at one both read
 /// (`toolbar.button(CHECKED).fill`, the tool button that is on, which `demo::DRAWN_FILLS` and the
@@ -28301,10 +27619,7 @@ fn the_theme_tab_lists_an_all_gradient_fill_at_its_home() -> Result<(), String> 
 
 /// [`the_theme_tab_lists_an_all_gradient_fill_at_its_home`]'s body.
 fn theme_tab_lists_an_all_gradient_fill_at_its_home() -> Result<(), String> {
-    use native_theme::{
-        Color, GradientStop, Paint, PaintLayer, PartPatch, SwitchRule, TabRule, ThemePatch,
-        ToolbarRule, WidgetState,
-    };
+    use native_theme::{PartPatch, SwitchRule, TabRule, ThemePatch, ToolbarRule, WidgetState};
     let homes = [
         "tab.indicator(SELECTED).fill",
         "switch.track(CHECKED).fill",
@@ -28325,21 +27640,7 @@ fn theme_tab_lists_an_all_gradient_fill_at_its_home() -> Result<(), String> {
     for home in homes {
         assert_eq!(noted(&stock, home), 0, "kde-breeze notes {home}");
     }
-    let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
-        angle_deg: 90.0,
-        stops: std::sync::Arc::from(vec![
-            GradientStop {
-                offset: 0.0,
-                color: Color::new(0.1, 0.2, 0.9, 1.0),
-            },
-            GradientStop {
-                offset: 1.0,
-                color: Color::TRANSPARENT,
-            },
-        ]),
-        blend: Default::default(),
-    }]);
-    let fill = PartPatch::new().fill(gradient);
+    let fill = PartPatch::new().fill(unpaintable_fill());
     let patch = |_: &native_theme::ResolvedTheme| {
         Some(
             ThemePatch::new()
@@ -28425,6 +27726,77 @@ fn held_at(
     Ok(harness)
 }
 
+/// The fill and the lines, top, right, bottom and left, of the first box painted at `rect` whose
+/// sides' lines differ: the connector draws it as its fill and a mesh of its lines in place of
+/// egui's rectangle (`native_theme_egui::part_box`). Each line is read where it crosses the
+/// middle of its side, [`egui::Stroke::NONE`] on a side without one; a box with no line on one of
+/// its sides is not found.
+fn sided_at(
+    harness: &Harness<'_, App>,
+    rect: egui::Rect,
+) -> Option<(egui::Color32, [egui::Stroke; 4])> {
+    // the lines' soft edge, a device pixel wide, lies half outside the box
+    let soft = 0.5 / harness.ctx.pixels_per_point();
+    harness.output().shapes.iter().find_map(|clipped| {
+        let egui::Shape::Vec(parts) = &clipped.shape else {
+            return None;
+        };
+        let [filled @ .., egui::Shape::Mesh(lines)] = parts.as_slice() else {
+            return None;
+        };
+        let outer = lines.calc_bounds();
+        let drawn = outer.shrink(soft);
+        if !rect.expand(1.0).contains_rect(drawn) || !drawn.contains_rect(rect.shrink(1.0)) {
+            return None;
+        }
+        let fill = filled.iter().find_map(|part| match part {
+            egui::Shape::Path(path) => Some(path.fill),
+            _ => None,
+        });
+        // the stretches of the edge, each two rows of four places across the line
+        let line = |middle: egui::Pos2| {
+            lines
+                .vertices
+                .as_chunks::<8>()
+                .0
+                .iter()
+                .find(|stretch| {
+                    egui::Rect::from_two_pos(stretch[0].pos, stretch[4].pos)
+                        .expand(0.01)
+                        .contains(middle)
+                })
+                .map_or(egui::Stroke::NONE, |stretch| {
+                    // to egui's grid, as an arc's end is its side's to f32's last bits
+                    let width = stretch[0].pos.distance(stretch[2].pos);
+                    let width = egui::emath::GuiRounding::round_ui(width);
+                    egui::Stroke::new(width, stretch[1].color)
+                })
+        };
+        let middles = [
+            outer.center_top(),
+            outer.right_center(),
+            outer.center_bottom(),
+            outer.left_center(),
+        ];
+        Some((fill.unwrap_or_default(), middles.map(line)))
+    })
+}
+
+/// The lines of `part`'s sides as [`sided_at`] reads them.
+fn sides_of(part: &native_theme::PartStyle) -> [egui::Stroke; 4] {
+    native_theme_egui::edge_strokes_of(part).map(Option::unwrap_or_default)
+}
+
+/// A stroke 1 px wide on every side in no colour egui can draw ([`unpaintable_fill`]).
+fn undrawable_stroke() -> native_theme::Stroke {
+    let side = || native_theme::StrokeSide {
+        width: 1.0,
+        paint: unpaintable_fill(),
+    };
+    let inside = native_theme::StrokeAlign::Inside;
+    native_theme::Stroke::sides(side(), side(), side(), side(), inside)
+}
+
 /// The rect the element `id` records.
 fn element_rect(harness: &Harness<'_, App>, id: &str) -> Result<egui::Rect, String> {
     harness
@@ -28441,34 +27813,6 @@ fn element_rect(harness: &Harness<'_, App>, id: &str) -> Result<egui::Rect, Stri
 /// within a few points of it: a button's frame, whose edge a pen of another width than the
 /// scope's moves (`egui-0.37.0/src/containers/frame.rs`,
 /// `apply_stroke_and_expansion_without_layout_shift`).
-/// Whether the shape right after the frame at `rect` ([`frames_at`]) is a mesh of device pixels
-/// in `colour` at shares of its alpha: the frame's thin line as the install plugin lays it
-/// (`pixels::thin_strokes`).
-fn thin_line_after(harness: &Harness<'_, App>, rect: egui::Rect, colour: egui::Color32) -> bool {
-    let shapes = &harness.output().shapes;
-    // the frame's fill along its line's outer edge, the line made transparent at its width
-    // (`pixels::rect_fill`)
-    let at = shapes.iter().position(|clipped| {
-        as_rect_shape(&clipped.shape).is_some_and(|(shape, _)| {
-            rect.expand(4.0).contains_rect(shape.rect)
-                && shape.rect.contains_rect(rect.shrink(4.0))
-                && shape.stroke.color == egui::Color32::TRANSPARENT
-                && shape.stroke.width > 0.0
-        })
-    });
-    let Some(egui::Shape::Mesh(mesh)) = at
-        .and_then(|at| shapes.get(at.saturating_add(1)))
-        .map(|clipped| &clipped.shape)
-    else {
-        return false;
-    };
-    !mesh.vertices.is_empty()
-        && mesh
-            .vertices
-            .iter()
-            .all(|v| (1..=u8::MAX).any(|c| colour.gamma_multiply(f32::from(c) / 255.0) == v.color))
-}
-
 fn frames_at(harness: &Harness<'_, App>, rect: egui::Rect) -> Vec<(egui::Color32, egui::Stroke)> {
     harness
         .output()
@@ -28487,17 +27831,34 @@ fn frames_at(harness: &Harness<'_, App>, rect: egui::Rect) -> Vec<(egui::Color32
 }
 
 /// Under windows-11 light, which states the primary button's outline at rest
-/// (`button.body(NONE; variant=Primary).stroke`, `#ffffff14` laid inside), no rule for its
-/// hovered state and none pressed (`button.body(PRESSED; variant=Primary).stroke` stated as
-/// none), the primary button is outlined at rest in that pen composited over its fill, as egui
-/// ends the fill at the stroke's inner edge, hovered in the button scope's own hovered entry,
-/// egui's treatment of that state, never the resting pen (0.8.0 spec §10, rule 0), and pressed in
-/// no pen.
+/// (`button.body(NONE; variant=Primary).stroke`, AccentButtonBorderBrush: three sides in
+/// `#ffffff14`, the bottom in `#00000066`) and none pressed (`button.body(PRESSED;
+/// variant=Primary).stroke` stated as none), its hovered outline patched to one egui cannot draw,
+/// which every preset states otherwise, the primary button is outlined at rest in those lines
+/// over its fill, hovered in the button scope's own hovered entry, egui's treatment of that
+/// state, never the resting pen (0.8.0 spec §10, rules 0 and 0a), and pressed in no pen.
 #[test]
-fn the_primary_buttons_unstated_hover_keeps_the_scopes_outline() -> Result<(), String> {
-    use native_theme::{ButtonQuery, PartStated, Stroke, WidgetState};
+fn the_primary_buttons_undrawable_hover_keeps_the_scopes_outline() -> Result<(), String> {
+    on_big_stack(primary_buttons_undrawable_hover)
+}
+
+/// [`the_primary_buttons_undrawable_hover_keeps_the_scopes_outline`]'s body.
+fn primary_buttons_undrawable_hover() -> Result<(), String> {
+    use native_theme::{
+        ButtonQuery, ButtonRule, ButtonVariant, Color, PartPatch, PartStated, Stroke, ThemePatch,
+        WidgetState,
+    };
     const ID: &str = "basic.buttons.primary";
-    let mut probe = open_page_under(Page::Basic, egui::Theme::Light, "windows-11");
+    let patch = ThemePatch::new().button(
+        ButtonRule::new()
+            .variant(ButtonVariant::Primary)
+            .states(WidgetState::HOVER)
+            .not_states(WidgetState::PRESSED)
+            .body(PartPatch::new().stroke(undrawable_stroke())),
+    );
+    let (mut probe, _) = open_patched(Page::Basic, egui::Theme::Light, "windows-11", |_| {
+        Some(patch.clone())
+    })?;
     probe.run_steps(SETTLE);
     let rect = element_rect(&probe, ID)?;
     let widgets = scope_widgets(&probe, native_theme_egui::Role::Button)?;
@@ -28507,11 +27868,10 @@ fn the_primary_buttons_unstated_hover_keeps_the_scopes_outline() -> Result<(), S
         .resolved(egui::Theme::Light)
         .ok_or("windows-11: no 0.8.0 theme installed")?;
     let at = |state| r.button.body(ButtonQuery::primary().with_state(state));
-    assert!(
-        !at(WidgetState::HOVER)
-            .from_state
-            .contains(PartStated::STROKE),
-        "windows-11 states the primary's hovered outline, so the test proves nothing"
+    assert_eq!(
+        crate::demo::stated_pen(&at(WidgetState::HOVER)),
+        None,
+        "egui can draw the primary's hovered outline, so the test proves nothing"
     );
     let pressed = at(WidgetState::PRESSED);
     assert!(
@@ -28520,21 +27880,28 @@ fn the_primary_buttons_unstated_hover_keeps_the_scopes_outline() -> Result<(), S
         pressed.stroke
     );
     let rest = at(WidgetState::NONE);
-    let pen = crate::demo::stated_pen(&rest).ok_or("windows-11 states no primary outline")?;
-    let [(fill, drawn)] = frames_at(&probe, rect)[..] else {
-        return Err(format!(
-            "the primary's frame: {:?}",
-            frames_at(&probe, rect)
-        ));
+    let pen = |[r, g, b, a]: [u8; 4]| {
+        let colour = native_theme_egui::to_color32(Color::from_srgb8(r, g, b, a));
+        egui::Stroke::new(1.0, colour)
     };
-    assert!(pen.color.a() < u8::MAX, "{pen:?} is opaque");
-    let over = egui::Stroke::new(pen.width, fill.blend(pen.color));
-    assert_ne!(over, pen, "the pen composites to itself");
-    assert_eq!(drawn, over, "at rest: the stated pen over the fill");
+    let side = pen([0xff, 0xff, 0xff, 0x14]);
+    let (fill, drawn) = sided_at(&probe, rect)
+        .ok_or_else(|| format!("the primary's frame: {:?}", frames_at(&probe, rect)))?;
+    assert_eq!(Some(fill), crate::demo::drawn_fill(&rest), "at rest");
+    assert_eq!(
+        drawn,
+        [side, side, pen([0, 0, 0, 0x66]), side],
+        "at rest: the stated lines over the fill"
+    );
     let own = widgets.hovered.bg_stroke;
-    assert_ne!(own, over, "hovered: the scope's entry is the resting pen");
+    assert!(
+        drawn
+            .iter()
+            .all(|pen| own != *pen && own.color != fill.blend(pen.color)),
+        "hovered: the scope's entry is a resting pen"
+    );
     let strokes_held = |press| -> Result<Vec<egui::Stroke>, String> {
-        let held = held_at("windows-11", None, rect.center(), press)?;
+        let held = held_at("windows-11", Some(&patch), rect.center(), press)?;
         Ok(frames_at(&held, rect).iter().map(|f| f.1).collect())
     };
     assert_eq!(
@@ -28623,34 +27990,49 @@ fn primary_button_takes_each_stated_states_pen() -> Result<(), String> {
     Ok(())
 }
 
-/// Under macos-monterey light, which states no focused outline for the primary button
-/// (`button.body(FOCUS_VISIBLE; variant=Primary).stroke`), the focused primary is drawn in the
+/// Under macos-tahoe light, which states no focused outline for the primary button
+/// (`button.body(FOCUS_VISIBLE; variant=Primary).stroke`), its buttons given one at rest, the
+/// focused primary is drawn in the
 /// button scope's own resting entry (0.8.0 spec §10, rule 0): a focus is no press, which egui's
 /// `active` entry is.
 #[test]
 fn the_primary_buttons_unstated_focus_keeps_the_scopes_outline() -> Result<(), String> {
-    use native_theme::{ButtonQuery, PartStated, WidgetState};
+    on_big_stack(primary_buttons_unstated_focus)
+}
+
+/// [`the_primary_buttons_unstated_focus_keeps_the_scopes_outline`]'s body.
+fn primary_buttons_unstated_focus() -> Result<(), String> {
+    use native_theme::{
+        ButtonQuery, ButtonRule, Color, PartPatch, PartStated, Stroke, ThemePatch, WidgetState,
+    };
     const ID: &str = "basic.buttons.primary";
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "macos-monterey");
+    let line = |[r, g, b]: [f32; 3]| {
+        PartPatch::new().stroke(Stroke::uniform(1.0, Color::new(r, g, b, 1.0)))
+    };
+    let pressed = ButtonRule::new().states(WidgetState::PRESSED);
+    let patch = ThemePatch::new()
+        .button(ButtonRule::new().body(line([1.0, 0.0, 0.0])))
+        .button(pressed.body(line([0.0, 0.0, 1.0])));
+    let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, "macos-tahoe", |_| {
+        Some(patch)
+    })?;
     harness.run_steps(SETTLE);
-    let r = harness
-        .state()
-        .atlas
-        .resolved(egui::Theme::Light)
-        .ok_or("macos-monterey: no 0.8.0 theme installed")?;
     assert!(
         !r.button
             .body(ButtonQuery::primary().with_state(WidgetState::FOCUS_VISIBLE))
             .from_state
             .contains(PartStated::STROKE),
-        "macos-monterey states the primary's focused outline, so the test proves nothing"
+        "macos-tahoe states the primary's focused outline, so the test proves nothing"
     );
-    let qt_raster = r.layout.raster_rule == Some(native_theme::RasterRule::QtRaster);
     harness.remove_cursor();
     harness.run_steps(3);
-    let own = scope_widgets(&harness, native_theme_egui::Role::Button)?
-        .inactive
-        .bg_stroke;
+    let widgets = scope_widgets(&harness, native_theme_egui::Role::Button)?;
+    let own = widgets.inactive.bg_stroke;
+    assert_eq!(own, egui::Stroke::new(1.0, egui::Color32::RED));
+    assert_ne!(
+        own, widgets.active.bg_stroke,
+        "egui's focused entry is the resting one, so the test proves nothing"
+    );
     harness
         .query_all_by_label("Primary")
         .next()
@@ -28659,29 +28041,7 @@ fn the_primary_buttons_unstated_focus_keeps_the_scopes_outline() -> Result<(), S
     harness.run_steps(4);
     let rect = element_rect(&harness, ID)?;
     let strokes: Vec<egui::Stroke> = frames_at(&harness, rect).iter().map(|f| f.1).collect();
-    let ppp = harness.ctx.pixels_per_point();
-    let thin = f64::from(own.width) * native_theme_egui::pixels::device_scale(ppp) < 1.0;
-    if thin && qt_raster {
-        // a thin line is laid after its frame as the thin drawer's passes, in its colour
-        assert_eq!(
-            strokes,
-            [egui::Stroke::new(own.width, egui::Color32::TRANSPARENT)],
-            "focused: the frame's own line laid on its own"
-        );
-        assert!(
-            thin_line_after(&harness, rect, own.color),
-            "focused: the scope's own resting entry, laid as Qt's thin pen"
-        );
-    } else if thin {
-        // egui's own stroke where the theme states no raster rule (K252)
-        assert_eq!(strokes, [own], "focused: the scope's own resting entry");
-    } else {
-        assert_eq!(
-            strokes,
-            [pen(own, ppp)],
-            "focused: the scope's own resting entry"
-        );
-    }
+    assert_eq!(strokes, [own], "focused: the scope's own resting entry");
     Ok(())
 }
 
@@ -28740,7 +28100,7 @@ fn the_open_toggle_is_outlined_in_its_hovered_and_active_pens() -> Result<(), St
 /// The open side-panel toggle's pens follow the stated states (the widgets crate's flat button,
 /// `native_theme_egui_widgets::button::Button`): under kde-breeze light, which states the flat
 /// button's `FOCUS_VISIBLE` outline, focused by a key it is drawn in `(CHECKED |
-/// FOCUS_VISIBLE)`'s pen, never in a patched `(CHECKED | PRESSED)` one; under macos-monterey
+/// FOCUS_VISIBLE)`'s pen, never in a patched `(CHECKED | PRESSED)` one; under macos-tahoe
 /// light, which states none for `FOCUS_VISIBLE`, with a checked, a checked-hovered and a
 /// checked-pressed outline patched in, it is drawn at rest in the first, hovered in the second
 /// and pressed in the third. A translucent checked pen laid inside is composited over the fill.
@@ -28806,14 +28166,14 @@ fn open_toggles_pens_follow_the_stated_states() -> Result<(), String> {
     let rect = element_rect(&harness, ID)?;
     assert_eq!(strokes(&harness, rect), [focused], "focused by a key");
 
-    let monterey = ThemePatch::new()
+    let outlined = ThemePatch::new()
         // a later rule is laid over an earlier one: the checked state's first
         .button(flat(S::CHECKED, Stroke::uniform(2.0, green)))
         .button(flat(S::CHECKED | S::HOVER, Stroke::uniform(4.0, green)))
         .button(flat(S::CHECKED | S::PRESSED, Stroke::uniform(3.0, magenta)));
-    let stock = Theme::preset(Preset::MacosMonterey).resolve(&ThemeContext::light());
+    let stock = Theme::preset(Preset::MacosTahoe).resolve(&ThemeContext::light());
     assert_eq!(pen(&stock, S::FOCUS_VISIBLE), None);
-    let mut probe = open_page_under(Page::Basic, egui::Theme::Light, "macos-monterey");
+    let mut probe = open_page_under(Page::Basic, egui::Theme::Light, "macos-tahoe");
     probe.run_steps(SETTLE);
     let rect = element_rect(&probe, ID)?;
     let green = native_theme_egui::to_color32(green);
@@ -28832,7 +28192,7 @@ fn open_toggles_pens_follow_the_stated_states() -> Result<(), String> {
         ),
         (rect.center(), true, magenta_pen, "pressed"),
     ] {
-        let held = held_at("macos-monterey", Some(&monterey), point, down)?;
+        let held = held_at("macos-tahoe", Some(&outlined), point, down)?;
         assert!(
             held.state().side_panel_visible,
             "{what}: the panel stays open"
@@ -28921,7 +28281,7 @@ fn the_toggle_that_is_on_takes_the_checked_fill_of_its_state() -> Result<(), Str
     use crate::pages::basic::{ToggleOn, toggle_on_at};
     use native_theme::{
         ButtonQuery, ButtonRule, Color, Paint, PartPatch, Preset, TextPatch, Theme, ThemeContext,
-        ThemePatch, WidgetState as S,
+        WidgetState as S,
     };
     use native_theme_egui::to_color32;
     let [on, hover, press] = [
@@ -28935,15 +28295,17 @@ fn the_toggle_that_is_on_takes_the_checked_fill_of_its_state() -> Result<(), Str
             .body(PartPatch::new().fill(Paint::Solid(colour)))
             .label(TextPatch::new().color(colour))
     };
-    let patch = ThemePatch::new()
-        .button(rule(S::CHECKED, on))
-        .button(rule(S::CHECKED | S::HOVER, hover))
-        .button(rule(S::CHECKED | S::PRESSED, press));
-    let (key, _) = unchecked_preset()?;
+    let key = UNCHECKED;
     let preset = Preset::ALL
         .iter()
         .find(|p| p.as_str() == key)
         .ok_or("the preset is not bundled")?;
+    let unstated = unchecked_push(&Theme::preset(*preset).resolve(&ThemeContext::light()));
+    let patch = unstated
+        .clone()
+        .button(rule(S::CHECKED, on))
+        .button(rule(S::CHECKED | S::HOVER, hover))
+        .button(rule(S::CHECKED | S::PRESSED, press));
     let r = Theme::preset(*preset)
         .with_patch(patch.clone())
         .resolve(&ThemeContext::light());
@@ -28985,7 +28347,7 @@ fn the_toggle_that_is_on_takes_the_checked_fill_of_its_state() -> Result<(), Str
         let held = held_at(key, Some(&patch), point, down)?;
         assert_eq!(painted(&held, rect)?, pair(want), "{what}");
     }
-    let pressed_only = ThemePatch::new().button(rule(S::PRESSED, press));
+    let pressed_only = unstated.button(rule(S::PRESSED, press));
     for (point, down, what) in [
         (away, false, "at rest"),
         (rect.center(), false, "hovered"),
@@ -29225,8 +28587,8 @@ fn the_pages_menu_caret_loads_in_the_stated_flat_icon_colour() -> Result<(), Str
 
 /// The On toggle and the edit switch treat a checked fill egui cannot paint by one rule (0.8.0 spec
 /// §10, rule 0, per property; rule 4): under macos-tahoe light, which states the checked fills
-/// at rest, hovered and pressed for both, a `(CHECKED | HOVER)` fill patched to layers that are
-/// all gradients leaves the hovered one at the fill stated for `CHECKED` alone, that colour
+/// at rest, hovered and pressed for both, a `(CHECKED | HOVER)` fill patched to a radial
+/// gradient leaves the hovered one at the fill stated for `CHECKED` alone, that colour
 /// alone, and each label as before (the widgets crate's button,
 /// `native_theme_egui_widgets::button::Button`). Pressed, the widget asks `(CHECKED | HOVER |
 /// PRESSED)`, which that rule, laid last, answers too: the fill stated for `CHECKED` alone there
@@ -29240,23 +28602,10 @@ fn a_checked_fill_egui_cannot_paint_leaves_the_other_checked_values() -> Result<
 fn checked_fill_egui_cannot_paint() -> Result<(), String> {
     use crate::pages::basic::{edit_look, toggle_on_at};
     use native_theme::{
-        ButtonQuery, ButtonRule, Color, GradientStop, Paint, PaintLayer, PartPatch, Preset, Theme,
-        ThemeContext, ThemePatch, ToolbarRule, WidgetState as S,
+        ButtonQuery, ButtonRule, PartPatch, Preset, Theme, ThemeContext, ThemePatch, ToolbarRule,
+        WidgetState as S,
     };
-    let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
-        angle_deg: 90.0,
-        stops: std::sync::Arc::from(vec![
-            GradientStop {
-                offset: 0.0,
-                color: Color::new(0.1, 0.2, 0.9, 1.0),
-            },
-            GradientStop {
-                offset: 1.0,
-                color: Color::TRANSPARENT,
-            },
-        ]),
-        blend: Default::default(),
-    }]);
+    let gradient = unpaintable_fill();
     let ctx = ThemeContext::light();
     let stock = Theme::preset(Preset::MacosTahoe).resolve(&ctx);
     let patch = ThemePatch::new()
@@ -29363,13 +28712,13 @@ fn inks_in(harness: &Harness<'_, App>, place: egui::Rect) -> (Inked<String>, Ink
 }
 
 /// An open menu's rows touch, as 0.8.2's do, where the theme states no margin of a menu item
-/// (material-3, adwaita), and stand its `menu::row_spacing` apart where it states one
-/// (kde-breeze).
+/// (material-3), and stand its `menu::row_spacing` apart where it states one (kde-breeze;
+/// adwaita's none, gnome-rows.md GN-47).
 #[test]
 fn an_open_menus_rows_touch_where_the_theme_states_no_margin() -> Result<(), String> {
     for (preset, stated) in [
         ("material-3", false),
-        ("adwaita", false),
+        ("adwaita", true),
         ("kde-breeze", true),
     ] {
         let mut harness = open_page_under(Page::Text, egui::Theme::Light, preset);
@@ -29378,6 +28727,9 @@ fn an_open_menus_rows_touch_where_the_theme_states_no_margin() -> Result<(), Str
         let r = harness.state().atlas.shown(&harness.ctx).ok_or("a theme")?;
         let between = native_theme_egui_widgets::menu::row_spacing(r);
         assert_eq!(between.is_some(), stated, "{preset}: the case");
+        if preset == "adwaita" {
+            assert_eq!(between, Some(0.0), "an item beside the next (GN-47)");
+        }
         let rows: Vec<egui::Rect> = harness
             .state()
             .registry
@@ -29486,24 +28838,39 @@ fn the_side_bars_icons_are_in_their_rows_text_colour() -> Result<(), String> {
             assert_eq!(tint, ink, "{preset} {theme:?}: {row}");
             inks.push(*ink);
         }
-        if preset == "adwaita" && theme == egui::Theme::Light {
+        // material-3 letters its selected row in a colour of its own
+        if preset == "material-3" {
             assert!(inks.iter().any(|ink| *ink != inks[0]), "a selected row");
         }
     }
     Ok(())
 }
 
-/// The Range page's bar shows its percentage beside its groove where the theme puts it there
-/// (kde-breeze), and none over a bar too thin for it (material-3, adwaita).
+/// The Range page's bar shows its percentage where the theme puts it: beside its groove
+/// (kde-breeze), or above it (adwaita, gnome-rows.md GN-44, GN-91.10), and none over a bar too
+/// thin for it (material-3, which states no place).
 #[test]
 fn a_thin_bar_shows_no_percentage() -> Result<(), String> {
-    for (preset, want) in [("material-3", 0), ("adwaita", 0), ("kde-breeze", 1)] {
+    for (preset, want) in [("material-3", 0), ("adwaita", 1), ("kde-breeze", 1)] {
         let mut harness = open_page_under(Page::Range, egui::Theme::Light, preset);
         harness.run_steps(SETTLE);
         let kind = "ProgressBar (native-theme-egui-widgets, with its percentage)";
         let (_, bar) = shown_of(&harness, kind)?;
         let texts = inks_in(&harness, bar.expand(1.0)).0;
         assert_eq!(texts.len(), want, "{preset}: {texts:?} in {bar:?}");
+        let r = harness.state().atlas.shown(&harness.ctx).ok_or("a theme")?;
+        let layout = r.progress_bar.label_layout;
+        assert_eq!(layout.is_some(), want == 1, "{preset}: the case");
+        if layout == Some(native_theme::ProgressLabelLayout::GtkProgressBar) {
+            let track = r.progress_bar.track(native_theme::WidgetState::NONE);
+            let [_, groove] = track.min_size;
+            let top = bar.bottom() - groove.ok_or("adwaita states its groove's height")?;
+            let (text, ..) = texts.first().ok_or("no text")?;
+            assert!(
+                text.bottom() <= top,
+                "{text:?} not above the groove at {top}"
+            );
+        }
     }
     Ok(())
 }

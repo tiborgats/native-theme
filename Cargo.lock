@@ -6288,6 +6288,7 @@ dependencies = [
  "native-theme-egui-widgets",
  "native-theme-showcase-support",
  "native-theme-test-fixtures",
+ "raw-window-handle",
  "serde_json",
  "skrifa 0.49.0",
  "toml 1.2.3+spec-1.1.0",

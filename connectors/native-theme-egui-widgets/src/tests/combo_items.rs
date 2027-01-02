@@ -8,6 +8,14 @@ use native_theme_egui::native_theme::{Direction, WidgetState};
 use crate::combo_box::Item;
 use crate::reads;
 
+mod arrow_line;
+mod corners;
+mod fields;
+mod long_lists;
+mod models;
+mod no_choice;
+mod open_lists;
+
 const FRUITS: [&str; 5] = ["Apple", "Banana", "Blueberry", "Cherry", "Banana split"];
 
 /// A drop-down of `rows`, driven pass by pass, `text` its field's where `editable`; the clock
@@ -18,6 +26,8 @@ struct Combo {
     editable: bool,
     enabled: bool,
     selected: usize,
+    /// Of a drop-down that may have no row chosen, its choice in place of `selected`.
+    choice: Option<Option<usize>>,
     text: String,
     time: f64,
     out: egui::FullOutput,
@@ -37,6 +47,7 @@ impl Combo {
             editable,
             enabled: true,
             selected: 1,
+            choice: None,
             text: FRUITS[1].to_owned(),
             time: 0.0,
             out: egui::FullOutput::default(),
@@ -64,6 +75,7 @@ impl Combo {
             editable,
             enabled,
             selected,
+            choice,
             text,
             activated,
             passed,
@@ -78,6 +90,9 @@ impl Combo {
                 let edited = combo.show_editable(ui, text, rows.len(), get);
                 *activated = edited.activated;
                 edited.response
+            } else if let Some(choice) = choice {
+                let combo = combo.selected_text("none");
+                combo.show_index_optional(ui, choice, rows.len(), get)
             } else {
                 combo.show_index(ui, selected, rows.len(), get)
             };
@@ -121,6 +136,21 @@ impl Combo {
         self.press_with(key, egui::Modifiers::NONE);
     }
 
+    /// The release of `key`; whether it is left for the application.
+    fn release(&mut self, key: egui::Key) -> bool {
+        self.frame(egui::RawInput {
+            events: vec![egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: false,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..idle()
+        });
+        self.ctx.input(|i| i.key_released(key))
+    }
+
     fn letter(&mut self, text: &str) {
         self.frame(egui::RawInput {
             events: vec![egui::Event::Text(text.to_owned())],
@@ -162,7 +192,7 @@ impl Combo {
         .ok_or("no fill")?;
         let lit: Vec<egui::Rect> = rects(&self.out)
             .into_iter()
-            .filter(|s| s.fill == fill && s.rect.top() > self.rect.bottom() - 1.0)
+            .filter(|s| s.fill == fill && s.rect.center().y > self.rect.bottom())
             .map(|s| s.rect)
             .collect();
         Ok(flat(&self.out.shapes)
@@ -928,12 +958,7 @@ fn the_arrow_of_both_forms_is_in_the_same_column() -> TestResult {
 /// chevron, as wide and as high, not one as high as the field.
 #[test]
 fn without_a_stated_arrow_both_forms_draw_the_same_chevron() -> TestResult {
-    for preset in [
-        Preset::Material3,
-        Preset::Adwaita,
-        Preset::Windows11,
-        Preset::MacosTahoe,
-    ] {
+    for preset in [Preset::Material3, Preset::Ios13] {
         let theme = NtTheme::preset(preset);
         assert!(light(&theme).marks.arrow.is_none(), "{preset:?}: the case");
         let drawn = |editable| chevron(&Combo::of(installed(&theme), editable).out);
@@ -1132,18 +1157,18 @@ fn opener(combo: &Combo) -> Result<egui::Pos2, String> {
     Ok(arrow.ok_or("no arrow")?.rect.center())
 }
 
-/// N4 (`combo_box.interaction`): adwaita states none, and without an atlas none is stated, so
+/// N4 (`combo_box.interaction`): ios-13 states none, and without an atlas none is stated, so
 /// both forms are egui's in their keys: on the focused, closed drop-down Down chooses nothing
 /// and F4 opens nothing, where `QComboBox`'s Down takes the next row and F4 opens the list
-/// (kde-breeze, adwaita with the model stated); a press opens the list and a press on a row
+/// (kde-breeze, ios-13 with the model stated); a press opens the list and a press on a row
 /// chooses it.
 #[test]
 fn without_qcomboboxs_model_stated_a_drop_downs_keys_are_eguis() -> TestResult {
-    let adwaita = NtTheme::preset(Preset::Adwaita);
+    let ios = NtTheme::preset(Preset::Ios13);
     assert_eq!(
-        light(&adwaita).combo_box.interaction,
+        light(&ios).combo_box.interaction,
         None,
-        "adwaita states none"
+        "ios-13 states none"
     );
     for editable in [false, true] {
         for (name, ctx, qt) in [
@@ -1153,11 +1178,11 @@ fn without_qcomboboxs_model_stated_a_drop_downs_keys_are_eguis() -> TestResult {
                 true,
             ),
             (
-                "adwaita, stated",
-                installed(&q_combo_box(Preset::Adwaita)),
+                "ios-13, stated",
+                installed(&q_combo_box(Preset::Ios13)),
                 true,
             ),
-            ("adwaita", installed(&adwaita), false),
+            ("ios-13", installed(&ios), false),
             ("no atlas", egui::Context::default(), false),
         ] {
             let name = format!("{name}, editable {editable}");

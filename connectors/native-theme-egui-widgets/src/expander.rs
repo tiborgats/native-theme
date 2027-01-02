@@ -1,16 +1,20 @@
 //! [`Expander`]: a disclosure header and the body it reveals, laid out as `expander.*` states.
 
+use native_theme_egui::convert::{to_margin, u8_from_f32_saturating};
 use native_theme_egui::egui;
+use native_theme_egui::egui::epaint::RectShape;
 use native_theme_egui::native_theme::{
-    ArrowSide as NtArrowSide, Direction, IconStated, PartStated, ResolvedTheme as NtResolvedTheme,
-    StyleQuery, TextStated, WidgetState,
+    ArrowSide as NtArrowSide, ButtonInteraction, Direction, IconStated, PartStated,
+    ResolvedTheme as NtResolvedTheme, StyleQuery, TextStated, WidgetState,
 };
 use native_theme_egui::{NativeThemeUiExt as _, Note, Role, ThemeAtlas};
 use native_theme_egui::{disabled_label, padding_of, stroke_color_over, text_color_of};
 
 use crate::marks::Arrow;
 use crate::parts::Parts;
-use crate::{fade, focus_line, layers, look, marks, reads, scope, text};
+use crate::{
+    fade, focus_line, keys, layers, look, marks, part_boxes, reads, scope, small_parts, text,
+};
 
 /// egui's own arrow is a triangle three quarters of its icon box
 /// (`egui/src/containers/collapsing_header.rs:341`): the share, egui's own.
@@ -53,7 +57,10 @@ fn arrow_icon(arrow: Arrow, size: f32) -> impl Fn(&mut egui::Ui, f32, &egui::Res
             .as_ref()
             .and_then(|atlas| atlas.resolved(ui.ctx()))
         {
-            stroke.color = arrow_color(ui, response, r, stroke.color);
+            // the state egui keeps under the header's id, from the header's first pass on
+            let open = egui::collapsing_header::CollapsingState::load(ui.ctx(), response.id)
+                .map_or(openness > 0.0, |state| state.is_open());
+            stroke.color = arrow_color(ui, (response, open), r, stroke.color);
         }
         let shape = arrow.shape(
             ui.ctx(),
@@ -71,13 +78,14 @@ fn arrow_icon(arrow: Arrow, size: f32) -> impl Fn(&mut egui::Ui, f32, &egui::Res
 /// **Tier P.** egui's `CollapsingHeader` shares one `Spacing::indent` for
 /// arrow offset, title offset, and body indent, always places the arrow before
 /// the title, and frames only the header. When the theme states any of
-/// `expander.arrow_side`, `expander.arrow_gap`, `expander.content_indent`, or
-/// `expander.frame_enabled`, this widget lays out the expander directly:
+/// `expander.arrow_side`, `expander.arrow_gap`, `expander.content_indent`,
+/// `expander.content` or `expander.frame_enabled`, this widget lays out the expander directly:
 ///
 /// * **Header:** spans the available `Ui` width, padded by `expander.header(NONE)`'s
 ///   padding (the scope's `button_padding` on a side left unstated), filled with
-///   the scope's state fill. At a text scale of 1 or less it is the scope's
-///   stated header height exactly, its title one line, cut short with an
+///   `expander.header`'s fill, at rest too where the theme states one. At a text
+///   scale of 1 or less it is the scope's stated header height exactly, its
+///   title one line, cut short with an
 ///   ellipsis and shown whole on hover; above 1 the title wraps, and the header
 ///   is the tallest of the stated height, the title's line box
 ///   (`expander.header_label(NONE)`'s line height, else its size times
@@ -87,8 +95,8 @@ fn arrow_icon(arrow: Arrow, size: f32) -> impl Fn(&mut egui::Ui, f32, &egui::Res
 ///   `icon_width_inner`, the state's text colour and the resting `fg_stroke` width where
 ///   unstated), the theme's `marks.arrow` ([`crate::marks::shape`]), else the
 ///   drop-down's chevron; never egui's triangle, which no preset's platform
-///   draws. Its colour follows the header's state, by the fades the arrow
-///   states. Before the title it turns from the title to down as the body
+///   draws. Its colour follows the header's state, `OPEN` while the expander is
+///   open, by the fades the arrow states. Before the title it turns from the title to down as the body
 ///   opens, egui's own turn; after it (`arrow_side` trailing) from down to up,
 ///   as libadwaita's and WinUI's trailing chevrons turn.
 /// * **Right to left** (`context.direction`): the header is mirrored, as
@@ -99,7 +107,10 @@ fn arrow_icon(arrow: Arrow, size: f32) -> impl Fn(&mut egui::Ui, f32, &egui::Res
 /// * **Spacing and indent:** `expander.arrow_gap` between the arrow and the
 ///   title (`Spacing::icon_spacing` where unstated); the body
 ///   `expander.content_indent` in (`Spacing::indent` where unstated), with no
-///   guide line.
+///   guide line. Where `expander.content` states a padding the body stands in that in place of
+///   the indent, straight under the header.
+/// * **Content:** `expander.content`'s fill from the header's foot to the frame's line, in the
+///   frame's lower corners, while the body shows.
 /// * **Container frame:** where `expander.frame_enabled` is `true`, one frame
 ///   holds the header and the body, filled with `expander.container(NONE)`'s
 ///   fill, outlined in its stroke colour (composited over that fill where the
@@ -113,6 +124,9 @@ fn arrow_icon(arrow: Arrow, size: f32) -> impl Fn(&mut egui::Ui, f32, &egui::Res
 /// * **Focus line:** where `expander.header` states its focus as a line under the title
 ///   (`FocusKind::Underline`), it lies under the body, cut to the expander's box: a closed
 ///   expander shows none of a line below its header.
+/// * **Keys:** egui's, but for WinUI's under `button.interaction` `WinUiButton`, where Space and
+///   Enter toggle it on their release; Tab goes past the header where `button.takes_tab` is
+///   `false`.
 /// * **Disabled:** frame, header, title and arrow are asked with `DISABLED`; a title no rule for
 ///   it colours and no opacity dims is in `colors.disabled_text`
 ///   (`native_theme_egui::disabled_label`).
@@ -175,13 +189,23 @@ impl Look {
 }
 
 /// The fills the expander reads of the theme `r` that egui cannot paint, read as unstated
-/// ([`reads::fill`]): its frame's at rest, and its frame's and its header's where a rule states
-/// them for `DISABLED`.
+/// ([`reads::fill`]): its frame's and its header's at rest, and both where a rule states them
+/// for `DISABLED`; the header's hovered and pressed ones are the connector's to note.
 pub(crate) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) {
     let e = &r.expander;
-    let rest = e.container(WidgetState::NONE);
-    let _ = reads::fill(&rest, "expander.container(NONE).fill", unmapped);
+    let rest = WidgetState::NONE;
+    let _ = reads::fill(
+        &e.container(rest),
+        "expander.container(NONE).fill",
+        unmapped,
+    );
+    let _ = reads::fill(&e.header(rest), "expander.header(NONE).fill", unmapped);
+    let _ = reads::fill(&e.content(rest), "expander.content(NONE).fill", unmapped);
     for (part, home) in [
+        (
+            e.content(WidgetState::DISABLED),
+            "expander.content(DISABLED).fill",
+        ),
         (
             e.container(WidgetState::DISABLED),
             "expander.container(DISABLED).fill",
@@ -207,12 +231,20 @@ pub(crate) struct Layout {
     pub(crate) arrow_gap: Option<f32>,
     /// `expander.content_indent`.
     pub(crate) content_indent: Option<f32>,
+    /// Whether `expander.content(NONE)` states a fill or a padding.
+    pub(crate) content: bool,
     /// `expander.frame_enabled`.
     pub(crate) frame_enabled: Option<bool>,
     /// `expander.header(NONE)`'s padding.
     pub(crate) padding: Padding,
     /// `expander.arrow(NONE)`'s size: the arrow's box.
     pub(crate) arrow_size: Option<f32>,
+    /// `expander.arrow_button(NONE)`'s size: the box round the arrow, `None` where it states
+    /// no width or no height and the arrow stands alone.
+    pub(crate) button: Option<egui::Vec2>,
+    /// `expander.arrow_button(NONE)`'s margin at the left and at the right: its distance from
+    /// the header's edge, in place of the header's padding there.
+    pub(crate) button_margin: (Option<f32>, Option<f32>),
     /// The header's line box above a text scale of 1 ([`line()`]).
     pub(crate) line: Option<f32>,
     /// Whether the theme is resolved for right-to-left reading (`context.direction`): the
@@ -238,10 +270,20 @@ impl Layout {
         let e = &r.expander;
         let arrow = e.arrow(WidgetState::NONE);
         let [top, right, bottom, left] = padding_of(&e.header(WidgetState::NONE));
+        let button = e.arrow_button(WidgetState::NONE);
+        let content = e.content(WidgetState::NONE);
+        let [width, height] = small_parts::size(&button);
+        let [_, button_right, _, button_left] = small_parts::margin(&button);
         Self {
+            button: width
+                .zip(height)
+                .map(|(width, height)| egui::vec2(width, height)),
+            button_margin: (button_left, button_right),
             trailing: e.arrow_side.map(|side| side == NtArrowSide::Trailing),
             arrow_gap: e.arrow_gap,
             content_indent: e.content_indent,
+            content: small_parts::fill(&content).is_some()
+                || padding_of(&content).iter().any(Option::is_some),
             frame_enabled: e.frame_enabled,
             padding: Padding {
                 top,
@@ -258,10 +300,12 @@ impl Layout {
         }
     }
 
-    /// Whether the theme states any of the four the crate lays out itself: the arrow's side,
-    /// its gap, the body's indent and the frame.
+    /// Whether the theme states any of the six the crate lays out itself: the arrow's side,
+    /// its gap, the box round it, the body's indent, its own box and the frame.
     pub(crate) fn lays_out(&self) -> bool {
         self.trailing.is_some()
+            || self.content
+            || self.button.is_some()
             || self.arrow_gap.is_some()
             || self.content_indent.is_some()
             || self.frame_enabled.is_some()
@@ -342,11 +386,13 @@ impl Expander {
         };
         if !layout.lays_out() {
             return scope::open_in_line(ui, Role::Expander, enabled, |ui| {
+                lay_fills(ui, model);
                 lay_disabled(ui, model);
                 own(ui, self, Within::Scope(Some(model)), layout.line, add_body)
             });
         }
         scope::open_in_line(ui, Role::Expander, enabled, |ui| {
+            lay_fills(ui, model);
             lay_disabled(ui, model);
             let look = Look::of(model, view_state(ui));
             // the header over the body in a vertical child, also in a row, as egui lays its own
@@ -462,6 +508,7 @@ fn own<R>(
         Within::Scope(Some(r)) => {
             let size = stated_or(Layout::of(r).arrow_size, ui.spacing().icon_width_inner);
             let arrow = Arrow::of(r, &r.expander.arrow(WidgetState::NONE));
+            let arrow = arrow.shaped(r.expander.arrow_shape.as_ref());
             (header.icon(arrow_icon(arrow, size)), size)
         }
         Within::Scope(None) => (header, arrow),
@@ -552,7 +599,8 @@ fn painted<R>(
     add_body: impl FnOnce(&mut egui::Ui) -> R,
 ) -> (ExpanderResponse<R>, f32) {
     let container = &r.expander.container(view_state(ui));
-    let arrow = &Arrow::of(r, &r.expander.arrow(WidgetState::NONE));
+    let arrow =
+        &Arrow::of(r, &r.expander.arrow(WidgetState::NONE)).shaped(r.expander.arrow_shape.as_ref());
     let Expander {
         title,
         id_salt,
@@ -586,21 +634,37 @@ fn painted<R>(
     // the container's own layers (the 0.8.3 spec, E10): the outer ones in the slot taken before
     // the frame takes its own, under it; the inner ones in the slot taken first inside it, over
     // its fill and under the header and the body
+    let first = text::next_shape(ui);
     let under = framed.then(|| layers::Slot::take(ui));
     let mut over = None;
+    let content = &r.expander.content(view_state(ui));
+    let (content_fill, padded) = (
+        small_parts::fill(content),
+        padding_of(content).iter().any(Option::is_some),
+    );
+    let mut ground = None;
     let out = frame.show(ui, |ui| {
         over = framed.then(|| layers::Slot::take(ui));
+        if padded {
+            // the content's box begins at the header's foot
+            ui.spacing_mut().item_spacing.y = 0.0;
+        }
         let (header, mut parts, least) =
             header(ui, &mut state, id, open, title, (layout, r, arrow));
+        ground = content_fill.map(|fill| (ui.painter().add(egui::Shape::Noop), fill));
         let line = ui.painter().add(egui::Shape::Noop);
         let own_indent = ui.spacing().indent;
         let indent = stated_or(layout.content_indent, own_indent);
         let body = state.show_body_unindented(ui, |ui| {
             // `indent` is finite and at least 0 (`stated_or`); the cast saturates at `i8::MAX`,
             // rounded to a whole point as the connector's margins are.
-            let inset = egui::Margin {
-                left: indent.round() as i8,
-                ..egui::Margin::ZERO
+            let inset = if padded {
+                to_margin(egui::Margin::ZERO, padding_of(content))
+            } else {
+                egui::Margin {
+                    left: indent.round() as i8,
+                    ..egui::Margin::ZERO
+                }
             };
             egui::Frame::NONE
                 .inner_margin(inset)
@@ -615,9 +679,26 @@ fn painted<R>(
     let (header_response, body_returned, mut parts, (line, least)) = out.inner;
     let sides = frame.total_margin();
     let least = least + sides.left + sides.right;
+    if let Some((slot, fill)) = ground
+        && parts.get("body").is_some()
+    {
+        let mut room = crate::vectors::within(out.response.rect, sides);
+        room.min.y = header_response.rect.bottom();
+        // the frame's lower corners, inside its line
+        let inside = |radius: u8| u8_from_f32_saturating(f32::from(radius) - frame.stroke.width);
+        let corners = egui::CornerRadius {
+            sw: inside(frame.corner_radius.sw),
+            se: inside(frame.corner_radius.se),
+            ..egui::CornerRadius::ZERO
+        };
+        ui.painter()
+            .set(slot, RectShape::filled(room, corners, fill));
+        parts.push("content", room);
+    }
     let drawn = layers::Drawn::framed(out.response.rect, &frame);
     if let Some(under) = under {
         under.fill(ui, container, drawn);
+        part_boxes::restate(ui, first, out.response.rect, container);
     }
     if let Some(over) = over {
         over.fill_inner(ui, container, drawn);
@@ -646,18 +727,41 @@ fn view_state(ui: &egui::Ui) -> WidgetState {
     }
 }
 
-/// In a disabled expander's scope `ui`, its header's fill where a rule states it for `DISABLED`,
-/// and its title's colour there, or the theme's disabled text where nothing dims it
-/// (`native_theme_egui::disabled_label`): the role has no disabled cell of its own.
+/// In the expander's scope `ui`, its header's fill: the role's cell holds the hovered and the
+/// pressed one where a rule states them, and none at rest. Where the theme fills the resting
+/// header (WinUI's card), that fill, and the pointer's states' as the part answers them; in a
+/// disabled one `expander.header(DISABLED)`'s.
+fn lay_fills(ui: &mut egui::Ui, r: &NtResolvedTheme) {
+    let fill = |state| {
+        reads::fill_of(&r.expander.header(state), "expander.header.fill")
+            .ok()
+            .flatten()
+    };
+    let (enabled, rest) = (ui.is_enabled(), fill(WidgetState::NONE));
+    let w = &mut ui.visuals_mut().widgets;
+    let set = |entry: &mut egui::style::WidgetVisuals, fill: Option<egui::Color32>| {
+        if let Some(fill) = fill {
+            (entry.bg_fill, entry.weak_bg_fill) = (fill, fill);
+        }
+    };
+    if !enabled {
+        let off = fill(WidgetState::DISABLED);
+        set(&mut w.inactive, off);
+        set(&mut w.noninteractive, off);
+    } else if rest.is_some() {
+        set(&mut w.inactive, rest);
+        set(&mut w.hovered, fill(WidgetState::HOVER));
+        set(&mut w.active, fill(WidgetState::PRESSED));
+    }
+}
+
+/// In a disabled expander's scope `ui`, its title's colour there, or the theme's disabled text
+/// where nothing dims it (`native_theme_egui::disabled_label`): the role has no disabled cell of
+/// its own.
 fn lay_disabled(ui: &mut egui::Ui, r: &NtResolvedTheme) {
     if ui.is_enabled() {
         return;
     }
-    let part = r.expander.header(WidgetState::DISABLED);
-    let fill = reads::fill_of(&part, "expander.header(DISABLED).fill")
-        .ok()
-        .flatten()
-        .filter(|_| part.from_state.contains(PartStated::FILL));
     let (alpha, ground) = (ui.visuals().disabled_alpha(), ui.stack().bg_color());
     let off = WidgetState::DISABLED;
     let label = |q: StyleQuery| r.expander.header_label(q);
@@ -666,25 +770,25 @@ fn lay_disabled(ui: &mut egui::Ui, r: &NtResolvedTheme) {
         .or_else(|| text_color_of(&disabled_label(r, off, alpha, ground, header, label)));
     let w = &mut ui.visuals_mut().widgets;
     for entry in [&mut w.inactive, &mut w.noninteractive] {
-        if let Some(fill) = fill {
-            (entry.bg_fill, entry.weak_bg_fill) = (fill, fill);
-        }
         if let Some(text) = text {
             entry.fg_stroke.color = text;
         }
     }
 }
 
-/// The colour of the arrow of the header of `response` in its state: `expander.arrow`'s, `own`,
-/// the title's, where the theme states none, and beside a title in the theme's disabled text
-/// where it states none of a disabled arrow's own.
+/// The colour of the arrow of the header of `response` in its state, `OPEN` while the expander
+/// is `open`: `expander.arrow`'s, `own`, the title's, where the theme states none, and beside a
+/// title in the theme's disabled text where it states none of a disabled arrow's own.
 fn arrow_color(
     ui: &egui::Ui,
-    response: &egui::Response,
+    (response, open): (&egui::Response, bool),
     r: &NtResolvedTheme,
     own: egui::Color32,
 ) -> egui::Color32 {
-    let state = header_state(ui, r, response);
+    let mut state = header_state(ui, r, response);
+    if open {
+        state |= WidgetState::OPEN;
+    }
     let id = response.id.with("arrow");
     let color = marks::color(ui.ctx(), id, r, state, |state| r.expander.arrow(state), own);
     let alpha = ui.visuals().disabled_alpha();
@@ -738,9 +842,17 @@ fn header(
         stated_or(pad.top, own_pad.y),
         stated_or(pad.bottom, own_pad.y),
     );
-    let arrow = stated_or(layout.arrow_size, ui.spacing().icon_width_inner);
+    let side = stated_or(layout.arrow_size, ui.spacing().icon_width_inner);
     let gap = stated_or(layout.arrow_gap, ui.spacing().icon_spacing);
     let trailing = layout.trailing == Some(true);
+    // the box round the arrow takes the arrow's place, at its own distance from the edge
+    let place = layout.button.unwrap_or(egui::Vec2::splat(side));
+    let arrow = place.x;
+    let (left, right) = match (layout.button, layout.button_margin) {
+        (Some(_), (own, _)) if trailing == layout.rtl => (own.unwrap_or(left), right),
+        (Some(_), (_, own)) => (left, own.unwrap_or(right)),
+        (None, _) => (left, right),
+    };
     let line = layout.line;
 
     let available = ui.available_width();
@@ -777,7 +889,24 @@ fn header(
             .max(galley.size().y + top + bottom),
     };
     let (_, rect) = ui.allocate_space(egui::vec2(width, height));
-    let mut response = ui.interact(rect, id, egui::Sense::click());
+    let sense = keys::sense(ui, id, keys::passed_by(r));
+    // WinUI's header is a toggle button, with its model's keys (windows.md E144); the others'
+    // headers, of which `button.interaction` does not speak, keep egui's
+    let toggles = r.button.interaction == Some(ButtonInteraction::WinUiButton);
+    let mut response = if toggles {
+        let (mut response, held) = keys::add(ui, id, keys::Enter::Presses, |ui, press| {
+            (ui.interact(rect, id, sense), press.held)
+        });
+        keys::focus_at_press(&response, r);
+        let _ = keys::click_let_go(&mut response, r, false);
+        if held {
+            let down = egui::response::Flags::IS_POINTER_BUTTON_DOWN_ON;
+            response.flags.set(down, true);
+        }
+        response
+    } else {
+        ui.interact(rect, id, sense)
+    };
     // egui's own rule (`egui/src/containers/collapsing_header.rs:542-550`): a given `open`
     // wins over a click.
     let toggle = match open {
@@ -818,10 +947,8 @@ fn header(
     };
     let centre_y = rect.center().y;
     let label = r.expander.header_label(header_state(ui, r, &response));
-    let arrow_box = egui::Rect::from_min_size(
-        egui::pos2(arrow_x, centre_y - 0.5 * arrow),
-        egui::Vec2::splat(arrow),
-    );
+    let button = egui::Rect::from_min_size(egui::pos2(arrow_x, centre_y - 0.5 * place.y), place);
+    let arrow_box = egui::Rect::from_center_size(button.center(), egui::Vec2::splat(side));
     let title_rect = egui::Rect::from_min_size(
         egui::pos2(
             text_x,
@@ -832,20 +959,44 @@ fn header(
     let mut parts = Parts::default();
     parts.push("header", rect);
     parts.push("arrow", arrow_box);
+    if layout.button.is_some() {
+        parts.push("arrow_button", button);
+    }
     parts.push("title", title_rect);
     if !ui.is_rect_visible(rect) {
         return (response, parts, least);
     }
-    let visuals = ui.style().interact(&response);
+    let visuals = if toggles && ui.is_enabled() {
+        // a press leaves the focus on it, which egui draws as the press
+        let widgets = &ui.visuals().widgets;
+        if response.is_pointer_button_down_on() {
+            &widgets.active
+        } else if response.hovered() {
+            &widgets.hovered
+        } else {
+            &widgets.inactive
+        }
+    } else {
+        ui.style().interact(&response)
+    };
     // the header's outer layers in its state, under it (the 0.8.3 spec, E10)
     let part = r.expander.header(header_state(ui, r, &response));
     let drawn = layers::Drawn::filled(rect, visuals.corner_radius, visuals.weak_bg_fill);
     layers::paint_outer(ui, &part, drawn);
     let painter = ui.painter();
-    painter.rect_filled(rect, visuals.corner_radius, visuals.weak_bg_fill);
+    let fill = visuals.weak_bg_fill;
+    let filled = RectShape::filled(rect, visuals.corner_radius, fill);
+    let on = native_theme_egui::PixelGrid::of(ui.ctx());
+    // the painter fades what it is given
+    painter.add(part_boxes::shape(&filled, &part, on, 1.0).unwrap_or(filled.into()));
+    if layout.button.is_some() {
+        let state = header_state(ui, r, &response);
+        small_parts::paint(ui, button, state, |q| r.expander.arrow_button(q));
+    }
     let own = visuals.fg_stroke.color;
     let width = ui.visuals().widgets.inactive.fg_stroke.width;
-    let stroke = egui::Stroke::new(width, arrow_color(ui, &response, r, own));
+    let shown = (&response, state.is_open());
+    let stroke = egui::Stroke::new(width, arrow_color(ui, shown, r, own));
     let turn = turn(state.openness(ui.ctx()), trailing, layout.rtl);
     painter.add(mark.shape(ui.ctx(), arrow_box, turn, stroke));
     let text_colour = visuals.text_color();

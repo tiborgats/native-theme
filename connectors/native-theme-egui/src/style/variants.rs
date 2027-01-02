@@ -4,7 +4,7 @@
 //! Each cell starts from its role's `Normal` cell, a `SelectedDisabled` one from its `Selected`
 //! cell, and writes only the variant's leaves (§3.4). A role with no variant data returns
 //! `None`, and `compile` then shares the `Normal` `Arc`, for `SelectedDisabled` the `Disabled`
-//! one.
+//! one; the tool button's `SelectedDisabled` cell is its `Disabled` one in the `Normal` cell's fade.
 //!
 //! The cells read a [`VariantSource`], which `mapping::build::variant_source` fills from the
 //! 0.8.0 model's homes, each value `None` where the
@@ -80,6 +80,15 @@ pub(crate) struct PrimaryDisabled {
     pub text: Option<Rgba>,
 }
 
+/// A disabled tab bar's look: a tab not selected with the one outline the scope holds, the
+/// selected tab's; the selected tab's fill and label; and the bar's own fill.
+pub(crate) struct DisabledTabs {
+    pub tab: Disabled,
+    pub selected_fill: Option<Rgba>,
+    pub selected_text: Option<Rgba>,
+    pub bar: Option<Rgba>,
+}
+
 /// Every variant cell's reads.
 pub(crate) struct VariantSource {
     pub button: Disabled,
@@ -101,6 +110,7 @@ pub(crate) struct VariantSource {
     pub toolbar: Capsule,
     /// The disabled tool button's label, where a rule states it for the state.
     pub toolbar_label: Option<Rgba>,
+    pub tab: DisabledTabs,
 }
 
 impl VariantSource {
@@ -161,6 +171,36 @@ fn stated_outline(
     }
 }
 
+/// A drop zone's fill and outline at rest and under what may be dropped, each `None` where the
+/// theme states none.
+pub(crate) struct DropZone {
+    pub fill: [Read<Rgba>; 2],
+    pub line: [Option<(StateLine, LineAlign)>; 2],
+}
+
+/// `zone` over the entries egui's `Ui::dnd_drop_zone` fills and outlines in, `inactive` and, under
+/// what may be dropped, `active` (egui 0.38.1 `src/ui.rs`), what the theme states none of `own`'s,
+/// egui's: a scope's `inactive.bg_fill` is a scroll handle's (§5.5).
+pub(crate) fn drop_zone_cell(
+    w: &mut egui::style::Widgets,
+    zone: &DropZone,
+    own: &egui::style::Widgets,
+    notes: &mut Vec<Note>,
+) {
+    let [rest, target] = zone.fill;
+    let [rest_line, target_line] = zone.line;
+    for (entry, own, fill, line) in [
+        (&mut w.inactive, &own.inactive, rest, rest_line),
+        (&mut w.active, &own.active, target, target_line),
+    ] {
+        entry.bg_fill = noted(fill, notes).unwrap_or(own.bg_fill);
+        entry.bg_stroke = own.bg_stroke;
+        if let Some(line) = line {
+            stated_outline(entry, line, Some(FillField::Bg), notes);
+        }
+    }
+}
+
 /// A fill read as egui's colour, reported where its alpha is `0` (§6.4).
 fn noted(read: Read<Rgba>, notes: &mut Vec<Note>) -> Option<egui::Color32> {
     read.map(|(c, path)| {
@@ -176,6 +216,16 @@ fn labels(w: &mut egui::style::Widgets, text: Option<Rgba>) {
     if let Some(text) = text.map(to_color32) {
         w.inactive.fg_stroke.color = text;
         w.noninteractive.fg_stroke.color = text;
+    }
+}
+
+/// Takes egui's fade off a `Disabled` cell's `visuals` where its disabled `text` is another
+/// colour than the one at rest, `rest`: `colors.disabled_opacity` is for a part that looks
+/// disabled as at rest, and one with a disabled look of its own is not dimmed again (adwaita's
+/// link and tool button, their colour already at the platform's opacity).
+fn own_text(visuals: &mut egui::Visuals, text: egui::Color32, rest: egui::Color32) {
+    if text != rest {
+        visuals.disabled_alpha = 1.0;
     }
 }
 
@@ -438,7 +488,8 @@ fn every_entry(w: &mut egui::style::Widgets) -> [&mut WidgetVisuals; 5] {
 
 /// The `SelectedDisabled` cell of `role`, from its `Selected` cell `selected`, or `None` where
 /// the role's checked look is not a cell of its own: every role but `Checkbox` and `Radio`,
-/// whose `SelectedDisabled` cell is its `Disabled` one.
+/// whose `SelectedDisabled` cell is its `Disabled` one, the tool button's with the fade of its
+/// `Normal` one ([`selected_from_disabled`]).
 pub(crate) fn selected_disabled_cell(
     role: Role,
     selected: &egui::Style,
@@ -497,7 +548,41 @@ pub(crate) fn selected_disabled_cell(
     Some(style)
 }
 
-/// The `Disabled` cell of `role`, or `None` where the role writes none of §6.3's fifteen leaves.
+/// The `SelectedDisabled` cell of `role` from its `Disabled` one, `disabled`, or `None` where the
+/// two are one: the tool button's alone is another. egui fills and letters a selected button from
+/// `selection.*` whatever its state, here the enabled one's colours, so it keeps the fade of its
+/// `Normal` cell, which [`own_text`] may take off the `Disabled` one.
+pub(crate) fn selected_from_disabled(
+    role: Role,
+    normal: &egui::Style,
+    disabled: &egui::Style,
+) -> Option<egui::Style> {
+    if role != Role::Toolbar {
+        return None;
+    }
+    let mut style = disabled.clone();
+    style.visuals.disabled_alpha = normal.visuals.disabled_alpha;
+    Some(style)
+}
+
+/// A disabled box egui draws as its `Button`, filled from `weak_bg_fill`, outlined from
+/// `bg_stroke` and lettered in `fg_stroke` (egui 0.37.0 `src/theme/default_style.rs`,
+/// `StyleProvider<ButtonStyle>`), with the plain labels beside it: its fill, with the resting
+/// outline drawn over it, the outline a rule states for the disabled state where one does, else
+/// the resting one, which egui dims by `disabled_alpha` alone (0.8.0 spec §10, rule 0), and its
+/// label.
+fn disabled_button(w: &mut egui::style::Widgets, d: &Disabled, notes: &mut Vec<Note>) {
+    if let Some((fill, _)) = d.fill {
+        w.inactive.weak_bg_fill = to_color32(fill);
+        outline_over(&mut w.inactive, d.outline, d.align, FillField::Weak);
+    }
+    if let Some(border) = d.border {
+        stated_outline(&mut w.inactive, border, Some(FillField::Weak), notes);
+    }
+    labels(w, d.text);
+}
+
+/// The `Disabled` cell of `role`, or `None` where the role has no disabled look of its own.
 pub(crate) fn disabled_cell(
     role: Role,
     normal: &egui::Style,
@@ -511,24 +596,9 @@ pub(crate) fn disabled_cell(
         // a selected one from `selection.*` regardless of state (`:150-155`), so the primary
         // button in a disabled scope takes the disabled pair too (§6.2) — where the platform
         // states a disabled fill. With none, it dims by opacity alone (docs/platform-facts.md
-        // §2.1.6), and the primary button keeps its own pair. The button outlines from
-        // `bg_stroke` (egui 0.37.0 `src/theme/default_style.rs:70`): the outline a rule states for the disabled state where one does,
-        // else the resting one, which egui dims by `disabled_alpha` alone (0.8.0 spec §10, rule 0).
+        // §2.1.6), and the primary button keeps its own pair.
         Role::Button => {
-            let d = &src.button;
-            if let Some((fill, _)) = d.fill {
-                v.widgets.inactive.weak_bg_fill = to_color32(fill);
-                outline_over(&mut v.widgets.inactive, d.outline, d.align, FillField::Weak);
-            }
-            if let Some(border) = d.border {
-                stated_outline(
-                    &mut v.widgets.inactive,
-                    border,
-                    Some(FillField::Weak),
-                    notes,
-                );
-            }
-            labels(&mut v.widgets, d.text);
+            disabled_button(&mut v.widgets, &src.button, notes);
             if let Some(fill) = src.primary.fill {
                 v.selection.bg_fill = to_color32(fill);
                 if let Some(text) = src.primary.text {
@@ -537,13 +607,20 @@ pub(crate) fn disabled_cell(
             }
         }
         // `button_frame` fills the trigger from `weak_bg_fill` (`egui/src/containers/combo_box.rs:460`).
-        Role::ComboBox => {
-            let d = &src.combo_box;
-            if let Some((fill, _)) = d.fill {
-                v.widgets.inactive.weak_bg_fill = to_color32(fill);
-                outline_over(&mut v.widgets.inactive, d.outline, d.align, FillField::Weak);
+        Role::ComboBox => disabled_button(&mut v.widgets, &src.combo_box, notes),
+        // A tab is a `Button`, the selected one filled and lettered from `selection.*` whatever
+        // its state (§6.2); the strip under them is the scope's `panel_fill`.
+        Role::Tab => {
+            disabled_button(&mut v.widgets, &src.tab.tab, notes);
+            if let Some(fill) = src.tab.selected_fill {
+                v.selection.bg_fill = to_color32(fill);
             }
-            labels(&mut v.widgets, d.text);
+            if let Some(text) = src.tab.selected_text {
+                v.selection.stroke.color = to_color32(text);
+            }
+            if let Some(bar) = src.tab.bar {
+                v.panel_fill = to_color32(bar);
+            }
         }
         // The box fills from `bg_fill` (`egui/src/widget_style.rs:182`); the label reads
         // `override_text_color` (`:133-136`) and the mark strokes `inactive.fg_stroke` (`:188`).
@@ -591,8 +668,10 @@ pub(crate) fn disabled_cell(
             labels(&mut v.widgets, d.text);
         }
         // The rail is always `inactive.bg_fill` (`egui/src/widgets/slider.rs:775`) and the
-        // trailing fill `selection.bg_fill` (`:802`).
+        // trailing fill `selection.bg_fill` (`:802`). The box of the slider's number is a
+        // `Button`, the theme's push button as at rest, and the slider's own label a plain one.
         Role::Slider => {
+            disabled_button(&mut v.widgets, &src.button, notes);
             if let Some((track, path)) = src.slider_track {
                 let track = to_color32(track);
                 note_transparent_fill(track, path, notes);
@@ -624,8 +703,9 @@ pub(crate) fn disabled_cell(
         }
         // `Link::ui` paints with `hyperlink_color` alone (`egui/src/widgets/hyperlink.rs:47`).
         Role::Link => {
-            if let Some(text) = src.link {
-                v.hyperlink_color = to_color32(text);
+            if let Some(text) = src.link.map(to_color32) {
+                own_text(v, text, normal.visuals.hyperlink_color);
+                v.hyperlink_color = text;
             }
         }
         // A disabled tool button is a `Button` in `WidgetState::Inactive`, filled from
@@ -643,6 +723,9 @@ pub(crate) fn disabled_cell(
             if let Some((r, path)) = r {
                 entry.corner_radius = radius(path, entry.corner_radius, r, notes);
             }
+            if let Some(text) = src.toolbar_label.map(to_color32) {
+                own_text(v, text, normal.visuals.widgets.inactive.fg_stroke.color);
+            }
             labels(&mut v.widgets, src.toolbar_label);
         }
         _ => return None,
@@ -650,7 +733,8 @@ pub(crate) fn disabled_cell(
     // `disabled_alpha` stays the role's own, its `disabled_opacity` (or, for a role with none,
     // `colors.disabled_opacity`, the base style's): `Ui::disable` multiplies painter opacity
     // by it (`egui/src/ui.rs:497-502`) on top of these colours. A platform dims by one of the
-    // two, and the data makes the other an identity (docs/platform-facts.md §2.1.6).
+    // two, and the data makes the other an identity (docs/platform-facts.md §2.1.6); where a
+    // role's disabled text is a colour of its own all the same, `own_text` takes the fade off.
     Some(style)
 }
 
@@ -730,8 +814,8 @@ mod tests {
     }
 
     /// §6.2, §6.3: only Checkbox and Radio have a `Selected` cell of their own; only the nine
-    /// roles §6.3 lists, the radio and the toolbar, whose disabled tool button has a capsule of its own, have a
-    /// `Disabled` cell of their own, an `Arc` of its own whatever the theme states for the
+    /// roles §6.3 lists, the radio, the toolbar, whose disabled tool button has a capsule of its
+    /// own, and the tab have a `Disabled` cell of their own, an `Arc` of its own whatever the theme states for the
     /// disabled state. Every other slot is the `Normal` `Arc`.
     #[test]
     fn cells_without_variant_data_share_the_normal_arc() -> TestResult {
@@ -742,7 +826,7 @@ mod tests {
     }
 
     fn cells_share_the_normal_arc(s: &SchemeStyles) {
-        const DISABLED: [Role; 11] = [
+        const DISABLED: [Role; 12] = [
             Role::Button,
             Role::ComboBox,
             Role::Checkbox,
@@ -754,6 +838,7 @@ mod tests {
             Role::List,
             Role::Link,
             Role::Toolbar,
+            Role::Tab,
         ];
         for role in Role::all() {
             let normal = s.cell(*role, RoleVariant::Normal);
@@ -773,7 +858,8 @@ mod tests {
     }
 
     /// The `SelectedDisabled` cell, per role: every role but `Checkbox` and `Radio` shares its `Disabled`
-    /// `Arc`. The checkbox's is its `Selected` cell with the label in the disabled colour a rule
+    /// `Arc`, and the toolbar's is that cell in the theme's own fade
+    /// (`a_disabled_text_of_its_own_is_not_faded_again`). The checkbox's is its `Selected` cell with the label in the disabled colour a rule
     /// states (for `DISABLED | CHECKED`, else `DISABLED`), and, where the theme states a
     /// disabled checked fill (every bundled preset), that fill and the mark in the label's
     /// disabled colour too, a stated disabled mark in its own; where it states none (a source
@@ -820,7 +906,7 @@ mod tests {
                 let disabled = s.cell(*role, RoleVariant::Disabled);
                 assert_eq!(
                     Arc::ptr_eq(both, disabled),
-                    !matches!(role, Role::Checkbox | Role::Radio),
+                    !matches!(role, Role::Checkbox | Role::Radio | Role::Toolbar),
                     "{preset:?} {role:?}"
                 );
             }
@@ -1200,7 +1286,8 @@ mod tests {
         assert_eq!(d.visuals.hyperlink_color, to_color32(c(81)));
 
         // Each keeps its role's `disabled_opacity`, and a role with none the theme's one, for
-        // egui to fade it by on top of those colours (docs/platform-facts.md §2.1.6).
+        // egui to fade it by on top of those colours (docs/platform-facts.md §2.1.6); the link's
+        // is 1 (`a_disabled_text_of_its_own_is_not_faded_again`), kde-breeze's one.
         let theme = unit_interval(t.colors.disabled_opacity);
         for (role, opacity) in [
             (Role::ComboBox, t.combo_box.disabled_opacity),
@@ -1326,18 +1413,57 @@ mod tests {
         Ok(())
     }
 
+    /// A disabled link's colour is final where the theme states one of its own: adwaita's
+    /// `link.label(DISABLED).color` is the window's text at 15 % already, and egui's fade by the
+    /// theme's 0.5 over it would leave a link of half of that. A link stated disabled in the
+    /// colour it has at rest is dimmed by that opacity alone. So is a tool button's label, and a
+    /// selected tool button, which egui letters in the enabled one's colours, keeps the fade.
+    #[test]
+    fn a_disabled_text_of_its_own_is_not_faded_again() -> TestResult {
+        let t = resolved(Preset::Adwaita);
+        let theme = unit_interval(t.colors.disabled_opacity);
+        assert!(theme < 1.0, "the premise: the theme dims by an opacity");
+        let mut src = sources(&t, &t, &mut Vec::new())?;
+        let (s, _) = build_from(&src);
+        let link = &s.cell(Role::Link, RoleVariant::Disabled).visuals;
+        let own = state_text_color_of(&t.link.label(S::DISABLED));
+        assert_eq!(Some(link.hyperlink_color), own);
+        assert_eq!(link.disabled_alpha, 1.0);
+        let tool = |variant| &s.cell(Role::Toolbar, variant).visuals;
+        let own = state_text_color_of(&t.toolbar.button_label(S::DISABLED));
+        let disabled = tool(RoleVariant::Disabled);
+        assert_eq!(Some(disabled.widgets.inactive.fg_stroke.color), own);
+        assert_eq!(disabled.disabled_alpha, 1.0);
+        let on = tool(RoleVariant::SelectedDisabled);
+        assert_eq!(on.widgets, disabled.widgets);
+        assert_eq!(on.disabled_alpha, theme);
+
+        let as_at_rest = |color: Option<egui::Color32>| {
+            color.map(|color| {
+                let [r, g, b, a] = color.to_srgba_unmultiplied();
+                Rgba { r, g, b, a }
+            })
+        };
+        src.variants.link = as_at_rest(text_color_of(&t.link.label(S::NONE)));
+        src.variants.toolbar_label = as_at_rest(text_color_of(&t.toolbar.button_label(S::NONE)));
+        assert!(
+            src.variants.link.is_some() && src.variants.toolbar_label.is_some(),
+            "adwaita states both at rest"
+        );
+        let (s, _) = build_from(&src);
+        for role in [Role::Link, Role::Toolbar] {
+            let cell = s.cell(role, RoleVariant::Disabled);
+            assert_eq!(cell.visuals.disabled_alpha, theme, "{role:?}");
+        }
+        Ok(())
+    }
+
     /// §6.3: a role that writes none of the disabled leaves keeps the theme's own alpha.
     #[test]
     fn every_other_role_keeps_the_themes_disabled_alpha() -> TestResult {
         let t = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::dark());
         let (s, _) = build(&t)?;
-        for role in [
-            Role::Tab,
-            Role::Sidebar,
-            Role::Toolbar,
-            Role::Expander,
-            Role::Card,
-        ] {
+        for role in [Role::Tab, Role::Sidebar, Role::Expander, Role::Card] {
             let d = s.cell(role, RoleVariant::Disabled);
             assert_eq!(
                 d.visuals.disabled_alpha, s.base.visuals.disabled_alpha,

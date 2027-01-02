@@ -12,7 +12,7 @@ use super::*;
 use crate::check_box::CheckBox;
 use crate::indicator::Outline;
 use native_theme_egui::Blend as _;
-use native_theme_egui::native_theme::{PartStyle, WidgetState as S};
+use native_theme_egui::native_theme::{PartStyle, Timing, Transition, WidgetState as S};
 
 /// An indicator as its passes drew it: the last fill that shows but the mark's or the dot's, the
 /// first line that shows, and how far it reaches across its line.
@@ -179,7 +179,7 @@ fn the_container_s_sides_go_with_the_indicator() -> TestResult {
 /// egui's own in the same scope.
 #[test]
 fn without_a_container_the_layout_is_egui_s() {
-    let theme = NtTheme::preset(Preset::Adwaita);
+    let theme = NtTheme::preset(Preset::Ios13);
     let r = light(&theme);
     for container in [r.checkbox.container(S::NONE), r.radio.container(S::NONE)] {
         assert_eq!(container.min_size, [None; 2]);
@@ -350,11 +350,11 @@ fn a_mixed_box_the_theme_is_silent_on_is_the_checked_one() -> TestResult {
     Ok(())
 }
 
-/// Corners of 4.5 are drawn so in a theme that states no motion of its check box too.
+/// Corners of 4.5 are drawn so in a theme that states no motion of its check box too (material-3).
 #[test]
 fn a_fractional_corner_needs_no_motion() {
     let patch = "[[widgets.checkbox.rules]]\nstates = []\nindicator.corners = { radius = 4.5 }\n";
-    let theme = patched_theme(Preset::Windows11, patch);
+    let theme = patched_theme(Preset::Material3, patch);
     let r = light(&theme);
     let rest = r.checkbox.indicator(S::NONE);
     let stated = (r.checkbox.checked_fill_alpha, r.checkbox.hover_line_over);
@@ -372,7 +372,8 @@ fn a_fractional_corner_needs_no_motion() {
 /// A check box whose line the theme lays on an inset off half its width is drawn by the crate,
 /// on the path at that inset, not by egui inside by its stroke kind (K215, probe FP); on half
 /// the width egui's own box stands (limits, 2026-12-23: a check box's frame where nothing is
-/// stated).
+/// stated). Under material-3, which states no motion of its box: one that does (windows-11, every
+/// state at once, windows.md E132) is the crate's whatever the inset.
 #[test]
 fn a_check_box_line_on_a_stated_inset_is_the_crate_s() {
     for (inset, own) in [(1.5, true), (1.0, false)] {
@@ -381,7 +382,7 @@ fn a_check_box_line_on_a_stated_inset_is_the_crate_s() {
              indicator.stroke = {{ width = 2.0, color = \"#00ff00\", align = \"inside\" }}\n\
              indicator.stroke_inset = {inset}\n"
         );
-        let theme = patched_theme(Preset::Windows11, &patch);
+        let theme = patched_theme(Preset::Material3, &patch);
         let r = light(&theme);
         let rest = r.checkbox.indicator(S::NONE);
         let stated = (r.checkbox.checked_fill_alpha, r.checkbox.hover_line_over);
@@ -597,11 +598,49 @@ fn checking_draws_the_mark_along_and_fades_it_in() {
     assert_eq!((end.fill(), end.line()), (fill(&on), line(&on)));
 }
 
-/// The drawing along is the theme's `checkbox.check_reveal`, not its mark's and fade's shape:
-/// kde-breeze with the datum taken away fades the whole mark in, as long at every frame, at
-/// opacity `c`.
+/// Where the theme states a time of the mark's own it is drawn along in that, at its whole
+/// opacity, and goes on once the box's fill has come; the half-checked mark is there at once.
+/// Without the code it is whole half-way through the box's fade, and faint till its end.
 #[test]
-fn without_the_reveal_stated_the_whole_mark_fades_in() {
+fn the_mark_is_drawn_along_in_its_own_time() {
+    let theme = NtTheme::preset(Preset::KdeBreeze).with_transform(|r| {
+        r.checkbox.check_reveal_transition = Some(Transition {
+            duration_ms: 400,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        });
+    });
+    let r = light(&theme);
+    let shown = Cell::new(Check::Off);
+    let mut scene = Scene::new(&theme, check_box(&shown));
+    let _ = shot(&mut scene, &r, 0.0, vec![]);
+    shown.set(Check::On);
+    let _ = shot(&mut scene, &r, 10.0, vec![]);
+    let reach: Vec<f32> = [110.0, 210.0, 310.0, 410.0]
+        .into_iter()
+        .map(|ms| {
+            let drawn = shot(&mut scene, &r, ms, vec![]);
+            assert_eq!(drawn.fill(), fill(&r.checkbox.indicator(S::CHECKED)));
+            let (right, alpha) = drawn.mark().expect("the mark on its way");
+            assert_eq!(alpha, 255, "{ms}");
+            right
+        })
+        .collect();
+    assert!(reach.windows(2).all(|two| two[0] < two[1]), "{reach:?}");
+
+    shown.set(Check::Off);
+    let _ = shot(&mut scene, &r, 1000.0, vec![]);
+    let _ = shot(&mut scene, &r, 2000.0, vec![]);
+    shown.set(Check::Mixed);
+    let mixed = shot(&mut scene, &r, 2010.0, vec![]);
+    assert_eq!(squares(&mixed.shapes, mixed.place), 3, "at once");
+}
+
+/// The drawing along is the theme's `checkbox.check_reveal`, not its mark's and fade's shape:
+/// kde-breeze with the datum taken away has the whole mark in its own colour from the first
+/// frame on, while the box's fill is on its way (gnome-rows.md GN-92.9).
+#[test]
+fn without_the_reveal_stated_the_mark_is_whole_at_once() {
     let theme =
         NtTheme::preset(Preset::KdeBreeze).with_transform(|r| r.checkbox.check_reveal = None);
     let r = light(&theme);
@@ -609,19 +648,17 @@ fn without_the_reveal_stated_the_whole_mark_fades_in() {
     let mut scene = Scene::new(&theme, check_box(&shown));
     let _ = shot(&mut scene, &r, 0.0, vec![]);
     shown.set(Check::On);
-    let _ = shot(&mut scene, &r, 10.0, vec![]);
-    let reach: Vec<f32> = [20.0, 40.0, 90.0]
-        .into_iter()
-        .map(|ms| {
-            let c = ((ms - 10.0) / 100.0) as f32;
-            let drawn = shot(&mut scene, &r, ms, vec![]);
-            let (right, alpha) = drawn.mark().expect("the mark on its way");
-            assert!((f32::from(alpha) - 255.0 * c).abs() <= 1.0, "{ms}: {alpha}");
-            right
-        })
+    let first = shot(&mut scene, &r, 10.0, vec![]);
+    let off = fill(&r.checkbox.indicator(S::NONE));
+    assert_eq!(first.fill(), off, "the first frame");
+    let reach: Vec<(f32, u8)> = std::iter::once(first)
+        .chain([20.0, 40.0, 90.0, 200.0].map(|ms| shot(&mut scene, &r, ms, vec![])))
+        .map(|drawn| drawn.mark().expect("the mark, whole"))
         .collect();
     assert!(
-        reach.iter().all(|right| (right - reach[2]).abs() < 0.01),
+        reach
+            .iter()
+            .all(|(right, alpha)| (right - reach[4].0).abs() < 0.01 && *alpha == 255),
         "{reach:?}"
     );
 }

@@ -599,12 +599,12 @@ fn the_check_box_paints_the_themes_mark() {
     );
     assert_eq!(squares(&shapes, mark), 3, "{shapes:?}");
     // no mark stated: egui's own
-    let adwaita = NtTheme::preset(Preset::Adwaita);
+    let silent = NtTheme::preset(Preset::Material3);
     assert!(
-        light(&adwaita).marks.check.is_none(),
-        "adwaita states no check mark"
+        light(&silent).marks.check.is_none(),
+        "material-3 states no check mark"
     );
-    let (shapes, _) = drawn_check_box(&installed(&adwaita), true, false);
+    let (shapes, _) = drawn_check_box(&installed(&silent), true, false);
     assert!(visible_line(&shapes), "egui's own mark: {shapes:?}");
 }
 
@@ -1089,7 +1089,7 @@ fn drop_down_arrow(theme: &NtTheme, dark: bool) -> Result<[egui::Color32; 3], St
 /// The drop-down's arrow is in the colour `combo_box.chevron` states for its state: kde-breeze's
 /// ButtonText mixed 15 % towards Button at rest, WindowText with the focus and no pointer on it,
 /// the Disabled group's mix disabled (kde-more.md K44); that last one takes no fade over it.
-/// Where the theme states no colour it is the label's (adwaita).
+/// Where the theme states no colour it is the label's (material-3).
 #[test]
 fn the_drop_down_arrow_is_in_the_stated_colour() -> TestResult {
     use egui::Color32;
@@ -1116,7 +1116,7 @@ fn the_drop_down_arrow_is_in_the_stated_colour() -> TestResult {
             assert_eq!(drawn, [rest, focused, off], "{name}, dark {dark}");
         }
     }
-    let theme = NtTheme::preset(Preset::Adwaita);
+    let theme = NtTheme::preset(Preset::Material3);
     let r = light(&theme);
     assert_eq!(crate::reads::icon(&r.combo_box.chevron(S::NONE)), None);
     let label = crate::reads::text_color_of(&r.combo_box.label(S::NONE)).ok_or("a label")?;

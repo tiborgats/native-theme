@@ -1465,7 +1465,8 @@ def egui_extras_widgets(src):
 # closure the `TableBuilder` it made in the theme's scope (`src/table.rs`), and
 # the closure reaches `header` or `body` on it.
 WIDGETS_TABLE = (
-    r"\bnative_theme_egui_widgets::table::Table\b[\s\S]*?\bTable::new\s*\([^;]*?"
+    r"\bnative_theme_egui_widgets::table::(?:\{[^}]*)?\bTable\b[\s\S]*?"
+    r"\bTable::new\s*\([^;]*?"
     r"\.show\s*\(\s*(?:move\s*)?\|\s*(\w+)\b[\s\S]*?\b\1\b[^;]*?\.(?:header|body)\s*\("
 )
 
@@ -1975,6 +1976,8 @@ def self_test():
         for text, name, want in (
             (path + built, "Table", True),
             (path + built, "TableBuilder", True),
+            (path.replace("Table;", "{Selection, Table};") + built, "TableBuilder", True),
+            (path.replace("Table;", "{Selection};") + built, "TableBuilder", False),
             (built, "Table", False),
             (built, "TableBuilder", False),
             (path + empty, "Table", False),

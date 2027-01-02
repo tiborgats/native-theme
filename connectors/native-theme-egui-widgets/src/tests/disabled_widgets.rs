@@ -12,8 +12,8 @@ use crate::slider::{RangeSlider, TickSide};
 use crate::table::{Sort, Table};
 use crate::{menu, reads};
 use native_theme_egui::native_theme::{
-    ButtonQuery, IconStyle, ListKind, ListQuery, ListVariant, PartStated, PartStyle, TextStated,
-    TextStyle, WidgetState as S,
+    ButtonQuery, IconStyle, ListKind, ListQuery, ListVariant, PartStated, PartStyle, StepButtons,
+    TextStated, TextStyle, WidgetState as S,
 };
 
 type Color = egui::Color32;
@@ -27,6 +27,8 @@ enum Kind {
     Image,
     /// A fill, a line or a mark.
     Shape,
+    /// The plus or the minus of a step button.
+    Sign,
 }
 
 /// A part of a widget as the theme states it.
@@ -46,6 +48,9 @@ struct Part {
     /// The ground and the opaque fill on it that is dimmed under the part, which fades with it as
     /// one ([`crate::fade::on_fill`]).
     on: Option<[Color; 2]>,
+    /// Of a line, `rest`, `own` and `faded` over the fill it lies on: it is painted in them where
+    /// the fill ends at its inner edge, and as stated where the fill goes on under it.
+    over: Option<(Color, Option<Color>, Color)>,
 }
 
 /// `part` on `fill`, itself on `ground`: the two fade as one where the fade dims an opaque fill.
@@ -75,6 +80,7 @@ fn part(
         own: off.filter(|own| *own != rest && Some(*own) != shown(S::NONE)),
         faded: off.unwrap_or(rest),
         on: None,
+        over: None,
     })
 }
 
@@ -97,18 +103,35 @@ fn fill(name: &'static str, held: S, style: impl Fn(S) -> PartStyle) -> Option<P
     part(name, Kind::Shape, held, |state| fill_at(&style(state)))
 }
 
-/// A part's line over its fill, or over `ground` where it has none.
+/// A part's line, and that line over its fill, or over `ground` where it has none.
 fn line(
     name: &'static str,
     held: S,
     ground: Color,
     style: impl Fn(S) -> PartStyle,
 ) -> Option<Part> {
+    let drawn = |composed: bool| {
+        part(name, Kind::Shape, held, |state| {
+            let style = style(state);
+            let width = reads::stroke_width_of(&style)?;
+            let color = reads::stroke_color_of(&style).filter(|_| width > 0.0)?;
+            let under = ground.blend(fill_at(&style).unwrap_or(ground));
+            Some(if composed { under.blend(color) } else { color })
+        })
+    };
+    let over = drawn(true).map(|over| (over.rest, over.own, over.faded));
+    drawn(false).map(|line| Part { over, ..line })
+}
+
+/// The one line a part states on some of its sides, at the opacity it states of the part.
+fn side_line(name: &'static str, held: S, style: impl Fn(S) -> PartStyle) -> Option<Part> {
     part(name, Kind::Shape, held, |state| {
         let style = style(state);
-        let width = reads::stroke_width_of(&style)?;
-        let color = reads::stroke_color_of(&style).filter(|_| width > 0.0)?;
-        Some(ground.blend(fill_at(&style).unwrap_or(ground)).blend(color))
+        let stated = style.stated.contains(PartStated::OPACITY);
+        let opacity = if stated { style.opacity } else { 1.0 };
+        let sides = native_theme_egui::edge_strokes_of(&style);
+        let line = sides.into_iter().flatten().next()?;
+        Some(line.color.gamma_multiply(opacity))
     })
 }
 
@@ -444,7 +467,24 @@ fn cases() -> Vec<Case> {
                 let mut parts = field_parts(r, "5");
                 let own = |state| reads::text_color_of(&r.input.text(state));
                 let arrow = |state| r.input.step_arrow(state);
-                parts.push(mark("arrows", S::NONE, arrow, own));
+                // dimmed by an opacity alone they fade with the field too (GN-89.31)
+                let ink = |state| reads::icon_ink(&arrow(state));
+                let by_opacity = ink(S::NONE).is_some() && ink(S::NONE) == ink(S::DISABLED);
+                // beside each other they are signs in buttons of their own, each with its line
+                let row = matches!(r.input.step_buttons, Some(StepButtons::Row { .. }));
+                parts.push(mark("arrows", S::NONE, arrow, own).map(|part| Part {
+                    kind: if row { Kind::Sign } else { part.kind },
+                    own: part.own.filter(|_| !by_opacity),
+                    ..part
+                }));
+                // a button dimmed by an opacity fades with the field too (GN-89.31)
+                let button = |state| r.input.step_button(state);
+                let faded = button(S::DISABLED).stated.contains(PartStated::OPACITY);
+                let line = side_line("button's line", S::NONE, button).filter(|_| row);
+                parts.push(line.map(|line| Part {
+                    own: line.own.filter(|_| !faded),
+                    ..line
+                }));
                 parts
             },
         )
@@ -464,16 +504,23 @@ fn cases() -> Vec<Case> {
             ]
         },
     ));
-    cases.push(case(
-        "link in a text",
-        |ui, enabled| {
-            ui.add_enabled_ui(enabled, |ui| {
-                let link = links::text_link(ui, "Word");
-                ui.add(link);
-            });
-        },
-        |r| vec![text("Word", S::NONE, |state| r.link.label(state), None)],
-    ));
+    type Link = fn(&mut egui::Ui) -> egui::Response;
+    let links: [(&str, Link); 3] = [
+        ("link in a text", |ui| ui.add(links::text_link(ui, "Word"))),
+        ("link", |ui| ui.add(links::link(ui, "Word"))),
+        ("link to a page", |ui| {
+            ui.add(links::hyperlink(ui, "Word", "https://egui.rs"))
+        }),
+    ];
+    for (name, add) in links {
+        cases.push(case(
+            name,
+            move |ui, enabled| {
+                ui.add_enabled_ui(enabled, add);
+            },
+            |r| vec![text("Word", S::NONE, |state| r.link.label(state), None)],
+        ));
+    }
     cases.push(
         case(
             "menu rows",
@@ -566,10 +613,22 @@ fn cases() -> Vec<Case> {
                     None => label(state),
                 }
             };
+            // a heading the theme states no disabled colour for, where no opacity dims it either, is
+            // in the disabled text's (`native_theme_egui::disabled_label`)
+            let heading = |state: S| {
+                let own = reads::text_color_of(&header(state));
+                let undimmed = state.contains(S::DISABLED)
+                    && r.colors.disabled_opacity >= 1.0
+                    && own == reads::text_color_of(&header(S::NONE));
+                match undimmed {
+                    true => Some(reads::disabled_text_color(r)),
+                    false => own,
+                }
+            };
             let chosen = S::SELECTED | S::UNFOCUSED_VIEW;
             let highlight = fill("highlight", chosen, |state| s.item(state));
             vec![
-                text("Section", S::NONE, header, None),
+                part("label", Kind::Text("Section"), S::NONE, heading),
                 text("Word", S::NONE, label, None),
                 on(text("Chosen", chosen, label, None), highlight, window(r)),
                 highlight,
@@ -847,8 +906,16 @@ fn faults(case: &Case, ctx: &egui::Context, r: &Resolved) -> Vec<String> {
                 Kind::Text(text) => ink.words.as_deref() == Some(text),
                 Kind::Image => ink.image,
                 Kind::Shape => ink.words.is_none() && !ink.image,
+                Kind::Sign => matches!(ink.words.as_deref(), Some("+" | "\u{2212}" | "-")),
             };
-            kind && near(ink.color, want(part))
+            let over = part.over.map(|(rest, own, faded)| Part {
+                rest,
+                own,
+                faded,
+                ..*part
+            });
+            kind && (near(ink.color, want(part))
+                || over.is_some_and(|over| near(ink.color, want(&over))))
         };
         for part in &parts {
             if !drawn.iter().any(|ink| is(part, ink)) {
@@ -1089,26 +1156,87 @@ fn an_opacity_set_after_disabling_is_not_exceeded() -> TestResult {
     Ok(())
 }
 
-/// A check box is faded as one widget over the colours stated for `DISABLED` too: every preset
-/// that states it one of its own there states `checkbox.disabled_opacity` as 1.
+/// A widget faded as one, by its own switch and in a disabled `Ui`, draws the part a theme states
+/// a disabled colour for in it as stated, and fades the mark on a fill it states one for over that
+/// fill.
 #[test]
-fn a_check_box_of_disabled_colours_states_no_fade() {
-    for preset in Preset::ALL {
-        let theme = NtTheme::preset(*preset);
-        for r in [ThemeContext::light(), ThemeContext::dark()].map(|ctx| theme.resolve(&ctx)) {
-            let c = &r.checkbox;
-            let opacity = c.disabled_opacity.unwrap_or(r.colors.disabled_opacity);
-            for held in [S::NONE, S::CHECKED, S::INDETERMINATE] {
-                let parts = [
-                    text("Word", held, |state| c.label(state), None),
-                    fill("box", held, |state| c.indicator(state)),
-                    mark("mark", held, |state| c.checkmark(state), |_| None),
-                ];
-                for part in parts.into_iter().flatten() {
-                    let once = part.own.is_none() || opacity >= 1.0;
-                    assert!(once, "{preset:?} {held:?} at {opacity}: {part:?}");
+fn a_widget_faded_as_one_fades_no_colour_of_its_own() -> TestResult {
+    type Add = fn(&mut egui::Ui, bool);
+    let check: Add = |ui, enabled| {
+        ui.add(CheckBox::new(&mut true, "Word").enabled(enabled));
+    };
+    let radio: Add = |ui, enabled| {
+        ui.add(RadioButton::new(true, "Word").enabled(enabled));
+    };
+    let switch: Add = |ui, enabled| {
+        ui.add(Switch::new(&mut true).label("Word").enabled(enabled));
+    };
+    let slider: Add = |ui, enabled| {
+        ui.add(Slider::new(&mut 5.0, 0.0..=10.0).enabled(enabled));
+    };
+    let own = Color::from_rgb(0x40, 0xc0, 0x40);
+    let half = |fill: Color, mark: Color| fill.lerp_to_gamma(fill.blend(mark), 0.5);
+    let cases: [(&str, &str, Add, bool, Option<Mark>); 11] = [
+        ("checkbox", "label.color", check, true, None),
+        (
+            "checkbox",
+            "indicator.fill",
+            check,
+            false,
+            Some(|r| reads::icon(&r.checkbox.checkmark(S::CHECKED | S::DISABLED))),
+        ),
+        ("checkbox", "checkmark.color", check, false, None),
+        ("radio", "label.color", radio, true, None),
+        (
+            "radio",
+            "indicator.fill",
+            radio,
+            false,
+            Some(|r| fill_at(&r.radio.dot(S::CHECKED | S::DISABLED))),
+        ),
+        ("radio", "dot.fill", radio, false, None),
+        ("switch", "label.color", switch, true, None),
+        (
+            "switch",
+            "track.fill",
+            switch,
+            false,
+            Some(|r| fill_at(&r.switch.thumb(S::CHECKED | S::DISABLED))),
+        ),
+        ("switch", "thumb.fill", switch, false, None),
+        ("slider", "track.fill", slider, false, None),
+        ("slider", "thumb.fill", slider, false, None),
+    ];
+    for (widget, home, add, words, mark) in cases {
+        let states = ["\"disabled\"", "\"disabled\", \"checked\""].map(|states| {
+            format!("[[widgets.{widget}.rules]]\nstates = [{states}]\n{home} = \"#40c040\"\n")
+        });
+        let patch = format!(
+            "[widgets.{widget}]\ndisabled_opacity = 0.5\n{}",
+            states.concat()
+        );
+        let theme = patched_theme(Preset::Adwaita, &patch);
+        let ctx = installed_still(&theme);
+        let atlas = ThemeAtlas::from_ctx(&ctx).ok_or("an atlas is installed")?;
+        let r = atlas.resolved(&ctx).ok_or("a theme is installed")?;
+        for outer in [false, true] {
+            let drawn = drawn_by(&ctx, |ui| {
+                if outer {
+                    ui.disable();
                 }
-            }
+                add(ui, outer);
+            });
+            let case = format!("{widget}.{home}, in a disabled Ui: {outer}");
+            let stated = |ink: &Ink| ink.color == own && ink.words.is_some() == words;
+            assert!(drawn.iter().any(stated), "{case}: {drawn:?}");
+            let Some(mark) = mark else { continue };
+            let want = half(own, mark(r).ok_or("no mark")?);
+            let faded = |ink: &Ink| near(ink.color, want);
+            assert!(drawn.iter().any(faded), "{case}: no {want:?} in {drawn:?}");
         }
     }
+    Ok(())
 }
+
+/// The colour a theme states a mark on another part in.
+type Mark = fn(&Resolved) -> Option<Color>;

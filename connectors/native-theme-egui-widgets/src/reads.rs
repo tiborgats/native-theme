@@ -5,8 +5,8 @@
 //! ([`native_theme_egui`]), so the widgets draw a stated value as the connector hands it
 //! to egui: each gives a value where the theme states it, `None` where it does not, so the
 //! widget keeps egui's own there (spec §10, rule 0); a fill stated as none is transparent and a
-//! stroke stated as none is no outline (spec §10, rule 2); a fill stated as layers that are all
-//! gradients is egui's own too, and a [`Note::Unmapped`] at its home ([`fill`],
+//! stroke stated as none is no outline (spec §10, rule 2); a fill stated as layers without one
+//! colour, a radial gradient's, is egui's own too, and a [`Note::Unmapped`] at its home ([`fill`],
 //! [`crate::fills_unmapped`]; spec §10, rule 4). Kept here are only the reads the
 //! connector has no reader for: a state's value read where a rule for the state states it, the
 //! corners of a pill, and the colours no part's `stated` bits govern.
@@ -17,16 +17,17 @@ pub(crate) use native_theme_egui::{
 };
 
 use native_theme_egui::Note;
-use native_theme_egui::egui::{Color32, Image};
+use native_theme_egui::convert::u8_from_f32_saturating;
+use native_theme_egui::egui::{self, Color32, Image};
 use native_theme_egui::native_theme::icons::{gray, lightened};
 use native_theme_egui::native_theme::{
-    ButtonInteraction, Color, CornerRadius, IconRenderingMode, IconStated, IconStyle,
+    ButtonInteraction, Color, CornerRadius, Corners, IconRenderingMode, IconStated, IconStyle,
     ListInteraction, PartStated, PartStyle, ResolvedTheme, TextStated, TextStyle,
 };
 
 /// [`fill_of`] `part` at `home`: the fill where the theme states it, `None` where it does not,
-/// egui's own there (spec §10, rule 0); where it states the fill as layers that are all
-/// gradients, which egui cannot paint as one colour, `None` too, egui's own drawn there, and a
+/// egui's own there (spec §10, rule 0); where it states the fill as layers without one colour, a
+/// radial gradient's, which egui cannot paint, `None` too, egui's own drawn there, and a
 /// [`Note::Unmapped`] at `home` in `unmapped` (spec §10, rule 4).
 pub(crate) fn fill(
     part: &PartStyle,
@@ -125,6 +126,34 @@ pub(crate) fn radius(part: &PartStyle, width: Option<f32>, height: Option<f32>) 
         }
         _ => radius_of(part),
     }
+}
+
+/// `part`'s corners, each its own, where stated so or as one radius; `None` where they are not
+/// stated or concentric.
+pub(crate) fn corner_radii(part: &PartStyle) -> Option<egui::CornerRadius> {
+    match part.corners.radius {
+        CornerRadius::PerCorner {
+            top_left,
+            top_right,
+            bottom_right,
+            bottom_left,
+        } if part.stated.contains(PartStated::CORNERS) => Some(egui::CornerRadius {
+            nw: u8_from_f32_saturating(top_left),
+            ne: u8_from_f32_saturating(top_right),
+            sw: u8_from_f32_saturating(bottom_left),
+            se: u8_from_f32_saturating(bottom_right),
+        }),
+        _ => radius_of(part).map(|r| egui::CornerRadius::same(u8_from_f32_saturating(r))),
+    }
+}
+
+/// `part` with `corners` in place of its own, where given.
+pub(crate) fn with_corners(mut part: PartStyle, corners: Option<Corners>) -> PartStyle {
+    if let Some(corners) = corners {
+        part.corners = corners;
+        part.stated |= PartStated::CORNERS;
+    }
+    part
 }
 
 /// An icon's colour, where stated: its grey where the theme states

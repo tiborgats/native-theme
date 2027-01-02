@@ -1,8 +1,8 @@
 //! The atlas handle, its builder and its diagnostics (spec §4.2, §4.3): `Note`, `ThemeAtlas`,
 //! `AtlasInner`, `SchemeStyles`, `Builder`.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use native_theme::{LayoutMetrics, ListInteraction, ResolvedTheme, Scheme};
 
@@ -46,10 +46,10 @@ pub enum Note {
     /// `font_plan_from_system`, which the OS has no face of under that name (compared
     /// case-insensitively, spec §8.2).
     /// From `font_plan_from_system`, the family the platform draws in its place —
-    /// `native_theme::fonts::substitute_family_cached`, fontconfig's best match on Linux,
-    /// asked once per family per process — is drawn
-    /// instead where the OS has a face of it, and named in `substitute`; otherwise egui's own
-    /// face stays in that family's place.
+    /// `native_theme::fonts::substitute_family_cached`, fontconfig's best match on Linux, the
+    /// system's own font on macOS and, with the `native` feature, on Windows, asked once per
+    /// family per process — is drawn instead where the OS has a face of it, and named in
+    /// `substitute`; otherwise egui's own face stays in that family's place.
     #[non_exhaustive]
     FontFamilyUnavailable {
         /// The family the theme asked for.
@@ -106,7 +106,10 @@ pub enum Note {
     /// `layout.raster_rule` `QtRaster`, the install plugin names a frame's part by its line, and
     /// by its fill where the line is shared, to lay its line on the part's stated path; it cannot
     /// tell these two apart, so a frame drawn with them keeps egui's place, its line half its
-    /// width inside the box and egui's whole radius.
+    /// width inside the box and egui's whole radius. At every scale the same holds of two frames
+    /// whose parts differ in what the plugin draws of a box in egui's place (a linear gradient, a
+    /// continuous corner, sides of their own, [`part_box`](crate::part_box())): a frame drawn
+    /// with them keeps egui's rectangle.
     #[non_exhaustive]
     FramePathShared {
         /// The homes of the two parts, as `"menu.item"` and `"combo_box.item"`.
@@ -147,7 +150,10 @@ pub(crate) type StylePatch<'a> = Box<dyn Fn(&mut egui::Style) + 'a>;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct FocusRing {
     pub(crate) stroke: egui::Stroke,
+    /// The distance of its inner edge above and below.
     pub(crate) offset: f32,
+    /// The distance at the left and right, `offset` where the theme states no other.
+    pub(crate) sides: f32,
     pub(crate) keyboard_only: bool,
     /// The second ring inside the first, where the theme states one.
     pub(crate) inner: Option<egui::Stroke>,
@@ -155,14 +161,32 @@ pub(crate) struct FocusRing {
     /// laid on the ring at its draw (`plugin::ring_corners`); `None` keeps the widget's grown
     /// by the offset.
     pub(crate) corners: Option<crate::plugin::RingCorners>,
+    /// The corners of the part that states a ring round the whole control, a check box's and a
+    /// radio button's `container`: the ring then goes round the widget, its label included, not
+    /// round its indicator, and where it has no corners of its own these grow by the offset.
+    pub(crate) around: Option<crate::plugin::RingCorners>,
+    /// How long, in seconds, the ring of a focus that followed a key stays after the last key
+    /// press, where the theme states a time.
+    pub(crate) timeout: Option<f64>,
+    /// How far outside their place its outer and its inner edge begin as it comes, and where they
+    /// go as it goes, each by the share of its opacity.
+    pub(crate) travel: [f32; 2],
+    /// How the ring comes; `None`: at once.
+    pub(crate) motion: Option<crate::Motion>,
+    /// How it goes; `None`: at once.
+    pub(crate) exit: Option<crate::Motion>,
 }
 
 /// One colour scheme's compiled styles (spec §3.4).
 pub(crate) struct SchemeStyles {
     pub(crate) base: Arc<egui::Style>,
     /// `cells[role.index()][variant.index()]`; a cell with no data of its own shares its
-    /// `Normal` `Arc` (spec §3.4), and a `SelectedDisabled` one its `Disabled` `Arc`.
+    /// `Normal` `Arc` (spec §3.4), and a `SelectedDisabled` one its `Disabled` `Arc`, but the
+    /// toolbar's, whose fade may be another.
     pub(crate) cells: [[Arc<egui::Style>; 4]; 27],
+    /// Each cell with its caret shown for an endless time (`caret::shown`), made when a pass
+    /// first asks for it ([`SchemeStyles::cell_for`]).
+    pub(crate) caret_cells: [[OnceLock<Arc<egui::Style>>; 4]; 27],
     /// `frames[surface.index()]`.
     pub(crate) frames: [egui::Frame; 13],
     /// Whether a panel framed by `frames[surface.index()]` shows no separator line
@@ -179,6 +203,12 @@ pub(crate) struct SchemeStyles {
     /// `combo_box.edit_focus` where the theme states it, else the plain combo box's part's
     /// (`part_rings`, `Role::ComboBox`, `Normal`), as the model's `ComboBox::edit_focus` says.
     pub(crate) edit_rings: crate::plugin::PartRings,
+    /// The rings of its arrow alone, `combo_box.edit_arrow_focus`; `None` where the theme states
+    /// none.
+    pub(crate) edit_arrow_rings: Option<crate::plugin::PartRings>,
+    /// The rings of a text area ([`crate::text_area_frame`]), `text_area.field`'s, in place of
+    /// the single-line field's its `Role::Input` scope holds.
+    pub(crate) area_rings: crate::plugin::PartRings,
     /// What [`ThemeAtlas::menu_bar_modifier`] writes over the `Role::Menu` cell.
     pub(crate) menu_bar: crate::style::roles::MenuBarTitles,
     /// The carrier of every frame and style of the scheme, and what the install plugin draws for
@@ -189,6 +219,10 @@ pub(crate) struct SchemeStyles {
     /// their thin lines on below scale 1 (`style::frame_paths`, audit 152); empty where the
     /// theme states no `layout.raster_rule` `QtRaster`.
     pub(crate) frame_paths: crate::pixels::FramePaths,
+    /// The same frames whose parts state a linear gradient, continuous corners or sides of their
+    /// own, which the install plugin draws in egui's rectangle's place (`style::frame_looks`);
+    /// empty where none does.
+    pub(crate) frame_looks: crate::style::frame_looks::FrameLooks,
 }
 
 impl SchemeStyles {
@@ -200,6 +234,26 @@ impl SchemeStyles {
             .get(role.index())
             .and_then(|row| row.get(variant.index()))
             .unwrap_or(&self.base)
+    }
+
+    /// The cell a scope of a role in a variant takes in the pass `ctx` runs: with its caret shown
+    /// for an endless time while the blink of the window's focused text field is the install
+    /// plugin's ([`crate::caret`]).
+    pub(crate) fn cell_for(
+        &self,
+        ctx: &egui::Context,
+        role: Role,
+        variant: RoleVariant,
+    ) -> Arc<egui::Style> {
+        let cell = self.cell(role, variant);
+        self.caret_cells
+            .get(role.index())
+            .and_then(|row| row.get(variant.index()))
+            .filter(|_| crate::caret::held(ctx))
+            .map_or_else(
+                || Arc::clone(cell),
+                |slot| Arc::clone(slot.get_or_init(|| crate::caret::shown(cell))),
+            )
     }
 
     /// The rings of a role's part in a variant ([`SchemeStyles::part_rings`]); the indices are
@@ -732,7 +786,7 @@ impl ThemeAtlas {
     pub fn list_header_font(&self, theme: egui::Theme) -> crate::Mapped<egui::FontId> {
         let r = self.0.source(theme);
         let font = crate::list_header_font(r)?;
-        let text = r.list.header_label(native_theme::WidgetState::NONE);
+        let text = r.list.header_label(crate::mapping::table_header());
         Ok(egui::FontId::new(font.size, self.font_family(&text)))
     }
 
@@ -1057,6 +1111,14 @@ fn compile_scheme(
     )
 }
 
+/// A copy of `theme` on the heap, made in a function of its own: a theme is about 46 KB, and four
+/// copies in [`Builder::build`]'s own frame would stand beside all it calls, on a main thread that
+/// has 1 MiB of stack on Windows.
+#[inline(never)]
+fn boxed(theme: &ResolvedTheme) -> Box<ResolvedTheme> {
+    Box::new(theme.clone())
+}
+
 /// Whether `inactive` equals `active` but for the context each was resolved for, which holds
 /// `window_active` (E9). A value that is not equal to itself, a NaN, makes them differ, and
 /// costs one compilation more.
@@ -1288,12 +1350,9 @@ impl<'a> Builder<'a> {
         let icon_theme = |t: &ResolvedTheme| t.icons.theme.as_deref().map(str::to_owned);
         Ok(ThemeAtlas(Arc::new(AtlasInner {
             name: light.name.to_string(),
-            light: Box::new(light.clone()),
-            dark: Box::new(dark.clone()),
-            inactive: [
-                Box::new(self.light_inactive.clone()),
-                Box::new(self.dark_inactive.clone()),
-            ],
+            light: boxed(light),
+            dark: boxed(dark),
+            inactive: [boxed(self.light_inactive), boxed(self.dark_inactive)],
             schemes,
             inactive_schemes,
             accessibility: crate::accessibility_of(light),

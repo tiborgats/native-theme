@@ -10,19 +10,23 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use egui::Theme;
 use native_theme::{Preset, ResolvedTheme, TextStated, ThemeContext, ThemePatch};
+use native_theme_showcase_support::homes::stated_homes;
 use native_theme_showcase_support::patch::STATE_NAMES;
 
 use super::{Combination, Styled, at_home, pair_of, ruled_home};
-use crate::mapping_doc::{Manifest, Row, Sink, Verdict, below, preset_reads, surface_by_key};
+use crate::mapping_doc::{
+    Holder, Holders, Manifest, Row, Sink, Verdict, below, preset_reads, surface_by_key,
+};
 use crate::mapping_tests::{built_from, covers, no_row_write, role_by_key, variant_by_key};
 use crate::style_diff::{Change, Location, atlas_diff};
 use crate::{Role, RoleVariant, Surface};
 
 /// The preset pairs T2 splices between, in both schemes: the five platform presets pairwise,
 /// and the two the 0.8.0 build bundles beside them (`Preset::ALL`), material-3 and ios-13, with
-/// each other and with one platform preset each. The 0.7.2 pairs' community presets
+/// each other and with one platform preset each; and macos-golden-gate with the generation before
+/// it, whose values it has but for what macOS 27 draws otherwise. The 0.7.2 pairs' community presets
 /// (catppuccin-mocha, dracula, solarized) are palettes on the 0.8.0 model, no presets.
-const PAIRS: [(&str, &str); 13] = [
+const PAIRS: [(&str, &str); 14] = [
     ("kde-breeze", "adwaita"),
     ("kde-breeze", "macos-monterey"),
     ("kde-breeze", "macos-tahoe"),
@@ -36,6 +40,7 @@ const PAIRS: [(&str, &str); 13] = [
     ("material-3", "ios-13"),
     ("kde-breeze", "material-3"),
     ("macos-tahoe", "ios-13"),
+    ("macos-tahoe", "macos-golden-gate"),
 ];
 
 const SCHEMES: [Theme; 2] = [Theme::Light, Theme::Dark];
@@ -65,7 +70,7 @@ const GLOBALS: [&str; 7] = [
 
 /// Every property a part, a text style or an icon has a home for, as `at_home` reads them: the
 /// siblings a splice of one of them must leave as they were.
-const PROPERTIES: [&str; 22] = [
+const PROPERTIES: [&str; 26] = [
     "fill",
     "stroke.color",
     "stroke.width",
@@ -74,6 +79,10 @@ const PROPERTIES: [&str; 22] = [
     "padding.right",
     "padding.bottom",
     "padding.left",
+    "margin.top",
+    "margin.right",
+    "margin.bottom",
+    "margin.left",
     "min_size[0]",
     "min_size[1]",
     "max_size[0]",
@@ -191,6 +200,7 @@ fn set_global(r: &mut ResolvedTheme, field: &str, v: &serde_json::Value) -> Resu
     match field {
         "caret.blink_on_ms" => put!(r.caret.blink_on_ms, v),
         "caret.blink_off_ms" => put!(r.caret.blink_off_ms, v),
+        "caret.blink_timeout_ms" => put!(r.caret.blink_timeout_ms, v),
         "caret.width" => put!(r.caret.width, v),
         "typography.composition_underline" => put!(r.typography.composition_underline, v),
         "typography.rendering.hinting" => {
@@ -219,6 +229,9 @@ fn set_global(r: &mut ResolvedTheme, field: &str, v: &serde_json::Value) -> Resu
         "focus_ring.offset" => put!(r.focus_ring.offset, v),
         "focus_ring.trigger" => put!(r.focus_ring.trigger, v),
         "focus_ring.stroke" => put!(r.focus_ring.stroke, v),
+        "focus_ring.transition" => put!(r.focus_ring.transition, v),
+        "focus_ring.exit_transition" => put!(r.focus_ring.exit_transition, v),
+        "focus_ring.travel" => put!(r.focus_ring.travel, v),
         "icons.sizes.toolbar" => put!(r.icons.sizes.toolbar, v),
         "icons.sizes.small" => put!(r.icons.sizes.small, v),
         "icons.sizes.large" => put!(r.icons.sizes.large, v),
@@ -772,16 +785,17 @@ fn entry_of(home: &str) -> &str {
 /// What [`guarded`] makes of a neighbour `h` of `home` that moved under the splice, `unstated`
 /// where the splice stated `home`'s entry whole or `h` was unstated before, `in_rows` where a row
 /// holds `h`: `Some(true)` a row's home that moves with it (a component of `home`'s entry, or
-/// any row's home of the window chrome, which T2 splices whole); `Some(false)` a home of the
-/// chrome no row holds (the tools area's line, which egui does not draw), which moves with the
-/// chrome and declares nothing; `None` a move of its own, which fails the splice: a home outside
-/// the chrome no row holds included, also where the chrome was spliced.
+/// any row's home of the window chrome, which T2 splices whole); `Some(false)` a home no row
+/// holds that moves with it and declares nothing: one of the chrome (the tools area's line, which
+/// egui does not draw) or a component of `home`'s entry (a scroll bar's margin across it, as a
+/// patch states all four sides); `None` a move of its own, which fails the splice: any other home
+/// no row holds included, also where the chrome was spliced.
 fn neighbour_moved(home: &str, h: &str, unstated: bool, in_rows: bool) -> Option<bool> {
     let window = home.starts_with("window.");
-    let together = window || (unstated && entry_of(h) == entry_of(home) && entry_of(h) != h);
-    if together && in_rows {
+    let component = unstated && entry_of(h) == entry_of(home) && entry_of(h) != h;
+    if in_rows && (window || component) {
         Some(true)
-    } else if window && h.starts_with("window.") {
+    } else if component || (window && h.starts_with("window.")) {
         Some(false)
     } else {
         None
@@ -817,6 +831,10 @@ fn a_window_splice_lets_only_the_chromes_homes_move() {
         neighbour_moved(stroke, "menu.item(NONE).stroke.width", true, true),
         Some(true)
     );
+    let margin = "scrollbar.track(NONE; orientation=Vertical).margin";
+    let (top, left) = (format!("{margin}.top"), format!("{margin}.left"));
+    assert_eq!(neighbour_moved(&top, &left, true, false), Some(false));
+    assert_eq!(neighbour_moved(&top, &left, false, false), None);
     assert_eq!(
         neighbour_moved(stroke, "button.body(NONE).fill", true, true),
         None
@@ -1159,6 +1177,116 @@ fn splice(
     Ok((spliced, moved))
 }
 
+/// The bases of every preset of [`PAIRS`], by its name and the scheme's place in [`SCHEMES`].
+fn bases(m: &Manifest) -> Result<BTreeMap<(&'static str, usize), Box<Base>>, String> {
+    let mut bases = BTreeMap::new();
+    for (a, b) in PAIRS {
+        for name in [a, b] {
+            if bases.contains_key(&(name, 0)) {
+                continue;
+            }
+            let preset = Preset::from_name(name).ok_or_else(|| format!("no preset {name}"))?;
+            let [light, dark] = Base::of(m, preset)?;
+            bases.insert((name, 0), light);
+            bases.insert((name, 1), dark);
+        }
+    }
+    Ok(bases)
+}
+
+/// `a` with `home` as `b` states it, `None` where the two state it alike, where it is the window
+/// chrome's, which only the whole chrome states, or where no route of T2's states it on `a`.
+fn restated(a: &Base, b: &Base, home: &str) -> Option<Combination> {
+    let at = locate(&a.combo, home).ok()?;
+    if matches!(at.route, Route::Window) {
+        return None;
+    }
+    let theirs = locate(&b.combo, home).ok()?;
+    let value = theirs.value()?;
+    if at.value() == Some(value) {
+        return None;
+    }
+    a.with(&edit_for(Some(b), &at, value).ok()?).ok()
+}
+
+/// T2 for the homes of no row: a home a `[[groups]]` entry holds is one the build writes
+/// nowhere, so stating it on a bundled preset, in each scheme, as another one states it leaves
+/// the atlas as it was. A splice that also moves a row's home (an entry a patch states whole)
+/// says nothing of the group's, and the next pair of presets is tried. Without it a home the
+/// build writes could stand in a group as one egui has no place for, and nothing would say so.
+/// The homes no splice states alone are printed.
+#[test]
+fn t2_no_home_of_a_group_moves_the_atlas() -> Result<(), Box<dyn std::error::Error>> {
+    let m = Manifest::load();
+    let holders = Holders::new(&m);
+    let bases = bases(&m)?;
+    let mut problems = Vec::new();
+    let mut unspliced = Vec::new();
+    let mut spliced = 0_usize;
+    for scheme in 0..SCHEMES.len() {
+        let of_scheme: Vec<(&Base, BTreeSet<String>)> = bases
+            .iter()
+            .filter(|((_, s), _)| *s == scheme)
+            .map(|(_, base)| (&**base, stated_homes(&base.combo.json)))
+            .collect();
+        let homes: BTreeSet<&String> = of_scheme.iter().flat_map(|(_, stated)| stated).collect();
+        for home in homes {
+            let Some(Holder::Group(n, pattern)) = holders.of(home) else {
+                continue;
+            };
+            let pairs = of_scheme
+                .iter()
+                .filter(|(_, stated)| stated.contains(home))
+                .flat_map(|(b, _)| of_scheme.iter().map(move |(a, _)| (*a, *b)))
+                .filter(|(a, b)| a.key != b.key);
+            let mut alone = false;
+            for (a, b) in pairs {
+                let Some(with) = restated(a, b, home) else {
+                    continue;
+                };
+                let changes = atlas_diff(&a.combo.atlas, &with.atlas);
+                if !changes.is_empty()
+                    && m.rows
+                        .keys()
+                        .any(|row| reading(&a.combo, row) != reading(&with, row))
+                {
+                    continue;
+                }
+                alone = true;
+                for c in changes {
+                    problems.push(format!(
+                        "{} <- {} [{}]: {home}, which group {n} holds by `{pattern}`, moved {}:{}",
+                        a.key,
+                        b.key,
+                        a.combo.label(),
+                        loc_name(c.location),
+                        c.path
+                    ));
+                }
+                break;
+            }
+            if alone {
+                spliced += 1;
+            } else {
+                unspliced.push(format!("{home} (scheme {scheme})"));
+            }
+        }
+    }
+    println!(
+        "{spliced} homes of a group spliced, {} not:\n{}",
+        unspliced.len(),
+        unspliced.join("\n")
+    );
+    assert!(spliced > 0, "no home of a group was spliced");
+    assert!(
+        problems.is_empty(),
+        "{} findings:\n{}",
+        problems.len(),
+        problems.join("\n")
+    );
+    Ok(())
+}
+
 /// T2: for every row that is not `unmappable`, stating its home on a bundled preset — every
 /// pair whose other preset states it otherwise (or, where only that one states it, the other way
 /// round), in both schemes, and its `probe` — moves only sinks the row declares, at a location
@@ -1169,18 +1297,7 @@ fn splice(
 fn t2_every_row_s_declared_sinks_are_exactly_what_its_leaf_moves()
 -> Result<(), Box<dyn std::error::Error>> {
     let m = Manifest::load();
-    let mut bases: BTreeMap<(&str, usize), Box<Base>> = BTreeMap::new();
-    for (a, b) in PAIRS {
-        for name in [a, b] {
-            if bases.contains_key(&(name, 0)) {
-                continue;
-            }
-            let preset = Preset::from_name(name).ok_or_else(|| format!("no preset {name}"))?;
-            let [light, dark] = Base::of(&m, preset)?;
-            bases.insert((name, 0), light);
-            bases.insert((name, 1), dark);
-        }
-    }
+    let bases = bases(&m)?;
     let get = |name: &'static str, scheme: usize| -> Result<&Base, String> {
         bases
             .get(&(name, scheme))
@@ -1331,7 +1448,8 @@ type Place = (Option<&'static str>, Option<&'static str>, &'static str);
 /// The frames a carry of `part`, its lines drawn by the plugin or not, is written into
 /// (`style::compile_from`), each place named by `base` for the base style's frame (the window's
 /// shadow, `base[0]`, the popups', `base[1]`), by `base` in the `combo_box.list` scope for the
-/// open list's cell, and by `surface` for every surface frame of the part; a bar's frames
+/// open list's cell and in the `menu` scope for the menu's where the plugin draws its lines
+/// (`Carriers::carry_popup`), and by `surface` for every surface frame of the part; a bar's frames
 /// whether they draw their lines or not (`style::frames::lines_drawn` reads the bar's source).
 fn frames_of(
     (part, lines): (crate::shadow::carrier::Part, bool),
@@ -1343,7 +1461,8 @@ fn frames_of(
     match (part, lines) {
         (Part::Window, false) => at.push((None, None, base[0])),
         (Part::Menu | Part::Popover, false) => at.push((None, None, base[1])),
-        (Part::ComboBoxList, false) => at.push((Some("combo_box.list"), None, base[1])),
+        (Part::Menu, true) => at.push((Some("menu"), None, base[1])),
+        (Part::ComboBoxList, _) => at.push((Some("combo_box.list"), None, base[1])),
         _ => {}
     }
     let bar = matches!(part, Part::Toolbar | Part::StatusBar);

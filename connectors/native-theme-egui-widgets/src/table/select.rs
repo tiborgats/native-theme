@@ -75,6 +75,8 @@ pub(crate) enum Act {
     Space { at: (usize, usize), ctrl: bool },
     /// Ctrl+A: every line that is not disabled.
     All,
+    /// Under GTK's view Ctrl+Shift+A: no line any more, the anchor kept (GN-89.6).
+    Clear,
     /// A press or its release on a cell chose the cell `at`, with Ctrl or Shift held; `from`
     /// the line a range starts at where no anchor is kept: the current item's before the press,
     /// else the one at the view's top left corner, none where no item lies there (K1266).
@@ -96,6 +98,17 @@ pub(crate) enum Act {
     /// the selection: the line is the anchor a range then runs from, replacing what an earlier
     /// Ctrl+click left (K1267).
     Anchor { at: (usize, usize) },
+    /// Under WinUI's model and GTK's view a click or a key with Shift goes to the cell `at`: the
+    /// range from the anchor to its line, or `from` where none is kept, the rest cleared, or kept
+    /// where `keep`, with Ctrl held too (E43; at a click alone under GTK's, GN-89.3, GN-89.8).
+    Range {
+        at: (usize, usize),
+        from: Option<usize>,
+        keep: bool,
+    },
+    /// Under WinUI's model Ctrl+A: every line that is not disabled, or none where every one is
+    /// selected already (E43).
+    AllOrNone,
 }
 
 /// The selection a [`Table`](super::Table) keeps ([`Selection`]): the lines selected, the
@@ -220,6 +233,29 @@ impl Kept {
                     self.set = (0..lines).filter(|&line| enabled(line)).collect();
                 }
             }
+            Act::Clear => {
+                self.set.clear();
+                self.held.clear();
+            }
+            Act::Range { at, from, keep } if several => {
+                self.held = if keep {
+                    self.set.clone()
+                } else {
+                    BTreeSet::new()
+                };
+                self.range_from(from, mode.line(at), &enabled);
+            }
+            Act::Range { at, .. } => self.alone(mode.line(at)),
+            Act::AllOrNone => {
+                if several {
+                    let all: BTreeSet<usize> = (0..lines).filter(|&line| enabled(line)).collect();
+                    self.set = if self.set == all {
+                        BTreeSet::new()
+                    } else {
+                        all
+                    };
+                }
+            }
         }
         self.set.retain(|&line| enabled(line));
         self.set != before
@@ -264,7 +300,9 @@ impl Kept {
             Act::Space { .. } => false,
             Act::Chose { ctrl, shift, .. } => ctrl && shift || mode == Selection::Columns && shift,
             Act::Title { ctrl, shift, .. } => ctrl && shift || column && (ctrl || shift),
-            Act::All | Act::Anchor { .. } => false,
+            Act::All | Act::Clear | Act::Anchor { .. } | Act::Range { .. } | Act::AllOrNone => {
+                false
+            }
         }
     }
 

@@ -4,13 +4,18 @@ use super::*;
 
 use jiff::civil::{Date, date};
 
-use native_theme_egui::native_theme::{Direction, WidgetState};
+use native_theme_egui::native_theme::{CalendarDay, CalendarQuery, Direction, WidgetState};
 use native_theme_egui::to_color32;
 
 use crate::date_picker::{
     DatePickerButton, Ink, Layer, names_below_one, names_last_from_one, row_height, weeks_of,
 };
 use crate::reads;
+
+mod actions;
+mod at_once;
+mod days;
+mod names_and_strike;
 
 /// A week's days, the calendar's columns.
 const COLUMNS: f32 = 7.0;
@@ -292,7 +297,8 @@ fn the_keys_move_the_chosen_day() -> TestResult {
 /// K925: under `KDatePicker` (kde-breeze) Plus, Minus, N and the arrows act with Ctrl, Shift or
 /// Alt as without;
 /// under no `calendar.interaction` (adwaita) the picker is egui_extras': no key moves the day and
-/// the days take no focus at the open, and Escape closes it.
+/// the days take no focus at the open, which the press gave the button (GN-89.25), and Escape
+/// closes it.
 #[test]
 fn the_day_tables_keys_are_kdes_only_under_its_rule() -> TestResult {
     use egui::Key;
@@ -329,11 +335,9 @@ fn the_day_tables_keys_are_kdes_only_under_its_rule() -> TestResult {
     let adwaita = NtTheme::preset(Preset::Adwaita);
     let mut picker = Picker::open(&adwaita, egui::Theme::Light, TODAY);
     assert!(picker.is_open());
-    assert_eq!(
-        picker.ctx.memory(|m| m.focused()),
-        None,
-        "no focus at the open"
-    );
+    let focused = picker.ctx.memory(|m| m.focused()).ok_or("no focus")?;
+    let focused = picker.ctx.read_response(focused).ok_or("not laid")?.rect;
+    assert!(picker.opener.contains(focused.center()), "{focused:?}");
     for key in [Key::ArrowRight, Key::Plus, Key::ArrowDown, Key::N] {
         picker.press(key);
         assert_eq!(picker.chosen().as_deref(), Some("2026-12-15"), "{key:?}");
@@ -381,15 +385,15 @@ fn node_and_focus(
 
 /// K927, K945: under `KDatePicker` (kde-breeze) the month's menu opens with its left edge at the
 /// button's, from right to left too, the current month's row centred down the button and
-/// focused; under no `calendar.interaction` (adwaita) it opens at egui's place below the button,
-/// no row focused, as egui_extras' picker.
+/// focused; under no `calendar.interaction` nor `menu.interaction` (ios-13) it opens at egui's
+/// place below the button, no row focused, as egui_extras' picker.
 #[test]
 fn the_month_menu_stands_over_its_button_only_under_kdes_rule() -> TestResult {
     use egui::accesskit::Role as AkRole;
     for (theme, rtl, kde) in [
         (breeze(), false, true),
         (breeze(), true, true),
-        (NtTheme::preset(Preset::Adwaita), false, false),
+        (NtTheme::preset(Preset::Ios13), false, false),
     ] {
         let atlas = atlas_of(&theme, |c| {
             if rtl {
@@ -688,7 +692,12 @@ fn a_day_out_of_reach_is_dimmed() -> TestResult {
                     wrong.push(format!("{case}: {what} day {off:?}, the month's {day:?}"));
                 }
             }
-            let chosen = reads::text_color_of(&r.list.item_label(WidgetState::SELECTED));
+            // its own, `calendar.day_label`'s, where the theme states the calendar's days
+            let q = CalendarQuery::new(WidgetState::SELECTED | WidgetState::DISABLED);
+            let own = r.calendar.day_label(q.variant(CalendarDay::Today));
+            let chosen = reads::text_color_of(&own)
+                .filter(|_| r.calendar.table_placement.is_none())
+                .or_else(|| reads::text_color_of(&r.list.item_label(WidgetState::SELECTED)));
             if Some(shown(TODAY)?) != chosen {
                 wrong.push(format!("{case}: the chosen day {:?}", shown(TODAY)));
             }
@@ -859,11 +868,18 @@ fn the_calendar_is_not_squeezed() -> TestResult {
                     bare.push(preset);
                     want = want.max(own.interact_size.y);
                 }
+                // and a day's box stands in it, where the theme states one (adwaita)
+                let day = r.calendar.day(WidgetState::NONE).min_size[1];
+                let want = want.max(day.unwrap_or_default());
                 if (cell.height() - want).abs() > 0.01 {
                     wrong.push(format!("{case}: a row {}, not {want} high", cell.height()));
                 }
             }
-            let fill = native_theme_egui::fill_of(&r.menu.panel(WidgetState::NONE), "test")?;
+            // the calendar's own panel, where the theme states one, before a menu's
+            let own_panel = &r.calendar.popup;
+            let menu = r.menu.panel(WidgetState::NONE);
+            let fill = native_theme_egui::fill_of(own_panel, "test")?;
+            let fill = fill.or(native_theme_egui::fill_of(&menu, "test")?);
             let fill = fill.or(native_theme_egui::fill_of(&r.popover.panel, "test")?);
             let fill = fill.ok_or("no panel fill")?;
             let panel = rects(&picker.out)
@@ -872,7 +888,9 @@ fn the_calendar_is_not_squeezed() -> TestResult {
                 .map(|s| s.rect)
                 .max_by(|a, b| a.area().total_cmp(&b.area()))
                 .ok_or_else(|| format!("{case}: no panel"))?;
-            let [_, right, _, left] = padding_of(&r.menu.panel(WidgetState::NONE));
+            let [_, own_right, _, own_left] = padding_of(own_panel);
+            let [_, right, _, left] = padding_of(&menu);
+            let (left, right) = (own_left.or(left), own_right.or(right));
             let least = |side: Option<f32>| side.unwrap_or(f32::from(own.menu_margin.left));
             for (node, rect) in picker.nodes() {
                 let within = rect.is_positive() && panel.expand(1.0).contains_rect(rect);
@@ -890,7 +908,8 @@ fn the_calendar_is_not_squeezed() -> TestResult {
     wrong.sort();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     assert!(bare.contains(&Preset::Material3), "the case: {bare:?}");
-    assert!(stated.contains(&Preset::Windows11), "the case: {stated:?}");
+    // windows-11 states the calendar's own row (windows-rows.md W-27)
+    assert!(stated.contains(&Preset::MacosTahoe), "the case: {stated:?}");
     Ok(())
 }
 
@@ -2157,7 +2176,8 @@ fn has_table(data: &[u8], index: u32, tag: [u8; 4]) -> Option<bool> {
 /// under them egui_extras' header line; stated by a patch, both grounds are the theme's.
 #[test]
 fn the_tables_colours_are_kdes_only_under_its_placement() -> TestResult {
-    let colours = "[colors.view]\nforeground = \"#202020\"\nbackground = \"#ffffff\"\n\
+    // the days' ground in a colour adwaita's own panel, white, has not
+    let colours = "[colors.view]\nforeground = \"#202020\"\nbackground = \"#d0e0ff\"\n\
                    [colors.window]\nbackground = \"#e0e0e0\"\n";
     for stated in [false, true] {
         let end = if stated {
@@ -2176,7 +2196,7 @@ fn the_tables_colours_are_kdes_only_under_its_placement() -> TestResult {
                 .any(|shape| shape.fill == fill && shape.rect.width() > 5.0 * monday.width())
         };
         let names = egui::Color32::from_rgb(0xe0, 0xe0, 0xe0);
-        let days = egui::Color32::WHITE;
+        let days = egui::Color32::from_rgb(0xd0, 0xe0, 0xff);
         assert_eq!(wide(names), stated, "{stated}: the names' ground");
         assert_eq!(
             wide(days),
@@ -3349,6 +3369,36 @@ fn days_that_cannot_be_chosen_do_not_stop_the_calendar() -> TestResult {
     Ok(())
 }
 
+thread_local! {
+    /// The context [`choosable_may_ask_the_context`]'s picker asks, a [`Change`] holding none.
+    static ASKED: std::cell::RefCell<Option<egui::Context>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The application's `choosable` may ask the context it draws in: Enter asks it for the day with
+/// egui's input free. Asked from inside the input's closure, the key's pass never ended.
+#[test]
+fn choosable_may_ask_the_context() {
+    let asks: Change = |picker| {
+        picker.choosable(|day| {
+            let asked = ASKED.with_borrow(|ctx| ctx.as_ref().map(|ctx| ctx.input(|i| i.time)));
+            asked.is_some() && day != TODAY
+        })
+    };
+    let ctx = installed_still(&breeze());
+    ASKED.set(Some(ctx.clone()));
+    let mut picker = Picker::of(ctx, TODAY, asks);
+    picker.frame(pressed(egui::Key::Enter), asks);
+    picker.rest(asks);
+    assert!(picker.is_open(), "today cannot be chosen");
+    picker.frame(pressed(egui::Key::ArrowDown), asks);
+    picker.rest(asks);
+    picker.frame(pressed(egui::Key::Enter), asks);
+    picker.rest(asks);
+    ASKED.set(None);
+    assert!(!picker.is_open());
+    assert_eq!(picker.date, date(2026, 12, 22));
+}
+
 /// A day that cannot be chosen keeps its text's colour, a Sunday's and another month's too, on
 /// `calendar.refused_day_fill` in the chosen day's shape, under the pointer on the hovered one
 /// (kde-more.md K236); a press leaves the calendar open and the date as it was. A theme that
@@ -3557,7 +3607,7 @@ fn after_a_face_patch_the_calendar_keeps_its_own_lengths() -> TestResult {
     Ok(())
 }
 
-/// Under a theme that states nothing of a calendar it opens, moves and takes a day.
+/// Under a theme that states no height of a calendar's rows it opens, moves and takes a day.
 #[test]
 fn under_adwaita_the_calendar_works() -> TestResult {
     let theme = NtTheme::preset(Preset::Adwaita);
@@ -3603,16 +3653,17 @@ fn today_is_the_day_in_the_systems_zone() -> TestResult {
 }
 
 /// The focus the keys gave the days: no ring on KDE, whose `KDateTable` draws none; elsewhere the
-/// theme's, round the chosen day and not the month (adwaita given `KDatePicker`'s keys, which it
-/// does not state).
+/// theme's, round the chosen day and not the month (windows-11 given `KDatePicker`'s keys, which it
+/// does not state, and its ring at any focus: a press opened the calendar).
 #[test]
 fn the_focus_ring_goes_round_the_chosen_day() -> TestResult {
     use native_theme_egui::native_theme::Stroke;
-    for (preset, ringed) in [(Preset::KdeBreeze, false), (Preset::Adwaita, true)] {
+    for (preset, ringed) in [(Preset::KdeBreeze, false), (Preset::Windows11, true)] {
         let theme = patched_theme(
             preset,
             "[widgets.calendar]\ninteraction = \"k_date_picker\"\n",
-        );
+        )
+        .with_transform(|r| r.focus_ring.trigger = None);
         let r = light(&theme);
         let Stroke::Uniform { width, .. } = r.focus_ring.stroke else {
             return Err(format!("{preset:?}: the ring is one line").into());
@@ -3632,7 +3683,16 @@ fn the_focus_ring_goes_round_the_chosen_day() -> TestResult {
             .map(|s| s.rect)
             .collect();
         if ringed {
-            assert_eq!(rings, [day.expand(r.focus_ring.offset)], "{preset:?}");
+            // the day's box in the middle of its cell where the theme states its size
+            let [wide, high] = r.calendar.day(WidgetState::SELECTED).min_size;
+            let size = egui::vec2(wide.unwrap_or(day.width()), high.unwrap_or(day.height()));
+            let want = egui::Rect::from_center_size(day.center(), size);
+            let want = want.expand(r.focus_ring.offset);
+            let [ring] = rings[..] else {
+                return Err(format!("{preset:?}: one ring, not {rings:?}").into());
+            };
+            let off = (ring.min - want.min).abs().max((ring.max - want.max).abs());
+            assert!(off.max_elem() < 0.6, "{preset:?}: {ring:?}, not {want:?}");
         } else {
             assert_eq!(rings, [], "{preset:?}");
         }

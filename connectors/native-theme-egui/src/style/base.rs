@@ -229,6 +229,12 @@ pub(crate) struct BaseSource {
     pub body_line: Read<f32>,
     pub groove_width: Read<f32>,
     pub thumb_width: Read<f32>,
+    /// The scroll bar's groove and its thumb with the pointer on the thumb, where both are
+    /// stated.
+    pub widened_bar: Option<[(f32, &'static str); 2]>,
+    /// The distance between the thumb and the view's edge: of a bar laid over the content the one
+    /// with the pointer on the thumb.
+    pub thumb_margin: Read<f32>,
     pub window_shadow: bool,
     pub popup_shadow: bool,
     /// The window's and the popups' drop shadow where the theme states one; the 0.7.2 model
@@ -537,8 +543,8 @@ pub(crate) fn base_style_from(
         v.code.text_color = Some(to_color32(c));
     }
     // the caret's blink, the theme's milliseconds as egui's seconds; a theme that states no blink
-    // keeps egui's own whole, and egui has no time-out, so `caret.blink_timeout_ms` has no sink
-    // (the caret blink's rationale, B5)
+    // keeps egui's own whole; `caret.blink_timeout_ms` and `caret.fade_ms`, for which egui has no
+    // field, are the install plugin's (`crate::caret`)
     if let Some(off) = src.blink_off_ms {
         v.text_cursor.blink = off != 0;
         v.text_cursor.off_duration = (f64::from(off) / 1000.0) as f32;
@@ -553,6 +559,11 @@ pub(crate) fn base_style_from(
     if let Some((r, path)) = src.window_radius {
         v.window_corner_radius = radius(path, own.visuals.window_corner_radius, r, notes);
     }
+
+    // a `DragValue` letters its unit in the button's own font, the Body, and its number in this
+    // style, egui's `TextStyle::Button`, which a field's scope leaves at the push button's size
+    // (egui 0.38.1 `src/widgets/drag_value.rs`): both in one
+    s.drag_value_text_style = TextStyle::Body;
 
     // spacing
     let sp = &mut s.spacing;
@@ -962,13 +973,24 @@ mod tests {
                     own.visuals.window_fill
                 )
             );
+            // adwaita's overlay bar has no groove, so the slot is the field's; kde-breeze's is solid
+            let track = fill_of(
+                &r.scrollbar.track(WidgetState::NONE),
+                "scrollbar.track(NONE).fill",
+            )?;
+            let no_groove = preset == Preset::Adwaita;
+            assert_eq!(
+                r.scrollbar.overlay_mode && track.is_some_and(|c| c.a() == 0),
+                no_groove
+            );
+            let slot = if no_groove {
+                fill_of(&r.input.field(WidgetState::NONE), "input.field(NONE).fill")?
+            } else {
+                track
+            };
             assert_eq!(
                 v.extreme_bg_color,
-                fill_or(
-                    &r.scrollbar.track(WidgetState::NONE),
-                    "scrollbar.track(NONE).fill",
-                    own.visuals.extreme_bg_color
-                )
+                slot.unwrap_or(own.visuals.extreme_bg_color)
             );
             assert_eq!(
                 v.faint_bg_color,
@@ -1239,6 +1261,7 @@ mod tests {
             (Preset::MacosMonterey, egui::Theme::Light),
             (Preset::MacosMonterey, egui::Theme::Dark),
             (Preset::MacosTahoe, egui::Theme::Light),
+            (Preset::MacosGoldenGate, egui::Theme::Light),
         ] {
             let r = resolved(preset, scheme);
             assert!(r.scrollbar.overlay_mode, "{preset:?}: an overlay bar");
@@ -1248,7 +1271,7 @@ mod tests {
                 "{preset:?}: a clear track"
             );
             let (s, notes) = build(scheme, &r, None);
-            assert!(notes.is_empty(), "{preset:?}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{preset:?}: {notes:?}");
             assert_eq!(
                 Some(s.visuals.extreme_bg_color),
                 fill_of(&r.input.field(WidgetState::NONE), "input.field(NONE).fill")?,
@@ -1263,8 +1286,7 @@ mod tests {
         );
         for (preset, scheme) in [
             (Preset::KdeBreeze, egui::Theme::Light),
-            (Preset::Windows11, egui::Theme::Light),
-            (Preset::Windows11, egui::Theme::Dark),
+            (Preset::KdeBreeze, egui::Theme::Dark),
             (Preset::Material3, egui::Theme::Light),
         ] {
             let r = resolved(preset, scheme);
@@ -1280,10 +1302,24 @@ mod tests {
                 "{preset:?} {scheme:?}: egui's own"
             );
         }
+        // windows-11's bars are overlay ones (windows.md D16), its clear track no groove either
         let r = resolved(Preset::Windows11, egui::Theme::Light);
         assert!(
+            r.scrollbar.overlay_mode && track(&r)?.is_some_and(|c| c.a() == 0),
+            "windows-11 states a clear track in overlay mode"
+        );
+        let (s, _) = build(egui::Theme::Light, &r, None);
+        assert_eq!(
+            Some(s.visuals.extreme_bg_color),
+            fill_of(&r.input.field(WidgetState::NONE), "input.field(NONE).fill")?,
+            "windows-11"
+        );
+        assert_eq!(opacities(&s), [0.0; 3], "windows-11");
+        // a clear track in solid mode keeps the slot: kde-breeze, witnessed above
+        let r = resolved(Preset::KdeBreeze, egui::Theme::Light);
+        assert!(
             !r.scrollbar.overlay_mode && track(&r)?.is_some_and(|c| c.a() == 0),
-            "windows-11 states its transparent track in solid mode"
+            "kde-breeze states its transparent track in solid mode"
         );
         Ok(())
     }
@@ -1354,21 +1390,16 @@ mod tests {
         assert_eq!(blink_of(&s), (true, 0.65, 0.35), "ios-13");
         assert!(notes.is_empty(), "ios-13: {notes:?}");
 
-        // 0.7.2's catppuccin-mocha preset stated no blink; on the 0.8.0 model a palette states
-        // colours alone, and the macOS presets are the bundled themes that state none
-        let r = resolved(Preset::MacosTahoe, egui::Theme::Dark);
-        assert_eq!(
-            (r.caret.blink_on_ms, r.caret.blink_off_ms),
-            (None, None),
-            "macos-tahoe states no blink"
-        );
+        // every bundled preset states a blink, so it is taken out here
+        let mut r = resolved(Preset::Ios13, egui::Theme::Dark);
+        (r.caret.blink_on_ms, r.caret.blink_off_ms) = (None, None);
         let (s, notes) = build(egui::Theme::Dark, &r, None);
         assert_eq!(
             blink_of(&s),
             blink_of(&egui::Theme::Dark.default_style()),
-            "macos-tahoe"
+            "no blink stated"
         );
-        assert!(notes.is_empty(), "macos-tahoe: {notes:?}");
+        assert!(notes.is_empty(), "no blink stated: {notes:?}");
 
         let mut r = resolved(Preset::Adwaita, egui::Theme::Light);
         r.caret.blink_on_ms = Some(600);
