@@ -167,7 +167,8 @@ fn winui_fills_an_expanders_content() {
 
 /// A day that cannot be chosen has one straight line over it, from the top left to the bottom right
 /// of a square of 1.25 font sizes (windows.md E147); the weekdays' names are the day's text, semibold
-/// (windows-rows.md W-27). No other preset states either.
+/// (windows-rows.md W-27). No other preset states either, but that the macOS presets state the
+/// names' colour (macos-rows.md MAC-61.15).
 #[test]
 fn a_refused_day_is_struck_through() -> TestResult {
     for (theme, color) in both_schemes()
@@ -189,8 +190,12 @@ fn a_refused_day_is_struck_through() -> TestResult {
         let calendar = Theme::preset(preset).resolve_current().calendar;
         let windows = preset == Preset::Windows11;
         assert_eq!(calendar.refused_day_strike.is_some(), windows, "{preset:?}");
-        let names = &calendar.weekday_label;
-        assert_eq!(!names.stated.is_empty(), windows, "{preset:?}");
+        let named = !calendar.weekday_label.stated.is_empty();
+        let macos = matches!(
+            preset,
+            Preset::MacosMonterey | Preset::MacosTahoe | Preset::MacosGoldenGate
+        );
+        assert_eq!(named, windows || macos, "{preset:?}");
     }
     let [button_text, highlight, highlight_text, gray] =
         [2, 3, 4, 5].map(|b| Color::from_srgb8(0, 0, b, 0xff));

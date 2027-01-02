@@ -6,7 +6,7 @@ use super::{
 use crate::layout::ArrowSide;
 use crate::marks::MarkShape;
 use crate::query::StyleQuery;
-use crate::style::{IconStyle, PartStyle, TextStyle};
+use crate::style::{FocusIndicator, IconStyle, PartStyle, TextStyle};
 
 /// An expander: a header row with a disclosure arrow that shows or hides
 /// the content below it. Its frame is `container`, drawn where
@@ -35,6 +35,12 @@ pub struct ExpanderWidget {
     /// that one is: a closed expander's and an open one's are the same shape.
     /// `None` where no source states it: `Marks::arrow`.
     pub arrow_shape: Option<MarkShape>,
+    /// The focus indicator round the disclosure arrow alone, where a focused
+    /// expander shows it there in place of one round its
+    /// [`header`](ExpanderParts::header): its offsets count from the square of
+    /// [`arrow`](Self::arrow)'s size, so a wide one runs across the header's
+    /// text. `None` where no source states it: the header's own.
+    pub arrow_focus: Option<FocusIndicator>,
     pub(crate) container: PartRules,
     pub(crate) header: PartRules,
     pub(crate) header_label: TextRules,
@@ -85,6 +91,7 @@ impl ExpanderWidget {
             content_indent,
             frame_enabled,
             arrow_shape: None,
+            arrow_focus: None,
             container,
             header,
             header_label,

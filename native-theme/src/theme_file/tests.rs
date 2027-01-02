@@ -1690,6 +1690,58 @@ a_theme_file_states! {
 }
 
 a_theme_file_states! {
+    /// `expander.arrow_focus`; no gap between the arrow and the text alone states none.
+    a_theme_file_states_the_expander_arrow_focus:
+    expander.arrow_focus = FocusIndicator::new(
+        FocusKind::Ring,
+        Stroke::uniform(1.0, BLUE),
+        Stroke::None,
+        1.0,
+        Some(Corners::uniform(5.5)),
+        None,
+    );
+    "widgets.expander",
+    "arrow_focus = { kind = \"ring\", stroke = { width = 1.0, color = \"#0000ff\" }, \
+     inner_stroke = \"none\", offset = 1.0, corners = 5.5 }";
+    "arrow_gap = 0.0"
+}
+
+a_theme_file_states! {
+    /// `button.icon_inset`; an even label box alone states none.
+    a_theme_file_states_the_button_icon_inset:
+    button.icon_inset = 8.0;
+    "widgets.button", "icon_inset = 8.0"; "even_label_box = true"
+}
+
+a_theme_file_states! {
+    /// `list.sorted_header_weight`; the sort arrow's gap alone states none.
+    a_theme_file_states_the_list_sorted_header_weight:
+    list.sorted_header_weight = 600;
+    "widgets.list", "sorted_header_weight = 600"; "sort_arrow_gap = 4.0"
+}
+
+a_theme_file_states! {
+    /// `sidebar.section_header_height`; the room above the heading alone states none.
+    a_theme_file_states_the_sidebar_section_header_height:
+    sidebar.section_header_height = 19.0;
+    "widgets.sidebar", "section_header_height = 19.0"; "section_header_room_above = 13.0"
+}
+
+a_theme_file_states! {
+    /// `sidebar.section_header_room_above`; the heading's height alone states none.
+    a_theme_file_states_the_sidebar_section_header_room_above:
+    sidebar.section_header_room_above = 13.0;
+    "widgets.sidebar", "section_header_room_above = 13.0"; "section_header_height = 19.0"
+}
+
+a_theme_file_states! {
+    /// `sidebar.section_header_inset`; the heading's height alone states none.
+    a_theme_file_states_the_sidebar_section_header_inset:
+    sidebar.section_header_inset = 16.0;
+    "widgets.sidebar", "section_header_inset = 16.0"; "section_header_height = 19.0"
+}
+
+a_theme_file_states! {
     /// `radio.dot_reveal`; a hover line over the circle alone states none.
     a_theme_file_states_the_radio_dot_reveal:
     radio.dot_reveal = crate::DotReveal::BreezeGrow;

@@ -92,12 +92,6 @@ reason = "what a state changes at the editable box's arrow is the arrow's own in
 
 [[reason]]
 presets = ["macos-*"]
-properties = ["combo_box.edit_arrow_button"]
-row = "measured/macos-rows.md MAC-RTL-2.4"
-reason = "the editable box's accent button up to macOS 15 is combo_box.arrow_button, which an editable box has too where this part states nothing; on 26 the row has the arrow's ink alone"
-
-[[reason]]
-presets = ["macos-*"]
 properties = ["combo_box.arrow_button"]
 row = 'todo_v0.8.4_desktops-spec.md "| macOS 12 to 15 | macOS 112 |"'
 reason = "the box round the pop-up button's arrows is macOS 12 to 15's"
@@ -222,9 +216,9 @@ reason = "WinUI's calendar knows no holidays"
 
 [[reason]]
 presets = ["macos-*"]
-properties = ["calendar.{container,day,day_label,title,cell_min_height}"]
-row = "measured/macos-rows.md MAC-CTL-8.1; macos.md E38"
-reason = "the graphical date picker was read as a whole, its cells were not"
+properties = ["calendar.day.fill.rest", "calendar.day_label.text.rest"]
+row = "measured/macos-rows.md MAC-61.15"
+reason = "a day has no ground, today's neither; the chosen one is read without the focus alone, and where the focus is there, or the day is refused, it is drawn as a list's row"
 
 [[reason]]
 presets = ["macos-*"]
@@ -623,8 +617,8 @@ presets = ["adwaita", "windows-11", "macos-*"]
 properties = [
   "calendar.{cell_extra_width,refused_day_fill,refused_day_hover_fill}",
   "caret.direction_mark",
-  "combo_box.{arrow_inset,edit_arrow_inset,edit_height,edit_list_as_plain,first_row_padding}",
-  "combo_box.{item_icon_room,list_enter_reaches_parent,text_end_room}",
+  "combo_box.{edit_height,edit_list_as_plain,first_row_padding}",
+  "combo_box.{item_icon_room,list_enter_reaches_parent}",
   "dialog.{button_align,button_roles,button_row_stacks,header_footer_from_outer_edge,width_from_content}",
   "input.{password_mask,password_reveal_ms,text_box_height}",
   "list.{drop_indicator,icon_room,item_check}",
@@ -652,12 +646,6 @@ presets = ["macos-*"]
 properties = ["tooltip.dismissal"]
 row = "measured/macos-rows.md EVENTS-1.1 to EVENTS-1.4"
 reason = "the runs moved the pointer alone: no press, key, wheel or loss of the focus was tried on a shown tooltip"
-
-[[reason]]
-presets = ["macos-*"]
-properties = ["combo_box.placeholder"]
-row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
-reason = "read for KDE alone: no row of this platform names it"
 
 [[reason]]
 presets = ["adwaita", "macos-*"]
@@ -846,7 +834,6 @@ presets = ["macos-*"]
 properties = [
   "calendar.holiday",
   "dialog.close_button",
-  "group_box.title",
   "input.wheel_steps",
   "menu.shortcut_gap",
   "sidebar.icon_inset",
@@ -896,10 +883,22 @@ properties = [
   "{button.icon,toolbar.button_icon}.rendering_mode",
   "toolbar.button_icon.opacity.rest",
   "list.item_icon.color",
-  "toolbar.button_icon.color.rest",
+  "{button.icon,toolbar.button_icon}.color.rest",
 ]
 row = "measured/gnome-rows.md GN-91.13"
 reason = "drawn whole, in the colour of the text beside it, which is what an icon that states none takes"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["combo_box.edit_arrow_button.{min_size,max_size}.height"]
+row = "measured/gnome-rows.md GN-92.28"
+reason = "as high as the entry beside it"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["combo_box.edit_arrow_button.{min_size,max_size}.height"]
+row = "measured/windows-rows.md W-129"
+reason = "as high as the box within its margin of 4"
 
 [[reason]]
 presets = ["adwaita"]
@@ -1198,7 +1197,7 @@ reason = "a text of one line: nothing follows it"
 
 [[reason]]
 presets = ["kde-breeze"]
-properties = ["{toolbar.button_icon,sidebar.item_icon}.color.rest"]
+properties = ["{button.icon,list.item_icon,toolbar.button_icon,sidebar.item_icon}.color.rest"]
 row = "kde-more.md K224, K268, K993"
 reason = "the theme's own picture, which Breeze does not recolour at rest"
 
@@ -1631,7 +1630,7 @@ question = "the macOS presets state these since 0.8.4, as none or as a length: h
 [[open]]
 presets = ["macos-*"]
 properties = [
-  "{input.field,text_area.field,combo_box.field,combo_box.item,slider.track,slider.active_track,list.header,list.highlight,menu.item,progress_bar.fill,scrollbar.thumb,scrollbar.track,sidebar.item,slider.thumb,tab.tab,toolbar.button,tooltip.panel,window.caption_button}.transition",
+  "{input.field,text_area.field,combo_box.field,combo_box.edit_arrow_button,combo_box.item,slider.track,slider.active_track,list.header,list.highlight,menu.item,progress_bar.fill,scrollbar.thumb,scrollbar.track,sidebar.item,slider.thumb,tab.tab,toolbar.button,tooltip.panel,window.caption_button}.transition",
   "tooltip.exit_transition",
 ]
 question = "does the look change at once or over a time here? One recording of a click, a hover and a value for each. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
@@ -1641,65 +1640,73 @@ presets = ["macos-monterey"]
 properties = ["{menu.panel,combo_box.list,popover.panel,popover.arrow,dialog.panel}.stroke"]
 question = "the line inside the edge of an opaque panel, in dark and for the menu in light too. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
 
-[[open]]
-presets = ["macos-*"]
-properties = [
-  "button.icon",
-  "combo_box.arrow_area_width",
-  "combo_box.field.padding.right",
-  "tag.container.padding",
-  "expander.{content_indent,header.padding}",
-  "list.{icon_size,icon_text_gap,item_icon}",
-  "sidebar.{icon_text_gap,item_icon,section_header}",
-  "list.header.padding",
-  "list.container.padding.bottom",
-  "slider.tick.margin",
-]
-question = "the room and the image of the part. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
-
-[[open]]
-presets = ["macos-tahoe", "macos-golden-gate"]
-properties = [
-  "toolbar.bar.padding.{top,bottom,left}",
-  "segmented_control.segment.padding",
-  "combo_box.edit_chevron.color",
-]
-question = "the room in the part, and the colour of the editable box's arrow. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
-
-[[open]]
+[[reason]]
 presets = ["macos-monterey"]
-properties = ["segmented_control.segment.padding.{left,right}", "combo_box.edit_chevron.color"]
-question = "the room beside a segment's text, and the colour of the editable box's arrow. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
+properties = ["slider.tick.margin"]
+row = "measured/macos-rows.md MAC-61.13"
+reason = "the marks lie through the bar, at no distance from it"
+
+[[reason]]
+presets = ["macos-tahoe", "macos-golden-gate"]
+properties = ["slider.tick.margin.{rest,right,bottom}"]
+row = "measured/macos-rows.md MAC-61.13"
+reason = "a dot's distance is from the bar, stated on the bar's side for a lying and an upright slider; on the others nothing is beside it"
+
+[[reason]]
+presets = ["macos-tahoe", "macos-golden-gate"]
+properties = ["button.icon_inset"]
+row = "measured/macos-rows.md MAC-61.1"
+reason = "an image begins where a title does, 12 from the body's edge: the body's padding"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["list.header.padding.{top,bottom}"]
+row = "measured/macos-rows.md MAC-61.9"
+reason = "the header is 28 high and its title stands in the middle"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["toolbar.separator"]
+row = "measured/macos-rows.md MAC-61.11"
+reason = "AppKit drops NSToolbarSeparatorItem: a tool bar has no line between its items"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["expander.header.focus"]
+row = "measured/macos-rows.md MAC-61.14"
+reason = "the ring lies round the arrow, which is expander.arrow_focus"
 
 [[open]]
 presets = ["macos-*"]
 properties = [
-  "list.sort_arrow.{color,stroke_width}",
   "menu.submenu_arrow.stroke_width",
-  "toolbar.separator",
   "window.caption_icon",
-  "separator.{inset,margin}",
-  "expander.header.focus",
   "{breadcrumb.container,tab.tab,text_area.field}.focus",
 ]
-question = "how the mark, the line or the ring is drawn. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
+question = "how the mark or the ring is drawn. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
 
 [[open]]
 presets = ["macos-*"]
 properties = ["timings.{menu_hover_close_ms,row_reveal_extra_ms,tooltip_linger_ms}"]
 question = "how long it waits. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
 
-[[open]]
+[[reason]]
 presets = ["macos-*"]
-properties = [
-  "{input,text_area}.helper_text",
-  "colors.{error,info,success,warning}.standalone",
-  "colors.view.{foreground,foreground_muted}",
-  "layout.{cursor_theme,cursor_size_px}",
-  "typography.font_whole_pixels",
-  "typography.rendering.{coverage,hinting}",
-]
-question = "has AppKit one? Calls of its API answer it: the system colours beside their use as a text, the pointer's image, a font at a size between two whole ones. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
+properties = ["{input,text_area}.helper_text", "colors.{error,info,success,warning}.standalone"]
+row = "measured/macos-rows.md MAC-61.16"
+reason = "no colour of NSColor or of a list of NSColorList is named for it"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["layout.{cursor_theme,cursor_size_px}"]
+row = "measured/macos-rows.md MAC-61.17"
+reason = "no call names a pointer theme or a nominal size"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["typography.rendering.coverage"]
+row = "measured/macos-rows.md MAC-61.18"
+reason = "the weight smoothing adds goes by the glyph's outline and the text's brightness, not by a pixel's cover alone, and no form of the field says that"
 
 # ---------------------------------------------------------------------------
 # What the last units of 0.8.4 state for one platform (read on 1 January 2027)
@@ -1736,9 +1743,9 @@ row = "measured/gnome-rows.md GN-30, GN-73"
 reason = "a row's fill changes in one frame, which is what none stated says"
 
 [[reason]]
-presets = ["kde-breeze", "adwaita"]
+presets = ["kde-breeze", "adwaita", "macos-*"]
 properties = ["combo_box.placeholder.centre_baseline"]
-row = "kde-more.md K820; measured/gnome-rows.md GN-92.14"
+row = "kde-more.md K820; measured/gnome-rows.md GN-92.14; measured/macos-rows.md MAC-61.5"
 reason = "it stands in the place of the field's own text and in its font, on that text's baseline: only its colour is its own"
 
 [[reason]]
@@ -1786,11 +1793,6 @@ presets = ["kde-breeze", "adwaita"]
 properties = ["toolbar.separator.{corners,max_size}"]
 row = "kde-more.md K239; measured/gnome-rows.md GN-51"
 reason = "a line 1 wide, which its least size states: no corner to round and no other width"
-
-[[open]]
-presets = ["macos-*"]
-properties = ["sidebar.item.focus"]
-question = "a table shows the focus by its selection's colour and draws no ring (MAC-30.3): does a source list too, and what is the fill of its chosen row without the focus? To measure: a source list with a chosen row, focused and not"
 
 [[reason]]
 presets = ["kde-breeze"]
@@ -1890,9 +1892,9 @@ reason = "no row of this platform names a second picture on a message's icon"
 
 [[reason]]
 presets = ["macos-*"]
-properties = ["calendar.{weekday_label,refused_day_strike}"]
-row = "measured/macos-rows.md MAC-CTL-8.1; macos.md E38"
-reason = "the graphical date picker was read as a whole, its cells were not"
+properties = ["calendar.refused_day_strike"]
+row = "measured/macos-rows.md MAC-61.15"
+reason = "the picker had no day out of range: how one is drawn is not read"
 
 [[reason]]
 presets = ["kde-breeze"]
@@ -1983,12 +1985,6 @@ presets = ["macos-monterey", "macos-tahoe", "macos-golden-gate"]
 properties = ["scrollbar.{reveal_transition,hide_transition}"]
 row = "measured/macos-rows.md MAC-CTL-10.2"
 reason = "the knob's going was read with Reduce Motion on and in frames 10 to 140 ms apart: its start and its curve are unknown"
-
-[[reason]]
-presets = ["macos-golden-gate"]
-properties = ["group_box.{title_align,title_padding,title_placement}"]
-row = "measured/macos-rows.md MAC-CTL-13.1, MAC-CTL-13.2"
-reason = "the title of macOS 27's box was not read"
 
 [[reason]]
 presets = ["adwaita", "windows-11"]
@@ -2116,3 +2112,72 @@ presets = ["macos-*"]
 properties = ["calendar.{popup_entrance_slide,popup_exit_transition}"]
 row = "macos.md E38"
 reason = "the overlay of a date field is off by default, and no capture shows its panel"
+
+[[reason]]
+presets = ["kde-breeze", "adwaita", "windows-11"]
+properties = ["sidebar.{section_header_height,section_header_room_above,section_header_inset}", "button.icon_inset"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "no row of this platform reads a room of its own for it: a heading has an item's, an image a title's"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["list.sorted_header_weight"]
+row = "kde-more.md K248"
+reason = "every title is of one weight"
+
+[[reason]]
+presets = ["adwaita", "windows-11"]
+properties = ["list.sorted_header_weight"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "no row of this platform reads a sorted title in another weight"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["expander.arrow_focus"]
+row = "measured/gnome-rows.md GN-95.15"
+reason = "the ring lies round the header, 1 outside it"
+
+[[reason]]
+presets = ["kde-breeze", "windows-11"]
+properties = ["expander.arrow_focus"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "the indicator is the whole header's"
+
+[[reason]]
+presets = ["adwaita", "windows-11"]
+properties = ["combo_box.{arrow_inset,edit_arrow_inset,text_end_room}"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "no row of this platform names it"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["{button.icon,list.item_icon,sidebar.item_icon}.{opacity,rendering_mode}"]
+row = "measured/macos-rows.md MAC-61.1, MAC-61.8"
+reason = "the icon's colour in each state is the pixel read: one colour, its opacity in it"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["list.item_icon.size"]
+row = "measured/macos-rows.md MAC-61.8"
+reason = "list.icon_size holds it"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["combo_box.edit_arrow_button.stroke"]
+row = "measured/macos-rows.md MAC-61.4"
+reason = "the button is a fill, or the accent's gradient, with no line named round it"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["calendar.{container.corners,container.stroke,day.stroke}"]
+row = "measured/macos-rows.md MAC-61.15"
+reason = "a ground for the whole and a fill behind the chosen day: no line round either was seen, and the ground has no corners of its own named"
+
+[[reason]]
+presets = ["macos-*"]
+properties = [
+  "calendar.{title,weekday_label}.text",
+  "calendar.{title,weekday_label,day_label}.{centre_baseline,line_gap}",
+]
+row = "measured/macos-rows.md MAC-61.15"
+reason = "the sizes are told by the height of the digits alone, the weight by its look, and no baseline was read: the colours are"

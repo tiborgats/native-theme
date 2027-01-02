@@ -261,6 +261,11 @@ pub struct ButtonWidget {
     pub origin: WidgetOrigin,
     /// The space between the icon and the label, in logical pixels.
     pub icon_text_gap: f32,
+    /// The distance from the body's edge to the icon's box where the icon
+    /// leads the label or stands alone, counted as the body's padding is, in
+    /// logical pixels: the body's own padding stays at every other side.
+    /// `None` where no source states it (the icon stands at the padding).
+    pub icon_inset: Option<f32>,
     /// The opacity of the disabled button; `None` where no source states it.
     /// A part for which the theme states a disabled colour of its own, other
     /// than the enabled one, is drawn in that colour as stated and not faded
@@ -325,6 +330,7 @@ impl ButtonWidget {
         Self {
             origin,
             icon_text_gap,
+            icon_inset: None,
             disabled_opacity,
             even_label_box: None,
             interaction: None,
@@ -1460,6 +1466,10 @@ pub struct ListWidget {
     /// which stands flush with the header's trailing padding, in logical
     /// pixels; `None` where no source states it.
     pub sort_arrow_gap: Option<f32>,
+    /// The weight of a sorted column's title, over
+    /// [`header_label`](ListParts::header_label)'s, which the others keep;
+    /// `None` where no source states it: the same.
+    pub sorted_header_weight: Option<u16>,
     /// How a table's column header aligns its title in its section, between
     /// the header's side paddings and, in a sorted column, before the sort
     /// arrow's room; `None` where no source states it (the toolkit's own).
@@ -1633,6 +1643,7 @@ impl ListWidget {
             icon_size: None,
             icon_room: None,
             sort_arrow_gap: None,
+            sorted_header_weight: None,
             header_align: None,
             grid_color_disabled: None,
             grid_line_after_last_column: None,

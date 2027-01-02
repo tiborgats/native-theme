@@ -1396,7 +1396,8 @@ macro_rules! ruled_widget {
 
 ruled_widget! {
     ButtonWidget {
-        origin, icon_text_gap, disabled_opacity, even_label_box, interaction, takes_tab;
+        origin, icon_text_gap, icon_inset, disabled_opacity, even_label_box, interaction,
+        takes_tab;
         body, label, icon
     }
     InputWidget {
@@ -1449,8 +1450,8 @@ ruled_widget! {
     MenuBarWidget { origin, item_gap, menu_offset; bar, item, item_label }
     ListWidget {
         origin, grid_color, grid_shown, grid_width, alternate_rows, ascending_arrow_up, icon_inset,
-        icon_text_gap, icon_size, icon_room, sort_arrow_gap, header_align, grid_color_disabled,
-        grid_line_after_last_column, rows_end_at_last_column, striped_highlight_fills_row,
+        icon_text_gap, icon_size, icon_room, sort_arrow_gap, sorted_header_weight, header_align,
+        grid_color_disabled, grid_line_after_last_column, rows_end_at_last_column, striped_highlight_fills_row,
         selected_edge_fills, header_line_placement, header_min_section_size, interaction, takes_focus_at_press,
         selects_at_press;
         container, row, highlight, item_label, header, header_label, header_separator, sort_arrow,
@@ -1463,8 +1464,8 @@ ruled_widget! {
         row, highlight, selection_indicator, item_label, arrow, arrow_button
     }
     SidebarWidget {
-        origin, item_gap, width, icon_inset, icon_text_gap, icon_room, interaction,
-        selects_at_press;
+        origin, item_gap, width, icon_inset, icon_text_gap, icon_room, section_header_height,
+        section_header_room_above, section_header_inset, interaction, selects_at_press;
         container, item, item_label, item_icon, section_header, item_focus, selection_indicator
     }
     ToolbarWidget {
@@ -1489,7 +1490,7 @@ ruled_widget! {
         track, segment, label, separator, indicator
     }
     ExpanderWidget {
-        origin, arrow_side, arrow_gap, content_indent, frame_enabled, arrow_shape;
+        origin, arrow_side, arrow_gap, content_indent, frame_enabled, arrow_shape, arrow_focus;
         container, header, header_label, arrow, arrow_button, content
     }
     CardWidget { origin; container }

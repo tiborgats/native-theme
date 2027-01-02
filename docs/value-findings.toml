@@ -37988,8 +37988,8 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "button.icon_text_gap"
-value = 2.0
-source = "macos.md 5"
+value = 4.0
+source = "measured/macos-rows.md MAC-61.1: from the image's box to the title's origin"
 
 [[entry]]
 row = "macOS 5"
@@ -37997,8 +37997,8 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "button.icon_text_gap"
-value = 2.0
-source = "macos.md 5"
+value = 4.0
+source = "measured/macos-rows.md MAC-61.1: from the image's box to the title's origin"
 
 [[entry]]
 row = "macOS 5"
@@ -48378,8 +48378,8 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "combo_box.arrow_button(NONE).margin.right"
-value = 2.0
-source = "macos.md 112; measured/macos-rows.md MAC-RDS-1.3"
+value = 0.0
+source = "macos.md 112; measured/macos-rows.md MAC-61.3: the square ends 2 from the edge, which combo_box.arrow_inset states"
 
 [[entry]]
 row = "macOS 112"
@@ -48387,8 +48387,8 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "combo_box.arrow_button(NONE).margin.right"
-value = 2.0
-source = "macos.md 112; measured/macos-rows.md MAC-RDS-1.3"
+value = 0.0
+source = "macos.md 112; measured/macos-rows.md MAC-61.3: the square ends 2 from the edge, which combo_box.arrow_inset states"
 
 [[entry]]
 row = "macOS E48"
@@ -50478,8 +50478,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "toolbar.item_gap"
-value = 16.0
-source = "measured/macos-rows.md MAC-57.16"
+value = 8.0
+source = "measured/macos-rows.md MAC-61.11: two bodies side by side, in every style"
 
 [[entry]]
 row = "macOS E21"
@@ -50487,8 +50487,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "toolbar.item_gap"
-value = 16.0
-source = "measured/macos-rows.md MAC-57.16"
+value = 8.0
+source = "measured/macos-rows.md MAC-61.11: two bodies side by side, in every style"
 
 [[entry]]
 row = "macOS 50"
@@ -80905,54 +80905,54 @@ row = "macOS 110"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
-at = "sidebar.item(NONE).min_size"
-value = ["none", 24.0]
-source = "measured/macos-rows.md MAC-60.14, MAC-CTL-12.1"
+at = "sidebar.item(NONE).min_size[1]"
+value = 28.0
+source = "measured/macos-rows.md MAC-61.8: AppKit's default row size"
 
 [[entry]]
 row = "macOS 110"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
-at = "sidebar.item(NONE).min_size"
-value = ["none", 24.0]
-source = "measured/macos-rows.md MAC-60.14, MAC-CTL-12.1"
+at = "sidebar.item(NONE).min_size[1]"
+value = 28.0
+source = "measured/macos-rows.md MAC-61.8: AppKit's default row size"
 
 [[entry]]
 row = "macOS 110"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
-at = "sidebar.item(NONE).min_size"
-value = ["none", 24.0]
-source = "measured/macos-rows.md MAC-60.14, MAC-CTL-12.1"
+at = "sidebar.item(NONE).min_size[1]"
+value = 32.0
+source = "measured/macos-rows.md MAC-61.8: AppKit's default row size"
 
 [[entry]]
 row = "macOS 110"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
-at = "sidebar.item(NONE).min_size"
-value = ["none", 24.0]
-source = "measured/macos-rows.md MAC-60.14, MAC-CTL-12.1"
+at = "sidebar.item(NONE).min_size[1]"
+value = 32.0
+source = "measured/macos-rows.md MAC-61.8: AppKit's default row size"
 
 [[entry]]
 row = "macOS 110"
 release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
-at = "sidebar.item(NONE).min_size"
-value = ["none", 24.0]
-source = "measured/macos-rows.md MAC-60.14, MAC-CTL-12.1"
+at = "sidebar.item(NONE).min_size[1]"
+value = 32.0
+source = "measured/macos-rows.md MAC-61.8: AppKit's default row size"
 
 [[entry]]
 row = "macOS 110"
 release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
-at = "sidebar.item(NONE).min_size"
-value = ["none", 24.0]
-source = "measured/macos-rows.md MAC-60.14, MAC-CTL-12.1"
+at = "sidebar.item(NONE).min_size[1]"
+value = 32.0
+source = "measured/macos-rows.md MAC-61.8: AppKit's default row size"
 
 [[entry]]
 row = "macOS 110"
@@ -94507,8 +94507,8 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "group_box.title_padding"
-value = { top = 0.0, right = 13.0, bottom = 0.0, left = 13.0 }
-source = "measured/macos-rows.md MAC-CTL-13.1: derived from the ink's place"
+value = { top = 0.0, right = 12.0, bottom = 0.0, left = 12.0 }
+source = "measured/macos-rows.md MAC-61.2: the title's origin"
 
 [[entry]]
 row = "macOS 109"
@@ -94516,8 +94516,8 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "group_box.title_padding"
-value = { top = 0.0, right = 13.0, bottom = 0.0, left = 13.0 }
-source = "measured/macos-rows.md MAC-CTL-13.1: derived from the ink's place"
+value = { top = 0.0, right = 12.0, bottom = 0.0, left = 12.0 }
+source = "measured/macos-rows.md MAC-61.2: the title's origin"
 
 [[entry]]
 row = "macOS 109"
@@ -96519,3 +96519,4217 @@ scheme = "dark"
 at = "checkbox.indicator(NONE).focus.returns_with_window"
 value = false
 source = "kde-more.md K1009: the check box's ring is gone after reactivation"
+
+# The run of 2 January 2027 with AppKit's own controls (macos-rows.md MAC-61.1 to MAC-61.18)
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.icon(NONE).size"
+value = 16.0
+source = "measured/macos-rows.md MAC-61.1: the image box"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.icon(NONE).size"
+value = 16.0
+source = "measured/macos-rows.md MAC-61.1: the image box"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "button.icon(NONE).size"
+value = 16.0
+source = "measured/macos-rows.md MAC-61.1: the image box"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "button.icon(NONE).size"
+value = 16.0
+source = "measured/macos-rows.md MAC-61.1: the image box"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "button.icon(NONE).size"
+value = 16.0
+source = "measured/macos-rows.md MAC-61.1: the image box"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "button.icon(NONE).size"
+value = 16.0
+source = "measured/macos-rows.md MAC-61.1: the image box"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.icon(NONE).color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-61.1: the label's"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.icon(NONE).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-61.1: the label's"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "button.icon(NONE).color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-61.1: the label's"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "button.icon(NONE).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-61.1: the label's"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "button.icon(NONE).color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-61.1: the label's"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "button.icon(NONE).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-61.1: the label's"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.icon(DISABLED).color"
+value = "#0000003f"
+source = "measured/macos-rows.md MAC-61.1: the label's"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.icon(DISABLED).color"
+value = "#ffffff3f"
+source = "measured/macos-rows.md MAC-61.1: the label's"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "button.icon(DISABLED).color"
+value = "#0000003f"
+source = "measured/macos-rows.md MAC-61.1: the label's"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "button.icon(DISABLED).color"
+value = "#ffffff3f"
+source = "measured/macos-rows.md MAC-61.1: the label's"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "button.icon(DISABLED).color"
+value = "#0000003f"
+source = "measured/macos-rows.md MAC-61.1: the label's"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "button.icon(DISABLED).color"
+value = "#ffffff3f"
+source = "measured/macos-rows.md MAC-61.1: the label's"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.icon(NONE; variant=Primary).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-61.1: the label's"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.icon(NONE; variant=Primary).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-61.1: the label's"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "button.icon(NONE; variant=Primary).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-61.1: the label's"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "button.icon(NONE; variant=Primary).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-61.1: the label's"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "button.icon(NONE; variant=Primary).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-61.1: the label's"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "button.icon(NONE; variant=Primary).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-61.1: the label's"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.icon_inset"
+value = 8.0
+source = "measured/macos-rows.md MAC-61.1: from the body's edge to the image's box"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.icon_inset"
+value = 8.0
+source = "measured/macos-rows.md MAC-61.1: from the body's edge to the image's box"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.body(NONE).padding.left"
+value = 10.0
+source = "measured/macos-rows.md MAC-61.1: a title's origin"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.body(NONE).padding.left"
+value = 10.0
+source = "measured/macos-rows.md MAC-61.1: a title's origin"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.body(NONE).padding.right"
+value = 10.0
+source = "measured/macos-rows.md MAC-61.1: a title's origin"
+
+[[entry]]
+row = "macOS 5"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.body(NONE).padding.right"
+value = 10.0
+source = "measured/macos-rows.md MAC-61.1: a title's origin"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "group_box.title(NONE).size_px"
+value = 11.0
+source = "measured/macos-rows.md MAC-61.2: titleFont"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "group_box.title(NONE).size_px"
+value = 11.0
+source = "measured/macos-rows.md MAC-61.2: titleFont"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "group_box.title_align"
+value = "start"
+source = "measured/macos-rows.md MAC-61.2"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "group_box.title_align"
+value = "start"
+source = "measured/macos-rows.md MAC-61.2"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "group_box.title_placement"
+value = "above"
+source = "measured/macos-rows.md MAC-61.2: above the body, as on 15 and 26"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "group_box.title_placement"
+value = "above"
+source = "measured/macos-rows.md MAC-61.2: above the body, as on 15 and 26"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "group_box.title_padding"
+value = { top = 0.0, right = 11.0, bottom = -2.0, left = 11.0 }
+source = "measured/macos-rows.md MAC-61.2: the origin 11 in, the line's end 2 below the body's top"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "group_box.title_padding"
+value = { top = 0.0, right = 11.0, bottom = -2.0, left = 11.0 }
+source = "measured/macos-rows.md MAC-61.2: the origin 11 in, the line's end 2 below the body's top"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.arrow_area_width"
+value = 16.0
+source = "measured/macos-rows.md MAC-61.3"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.arrow_area_width"
+value = 16.0
+source = "measured/macos-rows.md MAC-61.3"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.arrow_area_width"
+value = 16.0
+source = "measured/macos-rows.md MAC-61.3"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.arrow_area_width"
+value = 16.0
+source = "measured/macos-rows.md MAC-61.3"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.arrow_area_width"
+value = 16.0
+source = "measured/macos-rows.md MAC-61.3"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.arrow_area_width"
+value = 16.0
+source = "measured/macos-rows.md MAC-61.3"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.arrow_inset"
+value = 2.0
+source = "measured/macos-rows.md MAC-61.3"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.arrow_inset"
+value = 2.0
+source = "measured/macos-rows.md MAC-61.3"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.arrow_inset"
+value = 5.0
+source = "measured/macos-rows.md MAC-61.3"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.arrow_inset"
+value = 5.0
+source = "measured/macos-rows.md MAC-61.3"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.arrow_inset"
+value = 5.0
+source = "measured/macos-rows.md MAC-61.3"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.arrow_inset"
+value = 5.0
+source = "measured/macos-rows.md MAC-61.3"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.text_end_room"
+value = 24.0
+source = "measured/macos-rows.md MAC-61.3"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.text_end_room"
+value = 24.0
+source = "measured/macos-rows.md MAC-61.3"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.text_end_room"
+value = 36.0
+source = "measured/macos-rows.md MAC-61.3"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.text_end_room"
+value = 36.0
+source = "measured/macos-rows.md MAC-61.3"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.text_end_room"
+value = 36.0
+source = "measured/macos-rows.md MAC-61.3"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.text_end_room"
+value = 36.0
+source = "measured/macos-rows.md MAC-61.3"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.field(NONE).padding.right"
+value = 1.0
+source = "measured/macos-rows.md MAC-61.3"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.field(NONE).padding.right"
+value = 1.0
+source = "measured/macos-rows.md MAC-61.3"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.field(NONE).padding.right"
+value = 15.0
+source = "measured/macos-rows.md MAC-61.3"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.field(NONE).padding.right"
+value = 15.0
+source = "measured/macos-rows.md MAC-61.3"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.field(NONE).padding.right"
+value = 15.0
+source = "measured/macos-rows.md MAC-61.3"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.field(NONE).padding.right"
+value = 15.0
+source = "measured/macos-rows.md MAC-61.3"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.edit_chevron(NONE).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.edit_chevron(NONE).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.edit_chevron(PRESSED).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.edit_chevron(PRESSED).color"
+value = "#def0fc"
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.edit_chevron(NONE).color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.edit_chevron(NONE).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.edit_chevron(NONE).color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.edit_chevron(NONE).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.edit_chevron(DISABLED).color"
+value = "#0000003f"
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.edit_chevron(DISABLED).color"
+value = "#ffffff3f"
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.edit_chevron(DISABLED).color"
+value = "#0000003f"
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.edit_chevron(DISABLED).color"
+value = "#ffffff3f"
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.edit_chevron(DISABLED).color"
+value = "#0000003f"
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.edit_chevron(DISABLED).color"
+value = "#ffffff3f"
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.edit_arrow_button(NONE).fill"
+value = "#00000014"
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.edit_arrow_button(NONE).fill"
+value = "#ffffff14"
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.edit_arrow_button(NONE).fill"
+value = "#00000014"
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.edit_arrow_button(NONE).fill"
+value = "#ffffff14"
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.edit_arrow_button(PRESSED).fill"
+value = "#00000014"
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.edit_arrow_button(PRESSED).fill"
+value = "#ffffff14"
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.edit_arrow_button(PRESSED).fill"
+value = "#00000014"
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.edit_arrow_button(PRESSED).fill"
+value = "#ffffff14"
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.edit_arrow_button(DISABLED).fill"
+value = "#0000000a"
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.edit_arrow_button(DISABLED).fill"
+value = "#ffffff0a"
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.edit_arrow_button(DISABLED).fill"
+value = "#0000000a"
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.edit_arrow_button(DISABLED).fill"
+value = "#ffffff0a"
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.edit_arrow_button(DISABLED).fill"
+value = "#ffffff80"
+source = "measured/macos-rows.md MAC-61.4: a push button's disabled body"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.edit_arrow_button(DISABLED).fill"
+value = "#ffffff20"
+source = "measured/macos-rows.md MAC-61.4: a push button's disabled body"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.edit_arrow_button(NONE).min_size"
+value = [24.0, 19.0]
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.edit_arrow_button(NONE).min_size"
+value = [24.0, 19.0]
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.edit_arrow_button(NONE).min_size"
+value = [24.0, 19.0]
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.edit_arrow_button(NONE).min_size"
+value = [24.0, 19.0]
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.edit_arrow_button(NONE).margin"
+value = { top = 2.0, right = 4.0, bottom = 3.0, left = 0.0 }
+source = "measured/macos-rows.md MAC-61.4: 4 from the trailing edge, 2 below the top, 3 above the foot"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.edit_arrow_button(NONE).margin"
+value = { top = 2.0, right = 4.0, bottom = 3.0, left = 0.0 }
+source = "measured/macos-rows.md MAC-61.4: 4 from the trailing edge, 2 below the top, 3 above the foot"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.edit_arrow_button(NONE).margin"
+value = { top = 2.0, right = 4.0, bottom = 3.0, left = 0.0 }
+source = "measured/macos-rows.md MAC-61.4: 4 from the trailing edge, 2 below the top, 3 above the foot"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.edit_arrow_button(NONE).margin"
+value = { top = 2.0, right = 4.0, bottom = 3.0, left = 0.0 }
+source = "measured/macos-rows.md MAC-61.4: 4 from the trailing edge, 2 below the top, 3 above the foot"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.edit_arrow_button(NONE).min_size"
+value = [16.0, 16.0]
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.edit_arrow_button(NONE).min_size"
+value = [16.0, 16.0]
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.edit_arrow_button(NONE).margin.right"
+value = 2.0
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.edit_arrow_button(NONE).margin.right"
+value = 2.0
+source = "measured/macos-rows.md MAC-61.4"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.edit_arrow_inset"
+value = 2.0
+source = "measured/macos-rows.md MAC-61.4: the square ends 2 from the field's edge"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.edit_arrow_inset"
+value = 2.0
+source = "measured/macos-rows.md MAC-61.4: the square ends 2 from the field's edge"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.edit_arrow_inset"
+value = 8.0
+source = "measured/macos-rows.md MAC-61.4: the arrow in the middle of its button: 4 and half of 24, less half the column of 16"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.edit_arrow_inset"
+value = 8.0
+source = "measured/macos-rows.md MAC-61.4: the arrow in the middle of its button: 4 and half of 24, less half the column of 16"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.edit_arrow_inset"
+value = 8.0
+source = "measured/macos-rows.md MAC-61.4: the arrow in the middle of its button: 4 and half of 24, less half the column of 16"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.edit_arrow_inset"
+value = 8.0
+source = "measured/macos-rows.md MAC-61.4: the arrow in the middle of its button: 4 and half of 24, less half the column of 16"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.placeholder(NONE).color"
+value = "#0000003f"
+source = "measured/macos-rows.md MAC-61.5: placeholderTextColor"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.placeholder(NONE).color"
+value = "#ffffff3f"
+source = "measured/macos-rows.md MAC-61.5: placeholderTextColor"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.placeholder(NONE).color"
+value = "#0000007f"
+source = "measured/macos-rows.md MAC-61.5: placeholderTextColor"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.placeholder(NONE).color"
+value = "#ffffff8c"
+source = "measured/macos-rows.md MAC-61.5: placeholderTextColor"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.placeholder(NONE).color"
+value = "#0000007f"
+source = "measured/macos-rows.md MAC-61.5: placeholderTextColor"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.placeholder(NONE).color"
+value = "#ffffff8c"
+source = "measured/macos-rows.md MAC-61.5: placeholderTextColor"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "segmented_control.segment(NONE).padding.left"
+value = 6.0
+source = "measured/macos-rows.md MAC-61.6"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.segment(NONE).padding.left"
+value = 6.0
+source = "measured/macos-rows.md MAC-61.6"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "segmented_control.segment(NONE).padding.right"
+value = 6.0
+source = "measured/macos-rows.md MAC-61.6"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.segment(NONE).padding.right"
+value = 6.0
+source = "measured/macos-rows.md MAC-61.6"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "segmented_control.segment(NONE).padding.left"
+value = 10.0
+source = "measured/macos-rows.md MAC-61.6"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "segmented_control.segment(NONE).padding.left"
+value = 10.0
+source = "measured/macos-rows.md MAC-61.6"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "segmented_control.segment(NONE).padding.right"
+value = 10.0
+source = "measured/macos-rows.md MAC-61.6"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "segmented_control.segment(NONE).padding.right"
+value = 10.0
+source = "measured/macos-rows.md MAC-61.6"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "segmented_control.segment(NONE).padding.left"
+value = 12.0
+source = "measured/macos-rows.md MAC-61.6"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "segmented_control.segment(NONE).padding.left"
+value = 12.0
+source = "measured/macos-rows.md MAC-61.6"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "segmented_control.segment(NONE).padding.right"
+value = 12.0
+source = "measured/macos-rows.md MAC-61.6"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "segmented_control.segment(NONE).padding.right"
+value = 12.0
+source = "measured/macos-rows.md MAC-61.6"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "segmented_control.segment(NONE).padding.top"
+value = 4.0
+source = "measured/macos-rows.md MAC-61.6"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "segmented_control.segment(NONE).padding.top"
+value = 4.0
+source = "measured/macos-rows.md MAC-61.6"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "segmented_control.segment(NONE).padding.top"
+value = 4.0
+source = "measured/macos-rows.md MAC-61.6"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "segmented_control.segment(NONE).padding.top"
+value = 4.0
+source = "measured/macos-rows.md MAC-61.6"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "segmented_control.segment(NONE).padding.bottom"
+value = 4.0
+source = "measured/macos-rows.md MAC-61.6"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "segmented_control.segment(NONE).padding.bottom"
+value = 4.0
+source = "measured/macos-rows.md MAC-61.6"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "segmented_control.segment(NONE).padding.bottom"
+value = 4.0
+source = "measured/macos-rows.md MAC-61.6"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "segmented_control.segment(NONE).padding.bottom"
+value = 4.0
+source = "measured/macos-rows.md MAC-61.6"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.container(NONE).padding.bottom"
+value = 0.0
+source = "measured/macos-rows.md MAC-61.7"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.container(NONE).padding.bottom"
+value = 0.0
+source = "measured/macos-rows.md MAC-61.7"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.container(NONE).padding.bottom"
+value = 0.0
+source = "measured/macos-rows.md MAC-61.7"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.container(NONE).padding.bottom"
+value = 0.0
+source = "measured/macos-rows.md MAC-61.7"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.container(NONE).padding.bottom"
+value = 0.0
+source = "measured/macos-rows.md MAC-61.7"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.container(NONE).padding.bottom"
+value = 0.0
+source = "measured/macos-rows.md MAC-61.7"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.icon_size"
+value = 16.0
+source = "measured/macos-rows.md MAC-61.8: the image box"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.icon_size"
+value = 16.0
+source = "measured/macos-rows.md MAC-61.8: the image box"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.icon_size"
+value = 16.0
+source = "measured/macos-rows.md MAC-61.8: the image box"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.icon_size"
+value = 16.0
+source = "measured/macos-rows.md MAC-61.8: the image box"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.icon_size"
+value = 16.0
+source = "measured/macos-rows.md MAC-61.8: the image box"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.icon_size"
+value = 16.0
+source = "measured/macos-rows.md MAC-61.8: the image box"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.icon_text_gap"
+value = 6.0
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.icon_text_gap"
+value = 6.0
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.icon_text_gap"
+value = 9.0
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.icon_text_gap"
+value = 9.0
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.icon_text_gap"
+value = 9.0
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.icon_text_gap"
+value = 9.0
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.icon_inset"
+value = 21.0
+source = "measured/macos-rows.md MAC-61.8: from the list's side"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.icon_inset"
+value = 21.0
+source = "measured/macos-rows.md MAC-61.8: from the list's side"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.icon_inset"
+value = 21.0
+source = "measured/macos-rows.md MAC-61.8: from the list's side"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.icon_inset"
+value = 21.0
+source = "measured/macos-rows.md MAC-61.8: from the list's side"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.item_icon(NONE).color"
+value = "#0000007f"
+source = "measured/macos-rows.md MAC-61.8: secondaryLabelColor"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.item_icon(NONE).color"
+value = "#ffffff8c"
+source = "measured/macos-rows.md MAC-61.8: secondaryLabelColor"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.item_icon(NONE).color"
+value = "#0000007f"
+source = "measured/macos-rows.md MAC-61.8: secondaryLabelColor"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.item_icon(NONE).color"
+value = "#ffffff8c"
+source = "measured/macos-rows.md MAC-61.8: secondaryLabelColor"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.item_icon(NONE).color"
+value = "#0000007f"
+source = "measured/macos-rows.md MAC-61.8: secondaryLabelColor"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.item_icon(NONE).color"
+value = "#ffffff8c"
+source = "measured/macos-rows.md MAC-61.8: secondaryLabelColor"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.item_icon(SELECTED|UNFOCUSED_VIEW).color"
+value = "#0000007f"
+source = "measured/macos-rows.md MAC-61.8: secondaryLabelColor"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.item_icon(SELECTED|UNFOCUSED_VIEW).color"
+value = "#ffffff8c"
+source = "measured/macos-rows.md MAC-61.8: secondaryLabelColor"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.item_icon(SELECTED|UNFOCUSED_VIEW).color"
+value = "#0000007f"
+source = "measured/macos-rows.md MAC-61.8: secondaryLabelColor"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.item_icon(SELECTED|UNFOCUSED_VIEW).color"
+value = "#ffffff8c"
+source = "measured/macos-rows.md MAC-61.8: secondaryLabelColor"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.item_icon(SELECTED|UNFOCUSED_VIEW).color"
+value = "#0000007f"
+source = "measured/macos-rows.md MAC-61.8: secondaryLabelColor"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.item_icon(SELECTED|UNFOCUSED_VIEW).color"
+value = "#ffffff8c"
+source = "measured/macos-rows.md MAC-61.8: secondaryLabelColor"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.item_icon(SELECTED).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.item_icon(SELECTED).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.item_icon(SELECTED).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.item_icon(SELECTED).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.item_icon(SELECTED).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.item_icon(SELECTED).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "sidebar.item(SELECTED|UNFOCUSED_VIEW).fill"
+value = "#dddddd"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "sidebar.item(SELECTED|UNFOCUSED_VIEW).fill"
+value = "#515151"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "sidebar.item_label(SELECTED|UNFOCUSED_VIEW).color"
+value = "#424242"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "sidebar.item_label(SELECTED|UNFOCUSED_VIEW).color"
+value = "#eeeeee"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "sidebar.item_icon(NONE).color"
+value = "#0a7aff"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "sidebar.item_icon(NONE).color"
+value = "#1a94ff"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "sidebar.item_icon(SELECTED|UNFOCUSED_VIEW).color"
+value = "#006df2"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "sidebar.item_icon(SELECTED|UNFOCUSED_VIEW).color"
+value = "#27a1ff"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "sidebar.item(SELECTED).fill"
+value = "#0076fb"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "sidebar.item(SELECTED).fill"
+value = "#1c96ff"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "sidebar.item(SELECTED|UNFOCUSED_VIEW).fill"
+value = "#ececec"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "sidebar.item(SELECTED|UNFOCUSED_VIEW).fill"
+value = "#454545"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "sidebar.item_label(SELECTED|UNFOCUSED_VIEW).color"
+value = "#0070f5"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "sidebar.item_label(SELECTED|UNFOCUSED_VIEW).color"
+value = "#007aff"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "sidebar.item_icon(NONE).color"
+value = "#191919"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "sidebar.item_icon(NONE).color"
+value = "#f5f5f5"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "sidebar.item_icon(SELECTED|UNFOCUSED_VIEW).color"
+value = "#0066eb"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "sidebar.item_icon(SELECTED|UNFOCUSED_VIEW).color"
+value = "#229dff"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "sidebar.item(SELECTED).fill"
+value = "#0070f5"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "sidebar.item(SELECTED).fill"
+value = "#007aff"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "sidebar.item(SELECTED|UNFOCUSED_VIEW).fill"
+value = "#dfdfdf"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "sidebar.item(SELECTED|UNFOCUSED_VIEW).fill"
+value = "#545454"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "sidebar.item_label(SELECTED|UNFOCUSED_VIEW).color"
+value = "#000000"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "sidebar.item_label(SELECTED|UNFOCUSED_VIEW).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "sidebar.item_icon(NONE).color"
+value = "#006ef2"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "sidebar.item_icon(NONE).color"
+value = "#229cff"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "sidebar.item_icon(SELECTED|UNFOCUSED_VIEW).color"
+value = "#0068ea"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "sidebar.item_icon(SELECTED|UNFOCUSED_VIEW).color"
+value = "#33adff"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "sidebar.item_icon(SELECTED).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "sidebar.item_icon(SELECTED).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "sidebar.item_icon(SELECTED).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "sidebar.item_icon(SELECTED).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "sidebar.item_icon(SELECTED).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "sidebar.item_icon(SELECTED).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "sidebar.item_icon(NONE).size"
+value = 16.0
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "sidebar.item_icon(NONE).size"
+value = 16.0
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "sidebar.item_icon(NONE).size"
+value = 20.0
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "sidebar.item_icon(NONE).size"
+value = 20.0
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "sidebar.item_icon(NONE).size"
+value = 20.0
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "sidebar.item_icon(NONE).size"
+value = 20.0
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "sidebar.icon_text_gap"
+value = 6.0
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "sidebar.icon_text_gap"
+value = 6.0
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "sidebar.icon_text_gap"
+value = 7.0
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "sidebar.icon_text_gap"
+value = 7.0
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "sidebar.icon_text_gap"
+value = 7.0
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "sidebar.icon_text_gap"
+value = 7.0
+source = "measured/macos-rows.md MAC-61.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "sidebar.icon_inset"
+value = 9.0
+source = "measured/macos-rows.md MAC-61.8: 19 from the list's side, 10 of them outside the item"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "sidebar.icon_inset"
+value = 9.0
+source = "measured/macos-rows.md MAC-61.8: 19 from the list's side, 10 of them outside the item"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "sidebar.icon_inset"
+value = 9.0
+source = "measured/macos-rows.md MAC-61.8: 19 from the list's side, 10 of them outside the item"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "sidebar.icon_inset"
+value = 9.0
+source = "measured/macos-rows.md MAC-61.8: 19 from the list's side, 10 of them outside the item"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "sidebar.item(NONE).focus"
+value = "none"
+source = "measured/macos-rows.md MAC-61.8: no ring round a row"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "sidebar.item(NONE).focus"
+value = "none"
+source = "measured/macos-rows.md MAC-61.8: no ring round a row"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "sidebar.item(NONE).focus"
+value = "none"
+source = "measured/macos-rows.md MAC-61.8: no ring round a row"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "sidebar.item(NONE).focus"
+value = "none"
+source = "measured/macos-rows.md MAC-61.8: no ring round a row"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "sidebar.item(NONE).focus"
+value = "none"
+source = "measured/macos-rows.md MAC-61.8: no ring round a row"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "sidebar.item(NONE).focus"
+value = "none"
+source = "measured/macos-rows.md MAC-61.8: no ring round a row"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.header(NONE).padding.left"
+value = 10.0
+source = "measured/macos-rows.md MAC-61.9"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.header(NONE).padding.left"
+value = 10.0
+source = "measured/macos-rows.md MAC-61.9"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.header(NONE).padding.left"
+value = 10.0
+source = "measured/macos-rows.md MAC-61.9"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.header(NONE).padding.left"
+value = 10.0
+source = "measured/macos-rows.md MAC-61.9"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.header(NONE).padding.left"
+value = 10.0
+source = "measured/macos-rows.md MAC-61.9"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.header(NONE).padding.left"
+value = 10.0
+source = "measured/macos-rows.md MAC-61.9"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.header(NONE).padding.right"
+value = 8.0
+source = "measured/macos-rows.md MAC-61.9"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.header(NONE).padding.right"
+value = 8.0
+source = "measured/macos-rows.md MAC-61.9"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.header(NONE).padding.right"
+value = 8.0
+source = "measured/macos-rows.md MAC-61.9"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.header(NONE).padding.right"
+value = 8.0
+source = "measured/macos-rows.md MAC-61.9"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.header(NONE).padding.right"
+value = 8.0
+source = "measured/macos-rows.md MAC-61.9"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.header(NONE).padding.right"
+value = 8.0
+source = "measured/macos-rows.md MAC-61.9"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.sort_arrow(NONE).color"
+value = "#0000007f"
+source = "measured/macos-rows.md MAC-61.9: secondaryLabelColor, read #0000007f and #ffffff91"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.sort_arrow(NONE).color"
+value = "#ffffff8c"
+source = "measured/macos-rows.md MAC-61.9: secondaryLabelColor, read #0000007f and #ffffff91"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.sort_arrow(NONE).color"
+value = "#0000007f"
+source = "measured/macos-rows.md MAC-61.9: secondaryLabelColor, read #0000007f and #ffffff91"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.sort_arrow(NONE).color"
+value = "#ffffff8c"
+source = "measured/macos-rows.md MAC-61.9: secondaryLabelColor, read #0000007f and #ffffff91"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.sort_arrow(NONE).color"
+value = "#0000007f"
+source = "measured/macos-rows.md MAC-61.9: secondaryLabelColor, read #0000007f and #ffffff91"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.sort_arrow(NONE).color"
+value = "#ffffff8c"
+source = "measured/macos-rows.md MAC-61.9: secondaryLabelColor, read #0000007f and #ffffff91"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.sort_arrow(NONE).stroke_width"
+value = 1.07
+source = "measured/macos-rows.md MAC-61.9: by its area"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.sort_arrow(NONE).stroke_width"
+value = 1.07
+source = "measured/macos-rows.md MAC-61.9: by its area"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.sort_arrow(NONE).stroke_width"
+value = 1.07
+source = "measured/macos-rows.md MAC-61.9: by its area"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.sort_arrow(NONE).stroke_width"
+value = 1.07
+source = "measured/macos-rows.md MAC-61.9: by its area"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.sort_arrow(NONE).stroke_width"
+value = 1.07
+source = "measured/macos-rows.md MAC-61.9: by its area"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.sort_arrow(NONE).stroke_width"
+value = 1.07
+source = "measured/macos-rows.md MAC-61.9: by its area"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.sorted_header_weight"
+value = 600
+source = "measured/macos-rows.md MAC-61.9"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.sorted_header_weight"
+value = 600
+source = "measured/macos-rows.md MAC-61.9"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.sorted_header_weight"
+value = 600
+source = "measured/macos-rows.md MAC-61.9"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.sorted_header_weight"
+value = 600
+source = "measured/macos-rows.md MAC-61.9"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.sorted_header_weight"
+value = 600
+source = "measured/macos-rows.md MAC-61.9"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.sorted_header_weight"
+value = 600
+source = "measured/macos-rows.md MAC-61.9"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "sidebar.section_header(NONE).color"
+value = "#b6b6b6"
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "sidebar.section_header(NONE).color"
+value = "#797979"
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "sidebar.section_header(NONE).color"
+value = "#777777"
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "sidebar.section_header(NONE).color"
+value = "#b4b4b4"
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "sidebar.section_header(NONE).color"
+value = "#777777"
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "sidebar.section_header(NONE).color"
+value = "#b4b4b4"
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "sidebar.section_header(NONE).size_px"
+value = 11.0
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "sidebar.section_header(NONE).size_px"
+value = 11.0
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "sidebar.section_header(NONE).size_px"
+value = 11.0
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "sidebar.section_header(NONE).size_px"
+value = 11.0
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "sidebar.section_header(NONE).size_px"
+value = 11.0
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "sidebar.section_header(NONE).size_px"
+value = 11.0
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "sidebar.section_header(NONE).weight"
+value = 600
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "sidebar.section_header(NONE).weight"
+value = 600
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "sidebar.section_header(NONE).weight"
+value = 600
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "sidebar.section_header(NONE).weight"
+value = 600
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "sidebar.section_header(NONE).weight"
+value = 600
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "sidebar.section_header(NONE).weight"
+value = 600
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "sidebar.section_header_height"
+value = 19.0
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "sidebar.section_header_height"
+value = 19.0
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "sidebar.section_header_height"
+value = 19.0
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "sidebar.section_header_height"
+value = 19.0
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "sidebar.section_header_height"
+value = 19.0
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "sidebar.section_header_height"
+value = 19.0
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "sidebar.section_header_room_above"
+value = 13.0
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "sidebar.section_header_room_above"
+value = 13.0
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "sidebar.section_header_room_above"
+value = 13.0
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "sidebar.section_header_room_above"
+value = 13.0
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "sidebar.section_header_room_above"
+value = 13.0
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "sidebar.section_header_room_above"
+value = 13.0
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "sidebar.section_header_inset"
+value = 16.0
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "sidebar.section_header_inset"
+value = 16.0
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "sidebar.section_header_inset"
+value = 16.0
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "sidebar.section_header_inset"
+value = 16.0
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "sidebar.section_header_inset"
+value = 16.0
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "sidebar.section_header_inset"
+value = 16.0
+source = "measured/macos-rows.md MAC-61.10"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "toolbar.bar(NONE).padding.left"
+value = 6.0
+source = "measured/macos-rows.md MAC-61.11: an expanded window's leading end"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "toolbar.bar(NONE).padding.left"
+value = 6.0
+source = "measured/macos-rows.md MAC-61.11: an expanded window's leading end"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "toolbar.bar(NONE).padding.left"
+value = 8.0
+source = "measured/macos-rows.md MAC-61.11"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "toolbar.bar(NONE).padding.left"
+value = 8.0
+source = "measured/macos-rows.md MAC-61.11"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.bar(NONE).padding.left"
+value = 8.0
+source = "measured/macos-rows.md MAC-61.11"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.bar(NONE).padding.left"
+value = 8.0
+source = "measured/macos-rows.md MAC-61.11"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "toolbar.bar(NONE).padding.top"
+value = 8.0
+source = "measured/macos-rows.md MAC-61.11"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "toolbar.bar(NONE).padding.top"
+value = 8.0
+source = "measured/macos-rows.md MAC-61.11"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.bar(NONE).padding.top"
+value = 8.0
+source = "measured/macos-rows.md MAC-61.11"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.bar(NONE).padding.top"
+value = 8.0
+source = "measured/macos-rows.md MAC-61.11"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "toolbar.bar(NONE).padding.bottom"
+value = 8.0
+source = "measured/macos-rows.md MAC-61.11"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "toolbar.bar(NONE).padding.bottom"
+value = 8.0
+source = "measured/macos-rows.md MAC-61.11"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.bar(NONE).padding.bottom"
+value = 8.0
+source = "measured/macos-rows.md MAC-61.11"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.bar(NONE).padding.bottom"
+value = 8.0
+source = "measured/macos-rows.md MAC-61.11"
+
+[[entry]]
+row = "macOS E34"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "tag.container(NONE).padding.left"
+value = 15.5
+source = "measured/macos-rows.md MAC-61.12: the text and 31"
+
+[[entry]]
+row = "macOS E34"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "tag.container(NONE).padding.left"
+value = 15.5
+source = "measured/macos-rows.md MAC-61.12: the text and 31"
+
+[[entry]]
+row = "macOS E34"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "tag.container(NONE).padding.left"
+value = 15.5
+source = "measured/macos-rows.md MAC-61.12: the text and 31"
+
+[[entry]]
+row = "macOS E34"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tag.container(NONE).padding.left"
+value = 15.5
+source = "measured/macos-rows.md MAC-61.12: the text and 31"
+
+[[entry]]
+row = "macOS E34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tag.container(NONE).padding.left"
+value = 15.5
+source = "measured/macos-rows.md MAC-61.12: the text and 31"
+
+[[entry]]
+row = "macOS E34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tag.container(NONE).padding.left"
+value = 15.5
+source = "measured/macos-rows.md MAC-61.12: the text and 31"
+
+[[entry]]
+row = "macOS E34"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "tag.container(NONE).padding.right"
+value = 15.5
+source = "measured/macos-rows.md MAC-61.12: the text and 31"
+
+[[entry]]
+row = "macOS E34"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "tag.container(NONE).padding.right"
+value = 15.5
+source = "measured/macos-rows.md MAC-61.12: the text and 31"
+
+[[entry]]
+row = "macOS E34"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "tag.container(NONE).padding.right"
+value = 15.5
+source = "measured/macos-rows.md MAC-61.12: the text and 31"
+
+[[entry]]
+row = "macOS E34"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tag.container(NONE).padding.right"
+value = 15.5
+source = "measured/macos-rows.md MAC-61.12: the text and 31"
+
+[[entry]]
+row = "macOS E34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tag.container(NONE).padding.right"
+value = 15.5
+source = "measured/macos-rows.md MAC-61.12: the text and 31"
+
+[[entry]]
+row = "macOS E34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tag.container(NONE).padding.right"
+value = 15.5
+source = "measured/macos-rows.md MAC-61.12: the text and 31"
+
+[[entry]]
+row = "macOS E26"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "slider.tick(NONE; orientation=Horizontal).margin.top"
+value = 3.0
+source = "measured/macos-rows.md MAC-61.13: from the bar to the dot"
+
+[[entry]]
+row = "macOS E26"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "slider.tick(NONE; orientation=Horizontal).margin.top"
+value = 3.0
+source = "measured/macos-rows.md MAC-61.13: from the bar to the dot"
+
+[[entry]]
+row = "macOS E26"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "slider.tick(NONE; orientation=Horizontal).margin.top"
+value = 3.0
+source = "measured/macos-rows.md MAC-61.13: from the bar to the dot"
+
+[[entry]]
+row = "macOS E26"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "slider.tick(NONE; orientation=Horizontal).margin.top"
+value = 3.0
+source = "measured/macos-rows.md MAC-61.13: from the bar to the dot"
+
+[[entry]]
+row = "macOS E26"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "slider.tick(NONE; orientation=Vertical).margin.left"
+value = 3.0
+source = "measured/macos-rows.md MAC-61.13: from the bar to the dot"
+
+[[entry]]
+row = "macOS E26"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "slider.tick(NONE; orientation=Vertical).margin.left"
+value = 3.0
+source = "measured/macos-rows.md MAC-61.13: from the bar to the dot"
+
+[[entry]]
+row = "macOS E26"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "slider.tick(NONE; orientation=Vertical).margin.left"
+value = 3.0
+source = "measured/macos-rows.md MAC-61.13: from the bar to the dot"
+
+[[entry]]
+row = "macOS E26"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "slider.tick(NONE; orientation=Vertical).margin.left"
+value = 3.0
+source = "measured/macos-rows.md MAC-61.13: from the bar to the dot"
+
+[[entry]]
+row = "macOS 47"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "separator.inset"
+value = 0.0
+source = "measured/macos-rows.md MAC-61.13"
+
+[[entry]]
+row = "macOS 47"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "separator.inset"
+value = 0.0
+source = "measured/macos-rows.md MAC-61.13"
+
+[[entry]]
+row = "macOS 47"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "separator.inset"
+value = 0.0
+source = "measured/macos-rows.md MAC-61.13"
+
+[[entry]]
+row = "macOS 47"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "separator.inset"
+value = 0.0
+source = "measured/macos-rows.md MAC-61.13"
+
+[[entry]]
+row = "macOS 47"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "separator.inset"
+value = 0.0
+source = "measured/macos-rows.md MAC-61.13"
+
+[[entry]]
+row = "macOS 47"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "separator.inset"
+value = 0.0
+source = "measured/macos-rows.md MAC-61.13"
+
+[[entry]]
+row = "macOS 47"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "separator.margin"
+value = 0.0
+source = "measured/macos-rows.md MAC-61.13"
+
+[[entry]]
+row = "macOS 47"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "separator.margin"
+value = 0.0
+source = "measured/macos-rows.md MAC-61.13"
+
+[[entry]]
+row = "macOS 47"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "separator.margin"
+value = 0.0
+source = "measured/macos-rows.md MAC-61.13"
+
+[[entry]]
+row = "macOS 47"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "separator.margin"
+value = 0.0
+source = "measured/macos-rows.md MAC-61.13"
+
+[[entry]]
+row = "macOS 47"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "separator.margin"
+value = 0.0
+source = "measured/macos-rows.md MAC-61.13"
+
+[[entry]]
+row = "macOS 47"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "separator.margin"
+value = 0.0
+source = "measured/macos-rows.md MAC-61.13"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "expander.header(NONE).padding"
+value = { top = 4.0, right = 0.0, bottom = 4.0, left = 0.0 }
+source = "measured/macos-rows.md MAC-61.14"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "expander.header(NONE).padding"
+value = { top = 4.0, right = 0.0, bottom = 4.0, left = 0.0 }
+source = "measured/macos-rows.md MAC-61.14"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "expander.header(NONE).padding"
+value = { top = 4.0, right = 0.0, bottom = 4.0, left = 0.0 }
+source = "measured/macos-rows.md MAC-61.14"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "expander.header(NONE).padding"
+value = { top = 4.0, right = 0.0, bottom = 4.0, left = 0.0 }
+source = "measured/macos-rows.md MAC-61.14"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "expander.header(NONE).padding"
+value = { top = 4.0, right = 0.0, bottom = 4.0, left = 0.0 }
+source = "measured/macos-rows.md MAC-61.14"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "expander.header(NONE).padding"
+value = { top = 4.0, right = 0.0, bottom = 4.0, left = 0.0 }
+source = "measured/macos-rows.md MAC-61.14"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "expander.content_indent"
+value = 0.0
+source = "measured/macos-rows.md MAC-61.14"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "expander.content_indent"
+value = 0.0
+source = "measured/macos-rows.md MAC-61.14"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "expander.content_indent"
+value = 0.0
+source = "measured/macos-rows.md MAC-61.14"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "expander.content_indent"
+value = 0.0
+source = "measured/macos-rows.md MAC-61.14"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "expander.content_indent"
+value = 0.0
+source = "measured/macos-rows.md MAC-61.14"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "expander.content_indent"
+value = 0.0
+source = "measured/macos-rows.md MAC-61.14"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "expander.arrow_focus.offset"
+value = 1.0
+source = "measured/macos-rows.md MAC-61.14: the ring's outer edge 5 above and below the arrow, its line 4"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "expander.arrow_focus.offset"
+value = 1.0
+source = "measured/macos-rows.md MAC-61.14: the ring's outer edge 5 above and below the arrow, its line 4"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "expander.arrow_focus.offset"
+value = 1.0
+source = "measured/macos-rows.md MAC-61.14: the ring's outer edge 5 above and below the arrow, its line 4"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "expander.arrow_focus.offset"
+value = 1.0
+source = "measured/macos-rows.md MAC-61.14: the ring's outer edge 5 above and below the arrow, its line 4"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "expander.arrow_focus.offset"
+value = 1.0
+source = "measured/macos-rows.md MAC-61.14: the ring's outer edge 5 above and below the arrow, its line 4"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "expander.arrow_focus.offset"
+value = 1.0
+source = "measured/macos-rows.md MAC-61.14: the ring's outer edge 5 above and below the arrow, its line 4"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "expander.arrow_focus.offset_sides"
+value = 21.0
+source = "measured/macos-rows.md MAC-61.14: the ring's outer edge 25 beside the arrow, its line 4"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "expander.arrow_focus.offset_sides"
+value = 21.0
+source = "measured/macos-rows.md MAC-61.14: the ring's outer edge 25 beside the arrow, its line 4"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "expander.arrow_focus.offset_sides"
+value = 21.0
+source = "measured/macos-rows.md MAC-61.14: the ring's outer edge 25 beside the arrow, its line 4"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "expander.arrow_focus.offset_sides"
+value = 21.0
+source = "measured/macos-rows.md MAC-61.14: the ring's outer edge 25 beside the arrow, its line 4"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "expander.arrow_focus.offset_sides"
+value = 21.0
+source = "measured/macos-rows.md MAC-61.14: the ring's outer edge 25 beside the arrow, its line 4"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "expander.arrow_focus.offset_sides"
+value = 21.0
+source = "measured/macos-rows.md MAC-61.14: the ring's outer edge 25 beside the arrow, its line 4"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "expander.arrow_focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md MAC-61.14"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "expander.arrow_focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md MAC-61.14"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "expander.arrow_focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md MAC-61.14"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "expander.arrow_focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md MAC-61.14"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "expander.arrow_focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md MAC-61.14"
+
+[[entry]]
+row = "macOS 97"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "expander.arrow_focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md MAC-61.14"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "calendar.container.fill"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "calendar.container.fill"
+value = "#ffffff0d"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "calendar.container.fill"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "calendar.container.fill"
+value = "#ffffff0d"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "calendar.container.fill"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "calendar.container.fill"
+value = "#ffffff0d"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "calendar.title.color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-61.15: labelColor"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "calendar.title.color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-61.15: labelColor"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "calendar.title.color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-61.15: labelColor"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "calendar.title.color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-61.15: labelColor"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "calendar.title.color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-61.15: labelColor"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "calendar.title.color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-61.15: labelColor"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "calendar.weekday_label.color"
+value = "#0000007f"
+source = "measured/macos-rows.md MAC-61.15: secondaryLabelColor"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "calendar.weekday_label.color"
+value = "#ffffff8c"
+source = "measured/macos-rows.md MAC-61.15: secondaryLabelColor"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "calendar.weekday_label.color"
+value = "#0000007f"
+source = "measured/macos-rows.md MAC-61.15: secondaryLabelColor"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "calendar.weekday_label.color"
+value = "#ffffff8c"
+source = "measured/macos-rows.md MAC-61.15: secondaryLabelColor"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "calendar.weekday_label.color"
+value = "#0000007f"
+source = "measured/macos-rows.md MAC-61.15: secondaryLabelColor"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "calendar.weekday_label.color"
+value = "#ffffff8c"
+source = "measured/macos-rows.md MAC-61.15: secondaryLabelColor"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "calendar.day(SELECTED|UNFOCUSED_VIEW).fill"
+value = "#dcdcdc"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "calendar.day(SELECTED|UNFOCUSED_VIEW).fill"
+value = "#464646"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "calendar.day(SELECTED|UNFOCUSED_VIEW).fill"
+value = "#dcdcdc"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "calendar.day(SELECTED|UNFOCUSED_VIEW).fill"
+value = "#464646"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "calendar.day(SELECTED|UNFOCUSED_VIEW).fill"
+value = "#dcdcdc"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "calendar.day(SELECTED|UNFOCUSED_VIEW).fill"
+value = "#464646"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "calendar.day(SELECTED|UNFOCUSED_VIEW).min_size"
+value = [19.0, 16.0]
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "calendar.day(SELECTED|UNFOCUSED_VIEW).min_size"
+value = [19.0, 16.0]
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "calendar.day(SELECTED|UNFOCUSED_VIEW).min_size"
+value = [19.0, 16.0]
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "calendar.day(SELECTED|UNFOCUSED_VIEW).min_size"
+value = [19.0, 16.0]
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "calendar.day(SELECTED|UNFOCUSED_VIEW).min_size"
+value = [19.0, 16.0]
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "calendar.day(SELECTED|UNFOCUSED_VIEW).min_size"
+value = [19.0, 16.0]
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "calendar.day(SELECTED|UNFOCUSED_VIEW).corners"
+value = 3.0
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "calendar.day(SELECTED|UNFOCUSED_VIEW).corners"
+value = 3.0
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "calendar.day(SELECTED|UNFOCUSED_VIEW).corners"
+value = 3.0
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "calendar.day(SELECTED|UNFOCUSED_VIEW).corners"
+value = 3.0
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "calendar.day(SELECTED|UNFOCUSED_VIEW).corners"
+value = 3.0
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "calendar.day(SELECTED|UNFOCUSED_VIEW).corners"
+value = 3.0
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "calendar.day_label(NONE).color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "calendar.day_label(NONE).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "calendar.day_label(NONE).color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "calendar.day_label(NONE).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "calendar.day_label(NONE).color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "calendar.day_label(NONE).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "calendar.day_label(SELECTED|UNFOCUSED_VIEW).color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "calendar.day_label(SELECTED|UNFOCUSED_VIEW).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "calendar.day_label(SELECTED|UNFOCUSED_VIEW).color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "calendar.day_label(SELECTED|UNFOCUSED_VIEW).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "calendar.day_label(SELECTED|UNFOCUSED_VIEW).color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "calendar.day_label(SELECTED|UNFOCUSED_VIEW).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "calendar.day_label(NONE; variant=OtherMonth).color"
+value = "#00000042"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "calendar.day_label(NONE; variant=OtherMonth).color"
+value = "#ffffff3f"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "calendar.day_label(NONE; variant=OtherMonth).color"
+value = "#00000042"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "calendar.day_label(NONE; variant=OtherMonth).color"
+value = "#ffffff3f"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "calendar.day_label(NONE; variant=OtherMonth).color"
+value = "#00000042"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "calendar.day_label(NONE; variant=OtherMonth).color"
+value = "#ffffff3f"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "calendar.day_label(NONE; variant=Today).color"
+value = "#0060e5"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "calendar.day_label(NONE; variant=Today).color"
+value = "#26a0ff"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "calendar.day_label(NONE; variant=Today).color"
+value = "#0060e5"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "calendar.day_label(NONE; variant=Today).color"
+value = "#26a0ff"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "calendar.day_label(NONE; variant=Today).color"
+value = "#0060e5"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "calendar.day_label(NONE; variant=Today).color"
+value = "#26a0ff"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "calendar.day_label(SELECTED|UNFOCUSED_VIEW; variant=Today).color"
+value = "#0060e5"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "calendar.day_label(SELECTED|UNFOCUSED_VIEW; variant=Today).color"
+value = "#26a0ff"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "calendar.day_label(SELECTED|UNFOCUSED_VIEW; variant=Today).color"
+value = "#0060e5"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "calendar.day_label(SELECTED|UNFOCUSED_VIEW; variant=Today).color"
+value = "#26a0ff"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "calendar.day_label(SELECTED|UNFOCUSED_VIEW; variant=Today).color"
+value = "#0060e5"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "calendar.day_label(SELECTED|UNFOCUSED_VIEW; variant=Today).color"
+value = "#26a0ff"
+source = "measured/macos-rows.md MAC-61.15"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "calendar.cell_min_height"
+value = 18.0
+source = "measured/macos-rows.md MAC-61.15: the distance of two rows"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "calendar.cell_min_height"
+value = 18.0
+source = "measured/macos-rows.md MAC-61.15: the distance of two rows"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "calendar.cell_min_height"
+value = 18.0
+source = "measured/macos-rows.md MAC-61.15: the distance of two rows"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "calendar.cell_min_height"
+value = 18.0
+source = "measured/macos-rows.md MAC-61.15: the distance of two rows"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "calendar.cell_min_height"
+value = 18.0
+source = "measured/macos-rows.md MAC-61.15: the distance of two rows"
+
+[[entry]]
+row = "macOS E38"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "calendar.cell_min_height"
+value = 18.0
+source = "measured/macos-rows.md MAC-61.15: the distance of two rows"
+
+[[entry]]
+row = "macOS 29"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "colors.view.foreground"
+value = "#000000"
+source = "measured/macos-rows.md MAC-61.16: textColor"
+
+[[entry]]
+row = "macOS 29"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "colors.view.foreground"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-61.16: textColor"
+
+[[entry]]
+row = "macOS 29"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "colors.view.foreground"
+value = "#000000"
+source = "measured/macos-rows.md MAC-61.16: textColor"
+
+[[entry]]
+row = "macOS 29"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "colors.view.foreground"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-61.16: textColor"
+
+[[entry]]
+row = "macOS 29"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "colors.view.foreground"
+value = "#000000"
+source = "measured/macos-rows.md MAC-61.16: textColor"
+
+[[entry]]
+row = "macOS 29"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "colors.view.foreground"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-61.16: textColor"
+
+[[entry]]
+row = "macOS 29"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "colors.view.foreground_muted"
+value = "#0000007f"
+source = "measured/macos-rows.md MAC-61.16: secondaryLabelColor"
+
+[[entry]]
+row = "macOS 29"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "colors.view.foreground_muted"
+value = "#ffffff8c"
+source = "measured/macos-rows.md MAC-61.16: secondaryLabelColor"
+
+[[entry]]
+row = "macOS 29"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "colors.view.foreground_muted"
+value = "#0000007f"
+source = "measured/macos-rows.md MAC-61.16: secondaryLabelColor"
+
+[[entry]]
+row = "macOS 29"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "colors.view.foreground_muted"
+value = "#ffffff8c"
+source = "measured/macos-rows.md MAC-61.16: secondaryLabelColor"
+
+[[entry]]
+row = "macOS 29"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "colors.view.foreground_muted"
+value = "#0000007f"
+source = "measured/macos-rows.md MAC-61.16: secondaryLabelColor"
+
+[[entry]]
+row = "macOS 29"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "colors.view.foreground_muted"
+value = "#ffffff8c"
+source = "measured/macos-rows.md MAC-61.16: secondaryLabelColor"
+
+[[entry]]
+row = "macOS 51"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "typography.font_whole_pixels"
+value = false
+source = "measured/macos-rows.md MAC-61.18"
+
+[[entry]]
+row = "macOS 51"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "typography.font_whole_pixels"
+value = false
+source = "measured/macos-rows.md MAC-61.18"
+
+[[entry]]
+row = "macOS 51"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "typography.font_whole_pixels"
+value = false
+source = "measured/macos-rows.md MAC-61.18"
+
+[[entry]]
+row = "macOS 51"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "typography.font_whole_pixels"
+value = false
+source = "measured/macos-rows.md MAC-61.18"
+
+[[entry]]
+row = "macOS 51"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "typography.font_whole_pixels"
+value = false
+source = "measured/macos-rows.md MAC-61.18"
+
+[[entry]]
+row = "macOS 51"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "typography.font_whole_pixels"
+value = false
+source = "measured/macos-rows.md MAC-61.18"
+
+[[entry]]
+row = "macOS 51"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "typography.rendering.hinting"
+value = "none"
+source = "measured/macos-rows.md MAC-61.18"
+
+[[entry]]
+row = "macOS 51"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "typography.rendering.hinting"
+value = "none"
+source = "measured/macos-rows.md MAC-61.18"
+
+[[entry]]
+row = "macOS 51"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "typography.rendering.hinting"
+value = "none"
+source = "measured/macos-rows.md MAC-61.18"
+
+[[entry]]
+row = "macOS 51"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "typography.rendering.hinting"
+value = "none"
+source = "measured/macos-rows.md MAC-61.18"
+
+[[entry]]
+row = "macOS 51"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "typography.rendering.hinting"
+value = "none"
+source = "measured/macos-rows.md MAC-61.18"
+
+[[entry]]
+row = "macOS 51"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "typography.rendering.hinting"
+value = "none"
+source = "measured/macos-rows.md MAC-61.18"

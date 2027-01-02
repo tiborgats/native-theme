@@ -18,7 +18,10 @@
 //! presets is the same in both.
 
 use super::translucent::{self, TranslucentLook, lit_ends, lit_top};
-use super::{ContrastEdges, FieldEdge, PanelRim, SchemeColors, layer_above, srgb8};
+use super::{
+    CalendarColors, ContrastEdges, FieldEdge, PanelRim, SchemeColors, SourceList, layer_above,
+    srgb8,
+};
 
 /// What the three presets share in light, laid over `normal`.
 const fn light(normal: SchemeColors) -> SchemeColors {
@@ -54,6 +57,15 @@ const fn light(normal: SchemeColors) -> SchemeColors {
         // `tree.arrow`: its strongest pixel, on all three (measured, measured/macos-rows.md
         // MAC-60.71)
         tree_arrow: Some(srgb8(0x6c6c_6cff)),
+        // the source list, the held arrow of an editable combo box and the calendar's today were
+        // read on the normal level alone, most of them on its accent
+        sidebar_selected: None,
+        source_list: SourceList::NONE,
+        combo_edit_held: None,
+        calendar: CalendarColors {
+            today: None,
+            ..normal.calendar
+        },
         ..normal
     }
 }
@@ -72,6 +84,13 @@ const fn dark(normal: SchemeColors) -> SchemeColors {
         // `tree.arrow`: its strongest pixel, on all three (measured, measured/macos-rows.md
         // MAC-60.71)
         tree_arrow: Some(srgb8(0x8b8b_8bff)),
+        sidebar_selected: None,
+        source_list: SourceList::NONE,
+        combo_edit_held: None,
+        calendar: CalendarColors {
+            today: None,
+            ..normal.calendar
+        },
         // `controlBackgroundColor`, `textBackgroundColor` (probe-ic, `darkAqua`;
         // measured/macos-rows.md TEXTC-1.2)
         surface: srgb8(0x2020_20ff),
@@ -313,8 +332,7 @@ pub(super) const MONTEREY_LIGHT: SchemeColors = {
         // the toolbar button's hover draws nothing (measured, measured/macos-rows.md MAC-CTC-5.2)
         toolbar_button_hover: srgb8(0x0000_0000),
         toolbar_icon: (srgb8(0x6767_67ff), srgb8(0x6767_67ff)),
-        // both were measured on the normal level's accent
-        sidebar_pressed: None,
+        // it was measured on the normal level's accent
         tag_fill: None,
         menu_row,
         menu_rim,
@@ -431,7 +449,6 @@ pub(super) const MONTEREY_DARK: SchemeColors = {
         scrollbar_track_legacy: srgb8(0x4646_46ff),
         scrollbar_track_legacy_lines: Some([srgb8(0x5454_54ff), srgb8(0x4d4d_4dff)]),
         toolbar_button_hover: srgb8(0x0000_0000),
-        sidebar_pressed: None,
         tag_fill: None,
         menu_row,
         menu_rim,
@@ -511,8 +528,7 @@ pub(super) const TAHOE_LIGHT: SchemeColors = {
         // measured/macos-rows.md MAC-57.30, MAC-57.29)
         tab_selected: Some(srgb8(0x003b_caff)),
         tag_fill: Some(srgb8(0xbbd3_fbff)),
-        // both were measured on the normal level's accent
-        sidebar_pressed: None,
+        // it was measured on the normal level's accent
         toolbar_checked_hover: None,
         // `toolbar.button.fill`, `toolbar.button.stroke` at rest (measured, measured/macos-rows.md
         // MAC-57.32). Hovered and held the fills are the normal level's: the row gives the most that
@@ -583,7 +599,6 @@ pub(super) const TAHOE_DARK: SchemeColors = {
         slider_disabled_fill: layer_above(srgb8(0xffff_ff5b), srgb8(0xffff_ff4c)),
         tab_selected: Some(srgb8(0x297f_ddff)),
         tag_fill: Some(srgb8(0x314c_62ff)),
-        sidebar_pressed: None,
         toolbar_checked_hover: None,
         toolbar_button_rest: Some(srgb8(0x1515_15ff)),
         toolbar_button_edge: Some(FieldEdge::all(srgb8(0xe8e8_e8ff))),

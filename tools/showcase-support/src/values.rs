@@ -862,7 +862,10 @@ fn continuous_radius<'a>(
 /// The properties and fields measured in logical pixels (docs/archive/v0.8.0-spec.md
 /// §§2, 4-5; `PartStyle`, `TextStyle`, `IconStyle` and the widgets' metrics
 /// document each "in logical pixels"), by their last segment.
-const LENGTHS: [&str; 95] = [
+const LENGTHS: [&str; 98] = [
+    "section_header_height",
+    "section_header_room_above",
+    "section_header_inset",
     "indent",
     "arrow_icon_gap",
     "branch_line_arrow_room",
@@ -985,7 +988,8 @@ const MARK_SHAPES: [&str; 4] = [
 /// view (`menu.page_scroll`) or of a panel's height (`PanelUnroll::hidden`),
 /// a count of text lines (`dialog.text_align`'s `body_lines`) or a length in
 /// font sizes (`DayStrike::side_em`).
-const UNITLESS: [&str; 32] = [
+const UNITLESS: [&str; 33] = [
+    "sorted_header_weight",
     "page_scroll",
     "hidden",
     "body_lines",

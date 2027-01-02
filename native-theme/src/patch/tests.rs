@@ -1910,6 +1910,72 @@ fn a_patch_states_the_combo_box_edit_focus() {
     );
 }
 
+/// The six data macOS alone states (macos-rows.md MAC-61.1, 61.9, 61.10, 61.14): a patch states each
+/// of them elsewhere, a length that is no number and a ring of no finite offset are refused, and
+/// `spacing_scale` scales the rooms, not the heading's height, as no other height.
+#[test]
+fn a_patch_states_the_data_macos_alone_states() {
+    let data = |theme: &ResolvedTheme| {
+        let sidebar = &theme.sidebar;
+        (
+            theme.list.sorted_header_weight,
+            [
+                theme.button.icon_inset,
+                sidebar.section_header_room_above,
+                sidebar.section_header_inset,
+                sidebar.section_header_height,
+            ],
+            theme.expander.arrow_focus.is_some(),
+        )
+    };
+    for &preset in Preset::ALL {
+        let stated = data(&Theme::preset(preset).resolve_current());
+        let rooms = [Some(13.0), Some(16.0), Some(19.0)];
+        let want = match preset {
+            Preset::MacosMonterey => (Some(600), [Some(8.0), rooms[0], rooms[1], rooms[2]], true),
+            Preset::MacosTahoe | Preset::MacosGoldenGate => {
+                (Some(600), [None, rooms[0], rooms[1], rooms[2]], true)
+            }
+            _ => (None, [None; 4], false),
+        };
+        assert_eq!(stated, want, "{preset:?}");
+    }
+    let windows = |length: f32, offset| {
+        let ring = FocusIndicator::new(
+            FocusKind::Ring,
+            Stroke::uniform(1.0, RED),
+            Stroke::None,
+            offset,
+            None,
+            None,
+        );
+        let stated = widgets(
+            WidgetPatchMap::new()
+                .button(ButtonPatch::new().icon_inset(length))
+                .list(ListPatch::new().sorted_header_weight(700))
+                .sidebar(
+                    SidebarPatch::new()
+                        .section_header_room_above(length)
+                        .section_header_inset(length)
+                        .section_header_height(length),
+                )
+                .expander(ExpanderPatch::new().arrow_focus(ring)),
+        );
+        let theme = Theme::preset(Preset::Windows11).with_patch(stated);
+        data(
+            &theme
+                .with_patch(ThemePatch::new().spacing_scale(SCALE))
+                .resolve_current(),
+        )
+    };
+    let room = Some(4.0 * SCALE);
+    assert_eq!(
+        windows(4.0, 1.0),
+        (Some(700), [room, room, room, Some(4.0)], true)
+    );
+    assert_eq!(windows(f32::NAN, f32::NAN), (Some(700), [None; 4], false));
+}
+
 /// A patch of a combo box's `field` focus and of its list's margin states neither
 /// `combo_box.edit_focus` nor `edit_list_as_plain`: under windows-11, which leaves both `None`, the
 /// two datums stay unstated and the patched focus and margin stand on `field` and `list`, which

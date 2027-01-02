@@ -819,6 +819,7 @@
   "button": {
     "origin": "native",
     "icon_text_gap": 4.0,
+    "icon_inset": null,
     "disabled_opacity": 1.0,
     "even_label_box": true,
     "interaction": "q_abstract_button",
@@ -4651,6 +4652,7 @@
     "icon_size": 16.0,
     "icon_room": 2.0,
     "sort_arrow_gap": 4.0,
+    "sorted_header_weight": null,
     "header_align": "center",
     "grid_color_disabled": "#282c30",
     "grid_line_after_last_column": true,
@@ -6452,6 +6454,9 @@
     "icon_inset": 4.0,
     "icon_text_gap": 7.0,
     "icon_room": 2.0,
+    "section_header_height": null,
+    "section_header_room_above": null,
+    "section_header_inset": null,
     "interaction": "k_page_view",
     "selects_at_press": null,
     "container": {
@@ -8271,6 +8276,7 @@
     "content_indent": 20.0,
     "frame_enabled": false,
     "arrow_shape": null,
+    "arrow_focus": null,
     "container": {
       "base": {
         "fill": "none",

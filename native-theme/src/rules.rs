@@ -349,6 +349,33 @@ impl<T, P, M> RuleSet<T, P, M> {
         self.props = Arc::from(props);
     }
 
+    /// The rule set of another part, of the base `base`, that changes where
+    /// this one does: each rule states there what `follow` makes of its
+    /// properties, one of which nothing is left falling away.
+    pub(crate) fn followed_by<U, Q>(
+        &self,
+        base: U,
+        follow: impl Fn(&P) -> Option<Q>,
+    ) -> RuleSet<U, Q, M>
+    where
+        U: Patched<Q>,
+        M: Clone,
+    {
+        self.rules
+            .iter()
+            .fold(
+                RuleBuilder::with_exclusive(base, self.exclusive),
+                |builder, entry| {
+                    let mut props = self.own_props(entry).iter().filter_map(&follow).peekable();
+                    match props.peek() {
+                        Some(_) => builder.rule(entry.selector.clone(), props),
+                        None => builder,
+                    }
+                },
+            )
+            .build()
+    }
+
     /// The rule set with each property of its rules that `keep` refuses
     /// taken out, `keep` called once per property, told the base, all the
     /// properties of the rule and the one asked about; where it refuses

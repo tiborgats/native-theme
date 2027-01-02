@@ -6,7 +6,7 @@ use super::*;
 use crate::geometry::Edges;
 use crate::layout::{ArrowSide, DialogButtonOrder, DialogButtonRole, LabelSide, TitleAlign};
 use crate::motion::DialogEntranceStyle;
-use crate::query::StatusQuery;
+use crate::query::{CalendarDay, CalendarQuery, StatusQuery};
 use crate::roles::StatusKind;
 use crate::rules::Patched;
 use crate::style::FontSize;
@@ -943,20 +943,16 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
                 });
                 assert_eq!(container.stroke, line, "{at}");
                 assert_eq!(container.corners, box_corners, "{at}");
-                let mut title = TextStyle {
+                // the line of 11 pt, its baseline 11 below the top of its 14 (MAC-60.6, 61.2)
+                let title = TextStyle {
                     color: srgb8(text),
-                    stated: TextStated::COLOR,
+                    size_px: 11.0,
+                    defined_size: Some(FontSize::Pt(11.0)),
+                    centre_baseline: Some(4.0),
+                    line_gap: Some(0.0),
+                    stated: TextStated::COLOR | TextStated::SIZE_PX,
                     ..TextStyle::default()
                 };
-                // macOS 27's title was not read; the others' has the line of 11 pt, its baseline
-                // 11 below the top of its 14 (MAC-60.6)
-                if preset != Preset::MacosGoldenGate {
-                    title.size_px = 11.0;
-                    title.defined_size = Some(FontSize::Pt(11.0));
-                    title.stated |= TextStated::SIZE_PX;
-                    title.centre_baseline = Some(4.0);
-                    title.line_gap = Some(0.0);
-                }
                 assert_eq!(group_box.title, title, "{at}");
 
                 let font = TextStated::FAMILY
@@ -966,7 +962,8 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
                     | TextStated::COLOR;
                 let tag = theme.tag.parts(state);
                 let container = &tag.container;
-                assert_eq!(container.stated, frame, "{at}");
+                assert_eq!(container.stated, frame | padding, "{at}");
+                assert_eq!(container.padding, Edges::symmetric(0.0, 15.5), "{at}");
                 assert_eq!(container.fill, Paint::Solid(srgb8(tag_fill)), "{at}");
                 assert_eq!(container.stroke, Stroke::None, "{at}");
                 assert_eq!(container.corners, Corners::uniform(4.0), "{at}");
@@ -996,8 +993,96 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
             let native = WidgetOrigin::Native;
             assert_eq!(theme.message, MessageWidget::unstated(native), "{at}");
             assert_eq!(theme.badge, BadgeWidget::unstated(native), "{at}");
-            assert_eq!(theme.calendar, CalendarWidget::unstated(native), "{at}");
             assert_eq!(theme.rich_text, RichTextWidget::unstated(native), "{at}");
+            let calendar = &theme.calendar;
+            let coloured = |rgba| TextStyle {
+                color: srgb8(rgba),
+                stated: TextStated::COLOR,
+                ..TextStyle::default()
+            };
+            let mut want = CalendarWidget::unstated(native);
+            want.title = coloured(text);
+            want.weekday_label = coloured(muted);
+            want.cell_min_height = Some(18.0);
+            want.container = calendar.container.clone();
+            want.day = calendar.day.clone();
+            want.day_label = calendar.day_label.clone();
+            assert_eq!(*calendar, want, "{at}");
+        }
+    }
+}
+
+/// The days of macOS' graphical date picker, the same on all three (macos-rows.md MAC-61.15): the
+/// chosen one without the focus, today's and another month's number. A chosen one with the focus and
+/// one that cannot be chosen were not read: they state no colour and are the list's.
+#[test]
+fn the_macos_calendar_s_days_are_the_ones_read() {
+    use crate::geometry::Corners;
+    use crate::style::{PartStated, TextStated};
+    let colour = |rgba: u32| {
+        let [r, g, b, a] = rgba.to_be_bytes();
+        Color::from_srgb8(r, g, b, a)
+    };
+    let (none, selected) = (WidgetState::NONE, WidgetState::SELECTED);
+    let unfocused = selected | WidgetState::UNFOCUSED_VIEW;
+    let (today, other) = (CalendarDay::Today, CalendarDay::OtherMonth);
+    for preset in [
+        Preset::MacosMonterey,
+        Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
+    ] {
+        for (ctx, [ground, chosen, text, others, todays]) in [
+            (
+                ThemeContext::light(),
+                [
+                    0xffff_ffff_u32,
+                    0xdcdc_dcff,
+                    0x0000_00d8,
+                    0x0000_0042,
+                    0x0060_e5ff,
+                ],
+            ),
+            (
+                ThemeContext::dark(),
+                [
+                    0xffff_ff0d,
+                    0x4646_46ff,
+                    0xffff_ffd8,
+                    0xffff_ff3f,
+                    0x26a0_ffff,
+                ],
+            ),
+        ] {
+            let at = format!("{preset:?} {:?}", ctx.scheme);
+            let theme = crate::Theme::preset(preset).resolve(&ctx);
+            let calendar = &theme.calendar;
+            assert_eq!(calendar.container.stated, PartStated::FILL, "{at}");
+            assert_eq!(calendar.container.fill, Paint::Solid(colour(ground)));
+            let day = calendar.day(unfocused);
+            assert_eq!(day.fill, Paint::Solid(colour(chosen)), "{at}");
+            assert_eq!(day.min_size, [Some(19.0), Some(16.0)], "{at}");
+            assert_eq!(day.corners, Corners::uniform(3.0), "{at}");
+            for state in [none, selected] {
+                let day = calendar.day(state);
+                assert!(!day.stated.contains(PartStated::FILL), "{at} {state:?}");
+            }
+            let number = |query: CalendarQuery| {
+                let label = calendar.day_label(query);
+                let coloured = label.stated.contains(TextStated::COLOR);
+                coloured.then_some(label.color)
+            };
+            for (query, want) in [
+                (CalendarQuery::new(none), Some(text)),
+                (CalendarQuery::new(unfocused), Some(text)),
+                (CalendarQuery::new(none).variant(other), Some(others)),
+                (CalendarQuery::new(none).variant(today), Some(todays)),
+                (CalendarQuery::new(unfocused).variant(today), Some(todays)),
+                (CalendarQuery::new(selected), None),
+                (CalendarQuery::new(selected).variant(today), None),
+                (CalendarQuery::new(WidgetState::DISABLED), None),
+            ] {
+                assert_eq!(number(query), want.map(colour), "{at} {query:?}");
+            }
         }
     }
 }

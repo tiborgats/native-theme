@@ -1282,6 +1282,7 @@ widget_patch! {
         parts { body: PartPatch, label: TextPatch, icon: IconPatch }
         set { icon_text_gap: f32 => size }
         opt {
+            icon_inset: f32 => size,
             disabled_opacity: f32 => unit,
             even_label_box: bool => none,
             interaction: ButtonInteraction => none,
@@ -1517,6 +1518,7 @@ widget_patch! {
             icon_size: f32 => size,
             icon_room: f32 => size,
             sort_arrow_gap: f32 => size,
+            sorted_header_weight: u16 => none,
             header_align: TitleAlign => none,
             grid_color_disabled: Color => color,
             grid_line_after_last_column: bool => none,
@@ -1576,6 +1578,9 @@ widget_patch! {
             icon_inset: f32 => size,
             icon_text_gap: f32 => size,
             icon_room: f32 => size,
+            section_header_height: f32 => size,
+            section_header_room_above: f32 => size,
+            section_header_inset: f32 => size,
             interaction: SidebarInteraction => none,
             selects_at_press: bool => none,
         }
@@ -1691,6 +1696,7 @@ widget_patch! {
             content_indent: f32 => size,
             frame_enabled: bool => none,
             arrow_shape: MarkShape => mark,
+            arrow_focus: FocusIndicator => focus,
         }
     }
 }
@@ -2165,6 +2171,7 @@ macro_rules! finite_without_numbers {
 
 finite_without_numbers!(
     bool,
+    u16,
     u32,
     char,
     TabLayout,
@@ -2911,6 +2918,7 @@ impl Rescale {
         self.frame(&mut theme.list.container);
         theme.calendar.year_popup.padding = year_popup_padding;
         self.gap(&mut theme.button.icon_text_gap);
+        self.optional_gap(&mut theme.button.icon_inset);
         self.gap(&mut theme.checkbox.label_gap);
         self.gap(&mut theme.radio.label_gap);
         self.optional_gap(&mut theme.switch.label_gap);
@@ -2944,6 +2952,8 @@ impl Rescale {
         self.optional_gap(&mut theme.sidebar.icon_inset);
         self.optional_gap(&mut theme.sidebar.icon_text_gap);
         self.optional_gap(&mut theme.sidebar.icon_room);
+        self.optional_gap(&mut theme.sidebar.section_header_room_above);
+        self.optional_gap(&mut theme.sidebar.section_header_inset);
         self.optional_padding(&mut theme.dialog.header_padding);
         self.optional_padding(&mut theme.dialog.footer_padding);
         self.optional_padding(&mut theme.group_box.title_padding);
