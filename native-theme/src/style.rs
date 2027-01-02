@@ -54,8 +54,10 @@ pub struct FocusIndicator {
     /// where it was there as the window went to the back: `Some(true)` on
     /// Windows (windows-rows.md W-147), `Some(false)` under KDE
     /// (kde-more.md K949, K1009, K1010). One that was not there then does
-    /// not come. `None` where no source states it: the connector keeps its
-    /// own rule; nothing is stated beside another `trigger`.
+    /// not come. Wherever it is stated, either way, the indicator is not
+    /// drawn while its window is in the back (W-147, K961). `None` where no
+    /// source states it: the connector keeps its own rule, for a window in
+    /// the back too; nothing is stated beside another `trigger`.
     pub returns_with_window: Option<bool>,
     /// How long the indicator stays after the last key press, in
     /// milliseconds: then it goes until a key brings it back. An indicator a
