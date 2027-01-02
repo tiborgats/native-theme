@@ -248,6 +248,7 @@ func comboArrow(_ run: Run) throws {
         let combo = combos[0].combo
         let frame = stage.place(combo)
         let aim = CGPoint(x: frame.maxX - 11, y: frame.midY)
+        @MainActor
         func held(_ file: String) throws -> Layer {
             let path = try stage.path(appearance, file)
             try stage.captureHeld(at: aim, to: path)
