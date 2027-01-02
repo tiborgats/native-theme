@@ -34,7 +34,7 @@ ignore = [
     "RUSTSEC-2026-0253",
     # zvariant 5.15.2, zvariant_derive 5.15.1 and zbus_names 4.3.5,
     # unmaintained since zbus 6.0.0 (2026-10-16) merged them in, no patched
-    # release; reached through zbus 5.19.2, which native-theme's `portal` and
+    # release; reached through zbus 5.19.3, which native-theme's `portal` and
     # `watch` features need for ashpd 0.13.13 (the latest; it requires zbus
     # ^5.13), and which accesskit_unix, atspi and oo7 (the connectors' winit
     # and GPUI stacks) depend on too.
