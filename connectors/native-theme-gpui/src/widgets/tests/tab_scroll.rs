@@ -387,7 +387,7 @@ fn a_bar_begins_at_its_first_tab_in_either_direction(cx: &mut TestAppContext) {
             div().flex_none().w(px(300.)).child(bar).into_any_element()
         }),
     );
-    let mut settle = |cx: &mut VisualTestContext| {
+    let settle = |cx: &mut VisualTestContext| {
         for _ in 0..3 {
             repaint(cx);
             cx.update(|window, cx| window.simulate_next_frame(cx));

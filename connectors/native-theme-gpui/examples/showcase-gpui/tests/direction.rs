@@ -353,7 +353,7 @@ fn a_long_line_of_the_side_panel_breaks_right_to_left(cx: &mut TestAppContext) {
     without_motion(&mut cx);
     use_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Basic);
-    let mut shown = |cx: &mut VisualTestContext, direction| {
+    let shown = |cx: &mut VisualTestContext, direction| {
         turn(cx, &showcase, direction);
         let _ = settle_on(cx, &showcase, "basic-button-tooltip");
         let drawn = read(cx, &showcase, |this, cx| {
