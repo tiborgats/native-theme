@@ -19,22 +19,47 @@ use native_theme::{
 
 use crate::fade::{looks, mix_colors};
 use crate::mapping::borders::{corner_radii, line_align};
+use crate::mapping::ramp::Ramp;
 use crate::opacity::ink;
 use crate::scale::{device_scale, on_pixels, span};
 use crate::shadow::{self, Cells, Over, Shape};
 use crate::toolkit::styles::{composite_over, faded_as_one};
 use crate::{LineAlign, Mapped, Unmapped, fill_of, text_color_of, to_color};
 
+pub(crate) mod bar;
+pub(crate) mod form;
+pub(crate) mod pixels;
+
+use self::pixels::whole_length;
+
+/// How far off each other, in logical pixels, a layout's sums leave two
+/// lengths that are the same ([`Look::circle_in`]).
+const CIRCLE_TOLERANCE: f32 = 0.01;
+
 /// What [`paint_part`] draws of a part, read from its style
 /// ([`Look::of`]).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Look {
-    /// The fill; `None` where the part states none.
+    /// The fill; `None` where the part states none. A gradient's colour
+    /// halfway along, where one colour stands for it.
     fill: Option<Color>,
+    /// The gradient the fill is, where it is one.
+    ramp: Option<Ramp>,
+    /// Whether the corners follow the continuous curve
+    /// (`CornerCurve::Continuous`).
+    continuous: bool,
     /// The corners' radii, top left, top right, bottom right, bottom left.
     radii: [f32; 4],
     /// The stroke; `None` where there is none to draw.
     line: Option<Lines>,
+    /// The stroke as stated where `line` is not all of it: each side its
+    /// own, or a translucent one over a gradient, `line` the one iced's
+    /// border draws for it, or none ([`form`]).
+    sides: Option<Lines>,
+    /// The opacity a gradient and the line of `sides` over it are faded by
+    /// as one, each colour's alpha times it: the line hides as much of the
+    /// fill as its alpha as stated. `None` where each has its own colour.
+    as_one: Option<f32>,
     /// How far inside the edge the stroke's centre line lies
     /// (`PartStyle::stroke_inset`); `None`: half its width.
     inset: Option<f32>,
@@ -81,17 +106,20 @@ impl Look {
     }
 
     /// The look of `part`, the part at `home`, whose content's text is
-    /// `text`. No line fails it (spec I1, I2, C10): a per-side stroke that
-    /// [`Stroke::prevailing`] does not reduce and that ends in a rounded
-    /// corner, or runs round one of a part with no opaque fill, is drawn as
-    /// no line, the fill, the corners and the shadows kept, as `styles::*`
-    /// draw one their border cannot hold.
+    /// `text`. No line fails it (spec I1, I2, C10): a per-side stroke, a
+    /// gradient and the continuous curve are drawn as stated where the
+    /// window's scale is ([`form`]). Where it is not, the stroke is as
+    /// [`Stroke::prevailing`] reduces it, and one that does not reduce and
+    /// that ends in a rounded corner, or runs round one of a part with no
+    /// opaque fill, is drawn as no line, the fill, the corners and the
+    /// shadows kept, as `styles::*` draw one their border cannot hold.
     ///
     /// # Errors
     ///
     /// [`Unmapped`] at `home` where the part states a value the painter
-    /// cannot draw: a fill of gradients alone, a stroke whose side is
-    /// painted in layers, a radius of a kind iced has no form for, a shadow
+    /// cannot draw: a fill of gradients alone that come to no one linear
+    /// gradient, a stroke whose side is painted in layers, a radius of a
+    /// kind iced has no form for, a shadow
     /// whose numbers are not finite, a negative blur, or an opacity other
     /// than 1, which iced cannot lay over a group of quads.
     pub(crate) fn of(
@@ -108,15 +136,16 @@ impl Look {
         } else {
             [0.0; 4]
         };
-        let line = if part.stated.contains(PartStated::STROKE) {
-            lines(&part.stroke.prevailing(), home)?
-        } else {
-            None
-        };
+        let (line, sides) = form::stated_lines(part, home)?;
+        let fill = fill_of(part, home)?;
         Ok(Self {
-            fill: fill_of(part, home)?,
+            fill,
+            ramp: fill.and_then(|_| Ramp::of(&part.fill)),
+            continuous: form::is_continuous(part),
             radii,
             line,
+            sides,
+            as_one: None,
             inset: stroke_inset_of(part, home)?,
             clip: clip_of(part, home)?,
             shadows: shadows_of(part, home)?,
@@ -139,26 +168,27 @@ impl Look {
         self.opacity
     }
 
-    /// This look without a per-side line its corners cannot hold: one that
-    /// would end in a rounded corner or change there, and one round a corner
-    /// of a part with no opaque fill, under which it is drawn
-    /// ([`paint_part`]).
-    fn held(self) -> Self {
+    /// This look with a per-side line its corners cannot hold as quads kept
+    /// apart ([`Self::sides`]): one that would end in a rounded corner or
+    /// change there, and one round a corner of a part with no opaque fill,
+    /// under which it is drawn ([`paint_part`]).
+    fn held(mut self) -> Self {
         let held = match &self.line {
             Some(Lines::Sides { widths, colors, .. }) => {
                 match round_sides(*widths, *colors, self.radii) {
                     RoundSides::Apart => true,
-                    RoundSides::Round(_) => self.fill.is_some_and(|fill| fill.a == 1.0),
+                    RoundSides::Round(_) => {
+                        self.ramp.is_none() && self.fill.is_some_and(|fill| fill.a == 1.0)
+                    }
                     RoundSides::Cut => false,
                 }
             }
             _ => true,
         };
-        if held {
-            self
-        } else {
-            Self { line: None, ..self }
+        if !held {
+            self.sides = self.line.take();
         }
+        self
     }
 
     /// Whether the line runs all round, opaque, in the fill's own colour, as
@@ -166,10 +196,12 @@ impl Look {
     /// Drawn apart, the pixels of a round corner that both cover in part
     /// would let what is under the part through.
     fn line_is_fill(&self) -> bool {
-        matches!(
-            &self.line,
-            Some(Lines::Uniform { color, .. }) if color.a == 1.0 && self.fill == Some(*color)
-        )
+        self.ramp.is_none()
+            && self.sides.is_none()
+            && matches!(
+                &self.line,
+                Some(Lines::Uniform { color, .. }) if color.a == 1.0 && self.fill == Some(*color)
+            )
     }
 
     /// How far in from the part's edge its fill ends on each side, top,
@@ -201,12 +233,34 @@ impl Look {
         }
     }
 
+    /// This look with its line, where it is one all round, a whole number of
+    /// physical pixels wide ([`whole_length`]), as a line with sides of its
+    /// own is drawn; `None` where it is as it stands.
+    fn on_whole_pixels(&self) -> Option<Self> {
+        let Some(Lines::Uniform {
+            width,
+            color,
+            align,
+        }) = &self.line
+        else {
+            return None;
+        };
+        let whole = whole_length(*width);
+        (whole != *width).then(|| Self {
+            line: Some(Lines::Uniform {
+                width: whole,
+                color: *color,
+                align: *align,
+            }),
+            ..self.clone()
+        })
+    }
+
     /// The look of a style function's answer: its fill `background`, its
     /// `border` as iced draws it, inside the bounds in the colour iced is
     /// handed, laid `align` as the theme's part at that state lays its line
     /// (`Inside` for a style function with no part behind it), and
-    /// `shadows` under it (none where empty). A gradient fill, which no
-    /// style function of the crate gives, is drawn as none.
+    /// `shadows` under it (none where empty).
     pub(crate) fn of_style(
         background: Option<Background>,
         border: Border,
@@ -219,13 +273,22 @@ impl Look {
             color: border.color,
             align,
         });
+        let (fill, ramp) = match background {
+            Some(Background::Color(color)) => (Some(color), None),
+            Some(Background::Gradient(gradient)) => {
+                let ramp = Ramp::of_iced(&gradient);
+                (Some(ramp.middle()), Some(ramp))
+            }
+            None => (None, None),
+        };
         Self {
-            fill: match background {
-                Some(Background::Color(color)) => Some(color),
-                Some(Background::Gradient(_)) | None => None,
-            },
+            fill,
+            ramp,
+            continuous: false,
             radii: [r.top_left, r.top_right, r.bottom_right, r.bottom_left],
             line,
+            sides: None,
+            as_one: None,
             inset: None,
             clip: false,
             shadows,
@@ -247,11 +310,17 @@ impl Look {
         self.fill
     }
 
+    /// The fill as iced's own widgets take it, a gradient as iced's.
+    pub(crate) fn background(&self) -> Option<Background> {
+        (self.ramp.as_ref().map(Ramp::background)).or(self.fill.map(Background::Color))
+    }
+
     /// This look with `fill` in place of its own: a busy bar's second
     /// stripes (K56).
     pub(crate) fn with_fill(self, fill: Color) -> Self {
         Self {
             fill: Some(fill),
+            ramp: None,
             ..self
         }
     }
@@ -280,7 +349,7 @@ impl Look {
     /// of everything it draws times `share`: a radio button's dot while its
     /// check fades (K179).
     pub(crate) fn grown_to(self, share: f32) -> Self {
-        let line = self.line.map(|line| match line {
+        let smaller = |line: Lines| match line {
             Lines::Uniform {
                 width,
                 color,
@@ -299,7 +368,7 @@ impl Look {
                 colors: colors.map(|color| color.map(|color| color.scale_alpha(share))),
                 align,
             },
-        });
+        };
         let shadows = self
             .shadows
             .iter()
@@ -311,8 +380,10 @@ impl Look {
             .collect();
         Self {
             fill: self.fill.map(|fill| fill.scale_alpha(share)),
+            ramp: (self.ramp).map(|ramp| ramp.mapped(|color| color.scale_alpha(share))),
             radii: self.radii.map(|radius| radius * share),
-            line,
+            line: self.line.map(smaller),
+            sides: self.sides.map(smaller),
             shadows,
             ..self
         }
@@ -329,9 +400,50 @@ impl Look {
     pub(crate) fn mixed(self, fill: &[(Self, f32)], line: &[(Self, f32)]) -> Self {
         let fills: Vec<(Option<Color>, f32)> =
             fill.iter().map(|(look, w)| (look.fill, *w)).collect();
+        let ramp = Self::mixed_ramp(fill);
         let fill = mix_colors(&fills);
-        let line = mix_lines(line).unwrap_or_else(|| self.line.clone());
-        Self { fill, line, ..self }
+        let sides = self.mixed_sides(line);
+        let as_one = if line.iter().all(|(look, _)| look.as_one == self.as_one) {
+            self.as_one
+        } else {
+            // One in its own colour is at its full strength.
+            let each = line.iter().map(|(look, w)| (look.as_one, *w));
+            Some(each.map(|(o, w)| o.map_or(w, |o| o * w)).sum())
+        };
+        let line = mix_lines(line, |look| look.line.as_ref()).unwrap_or_else(|| self.line.clone());
+        Self {
+            fill,
+            ramp,
+            line,
+            sides,
+            as_one,
+            ..self
+        }
+    }
+
+    /// This look with nothing drawn: its corners alone.
+    pub(crate) fn cleared(self) -> Self {
+        Self {
+            fill: None,
+            ramp: None,
+            line: None,
+            sides: None,
+            as_one: None,
+            shadows: Arc::from([]),
+            ..self
+        }
+    }
+
+    /// This look with the corners and their curve, the way its line lies and
+    /// the cut at its box of `shape`.
+    pub(crate) fn in_shape_of(self, shape: &Self) -> Self {
+        Self {
+            continuous: shape.continuous,
+            radii: shape.radii,
+            inset: shape.inset,
+            clip: shape.clip,
+            ..self
+        }
     }
 
     /// This look with no shadow: its fill and line alone.
@@ -386,6 +498,8 @@ impl Look {
         let (width, color) = line?;
         Some(Self {
             fill: None,
+            ramp: None,
+            sides: None,
             radii: [0.0; 4],
             line: Some(Lines::Sides {
                 widths: [0.0, 0.0, width, 0.0],
@@ -421,15 +535,29 @@ impl Look {
         Arc::clone(&self.shadows)
     }
 
-    /// Whether a line is drawn: none where the part states none, one of no
-    /// width, or one [`Look::of`] draws as none.
+    /// Whether a line is drawn: none where the part states none or one of no
+    /// width.
     pub(crate) fn draws_line(&self) -> bool {
-        self.line.is_some()
+        self.whole_line().is_some()
+    }
+
+    /// Whether the part's line would end in one of its round corners, or
+    /// change there, so that no quad draws it ([`Self::held`]).
+    pub(crate) fn line_ends_round(&self) -> bool {
+        self.sides.is_some() && self.line.is_none()
     }
 
     /// The fill as it is drawn: none where it is clear.
     fn drawn_fill(&self) -> Option<Color> {
         self.fill.filter(|fill| fill.a > 0.0)
+    }
+
+    /// Whether any of the fill is drawn: a gradient may be clear halfway.
+    fn draws_fill(&self) -> bool {
+        match &self.ramp {
+            Some(ramp) => ramp.stops().iter().any(|(_, color)| color.a > 0.0),
+            None => self.drawn_fill().is_some(),
+        }
     }
 
     /// Whether anything is drawn: a fill, a line or a shadow that is not
@@ -441,18 +569,18 @@ impl Look {
     /// draws what they hold cut to the empty one's clip: no layer is made
     /// for it.
     pub(crate) fn draws(&self) -> bool {
-        let line = match &self.line {
+        let line = match self.whole_line() {
             Some(Lines::Uniform { width, color, .. }) => *width > 0.0 && color.a > 0.0,
             Some(Lines::Sides { widths, colors, .. }) => (widths.iter().zip(colors))
                 .any(|(width, color)| *width > 0.0 && color.is_some_and(|color| color.a > 0.0)),
             None => false,
         };
-        self.drawn_fill().is_some() || line || self.shadows.iter().any(|layer| layer.color.a > 0.0)
+        self.draws_fill() || line || self.shadows.iter().any(|layer| layer.color.a > 0.0)
     }
 
     /// The widest side of the line drawn; 0 where none is.
     pub(crate) fn line_width(&self) -> f32 {
-        match &self.line {
+        match self.whole_line() {
             Some(Lines::Uniform { width, .. }) => *width,
             Some(Lines::Sides { widths, colors, .. }) => widths
                 .iter()
@@ -464,10 +592,22 @@ impl Look {
         }
     }
 
+    /// How far in from the part's edge its line reaches on each side, top,
+    /// right, bottom, left; 0 on a side none is drawn on.
+    fn line_reach(&self) -> [f32; 4] {
+        self.line_sides().map(|width| {
+            if width > 0.0 {
+                under_line(width, LineAlign::Outside, self.inset)
+            } else {
+                0.0
+            }
+        })
+    }
+
     /// The width of the line drawn on each side, top, right, bottom, left;
     /// 0 on a side none is drawn on.
     pub(crate) fn line_sides(&self) -> [f32; 4] {
-        match &self.line {
+        match self.whole_line() {
             Some(Lines::Uniform { width, .. }) => [*width; 4],
             Some(Lines::Sides { widths, colors, .. }) => {
                 let mut sides = *widths;
@@ -480,6 +620,18 @@ impl Look {
             }
             None => [0.0; 4],
         }
+    }
+
+    /// The width and the colour of the line drawn on `side`, counted top,
+    /// right, bottom, left; `None` where none is drawn there.
+    pub(crate) fn line_on(&self, side: usize) -> Option<(f32, Color)> {
+        let (width, color) = match self.whole_line()? {
+            Lines::Uniform { width, color, .. } => (*width, *color),
+            Lines::Sides { widths, colors, .. } => {
+                (*widths.get(side)?, colors.get(side).copied().flatten()?)
+            }
+        };
+        (width > 0.0).then_some((width, color))
     }
 
     /// This look on corners of `radii`, top left, top right, bottom right,
@@ -500,11 +652,29 @@ impl Look {
         top_left
     }
 
+    /// This look as it fills a box of `size`: where that is as wide as high
+    /// and every corner reaches half its side, a circle, its corners
+    /// circular whatever curve they state; the continuous curve, cut at half
+    /// the height, is none in a square.
+    pub(crate) fn circle_in(self, size: Size) -> Self {
+        let half = size.height / 2.0;
+        let square = (size.width - size.height).abs() < CIRCLE_TOLERANCE;
+        let is_circle = square
+            && (self.radii)
+                .iter()
+                .all(|radius| *radius > half - CIRCLE_TOLERANCE);
+        Self {
+            continuous: self.continuous && !is_circle,
+            ..self
+        }
+    }
+
     /// This look with its fill, where it has one, composited over `under`,
     /// the opaque colour it lies on.
     pub(crate) fn filled_over(self, under: Color) -> Self {
         Self {
             fill: self.fill.map(|fill| composite_over(fill, under)),
+            ramp: (self.ramp).map(|ramp| ramp.mapped(|color| composite_over(color, under))),
             ..self
         }
     }
@@ -533,12 +703,13 @@ impl Look {
         }
         let fade = |under: Color, color: Color| faded_as_one(backdrop, under, color, opacity);
         let fill = self.fill.map(|fill| fade(backdrop, fill));
+        let ramp = (self.ramp).map(|ramp| ramp.mapped(|color| fade(backdrop, color)));
         let under = fill.unwrap_or(backdrop);
         let stroke = |color: Color| Color {
             a: color.a,
             ..fade(backdrop, Color { a: 1.0, ..color })
         };
-        let line = self.line.map(|line| match line {
+        let faded = |line: Lines| match line {
             Lines::Uniform {
                 width,
                 color,
@@ -557,7 +728,7 @@ impl Look {
                 colors: colors.map(|color| color.map(stroke)),
                 align,
             },
-        });
+        };
         let shadows = self
             .shadows
             .iter()
@@ -569,7 +740,9 @@ impl Look {
             .collect();
         Self {
             fill,
-            line,
+            ramp,
+            line: self.line.map(faded),
+            sides: self.sides.map(faded),
             shadows,
             text: self.text.map(|text| fade(under, text)),
             ..self
@@ -681,13 +854,13 @@ fn one_color(line: &Lines) -> Option<Color> {
     drawn.all(|color| color == first).then_some(first)
 }
 
-/// The lines of `looks` summed side by side, each by its weight
+/// The lines `of` the looks `looks` summed side by side, each by its weight
 /// ([`Look::mixed`]): `Some(None)` where no look draws a line, `None` where
 /// two drawn lines differ in alignment.
-fn mix_lines(looks: &[(Look, f32)]) -> Option<Option<Lines>> {
+fn mix_lines(looks: &[(Look, f32)], of: impl Fn(&Look) -> Option<&Lines>) -> Option<Option<Lines>> {
     let lines: Vec<(Option<_>, f32)> = looks
         .iter()
-        .map(|(look, w)| (look.line.as_ref().map(sides_of), *w))
+        .map(|(look, w)| (of(look).map(sides_of), *w))
         .collect();
     let mut aligns = lines
         .iter()
@@ -748,7 +921,7 @@ fn mix_lines(looks: &[(Look, f32)]) -> Option<Option<Lines>> {
 /// # Errors
 ///
 /// [`Unmapped`] at `home` where a layer is not one the painter draws: a
-/// number not finite, a negative blur, a colour channel outside 0 to 1;
+/// number not finite, a negative blur, an alpha outside 0 to 1;
 /// or where the layers' cells, with the tables of the corners the part
 /// states, would take more than the shadow cache's bound (8 MiB) at scale
 /// 1 at some size of the box ([`shadow::fits`]); a radius of a kind iced
@@ -776,16 +949,16 @@ pub(crate) fn shadows_of(part: &PartStyle, home: &'static str) -> Mapped<Arc<[Sh
 }
 
 /// Whether the painter draws `layer`: its numbers finite, its blur not
-/// negative and its colour's channels within 0 to 1.
+/// negative and its colour's alpha within 0 to 1; a colour beyond sRGB is
+/// drawn as [`crate::to_color`] holds it.
 fn drawable(layer: &ShadowLayer) -> bool {
     let c = layer.color;
     [layer.offset_x, layer.offset_y, layer.blur, layer.spread]
         .iter()
+        .chain(&[c.r, c.g, c.b])
         .all(|v| v.is_finite())
         && layer.blur >= 0.0
-        && [c.r, c.g, c.b, c.a]
-            .iter()
-            .all(|v| v.is_finite() && (0.0..=1.0).contains(v))
+        && (0.0..=1.0).contains(&c.a)
 }
 
 /// How a per-side line runs at the rounded corners of its part
@@ -900,6 +1073,25 @@ fn under_line(width: f32, align: LineAlign, inset: Option<f32>) -> f32 {
     }
 }
 
+/// The box a part's inner shadows lie in and count from, inside a line that
+/// reaches `line` in from the part's edges (top, right, bottom, left;
+/// `ShadowLayer::inset`), and its corners, each of `radii` less by the wider
+/// of the two sides it joins, as [`body`] rounds a fill's.
+fn inside_line(bounds: Rectangle, radii: [f32; 4], line: [f32; 4]) -> (Rectangle, [f32; 4]) {
+    let [top, right, bottom, left] = line;
+    let [top_left, top_right, bottom_right, bottom_left] = radii;
+    let less = |radius: f32, a: f32, b: f32| (radius - a.max(b)).max(0.0);
+    (
+        grown(bounds, line.map(|width| -width)),
+        [
+            less(top_left, left, top),
+            less(top_right, top, right),
+            less(bottom_right, right, bottom),
+            less(bottom_left, bottom, left),
+        ],
+    )
+}
+
 /// `bounds` grown by `top`, `right`, `bottom` and `left` (shrunk where
 /// negative).
 fn grown(bounds: Rectangle, [top, right, bottom, left]: [f32; 4]) -> Rectangle {
@@ -936,7 +1128,8 @@ pub(crate) fn snapped_as_iced() -> bool {
 
 /// Draws `look` on `bounds`, each side of it on the physical pixels
 /// ([`on_pixels`]), at the scale [`crate::scale::current`] gives:
-/// the outer shadows, the fill, the inner shadows, the stroke. Each colour
+/// the outer shadows, the fill, the inner shadows, which lie in the line and
+/// count from its inner edge, the stroke. Each colour
 /// is multiplied by [`crate::opacity::current`] only as it is handed to the
 /// renderer: the shapes, the way the line is drawn and the shadow's key in
 /// the cache are the whole look's, so a fade computes no cells anew. A part
@@ -1065,8 +1258,25 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
     let fill = look.drawn_fill();
     let (inner, outer): (Vec<ShadowLayer>, Vec<ShadowLayer>) =
         look.shadows.iter().partition(|layer| layer.inset);
-    // An inner shadow lies between the fill and the line.
+    if look.is_formed(radii)
+        && form::paint_formed(
+            renderer,
+            bounds,
+            radii,
+            look,
+            (&inner, &outer),
+            crate::scale::current(),
+        )
+    {
+        return false;
+    }
+    // iced's shader puts the box on whole pixels, its border as wide as it
+    // is handed.
+    let whole = look.on_whole_pixels();
+    let look = whole.as_ref().unwrap_or(look);
+    // An inner shadow lies between the fill and the line, in the line.
     let one_shape = inner.is_empty() && look.line_is_fill();
+    let (within, corners) = inside_line(bounds, radii, look.line_reach());
     // A style function's fill and line, under no raster rule of the theme,
     // are iced's own quad: snapped once, the line where the fill is not.
     // As two quads iced rounds each to whole pixels by itself, and the fill
@@ -1273,7 +1483,7 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
         if crate::opacity::current() < 1.0
             && let Some(under) = passes(QtLaid::Under)
             && let Some(pen) = passes(QtLaid::Pen)
-            && faded_as_one_picture(renderer, (bounds, radii), [&under, &pen], &inner, scale)
+            && faded_as_one_picture(renderer, (within, corners), [&under, &pen], &inner, scale)
         {
             return false;
         }
@@ -1287,7 +1497,7 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
             scale,
         ) {
             let (s, moved) = (device_scale(scale), crate::scale::scrolled());
-            inner_shadow_cells((bounds, radii), &inner, scale, |edges, color| {
+            inner_shadow_cells((within, corners), &inner, scale, |edges, color| {
                 renderer.fill_quad(
                     quad(on_device(edges, s, moved), Border::default()),
                     ink(color),
@@ -1365,7 +1575,7 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
                 scale,
             )
         {
-            shadows(renderer, bounds, radii, &inner, Over::default());
+            shadows(renderer, within, corners, &inner, Over::default());
             return false;
         }
         let fading = crate::opacity::current() < 1.0;
@@ -1393,7 +1603,7 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
                 for strip in open_strips(bounds, depths, drawn) {
                     renderer.fill_quad(quad(strip, Border::default()), ink(fill));
                 }
-                shadows(renderer, bounds, radii, &inner, Over::default());
+                shadows(renderer, within, corners, &inner, Over::default());
                 return false;
             };
             // The quad cut to the part less the open sides' bands, and each
@@ -1425,7 +1635,7 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
                 && let Some(cut) = out(bounds)
             {
                 renderer.with_layer(cut, |renderer| {
-                    shadows(renderer, bounds, radii, &inner, Over::default());
+                    shadows(renderer, within, corners, &inner, Over::default());
                 });
             }
             return true;
@@ -1446,7 +1656,7 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
             }
         }
         body(renderer, bounds, radii, insets, fill);
-        shadows(renderer, bounds, radii, &inner, Over::default());
+        shadows(renderer, within, corners, &inner, Over::default());
         return false;
     }
     if let Some(fill) = fill {
@@ -1458,7 +1668,7 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
         body(renderer, bounds, radii, insets, fill);
     }
     // An inner layer leaves the edge's pixels clear, whatever lies over it.
-    shadows(renderer, bounds, radii, &inner, Over::default());
+    shadows(renderer, within, corners, &inner, Over::default());
     if let Some(line) = look.line.as_ref().filter(|_| !one_shape) {
         stroke(renderer, bounds, radii, (line, look.inset), 1.0);
     }
@@ -2080,6 +2290,7 @@ fn physical(r: Rectangle, radii: [f32; 4], scale: f32) -> Shape {
         right: (f64::from(r.x) + f64::from(r.width)) * s,
         bottom: (f64::from(r.y - moved) + f64::from(r.height)) * s,
         radii: radii.map(|radius| f64::from(radius) * s),
+        continuous: false,
     }
 }
 
@@ -2150,6 +2361,7 @@ fn reach(path: &Shape, by: f64, margin: f64) -> Shape {
                 0.0
             }
         }),
+        continuous: false,
     }
 }
 
@@ -2230,6 +2442,7 @@ fn qt_line(
         right,
         bottom,
         radii: edge.radii.map(|radius| (radius - by).max(0.0)),
+        continuous: false,
     };
     let width = f64::from(pen) * s;
     Some(QtLine {
@@ -2295,6 +2508,21 @@ fn lay_with(passes: &[shadow::Pass], scale: f32, mut cell: impl FnMut([i32; 4], 
             laid.extend_from_slice(passes);
         }
     });
+    let cut = cut_cells(scale);
+    shadow::draw_own(passes, |cells: &Cells| {
+        if let Some((edges, color)) = cut(cells) {
+            cell(edges, color);
+        }
+    })
+    .is_ok()
+}
+
+/// A rectangle of cells at `scale` as its device pixels (left, top, right,
+/// bottom, the scroll taken off) and its colour at full strength: below
+/// scale 1 what of it lies in the device span of the widget the painter
+/// states, and at any scale in the device pixels of a part's clip; `None`
+/// where none of it does.
+fn cut_cells(scale: f32) -> impl Fn(&Cells) -> Option<([i32; 4], Color)> {
     let moved = crate::scale::scrolled();
     let device_of = |of: Rectangle| {
         let (left, right) = span(of.x, of.width, scale);
@@ -2307,7 +2535,7 @@ fn lay_with(passes: &[shadow::Pass], scale: f32, mut cell: impl FnMut([i32; 4], 
     let clip = crate::scale::clip()
         .filter(|_| scale.is_finite() && scale > 0.0)
         .map(device_of);
-    shadow::draw_own(passes, |cells: &Cells| {
+    move |cells: &Cells| {
         let mut edges = [
             cells.x,
             cells.y,
@@ -2326,12 +2554,11 @@ fn lay_with(passes: &[shadow::Pass], scale: f32, mut cell: impl FnMut([i32; 4], 
         }
         let [x0, y0, x1, y1] = edges;
         if x0 >= x1 || y0 >= y1 {
-            return;
+            return None;
         }
         let [r, g, b, a] = cells.rgba;
-        cell(edges, Color::from_rgba8(r, g, b, f32::from(a) / 255.0));
-    })
-    .is_ok()
+        Some((edges, Color::from_rgba8(r, g, b, f32::from(a) / 255.0)))
+    }
 }
 
 /// Draws `lines`, each its points in logical pixels from `origin`, in
@@ -2585,6 +2812,7 @@ fn inner_shadow_cells(
         right: (f64::from(bounds.x) + f64::from(bounds.width)) * s,
         bottom: (f64::from(bounds.y - moved) + f64::from(bounds.height)) * s,
         radii: radii.map(|radius| f64::from(radius) * s),
+        continuous: false,
     };
     let layers = physical_layers(inner, s);
     let _not_drawn = shadow::draw(&part, &layers, Over::default(), |shade: &Cells| {
@@ -2945,7 +3173,19 @@ pub(crate) fn paint_indicator<Renderer: iced_core::Renderer>(
     let half = bounds.width.min(bounds.height).max(0.0) / 2.0;
     let radii = now.radii.map(|r| r.min(half).max(0.0));
     for pass in over {
+        // The line as wide as the first pass's.
         let drawn = mixed(pass);
+        let drawn = drawn.on_whole_pixels().unwrap_or(drawn);
+        let in_line_color = matches!(&pass.fill, Some(IndicatorFill::LineColor { .. }));
+        if !in_line_color
+            && drawn.is_formed(radii)
+            && crate::opacity::with_opacity(pass.opacity, || {
+                let scale = crate::scale::current();
+                form::paint_formed(renderer, bounds, radii, &drawn, (&[], &[]), scale)
+            })
+        {
+            continue;
+        }
         let fill = match &pass.fill {
             Some(IndicatorFill::LineColor { states, alpha }) => {
                 let colors: Vec<_> = looks(states, &look)
@@ -3281,7 +3521,7 @@ fn physical_layers(layers: &[ShadowLayer], scale: f64) -> Vec<shadow::Layer> {
             offset_y: physical(layer.offset_y),
             blur: physical(layer.blur),
             spread: physical(layer.spread),
-            color: [layer.color.r, layer.color.g, layer.color.b, layer.color.a].map(f64::from),
+            color: rgba(crate::to_color(layer.color)),
             inset: layer.inset,
         })
         .collect()
@@ -3347,6 +3587,18 @@ fn shadows<Renderer: iced_core::Renderer>(
     layers: &[ShadowLayer],
     over: Over,
 ) {
+    shadows_on(renderer, bounds, (radii, false), layers, over);
+}
+
+/// [`shadows`] of a box whose corners, of `radii`, follow the continuous
+/// curve where `continuous`.
+fn shadows_on<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    (radii, continuous): ([f32; 4], bool),
+    layers: &[ShadowLayer],
+    over: Over,
+) {
     if layers.is_empty() {
         return;
     }
@@ -3359,6 +3611,7 @@ fn shadows<Renderer: iced_core::Renderer>(
         right: (f64::from(bounds.x) + f64::from(bounds.width)) * s,
         bottom: (f64::from(bounds.y) + f64::from(bounds.height)) * s,
         radii: radii.map(physical),
+        continuous,
     };
     let layers = physical_layers(layers, s);
     let logical = |v: i32| v as f32 / scale;
@@ -3389,15 +3642,19 @@ fn shadows<Renderer: iced_core::Renderer>(
 /// learns from [`crate::widgets::window_scale`]: wrap each window's `view`
 /// in it. A part whose theme states no shadows draws none, as iced's
 /// container. A shadow whose cells a larger scale brings past the
-/// painter's cache of 8 MiB is not drawn. A per-side stroke that
-/// [`Stroke::prevailing`] does not reduce and that ends in a rounded
-/// corner, or runs round one of a part with no opaque fill, draws no line;
-/// the fill, the corners and the shadows stay.
+/// painter's cache of 8 MiB is not drawn. So are a fill's linear gradient,
+/// each side's own colour and width and the continuous corner: in a tree
+/// not wrapped the gradient is its colour halfway along, the corner a
+/// circle's, the stroke as [`Stroke::prevailing`] reduces it, and one it
+/// does not reduce that ends in a rounded corner, or runs round one of a
+/// part with no opaque fill, draws no line; the fill, the corners and the
+/// shadows stay.
 ///
 /// # Errors
 ///
 /// [`Unmapped`] at `home` where the part states a value the painter cannot
-/// draw: a fill of gradients alone, a stroke whose side is painted in
+/// draw: a fill of gradients alone that come to no one linear gradient, a
+/// stroke whose side is painted in
 /// layers, a radius of a kind iced has no form for, a shadow whose numbers are not finite or whose
 /// blur is negative, shadows whose cells take more than the painter's
 /// cache of 8 MiB at scale 1, or an opacity other than 1.

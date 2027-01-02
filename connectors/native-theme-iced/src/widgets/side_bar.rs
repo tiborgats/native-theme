@@ -4,22 +4,26 @@
 use std::sync::Arc;
 
 use iced_core::widget;
-use iced_core::{Element, Length, Padding, Theme, image, svg, text};
+use iced_core::{Element, Font, Length, Padding, Theme, image, svg, text};
 use iced_widget::button::DEFAULT_PADDING;
 use native_theme::{
     Direction, IconStated, Paint, PartStated, PartStyle, ResolvedTheme, SidebarWidth, Stroke,
-    StrokeSide, WidgetState,
+    StrokeSide, TextStyle, WidgetState,
 };
 
 use super::list::{focus_states, frame_room};
 use super::mark::MarkPaint;
-use super::row::{Dim, RowLook, part_opacity, pointed};
+use super::part_rings::{RowRing, view_rings};
+use super::row::{Dim, RowLook, RowMoves, part_opacity, pointed, selection_bar};
+use super::rows::layers::{LayerMoves, focus_place_of, frame_states, place_of, view_states};
+use super::rows::rule::Rule;
 use super::rows::{
     FrameLook, Keys, ListRow, POINTER, RowPaint, RowsLook, RowsView, STATES, VIEW, focus_frame,
     focus_homes,
 };
 use super::scroll::{DISABLED_VIEW, ScrollLook, asked, scroll_look, scroll_looks};
-use crate::{Mapped, RingHomes, part_ring_look, text_color_of};
+use super::text_line::TextLine;
+use crate::{Mapped, RingHomes, text_color_of};
 
 #[cfg(test)]
 use super::rows::content;
@@ -73,7 +77,7 @@ pub(crate) struct SideBarLook {
     /// leaves unstated.
     pub(crate) padding: Padding,
     /// `sidebar.width`, where stated.
-    pub(crate) width: Option<f32>,
+    pub(crate) width: Option<SidebarWidth>,
 }
 
 /// `part`, the panel, its line on the edge towards the content alone, the
@@ -112,7 +116,12 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
     let s = &r.sidebar;
     let always = asked(enabled);
     let off = WidgetState::DISABLED;
-    let at = |flags: WidgetState| pointed(flags | always, s.interaction.is_some());
+    let qt = matches!(
+        s.interaction,
+        Some(native_theme::SidebarInteraction::KPageView)
+    );
+    let rule = Rule::of_side_bar(s.interaction);
+    let at = |flags: WidgetState| pointed(flags | always, qt);
     let (frame_homes, item_homes) = if enabled {
         (FRAME_HOMES, super::rows::row_homes!("sidebar.item", ""))
     } else {
@@ -121,10 +130,13 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
             super::rows::row_homes!("sidebar.item", "|DISABLED"),
         )
     };
-    let fades = "sidebar.container(NONE).fades";
+    let motion = (
+        "sidebar.container(NONE).transition",
+        "sidebar.container(NONE).fades",
+    );
     let rtl = r.context.direction == Direction::Rtl;
-    let container = |flags| edged(s.container(pointed(flags, s.interaction.is_some())), rtl);
-    let frame = FrameLook::of(r, always, frame_homes, fades, container)?;
+    let container = |flags| edged(s.container(pointed(flags, qt)), rtl);
+    let frame = FrameLook::of(r, always, frame_homes, motion, container)?;
     // The rows keep the room of the line as stated, on every side it has one.
     let rest = s.container(WidgetState::NONE);
     let (inset, _) = frame_room(&rest, "sidebar.container(NONE)")?;
@@ -141,12 +153,15 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
         .zip(item_homes)
         .map(|((flags, _), home)| {
             let item_dim = part_opacity(r, always, flags, |state| s.item(state), home)?;
+            let bar = |state| s.selection_indicator(pointed(state, s.interaction.is_some()));
+            let bar = selection_bar(r, always, flags, bar, "sidebar.selection_indicator(..)")?;
             let flags = at(flags);
             let parts = |state| [s.container(state & off), s.item(state)];
             Ok(RowPaint {
                 under: None,
                 look: RowLook::of(&s.item(flags), home, Some(&s.item_label(flags)))?
-                    .at_opacity(item_dim),
+                    .at_opacity(item_dim)
+                    .with_bar(bar),
                 dim: dim.on(r, flags, parts),
                 dim_in_enabled: dim.on_enabled(r, flags, parts),
                 icon: MarkPaint::of(&s.item_icon(flags)),
@@ -163,6 +178,35 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
         .zip(focus_homes)
         .map(|(flags, home)| focus_frame(&s.item_focus(at(flags)), home))
         .collect::<Mapped<Vec<_>>>()?;
+    // A pressed row is read without the pointer's flag.
+    let read = |state: WidgetState| {
+        if state.contains(WidgetState::PRESSED) {
+            state.difference(WidgetState::HOVER)
+        } else {
+            state
+        }
+    };
+    let painted = |state| -> Option<&RowPaint> { rows.get(place_of(state)?) };
+    let moves = LayerMoves {
+        under: None,
+        highlight: RowMoves::of(
+            r,
+            ("sidebar.item(NONE).transition", "sidebar.item(NONE).fades"),
+            &view_states(always, qt),
+            |state| s.item(read(state)),
+            |state| Some(painted(state)?.look.clone()),
+        ),
+        focus: RowMoves::of(
+            r,
+            (
+                "sidebar.item_focus(NONE).transition",
+                "sidebar.item_focus(NONE).fades",
+            ),
+            &frame_states(always, qt),
+            |state| s.item_focus(read(state)),
+            |state| focus.get(focus_place_of(state)?)?.clone(),
+        ),
+    };
     let item = s.item(WidgetState::NONE);
     let side = |bit: PartStated, v: f32| if item.stated.contains(bit) { v } else { 0.0 };
     let m = &item.margin;
@@ -182,12 +226,14 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
             None => s.item_label(state),
         }
     };
-    let ring =
-        |flags: WidgetState| part_ring_look(r, &s.container(flags), RingHomes::SIDEBAR, radius);
-    let qt = matches!(
-        s.interaction,
-        Some(native_theme::SidebarInteraction::KPageView)
-    );
+    // The items have a current one where the theme states the side bar's
+    // keys.
+    let row_ring = if qt || rule.is_some() {
+        let homes = (RingHomes::SIDEBAR_ITEM, "sidebar.item");
+        RowRing::of(r, |flags| s.item(flags), homes, margin)?
+    } else {
+        None
+    };
     let (double_click, double_distance) = super::rows::pairing(r, qt);
     Ok(SideBarLook {
         view: RowsLook {
@@ -196,13 +242,14 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
             inner_radius,
             rows,
             focus,
+            moves,
             content: Padding {
                 top: margin.top + padding.top,
                 right: margin.right + padding.right,
                 bottom: margin.bottom + padding.bottom,
                 left: margin.left + padding.left,
             },
-            min_height: None,
+            min_height: item.min_size[1].map(|least| margin.top + least + margin.bottom),
             icon_x: s.icon_inset.map(|inset| margin.left + inset),
             icon_size: icon.stated.contains(IconStated::SIZE).then_some(icon.size),
             icon_gap: s.icon_text_gap.unwrap_or_default(),
@@ -214,24 +261,38 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
                 always,
                 |state| [s.container(state & off)],
             ),
-            ring: (
-                ring(WidgetState::FOCUSED)?,
-                ring(WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE)?,
-            ),
+            ring: view_rings(
+                r,
+                |flags| s.container(flags),
+                (RingHomes::SIDEBAR, radius),
+                row_ring.as_ref(),
+            )?,
+            row_ring,
             rtl,
             keys: Keys::SideBar,
             qt,
+            rule,
+            press_focuses: true,
+            selects_at_press: s.selects_at_press,
             double_click,
             double_distance,
-            reveal_wait: super::rows::reveal_wait(r, qt),
+            reveal_wait: super::rows::reveal_wait(r, qt || rule.is_some_and(Rule::waits)),
         },
         margin,
         padding,
-        width: match s.width {
-            Some(SidebarWidth::Fixed(width)) => Some(width),
-            _ => None,
-        },
+        width: s.width,
     })
+}
+
+/// The style of a section header's text: `sidebar.section_header(NONE)` laid
+/// over the body, a row's label's where the theme states no header.
+fn header_text(r: &ResolvedTheme) -> TextStyle {
+    let header = r.sidebar.section_header(WidgetState::NONE);
+    if header.stated.is_empty() {
+        r.sidebar.item_label(WidgetState::NONE)
+    } else {
+        r.typography.over_body(Some(&header))
+    }
 }
 
 /// The platform's side bar: a panel of rows, the one at `selected` chosen
@@ -254,7 +315,8 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// (else at the padding), `sidebar.item_icon`'s size where stated (else
 /// the svg's own), the label `sidebar.icon_text_gap` after it; the row as
 /// high as the higher of its label and icon, plus `sidebar.icon_room` for
-/// a row with an icon, its padding and margin; rows `sidebar.item_gap`
+/// a row with an icon, its padding and margin, and at least
+/// `sidebar.item(NONE).min_size[1]` inside its margin where stated; rows `sidebar.item_gap`
 /// apart; all mirrored from right to left. The rows start at the panel's
 /// inside, its line and its padding where stated; rows past its end
 /// scroll in the crate's scroll area ([`super::scroll()`]) inside the
@@ -263,9 +325,13 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// lacks it.
 ///
 /// The width is `width()` where set, else `sidebar.width` where the theme
-/// states one, else the widest row's; the height fills its room, as
-/// `iced_aw`'s side bar does. A side bar as wide as its widest row (no
-/// `width()`, no `sidebar.width` stated), in a row of shrinking height
+/// states one, else the widest row's: one stated as a part of the window's
+/// width is that part of the width the innermost [`crate::window_scale`]
+/// was laid in, the window's where it wraps the window's view, else of the
+/// room the side bar is laid in, which iced gives where nothing tells the
+/// window's. The height fills its room, as
+/// `iced_aw`'s side bar does. A side bar without a fixed width (no
+/// `width()`, no fixed `sidebar.width`), in a row of shrinking height
 /// (inside a scrollable) beside an item that fills the row's width, is laid
 /// at no height, and draws and takes nothing: iced lays it against the
 /// height the row has reached before it lays the item that sets that
@@ -291,8 +357,12 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// list's, with Control as without (K469: 5 rows of 26 in a view 161
 /// high), on every press, repeats too, and scroll it into view. The focus shows as the panel's focused look and as
 /// `sidebar.container(FOCUSED)`'s ring round the panel where the theme
-/// states one, else the theme's `focus_ring` (none on KDE, whose item views
-/// draw none).
+/// states one (none on KDE, whose item views draw none). Where the theme
+/// states a focus for `sidebar.item` and the side bar's keys
+/// (`sidebar.interaction`), that ring goes round the current item inside
+/// its margin, by its own offset, for an item a key reached where the ring
+/// is a key's alone. Where it states neither, the theme's `focus_ring` goes
+/// round the panel.
 ///
 /// The current row, the one the keys act on, is the chosen one. While the
 /// side bar holds the focus it is asked `sidebar.item_focus` with its row's
@@ -326,16 +396,38 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// the start (from the start the frame not measured: KDE's page list makes
 /// a disabled item named by code current and unselected, K311).
 ///
-/// A section header is the caller's element, laid like a row without an
-/// icon, in `sidebar.section_header(NONE)`'s colour where the theme states
-/// one, else `sidebar.item_label(NONE)`'s; it takes no pointer and no
-/// selection.
+/// Those are the keys and presses of `sidebar.interaction` `KPageView`.
+/// Under `GtkListBox` they are an `AdwSidebar`'s (gnome-rows.md GN-83.19,
+/// GN-89.13, GN-89.14): a [`super::List`]'s under its `GtkListBox`, but
+/// Ctrl+Space chooses the current row too, Tab and Shift+Tab leave the side
+/// bar, and Down and Page Down on the last row and Up and Page Up on the
+/// first give the focus to the next control and the one before, the choice
+/// staying, where a [`crate::window_scale`] lies round the window, and else
+/// go on; the Menu key and Shift+F10 open the context menu round the side
+/// bar at the chosen row. Under `NsOutlineView` they are a list's under
+/// `NsTableView`. Under `WinUiNavigationView` (windows.md E45 to E49) Up, Down, Home and End move the current row
+/// alone, the page staying; Enter and Space choose it, not again while
+/// held; the release of a click chooses its row and gives the focus; the
+/// focus, gone and come back, is on the chosen row, and with none chosen on
+/// the first row, by Shift+Tab on the last (E108). Any other key goes on.
+/// `sidebar.selects_at_press` states by itself when a row is chosen, as a
+/// list's does.
+///
+/// A section header is laid like a row without an icon: a text
+/// ([`Self::section_text`]), lettered as the theme letters one, or the
+/// caller's element ([`Self::section`]); in `sidebar.section_header(NONE)`'s
+/// colour where the theme states one, else `sidebar.item_label(NONE)`'s; it
+/// takes no pointer and no selection.
 pub struct SideBar<'a, Message, Renderer> {
     rows: Vec<ListRow<'a, Message, Renderer>>,
     headers: Vec<(usize, Element<'a, Message, Theme, Renderer>)>,
+    /// A section header's text ([`Self::section_text`]), without its words.
+    header: TextLine<'a>,
     selected: usize,
     on_select: Box<dyn Fn(usize) -> Message + 'a>,
     width: Length,
+    /// The theme's width as a part of the window's, in place of `width`.
+    share: Option<SidebarWidth>,
     id: Option<widget::Id>,
     look: Arc<RowsLook>,
     /// The bars' look while the bar holds the focus and while it lacks it.
@@ -367,12 +459,18 @@ where
         R: Into<ListRow<'a, Message, Renderer>>,
     {
         let look = side_bar_look(r, true)?;
+        let (width, share) = match look.width {
+            Some(SidebarWidth::Fixed(width)) => (Length::Fixed(width), None),
+            share => (Length::Shrink, share),
+        };
         Ok(Self {
             rows: rows.into_iter().map(Into::into).collect(),
             headers: Vec::new(),
+            header: TextLine::new(r, &header_text(r), ""),
             selected,
             on_select: Box::new(on_select),
-            width: look.width.map_or(Length::Shrink, Length::Fixed),
+            width,
+            share,
             id: None,
             look: Arc::new(look.view),
             scroll: scroll_looks(r)?,
@@ -389,9 +487,9 @@ where
     /// the section headers and the scroll bars, with `DISABLED` too, its
     /// chosen row with `SELECTED` (but where Ctrl+Space or a press with
     /// Control left it unselected) as ever, and what is under the pointer
-    /// with `HOVER` only where the theme states how it behaves
-    /// (`sidebar.interaction`, the handles by `scrollbar.interaction`:
-    /// kde-breeze); it chooses nothing, does not scroll and is no Tab
+    /// with `HOVER` only where the theme says it behaves as Qt's
+    /// (`sidebar.interaction` `KPageView`, the handles by
+    /// `scrollbar.interaction`: kde-breeze); it chooses nothing, does not scroll and is no Tab
     /// stop, nor is a control in it.
     #[must_use]
     pub fn enabled(mut self, enabled: bool) -> Self {
@@ -399,8 +497,24 @@ where
         self
     }
 
-    /// A section header `header` before the row at `before_row`; after the
-    /// last row where it is past the last.
+    /// The section header `words` before the row at `before_row`, after the
+    /// last row where it is past the last: in the font, the size and the
+    /// weight of `sidebar.section_header(NONE)`, each it leaves unstated the
+    /// body's, and lettered as a row, in `sidebar.item_label(NONE)`, where the
+    /// theme states no header.
+    #[must_use]
+    pub fn section_text(self, before_row: usize, words: impl text::IntoFragment<'a>) -> Self
+    where
+        Renderer: text::Renderer<Font = Font>,
+    {
+        let header = self.header.with_content(words);
+        self.section(before_row, header)
+    }
+
+    /// A section header `header`, an element of the caller's, before the row
+    /// at `before_row`; after the last row where it is past the last. Its
+    /// font is the caller's: [`Self::section_text`] letters a text as the
+    /// theme does.
     #[must_use]
     pub fn section(
         mut self,
@@ -416,6 +530,7 @@ where
     #[must_use]
     pub fn width(mut self, width: impl Into<Length>) -> Self {
         self.width = width.into();
+        self.share = None;
         self
     }
 
@@ -452,6 +567,7 @@ where
             on_deselect: None,
             many: None,
             width: bar.width,
+            share: bar.share,
             height: Length::Fill,
             id: bar.id,
             scroll,

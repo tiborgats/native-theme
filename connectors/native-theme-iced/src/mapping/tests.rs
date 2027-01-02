@@ -27,6 +27,23 @@ fn every_preset() -> Vec<(Preset, ResolvedTheme)> {
     every_preset_with(&ThemePatch::new())
 }
 
+/// A colour beyond sRGB keeps the channels iced can hold and has the others
+/// at the nearest end of the range, in the palette too; one within it is
+/// iced's as it is.
+#[test]
+fn a_colour_beyond_srgb_is_held_to_iceds_range() -> TestResult {
+    let beyond = Color::new(-0.25, 0.5, 1.125, 1.0);
+    let held = iced_core::Color::from_rgba(0.0, 0.5, 1.0, 1.0);
+    assert_eq!(super::to_color(beyond), held);
+    let within = Color::new(0.0, 0.25, 1.0, 0.5);
+    let same = iced_core::Color::from_rgba(0.0, 0.25, 1.0, 0.5);
+    assert_eq!(super::to_color(within), same);
+    let mut r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    r.colors.accent.fill = beyond;
+    assert_eq!(super::to_palette(&r)?.primary, held);
+    Ok(())
+}
+
 /// Each public part read gives what the mapping's own read of the part
 /// gives, `None` where that read has no value, on every preset and a
 /// button's states.
@@ -101,22 +118,20 @@ const INNER: Color = Color::new(0.9, 0.8, 0.1, 1.0);
 fn the_spinner_turns_once_per_stated_period() -> TestResult {
     for (preset, mut r) in every_preset() {
         assert_eq!(
-            super::spinner_look(&r)?.period_ms,
-            r.spinner
-                .period_ms
-                .and_then(|ms| std::num::NonZeroU32::new(ms as u32)),
+            super::spinner_look(&r)?.period.is_some(),
+            r.spinner.period_ms.is_some(),
             "{preset:?}"
         );
         if preset == Preset::KdeBreeze {
             assert_eq!(
-                super::spinner_look(&r)?.period_ms,
-                std::num::NonZeroU32::new(2_000)
+                super::spinner_look(&r)?.period,
+                Some(std::time::Duration::from_secs(2))
             );
         }
         r.spinner.period_ms = Some(1_200.0);
         assert_eq!(
-            super::spinner_look(&r)?.period_ms,
-            std::num::NonZeroU32::new(1_200),
+            super::spinner_look(&r)?.period,
+            Some(std::time::Duration::from_millis(1_200)),
             "{preset:?}"
         );
         r.spinner.period_ms = Some(0.0);
@@ -930,7 +945,9 @@ fn a_three_and_one_stroke_draws_as_its_prevailing_colour() -> TestResult {
 /// macos-tahoe the accent, #007aff; hovered `toolbar.button(CHECKED |
 /// HOVER)`'s, macos-monterey #c6c6c6 / #5a5a5a, macos-tahoe #006df2 /
 /// #148eff; pressed `toolbar.button(CHECKED | PRESSED)`'s, macos-monterey
-/// #b9b9b9 / #676767, macos-tahoe #0061e6 / #239dff. An unstated checked
+/// #b9b9b9 / #676767, macos-tahoe #0061e6 / #239dff; macos-golden-gate the
+/// accent, #0070f5 / #148eff and #0066eb / #148eff
+/// (measured/macos-rows.md MAC-57.20). An unstated checked
 /// fill is the primary button's in the same status (spec §10, rule 0a),
 /// which on macos-tahoe is the same accent at rest: there the hovered and
 /// pressed fills tell the stated fill from the primary button's.
@@ -958,6 +975,11 @@ fn a_checked_macos_toolbar_button_takes_the_stated_checked_fill() -> TestResult 
             Preset::MacosTahoe,
             [[0x00, 0x7a, 0xff], [0x00, 0x6d, 0xf2], [0x00, 0x61, 0xe6]],
             [[0x00, 0x7a, 0xff], [0x14, 0x8e, 0xff], [0x23, 0x9d, 0xff]],
+        ),
+        (
+            Preset::MacosGoldenGate,
+            [[0x00, 0x7a, 0xff], [0x00, 0x70, 0xf5], [0x00, 0x66, 0xeb]],
+            [[0x00, 0x7a, 0xff], [0x14, 0x8e, 0xff], [0x14, 0x8e, 0xff]],
         ),
     ] {
         for (ctx, fills) in [(ThemeContext::light(), light), (ThemeContext::dark(), dark)] {
@@ -1240,7 +1262,7 @@ fn the_delay_and_header_height_accessors_return_their_leaves() {
         (Preset::KdeBreeze, Some(700_u64), None),
         (Preset::Adwaita, Some(500), Some(30.0_f32)),
         (Preset::Material3, Some(0), Some(56.0)),
-        (Preset::MacosMonterey, None, Some(28.0)),
+        (Preset::Ios13, None, None),
     ] {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let r = Theme::preset(preset).resolve(&ctx);
@@ -1260,12 +1282,14 @@ fn the_delay_and_header_height_accessors_return_their_leaves() {
     }
 }
 
-/// The dialog helpers return adwaita's dialog values: the bounds and the
-/// button gap and order as stated, and the title's colour
+/// The dialog helpers return a dialog's values: the bounds stated here,
+/// adwaita's button gap and order, and the title's colour
 /// `dialog.title.color`.
 #[test]
 fn the_dialog_helpers_return_their_leaves() -> TestResult {
-    let r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let mut r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.dialog.panel.min_size = [Some(300.0), Some(140.0)];
+    r.dialog.panel.max_size = [Some(372.0), Some(600.0)];
     assert_eq!(super::dialog_max_width(&r), Some(372.0));
     assert_eq!(super::dialog_max_height(&r), Some(600.0));
     assert_eq!(super::dialog_min_height(&r), Some(140.0));
@@ -1371,24 +1395,21 @@ fn the_toolbar_rule_is_the_bars_bottom_side() -> TestResult {
 }
 
 /// The arrow is `expander.arrow(NONE).color` where the theme states one,
-/// and the header label's colour where it does not, each case on some
-/// preset.
+/// and the header label's colour where it does not, on every preset. A patch
+/// cannot take a stated colour away, so a preset that states none is all
+/// that shows the second case.
 #[test]
 fn expander_arrow_color_is_the_stated_one_or_the_labels() -> TestResult {
     use native_theme::{IconStated, WidgetState};
-    let mut seen = (false, false);
     for (preset, r) in every_preset() {
         let arrow = r.expander.arrow(WidgetState::NONE);
         let want = if arrow.stated.contains(IconStated::COLOR) {
-            seen.0 = true;
             Some(super::to_color(arrow.color))
         } else {
-            seen.1 = true;
             super::text_color_of(&r.expander.header_label(WidgetState::NONE))
         };
         assert_eq!(Some(super::expander_arrow_color(&r)?), want, "{preset:?}");
     }
-    assert_eq!(seen, (true, true), "both cases on the presets");
     Ok(())
 }
 
@@ -1558,7 +1579,8 @@ fn each_widgets_padding_is_its_parts_over_its_own_default() -> TestResult {
 }
 
 /// The dialog's and the toolbar's padding are the stated sides: adwaita's
-/// dialog panel 32 at the top and 24 elsewhere, inside its stroke, and
+/// dialog 32 at the top and 24 elsewhere, as its header and footer end it,
+/// inside its stroke, and
 /// windows-11's toolbar bar 0 at the top, right and bottom and 4 at the
 /// left, with no line width; the caller's default on a side the theme
 /// leaves unstated.

@@ -1,6 +1,7 @@
 //! [`number_arrows`]: `iced_aw`'s number input with `marks.arrow` at its
 //! step buttons (feature `iced_aw`).
 
+use std::cell::Cell;
 use std::fmt::Display;
 use std::rc::Rc;
 use std::str::FromStr;
@@ -18,24 +19,32 @@ use iced_widget::text_input;
 use native_theme::{ResolvedTheme, WidgetState};
 use num_traits::{Bounded, Num, NumAssignOps};
 
-use super::super::steps::{StepArrows, StepColors, StepColumn};
+use super::super::row::over_the_parts;
+use super::super::steps::{StepArrows, StepColumn, StepFade, StepPaints, letter_color};
 use super::super::text_field::{FieldFades, field_state, field_status, state_mut, state_of};
-use crate::fade::Fades;
+use crate::fade::PartFade;
 
 /// The step buttons' style where their letters stay: no fill of their own
-/// and the letters in the arrows' colour at rest and disabled, where the
-/// theme states it, else iced_aw's own (`primary`).
-pub(crate) fn number_steps(colors: StepColors) -> impl Fn(&Theme, Status) -> Style + Clone + use<> {
-    let own = move |status| match status {
-        Status::Disabled => colors.disabled,
-        _ => colors.enabled,
-    };
-    move |theme, status| match own(status) {
-        Some(icon_color) => Style {
-            button_background: None,
-            icon_color,
-        },
-        None => iced_aw::style::number_input::primary(theme, status),
+/// and the letters in the arrows' colour at rest and disabled, of a disabled
+/// input while `off` says so, where the theme states it, else iced_aw's own
+/// (`primary`).
+pub(crate) fn number_steps(
+    paints: StepPaints,
+    off: Rc<Cell<bool>>,
+) -> impl Fn(&Theme, Status) -> Style + Clone + use<> {
+    move |theme, status| {
+        let state = match status {
+            Status::Disabled => WidgetState::DISABLED,
+            _ => WidgetState::NONE,
+        };
+        let paint = paints.at(state, off.get());
+        match paint.color {
+            Some(color) => Style {
+                button_background: None,
+                icon_color: letter_color(paint, color),
+            },
+            None => iced_aw::style::number_input::primary(theme, status),
+        }
     }
 }
 
@@ -49,18 +58,19 @@ fn in_column(column: StepColumn, input: layout::Node) -> layout::Node {
         return input;
     };
     let [up_box, down_box] = column.buttons(field.bounds());
+    let both = up_box.union(&down_box);
     // iced_aw's operations go on into each button's letter.
     let button = |own: &layout::Node, bounds: Rectangle| {
         layout::Node::with_children(bounds.size(), own.children().into())
-            .move_to(Point::new(bounds.x - up_box.x, bounds.y - up_box.y))
+            .move_to(Point::new(bounds.x - both.x, bounds.y - both.y))
     };
     let buttons = layout::Node::with_children(
-        Size::new(up_box.width, up_box.height + down_box.height),
+        both.size(),
         vec![button(up, up_box), button(down, down_box)],
     );
     layout::Node::with_children(
         input.size(),
-        vec![column.clear_of(field), buttons.move_to(up_box.position())],
+        vec![column.clear_of(field), buttons.move_to(both.position())],
     )
 }
 
@@ -73,7 +83,11 @@ struct NumberArrows<'a, Message, Renderer> {
     input: Element<'a, Message, Theme, Renderer>,
     /// The arrows; iced_aw's letters stay where they hold no marks.
     arrows: StepArrows,
-    /// The step buttons' column; `None` where iced_aw's own layout stays.
+    /// Whether the input being drawn is disabled, for those letters
+    /// ([`number_steps`]).
+    off: Rc<Cell<bool>>,
+    /// Where the step buttons stand, where the theme states it; else
+    /// iced_aw's own layout stays.
     column: Option<StepColumn>,
     style: FieldStyle,
     fades: FieldFades,
@@ -99,8 +113,8 @@ struct State {
     held: Option<usize>,
     /// What the last redraw request showed.
     shown: Option<Shown>,
-    line: Fades,
-    arrows: [Fades; 2],
+    line: PartFade,
+    arrows: [StepFade; 2],
 }
 
 impl<Message, Renderer> NumberArrows<'_, Message, Renderer>
@@ -340,18 +354,28 @@ where
             let own = (self.style)(theme, field_status(x));
             (own.background, own.border)
         });
+        let off = shown.field.contains(WidgetState::DISABLED);
+        self.off.set(off);
         self.input
             .as_widget()
             .draw(child, renderer, theme, style, layout, cursor, viewport);
         if let Some(buttons) = Self::buttons(layout) {
-            self.arrows.draw(
-                renderer,
-                buttons,
-                &state.arrows,
-                shown.buttons,
-                style.text_color,
-                *viewport,
-            );
+            let states = shown.buttons;
+            let bounds = layout.bounds();
+            let fades = &state.arrows;
+            let cornered =
+                (self.arrows).draw_boxes(renderer, buttons, fades, states, off, bounds, *viewport);
+            over_the_parts(renderer, cornered, *viewport, |renderer| {
+                self.arrows.draw(
+                    renderer,
+                    buttons,
+                    fades,
+                    states,
+                    off,
+                    style.text_color,
+                    *viewport,
+                );
+            });
         }
     }
 
@@ -384,13 +408,18 @@ where
 /// pressed and for a button that cannot step further, by the arrow's own
 /// fades. Where the theme leaves that colour unstated an arrow is in the
 /// field's text colour, `input.text(NONE).color`, and one that cannot step
-/// further in `input.text(DISABLED).color`, faded by `input.disabled_opacity`
-/// where that is the one at rest; the text colour handed down where the
-/// theme states none.
-/// The buttons have no fill of their own. They stand in `input.step_column`
-/// where the theme states one, a long number cut where it starts, else in
-/// iced_aw's own places; from right to left that column stands at the
-/// field's left.
+/// further in `input.text(DISABLED).color`; the text colour handed down
+/// where the theme states none. An arrow is at `input.step_arrow`'s opacity;
+/// where its disabled colour is the one at rest, `input.disabled_opacity`
+/// comes over that in a disabled input, and stands alone where the theme
+/// states no opacity (gnome-rows.md GN-89.31).
+/// The buttons have the fill and the line of `input.step_button` where the
+/// theme states them, a disabled one faded as its arrow, each state's reached
+/// by that part's fades, else by its transition; else none of their own. They stand as `input.step_buttons` says
+/// where the theme states it, a long number cut where they start, else in
+/// iced_aw's own places; from right to left they stand at the field's left.
+/// Under `Column` they are one above the other, under `Row` beside each
+/// other, a minus and a plus on them, as [`crate::widgets::NumberField`]'s.
 ///
 /// [`crate::widgets::NumberField`] is the platform's number field whole.
 /// This is for an application that has iced_aw's: it steps by its own
@@ -420,8 +449,8 @@ where
 ///
 /// # Errors
 ///
-/// [`crate::Unmapped`] where the theme states the field or a fade in a form
-/// iced cannot draw; a value the arrows cannot be drawn in leaves iced_aw's
+/// [`crate::Unmapped`] where the theme states the field, a fade or a step
+/// button's box in a form iced cannot draw; a value the arrows cannot be drawn in leaves iced_aw's
 /// letters.
 pub fn number_arrows<'a, T, Message, Renderer>(
     r: &ResolvedTheme,
@@ -432,8 +461,7 @@ where
     Message: 'a + Clone,
     Renderer: 'a + text::Renderer<Font = iced_core::Font> + svg::Renderer,
 {
-    let arrows = StepArrows::of(r);
-    let column = StepColumn::of(r);
+    let arrows = StepArrows::of(r)?;
     let style: FieldStyle = Rc::new(crate::styles::text_input(r)?);
     let fades = FieldFades::input(r);
     let faded = fades.faded();
@@ -447,18 +475,20 @@ where
             ..own
         }
     });
-    let input = if arrows.marks.is_some() {
+    let off = Rc::new(Cell::new(false));
+    let input = if arrows.has_glyphs() {
         input.style(|_, _| Style {
             button_background: None,
             icon_color: Color::TRANSPARENT,
         })
     } else {
-        input.style(number_steps(arrows.colors))
+        input.style(number_steps(arrows.paints, Rc::clone(&off)))
     };
     Ok(Element::new(NumberArrows {
         input: input.into(),
         arrows,
-        column,
+        off,
+        column: StepColumn::of(r),
         style,
         fades,
         qt_escape: matches!(

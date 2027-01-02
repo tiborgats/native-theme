@@ -4,29 +4,38 @@
 use std::sync::Arc;
 
 use iced_core::layout::{self, Layout};
-use iced_core::renderer::{self, Quad};
+use iced_core::renderer;
 use iced_core::widget::operation::Focusable as _;
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
-    Background, Clipboard, Color, Element, Event, Length, Padding, Rectangle, Shell, Size, Theme,
-    Widget, keyboard, mouse, touch, window,
+    Clipboard, Color, Element, Event, Length, Padding, Rectangle, Shell, Size, Theme, Widget,
+    keyboard, mouse, touch, window,
 };
 use iced_widget::button::{self, Status};
 use iced_widget::container;
 use native_theme::{Direction, GroupPosition, ResolvedTheme, StyleQuery, WidgetState};
 
-use super::checkbox::is_click_key;
+use super::button::{AnswerRule, ButtonAnswers, KeyPress};
+use super::paint_margin::PaintMargin;
 use super::text_field::{state_mut, state_of};
-use crate::focus_ring::{Focus, RingLook, key_or_pointer};
+use crate::fade::{PartFade, PartMoves};
+use crate::focus_ring::{Focus, RingLook, rings_stay};
+use crate::mapping::styles::HELD;
 use crate::opacity::ink;
-use crate::paint::{Look, PenAt, paint_part, pen_drawn};
-use crate::toolkit::styles::SegmentPosition;
-use crate::{LineAlign, Mapped, RingHomes, part_ring_look, text_color_of};
+use crate::paint::form::Form;
+use crate::paint::{Look, paint_part};
+use crate::toolkit::styles::{SegmentPosition, painted};
+use crate::{LineAlign, Mapped, RingHomes, part_ring_look, text_color_of, to_color};
+
+mod lines;
+mod parts;
+use lines::Lines;
+use parts::Parts;
 
 /// A style function of a segment drawn as today's control draws it.
 type SegmentStyle<'a> = Box<dyn Fn(&Theme, Status) -> button::Style + 'a>;
 
-/// A style function of the track or a separator of today's control.
+/// A style function of the track of today's control.
 type BoxStyle<'a> = Box<dyn Fn(&Theme) -> container::Style + 'a>;
 
 /// The positions a segment is asked at, in the order of a look's tables.
@@ -37,8 +46,17 @@ pub(crate) const POSITIONS: [GroupPosition; 4] = [
     GroupPosition::Last,
 ];
 
-/// The pointer's states a segment is asked in: at rest, hovered, pressed.
-const POINTER: [WidgetState; 3] = [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED];
+/// The pointer's states a segment is asked in: at rest, hovered, pressed by
+/// a key with the pointer elsewhere, and held under the pointer.
+const POINTER: [WidgetState; 4] = [
+    WidgetState::NONE,
+    WidgetState::HOVER,
+    WidgetState::PRESSED,
+    HELD,
+];
+
+/// The names of [`POINTER`].
+const POINTER_NAMES: [&str; POINTER.len()] = ["rest", "hovered", "pressed", "hovered, pressed"];
 
 /// The focus's states a segment is asked in: none, the focus a pointer
 /// gave, the focus a key gave.
@@ -50,8 +68,8 @@ const FOCUS: [WidgetState; 3] = [
 
 /// How many states a position's table holds: unselected and selected, each
 /// in every pointer's and focus's state, then disabled, unselected and
-/// selected.
-pub(crate) const STATES: usize = 2 * POINTER.len() * FOCUS.len() + 2;
+/// selected, without the pointer on it and with it.
+pub(crate) const STATES: usize = 2 * POINTER.len() * FOCUS.len() + 4;
 
 /// The flags a highlighted segment holds: it is drawn after the others,
 /// so that its line lies whole over its neighbours' (K25).
@@ -62,14 +80,15 @@ const HIGHLIGHTED: WidgetState = WidgetState::HOVER
 
 /// Every state of a position's table, in order, its flags and its name:
 /// unselected, then selected, each in every pointer's state and in every
-/// focus's state; then disabled, unselected and selected.
+/// focus's state; then disabled, unselected and selected, and the same under
+/// the pointer (Breeze's disabled one answers it, kde-more.md K223).
 fn table_states() -> Vec<(WidgetState, String)> {
     let mut states = Vec::with_capacity(STATES);
     for (selected, chosen) in [
         (WidgetState::NONE, ""),
         (WidgetState::SELECTED, "selected, "),
     ] {
-        for (pointer, pointer_name) in POINTER.into_iter().zip(["rest", "hovered", "pressed"]) {
+        for (pointer, pointer_name) in POINTER.into_iter().zip(POINTER_NAMES) {
             for (focus, focus_name) in FOCUS.into_iter().zip(["", ", focused", ", focused by key"])
             {
                 states.push((
@@ -79,11 +98,20 @@ fn table_states() -> Vec<(WidgetState, String)> {
             }
         }
     }
-    states.push((WidgetState::DISABLED, "disabled".to_owned()));
-    states.push((
-        WidgetState::DISABLED | WidgetState::SELECTED,
-        "disabled, selected".to_owned(),
-    ));
+    for (pointer, pointer_name) in [
+        (WidgetState::NONE, ""),
+        (WidgetState::HOVER, ", under the pointer"),
+    ] {
+        for (selected, chosen) in [
+            (WidgetState::NONE, ""),
+            (WidgetState::SELECTED, ", selected"),
+        ] {
+            states.push((
+                WidgetState::DISABLED | selected | pointer,
+                format!("disabled{chosen}{pointer_name}"),
+            ));
+        }
+    }
     states
 }
 
@@ -100,8 +128,10 @@ fn index_of(flags: WidgetState) -> Option<usize> {
     let selected = flags & WidgetState::SELECTED;
     let chosen = usize::from(!selected.is_empty());
     if flags.contains(WidgetState::DISABLED) {
-        return (flags == WidgetState::DISABLED | selected)
-            .then(|| ENABLED.checked_add(chosen))
+        let hovered = flags & WidgetState::HOVER;
+        let pair = if hovered.is_empty() { 0 } else { 2 };
+        return (flags == WidgetState::DISABLED | selected | hovered)
+            .then(|| ENABLED.checked_add(pair)?.checked_add(chosen))
             .flatten();
     }
     let pointer = flags & (WidgetState::HOVER | WidgetState::PRESSED);
@@ -126,19 +156,22 @@ pub(crate) struct SegmentLook {
     pub(crate) label: Option<Color>,
 }
 
-/// The segments a theme that states `segment_gap` draws on their own, with
-/// no track and no separator: each its part in each state, by position.
+/// The segments a theme that states `segment_gap` draws on their own: each
+/// its part in each state, by position, over the track where there is one.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct OwnSegments {
     /// `segmented_control.segment_gap`: the space between neighbours,
     /// negative where they overlap.
     pub(crate) gap: f32,
+    /// `segmented_control.track`, enabled and disabled, where it draws
+    /// anything.
+    pub(crate) track: Option<[Look; 2]>,
     /// By [`POSITIONS`], each in the order of [`table_states`].
     pub(crate) states: [Vec<SegmentLook>; 4],
 }
 
-/// The track round the segments of a theme that states no `segment_gap`,
-/// as today's control lays it out.
+/// The room the track takes round the segments and today's control between
+/// them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Track {
     /// The track's padding round the segments inside its outline.
@@ -151,11 +184,18 @@ pub(crate) struct Track {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SegmentedLook {
     /// The segments on their own where the theme states a gap; else
-    /// `None`, and the control is today's: a track, separators and the
-    /// segments `styles::segment` draws.
+    /// `None`, and the control is today's: a track and the segments
+    /// `styles::segment` draws.
     pub(crate) own: Option<OwnSegments>,
-    /// Where `own` is `None`, the track.
+    /// How a segment goes from one state's look to the next's, by
+    /// [`POSITIONS`]; `None` at once.
+    moves: [Option<PartMoves>; 4],
+    /// How far a segment's box is drawn from the sides of its place, as
+    /// [`OwnSegments::states`] are ordered.
+    margins: [Vec<PaintMargin>; 4],
     pub(crate) track: Track,
+    /// The separators and the segments' indicators.
+    pub(crate) lines: Lines,
     /// A segment's padding round its label.
     pub(crate) padding: Padding,
     /// A segment's least width and height, where stated.
@@ -174,24 +214,28 @@ pub(crate) struct SegmentedLook {
     /// it (K180), so
     /// every segment's edges fall on whole pixels.
     pub(crate) whole_pixels: bool,
-    /// Whether the theme states `button.interaction` `QAbstractButton`: a
-    /// segment is chosen at the pointer's release over the one pressed,
-    /// Space and Select choose the focused one at the key's release and a
-    /// press gives it the focus (K177); else, a control iced lacks, a left
-    /// press chooses at once and no key does (`native_theme`'s
-    /// `ButtonWidget::interaction`).
-    pub(crate) qt: bool,
+    /// `button.interaction` and `button.takes_tab`. Under `QAbstractButton`,
+    /// `GtkButton` and `WinUiButton` a segment is chosen at the pointer's
+    /// release over the one pressed, and the press gives it the focus; the
+    /// keys choose the focused one as a toggle button's
+    /// ([`ButtonAnswers::key`]; K177, gnome-rows.md GN-89.26), and under
+    /// GTK's Right and Left move the focus alone. Else, a control iced
+    /// lacks, a left press chooses at once and gives no focus
+    /// (`native_theme`'s `ButtonWidget::interaction`).
+    pub(crate) answers: ButtonAnswers,
 }
 
 /// The [`SegmentedLook`] of `r`: where `segmented_control.segment_gap` is
 /// stated, every segment's part and label at each position and state
 /// ([`Look::of`]), a disabled one faded by `disabled_opacity` over the
 /// window where that is below 1, its part and its label each where the
-/// theme states it as enabled; else today's track, its padding inside its
+/// theme states it as enabled, and where nothing fades it a label as
+/// [`crate::mapping::styles::disabled_segment_labels`]; else today's track, its padding inside its
 /// outline and the separators' width. The segment's padding is its stated
 /// sides, plus its line where the segments draw their own, iced's button
 /// padding where unstated; the ring of `segmented_control.segment` at
-/// `FOCUSED` and at `FOCUS_VISIBLE` ([`part_ring_look`]).
+/// `FOCUSED` and at `FOCUS_VISIBLE` ([`part_ring_look`]); the segment's fades
+/// or its transition ([`PartMoves::of`]).
 ///
 /// # Errors
 ///
@@ -211,6 +255,16 @@ pub(crate) fn segmented_look(r: &ResolvedTheme) -> Mapped<SegmentedLook> {
                 )?)),
                 None => None,
             };
+            let [off_label, off_chosen] = crate::mapping::styles::disabled_segment_labels(r);
+            let home = "segmented_control.track(..)";
+            let track = Look::of(&sc.track(WidgetState::NONE), home, None)?;
+            let off = Look::of(&sc.track(WidgetState::DISABLED), home, None)?;
+            let off = match (opacity, backdrop) {
+                (Some(opacity), Some(backdrop)) => off.dimmed_over(&track, backdrop, opacity),
+                _ => off,
+            };
+            let track = (track.draws() || off.draws()).then_some([track, off]);
+            let tracked = track.is_some();
             let table = |position: GroupPosition| -> Mapped<Vec<SegmentLook>> {
                 table_states()
                     .into_iter()
@@ -222,23 +276,42 @@ pub(crate) fn segmented_look(r: &ResolvedTheme) -> Mapped<SegmentedLook> {
                         };
                         let ink = |flags| text_color_of(&sc.label(at(flags)));
                         let (mut look, mut label) = (segment(flags)?, ink(flags));
+                        // The enabled one's, and under the pointer the one's
+                        // at rest, as a theme may keep a disabled segment.
+                        let enabled = flags.difference(WidgetState::DISABLED);
+                        let at_rest = enabled.difference(WidgetState::HOVER);
+                        let kept = label == ink(enabled) || label == ink(at_rest);
                         if flags.contains(WidgetState::DISABLED)
                             && let (Some(opacity), Some(backdrop)) = (opacity, backdrop)
                         {
-                            let enabled = flags.difference(WidgetState::DISABLED);
                             let rest = segment(enabled)?;
+                            let rest = if look == rest {
+                                rest
+                            } else {
+                                segment(at_rest)?
+                            };
                             let under = look.fill().map_or(backdrop, |fill| {
                                 crate::toolkit::styles::composite_over(fill, backdrop)
                             });
                             let ground = if look == rest { backdrop } else { under };
-                            if label == ink(enabled) {
+                            if kept {
                                 label = label.map(|color| {
                                     crate::toolkit::styles::faded_as_one(
                                         ground, under, color, opacity,
                                     )
                                 });
                             }
-                            look = look.dimmed_over(&rest, backdrop, opacity);
+                            look = if tracked && look == rest {
+                                look.faded_in_group(backdrop, opacity)
+                            } else {
+                                look.dimmed_over(&rest, backdrop, opacity)
+                            };
+                        } else if flags.contains(WidgetState::DISABLED) && kept {
+                            label = if flags.contains(WidgetState::SELECTED) {
+                                off_chosen
+                            } else {
+                                off_label
+                            };
                         }
                         Ok(SegmentLook { look, label })
                     })
@@ -246,6 +319,7 @@ pub(crate) fn segmented_look(r: &ResolvedTheme) -> Mapped<SegmentedLook> {
             };
             Some(OwnSegments {
                 gap,
+                track,
                 states: [
                     table(GroupPosition::Single)?,
                     table(GroupPosition::First)?,
@@ -278,12 +352,31 @@ pub(crate) fn segmented_look(r: &ResolvedTheme) -> Mapped<SegmentedLook> {
             ring(position, WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE)?,
         ))
     };
+    let moves = |position: GroupPosition| {
+        PartMoves::of(
+            r,
+            (
+                "segmented_control.segment(NONE).transition",
+                "segmented_control.segment(NONE).fades",
+            ),
+            table_states().into_iter().map(|(flags, _)| flags),
+            |flags| sc.segment(StyleQuery::new(flags).position(position)),
+        )
+    };
     Ok(SegmentedLook {
         own,
+        moves: POSITIONS.map(moves),
+        margins: POSITIONS.map(|position| {
+            (table_states().into_iter())
+                .map(|(flags, _)| StyleQuery::new(flags).position(position))
+                .map(|at| PaintMargin::of(&sc.segment(at)))
+                .collect()
+        }),
         track: Track {
             frame,
             separator: sc.separator_width,
         },
+        lines: Lines::of(r)?,
         padding,
         min: rest.min_size,
         square: sc.segment_at_least_square == Some(true),
@@ -295,7 +388,7 @@ pub(crate) fn segmented_look(r: &ResolvedTheme) -> Mapped<SegmentedLook> {
         ],
         rtl: r.context.direction == Direction::Rtl,
         whole_pixels: super::drop_down::bounding::whole_pixels(r),
-        qt: super::button::states_qt_buttons(r),
+        answers: ButtonAnswers::of(r),
     })
 }
 
@@ -322,56 +415,17 @@ fn floored(value: f32, min: Option<f32>) -> f32 {
     min.map_or(value, |min| value.max(min))
 }
 
-/// Today's track in `style` on `bounds`, the control's box, its shadow
-/// `spread` ([`track_spread`]), drawn by the painter as a part of the
-/// widget, on its device span below scale 1.
-fn paint_track<Renderer: iced_core::Renderer>(
-    renderer: &mut Renderer,
-    bounds: Rectangle,
+/// Today's track as the painter draws it: the fill and the border inside
+/// the bounds, as iced's container lays them, the line and the corners in
+/// the track's `form`, and `shadows`, every layer the theme states for it
+/// ([`Parts::track_shadows`]), of which iced's `Shadow` holds one.
+fn track_look(
     style: &container::Style,
-    spread: Option<f32>,
-) {
-    crate::scale::with_widget(bounds, || {
-        paint_part(renderer, bounds, &track_look(style, spread));
-    });
-}
-
-/// The spread of the first outer layer of `segmented_control.track`'s
-/// shadows, the layer [`crate::styles::segmented_control`] gives as iced's
-/// `Shadow`; `None` where the theme states no such layer.
-fn track_spread(r: &ResolvedTheme) -> Option<f32> {
-    let track = r.segmented_control.track(WidgetState::NONE);
-    track
-        .shadows
-        .as_deref()
-        .filter(|_| track.stated.contains(native_theme::PartStated::SHADOWS))
-        .and_then(|layers| layers.iter().find(|layer| !layer.inset))
-        .map(|layer| layer.spread)
-}
-
-/// Today's track as the painter draws it: the fill, the border inside the
-/// bounds, as iced's container lays them, and the shadow the style gives
-/// (the theme's outer layer, `mapping::styles`'s `shadow`), where it shows
-/// and its layer's `spread`, which iced's `Shadow` does not hold, is known.
-fn track_look(style: &container::Style, spread: Option<f32>) -> Look {
-    let shadow = style.shadow;
-    let shadows: Arc<[native_theme::ShadowLayer]> = match spread {
-        Some(spread) if shadow.color.a > 0.0 => Arc::from([native_theme::ShadowLayer {
-            offset_x: shadow.offset.x,
-            offset_y: shadow.offset.y,
-            blur: shadow.blur_radius,
-            spread,
-            color: native_theme::Color::new(
-                shadow.color.r,
-                shadow.color.g,
-                shadow.color.b,
-                shadow.color.a,
-            ),
-            inset: false,
-        }]),
-        _ => Arc::from([]),
-    };
+    shadows: Arc<[native_theme::ShadowLayer]>,
+    form: &Form,
+) -> Look {
     Look::of_style(style.background, style.border, shadows, LineAlign::Inside)
+        .with_form(form, painted(style.background))
 }
 
 /// The platform's segmented control: `labels` side by side, the one at
@@ -380,7 +434,13 @@ fn track_look(style: &container::Style, spread: Option<f32>) -> Look {
 ///
 /// A press on a segment, and Space or Select on a focused one at the key's
 /// release, publish `on_select` with its index; Enter and Return go on to
-/// the dialog's default button, and the arrow keys change nothing. From
+/// the dialog's default button, and the arrow keys change nothing. Where the
+/// theme states `button.interaction` `GtkButton`, Space and Return choose the
+/// focused segment at the key's press, doing nothing on the chosen one, and
+/// Right and Left move the focus alone to the segment beside it, going on at
+/// the control's end (gnome-rows.md GN-89.26); where `WinUiButton`, Enter
+/// chooses as Space does; where `NsButton`, a press never gives the focus.
+/// Under `button.takes_tab` `false` no segment is a Tab stop. From
 /// right to left (the theme's context) the first segment stands right-most.
 ///
 /// Where the theme states `segmented_control.segment_gap`, each segment is
@@ -388,12 +448,24 @@ fn track_look(style: &container::Style, spread: Option<f32>) -> Look {
 /// in `segmented_control.label`'s colour, the neighbours the gap apart (at
 /// -1 they share one line), the highlighted ones (hovered, pressed,
 /// selected, focused by key) drawn after the others so their line lies
-/// whole on top. Where it states none, the control is today's:
+/// whole on top, over `segmented_control.track` where that draws anything.
+/// Where it states none, the control is today's:
 /// [`crate::styles::segmented_control`]'s track round the segments of
-/// [`crate::styles::segment`], [`crate::styles::segment_separator`]'s lines
-/// between them. A segment is at least `segment(NONE).min_size`, and, where
+/// [`crate::styles::segment`]. A segment the pointer holds is drawn as
+/// `HOVER` with `PRESSED` states it: under ios-13, which states a pressed
+/// label alone, in that label over the hovered fill. Where the theme states a
+/// gap, a disabled segment under the pointer is drawn as `DISABLED` with
+/// `HOVER` states it (kde-breeze's line, kde-more.md K223). Between two
+/// segments lies
+/// `segmented_control.separator` as the two's states together state it,
+/// `separator_width` wide, as high as its `min_size` says or as the
+/// segments, and along a segment's bottom the
+/// `segmented_control.indicator` of its state. A segment is at least `segment(NONE).min_size`, and, where
 /// `segment_at_least_square` is `Some(true)`, at least as wide as it is
-/// high; every segment is as high as the highest. A focused segment shows
+/// high; every segment is as high as the highest. A segment whose state
+/// changes goes to the new one's fill and line by the fades
+/// `segmented_control.segment` states, else by its transition; its label is
+/// in the new one's colour at once. A focused segment shows
 /// the ring of `segmented_control.segment(FOCUSED)`'s focus indicator,
 /// where the theme states one, else the theme's `focus_ring`.
 ///
@@ -407,17 +479,50 @@ pub struct Segmented<'a, Message, Renderer> {
     id: Option<widget::Id>,
     look: Arc<SegmentedLook>,
     /// Today's control's styles, where the theme states no gap.
-    today: Option<Today<'a>>,
+    today: Option<Box<Today<'a>>>,
 }
 
-/// The style functions of today's control: the track and the separators,
-/// enabled and disabled, and each segment's; the spread of the track's
-/// shadow, which iced's `Shadow` does not hold.
+/// The style functions of today's control: the track, enabled and disabled,
+/// and each segment's, not chosen and chosen; what of the two these do not
+/// hold.
 struct Today<'a> {
     track: [BoxStyle<'a>; 2],
-    spread: Option<f32>,
-    separator: [BoxStyle<'a>; 2],
-    segments: Vec<SegmentStyle<'a>>,
+    /// What the track's line and corners are where iced's border has no
+    /// form for them, enabled and disabled.
+    forms: [Form; 2],
+    parts: Parts,
+    segments: Vec<[SegmentStyle<'a>; 2]>,
+}
+
+impl Today<'_> {
+    /// Segment `i` in the state `flags`: its look and its label's colour.
+    fn segment(&self, theme: &Theme, i: usize, flags: WidgetState) -> Option<(Look, Color)> {
+        let status = if flags.contains(WidgetState::DISABLED) {
+            Status::Disabled
+        } else if flags.contains(WidgetState::PRESSED) {
+            Status::Pressed
+        } else if flags.contains(WidgetState::HOVER) {
+            Status::Hovered
+        } else {
+            Status::Active
+        };
+        let [plain, selected] = self.segments.get(i)?;
+        let chosen = flags.contains(WidgetState::SELECTED);
+        let drawn = if chosen {
+            selected(theme, status)
+        } else {
+            plain(theme, status)
+        };
+        // A segment's style hands no line (`segment_from`): where a line
+        // would lie changes nothing.
+        let look = Look::of_style(
+            drawn.background,
+            drawn.border,
+            Arc::from([]),
+            LineAlign::Inside,
+        );
+        Some((self.parts.edged(look, chosen, status), drawn.text_color))
+    }
 }
 
 impl<'a, Message, Renderer> Segmented<'a, Message, Renderer>
@@ -451,22 +556,24 @@ where
                     } else {
                         i
                     };
-                    crate::styles::segment(r, i == selected, SegmentPosition::of(physical, count))
-                        .map(|style| Box::new(style) as SegmentStyle<'a>)
+                    let at = SegmentPosition::of(physical, count);
+                    let plain: SegmentStyle<'a> = Box::new(crate::styles::segment(r, false, at)?);
+                    let chosen: SegmentStyle<'a> = Box::new(crate::styles::segment(r, true, at)?);
+                    Ok([plain, chosen])
                 })
                 .collect::<Mapped<Vec<_>>>()?;
-            Some(Today {
+            let form = Form::of(&r.segmented_control.track(WidgetState::NONE));
+            let window = r.colors.window.background.map(to_color);
+            let off = (form.clone()).dimmed_over(window, r.segmented_control.disabled_opacity);
+            Some(Box::new(Today {
                 track: [
                     boxed(crate::styles::segmented_control(r, false)?),
                     boxed(crate::styles::segmented_control(r, true)?),
                 ],
-                spread: track_spread(r),
-                separator: [
-                    boxed(crate::styles::segment_separator(r, false)?),
-                    boxed(crate::styles::segment_separator(r, true)?),
-                ],
+                forms: [form, off],
+                parts: Parts::of(r)?,
                 segments,
-            })
+            }))
         } else {
             None
         };
@@ -498,10 +605,12 @@ where
     }
 }
 
-/// The control's own state: each segment's focus, the segment the pointer
-/// and the key hold pressed, and each segment's state at the last redraw.
+/// The control's own state: each segment's focus and its change of look, the
+/// segment the pointer and the key hold pressed, and each segment's state at
+/// the last redraw.
 struct State {
     focus: Vec<Focus>,
+    fades: Vec<PartFade>,
     pressed: Option<usize>,
     key_held: Option<usize>,
     shown: Option<Vec<WidgetState>>,
@@ -520,7 +629,10 @@ impl<Message, Renderer> Segmented<'_, Message, Renderer> {
             .map(|(i, _)| i)
     }
 
-    /// Each segment's state flags.
+    /// Each segment's state flags: one the pointer holds is hovered too
+    /// ([`HELD`]), so that where the theme states no pressed fill the press
+    /// takes no hovered one away. A disabled one is told from the others by
+    /// the pointer alone.
     fn flags(&self, state: &State, layout: Layout<'_>, cursor: mouse::Cursor) -> Vec<WidgetState> {
         let hit = Self::segment_at(layout, cursor);
         (0..self.labels.len())
@@ -530,17 +642,26 @@ impl<Message, Renderer> Segmented<'_, Message, Renderer> {
                 } else {
                     WidgetState::NONE
                 };
+                let over = hit == Some(i);
                 if !self.enabled {
-                    return flags | WidgetState::DISABLED;
+                    let pointer = if over {
+                        WidgetState::HOVER
+                    } else {
+                        WidgetState::NONE
+                    };
+                    return flags | WidgetState::DISABLED | pointer;
                 }
                 let held = state.key_held == Some(i)
                     && state
                         .focus
                         .get(i)
                         .is_some_and(|focus| focus.field && focus.window);
-                if held || (state.pressed == Some(i) && hit == Some(i)) {
+                let pressed = state.pressed == Some(i);
+                if held || (pressed && over) {
                     flags |= WidgetState::PRESSED;
-                } else if hit == Some(i) && state.pressed.is_none() {
+                }
+                let qt = self.look.answers.rule == AnswerRule::Qt;
+                if over && (pressed || state.pressed.is_none() || !qt) {
                     flags |= WidgetState::HOVER;
                 }
                 if let Some(focus) = state.focus.get(i)
@@ -557,18 +678,24 @@ impl<Message, Renderer> Segmented<'_, Message, Renderer> {
             .collect()
     }
 
+    /// How segment `i` changes its look.
+    fn moves_of(&self, i: usize) -> Option<&PartMoves> {
+        let position = position_index(position_of(i, self.labels.len()));
+        self.look.moves.get(position)?.as_ref()
+    }
+
     /// The segments' boxes laid out round labels of `labels`' sizes: each
     /// segment its label inside the padding, at least the least size and,
     /// where the theme says so, as wide as high; all as high as the
     /// highest; the gap (today's: the separator) between neighbours, from
-    /// the right where right to left; today's track's padding round them.
+    /// the right where right to left; the track's padding round them.
     /// The control's size, and each segment's box.
     fn arrange(&self, labels: &[Size]) -> (Size, Vec<Rectangle>) {
         let look = &*self.look;
         let pad = look.padding;
         let [min_w, min_h] = look.min;
         let (gap, frame) = match &look.own {
-            Some(own) => (own.gap, Padding::ZERO),
+            Some(own) => (own.gap, look.track.frame),
             None => (look.track.separator, look.track.frame),
         };
         let height = labels
@@ -633,6 +760,7 @@ where
     fn state(&self) -> tree::State {
         tree::State::new(State {
             focus: vec![Focus::default(); self.labels.len()],
+            fades: vec![PartFade::default(); self.labels.len()],
             pressed: None,
             key_held: None,
             shown: None,
@@ -648,6 +776,12 @@ where
         let count = self.labels.len();
         if let Some(state) = state_mut::<State>(tree) {
             state.focus.resize(count, Focus::default());
+            if state.fades.len() != count {
+                // The segments may stand at other places now: each is in its
+                // state at once.
+                state.fades.clear();
+                state.fades.resize(count, PartFade::default());
+            }
             state.pressed = state.pressed.filter(|i| *i < count);
             state.key_held = state.key_held.filter(|i| *i < count);
             state.shown = None;
@@ -703,12 +837,13 @@ where
         // Under no `button.interaction` its segments, iced's buttons, take
         // no focus (iced_widget 0.14.2 `src/button.rs` reports none).
         if self.enabled
-            && self.look.qt
             && let Some(state) = state_mut::<State>(tree)
         {
             for (i, (focus, segment)) in state.focus.iter_mut().zip(layout.children()).enumerate() {
                 let id = if i == 0 { self.id.as_ref() } else { None };
-                operation.focusable(id, segment.bounds(), focus);
+                if self.look.answers.reports(*focus) {
+                    operation.focusable(id, segment.bounds(), focus);
+                }
             }
         }
         operation.container(self.id.as_ref(), layout.bounds());
@@ -740,15 +875,15 @@ where
         viewport: &Rectangle,
     ) {
         let enabled = self.enabled;
-        let qt = self.look.qt;
+        let answers = self.look.answers;
+        let takes_focus = answers.press_focuses();
         let Some(state) = state_mut::<State>(tree) else {
             return;
         };
         let before = state.focus.clone();
+        let stays = self.look.rings.map(rings_stay);
         for focus in &mut state.focus {
-            if let Some(key) = key_or_pointer(event) {
-                focus.key_last = key;
-            }
+            focus.see(event, &stays, shell);
             // A segment's focus back with the window's is no keyboard
             // focus: no ring until the next (K949, K1009: the
             // `QFocusFrame` of a `QToolButton` in a `QButtonGroup` gone
@@ -758,7 +893,7 @@ where
             }
             // A theme switched to one that states no interaction leaves no
             // focus, as the segments take none there.
-            if !enabled || !qt {
+            if !enabled || !answers.holds_focus() {
                 focus.unfocus();
             }
         }
@@ -791,16 +926,34 @@ where
             state.focus.iter_mut().for_each(|focus| focus.unfocus());
         }
         let focused = state.focus.iter().position(|focus| focus.field);
-        let qt = self.look.qt;
+        // Chosen at the press, the segment is let go wherever the pointer
+        // is, also where another widget captured the release, which does
+        // nothing else. One that an overlay captures is never handed here
+        // (iced_runtime 0.14.0 `src/user_interface.rs`, `update`): where
+        // `on_select` opens one that takes the release, the segment is held
+        // until the next release it is handed.
+        if !takes_focus
+            && matches!(
+                event,
+                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+                    | Event::Touch(
+                        touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. }
+                    )
+            )
+        {
+            state.pressed = None;
+        }
         if enabled && !shell.is_event_captured() {
             match event {
-                // Where the theme states no `button.interaction`, a press
-                // chooses at once and gives no focus.
+                // Where the theme states no `button.interaction`, or
+                // `NsButton`, a press chooses at once and gives no focus;
+                // the segment is drawn pressed while it is held.
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                 | Event::Touch(touch::Event::FingerPressed { .. })
-                    if !qt =>
+                    if !takes_focus =>
                 {
                     if let Some(i) = hit {
+                        state.pressed = Some(i);
                         shell.publish((self.on_select)(i));
                         shell.capture_event();
                     }
@@ -833,10 +986,54 @@ where
                     key: keyboard::Key::Named(named),
                     repeat,
                     ..
-                }) if qt && is_click_key(*named) => {
+                }) if answers.key(*named, true) == Some(KeyPress::Acts) => {
                     if let Some(i) = focused {
+                        if !repeat && i != self.selected {
+                            shell.publish((self.on_select)(i));
+                        }
+                        shell.capture_event();
+                    }
+                }
+                // To the segment beside it on the screen; at the group's end
+                // the key goes on.
+                Event::Keyboard(keyboard::Event::KeyPressed {
+                    key:
+                        keyboard::Key::Named(
+                            named @ (keyboard::key::Named::ArrowRight
+                            | keyboard::key::Named::ArrowLeft),
+                        ),
+                    modifiers,
+                    ..
+                }) if answers.rule == AnswerRule::Gtk && modifiers.is_empty() => {
+                    let right = *named == keyboard::key::Named::ArrowRight;
+                    let to = focused.and_then(|i| {
+                        if right == self.look.rtl {
+                            i.checked_sub(1)
+                        } else {
+                            i.checked_add(1).filter(|to| *to < state.focus.len())
+                        }
+                    });
+                    if let Some(to) = to {
+                        for (i, focus) in state.focus.iter_mut().enumerate() {
+                            if i == to {
+                                focus.focus();
+                            } else {
+                                focus.unfocus();
+                            }
+                        }
+                        shell.capture_event();
+                    }
+                }
+                Event::Keyboard(keyboard::Event::KeyPressed {
+                    key: keyboard::Key::Named(named),
+                    repeat,
+                    ..
+                }) if answers.key(*named, true) == Some(KeyPress::Holds) => {
+                    if let Some(i) = focused {
+                        // The other of WinUI's two keys is another key.
                         if !repeat {
-                            state.key_held = Some(i);
+                            let drops = state.key_held.is_some() && answers.another_key_drops();
+                            state.key_held = (!drops).then_some(i);
                         }
                         shell.capture_event();
                     }
@@ -844,13 +1041,18 @@ where
                 Event::Keyboard(keyboard::Event::KeyReleased {
                     key: keyboard::Key::Named(named),
                     ..
-                }) if is_click_key(*named) => {
+                }) if answers.key(*named, true) == Some(KeyPress::Holds) => {
                     if let Some(i) = state.key_held.take() {
                         if focused == Some(i) {
                             shell.publish((self.on_select)(i));
                         }
                         shell.capture_event();
                     }
+                }
+                Event::Keyboard(keyboard::Event::KeyPressed { .. })
+                    if state.key_held.is_some() && answers.another_key_drops() =>
+                {
+                    state.key_held = None;
                 }
                 // Escape while the key holds a segment pressed lets it go
                 // without choosing it, as `QAbstractButton` does.
@@ -880,7 +1082,17 @@ where
         let flags = self.flags(state, layout, cursor);
         let changed = state.focus != before;
         if let Some(state) = state_mut::<State>(tree) {
-            if let Event::Window(window::Event::RedrawRequested(_)) = event {
+            for focus in &mut state.focus {
+                focus.come_and_go(event, &stays, shell);
+            }
+            if let Event::Window(window::Event::RedrawRequested(now)) = event {
+                let mut runs = false;
+                for (i, (fade, flags)) in state.fades.iter_mut().zip(&flags).enumerate() {
+                    runs |= fade.frame(self.moves_of(i), *flags, *now);
+                }
+                if runs {
+                    shell.request_redraw();
+                }
                 state.shown = Some(flags);
             } else if changed || state.shown.as_ref().is_some_and(|shown| *shown != flags) {
                 shell.request_redraw();
@@ -928,8 +1140,40 @@ where
                 );
             }
         };
+        let lines = &self.look.lines;
+        let thin = lines.are_thin();
+        let separators = |renderer: &mut Renderer| {
+            lines.paint_separators(renderer, &segments, &flags, self.look.rtl);
+        };
+        let indicator = |renderer: &mut Renderer, i: usize| {
+            if let (Some(bounds), Some(flags)) = (segments.get(i), flags.get(i)) {
+                lines.paint_indicator(renderer, *bounds, *flags);
+            }
+        };
+        let margin_of = |i: usize| {
+            let states = self.look.margins.get(position_index(position_of(i, count)));
+            (flags.get(i).copied())
+                .and_then(index_of)
+                .and_then(|at| states?.get(at))
+        };
+        // The box drawn of segment `i`, whose place is `bounds`.
+        let drawn_in = |i: usize, bounds: &Rectangle| {
+            margin_of(i).map_or(*bounds, |margin| margin.inside(*bounds))
+        };
+        // Segment `i`'s look on its way to its state's, `look` by state.
+        let on_its_way = |i: usize, flags: WidgetState, look: &dyn Fn(WidgetState) -> Look| {
+            (state.fades.get(i)).and_then(|fade| fade.look(self.moves_of(i), flags, look))
+        };
         match (&self.look.own, &self.today) {
             (Some(own), _) => {
+                if let Some(track) = own.track.as_ref().and_then(|track| track.get(disabled)) {
+                    crate::scale::with_widget(layout.bounds(), || {
+                        paint_part(renderer, layout.bounds(), track);
+                    });
+                }
+                if !thin {
+                    separators(renderer);
+                }
                 let highlighted = |i: &usize| {
                     flags.get(*i).is_some_and(|f| {
                         f.intersects(HIGHLIGHTED) && !f.contains(WidgetState::DISABLED)
@@ -942,86 +1186,59 @@ where
                     let (Some(bounds), Some(f)) = (segments.get(i), flags.get(i)) else {
                         continue;
                     };
-                    let position = position_index(position_of(i, count));
-                    let Some(look) = own
-                        .states
-                        .get(position)
-                        .zip(index_of(*f))
-                        .and_then(|(states, at)| states.get(at))
-                    else {
+                    let states = own.states.get(position_index(position_of(i, count)));
+                    let at = |f| index_of(f).and_then(|at| states?.get(at));
+                    let Some(segment) = at(*f) else {
                         continue;
                     };
-                    paint_part(renderer, *bounds, &look.look);
-                    if let Some(r) = radii.get_mut(i) {
-                        *r = look.look.radii();
-                    }
-                    draw_label(renderer, i, look.label.map_or(style.text_color, ink));
-                }
-            }
-            (None, Some(today)) => {
-                if let Some(track) = today.track.get(disabled) {
-                    paint_track(renderer, layout.bounds(), &track(theme), today.spread);
-                }
-                let line = today.separator.get(disabled).map(|line| line(theme));
-                let line = line.and_then(|l| l.background);
-                let width = self.look.track.separator;
-                // One narrower than a pixel has none of its own between two
-                // segments: it is drawn over their fills, not under them.
-                let thin = width * crate::scale::current() < 1.0 && !crate::scale::qt_raster();
-                let separators = |renderer: &mut Renderer| {
-                    let Some(Background::Color(color)) = line.filter(|_| width > 0.0) else {
-                        return;
-                    };
-                    for pair in segments.windows(2) {
-                        let [a, b] = pair else { continue };
-                        let x = if self.look.rtl {
-                            b.x + b.width
-                        } else {
-                            a.x + a.width
-                        };
-                        let line = Rectangle {
-                            x,
-                            y: a.y,
-                            width,
-                            height: a.height,
-                        };
-                        let (bounds, color) = pen_drawn(line, true, PenAt::Drawn, color);
-                        renderer.fill_quad(
-                            Quad {
-                                bounds,
-                                ..Quad::default()
-                            },
-                            ink(color),
-                        );
-                    }
-                };
-                if !thin {
-                    separators(renderer);
-                }
-                for (i, bounds) in segments.iter().enumerate() {
-                    let status = match flags.get(i) {
-                        Some(f) if f.contains(WidgetState::DISABLED) => Status::Disabled,
-                        Some(f) if f.contains(WidgetState::PRESSED) => Status::Pressed,
-                        Some(f) if f.contains(WidgetState::HOVER) => Status::Hovered,
-                        _ => Status::Active,
-                    };
-                    let Some(segment) = today.segments.get(i) else {
-                        continue;
-                    };
-                    let drawn = segment(theme, status);
-                    // A segment's style hands no line (`segment_from`):
-                    // where a line would lie changes nothing.
-                    let look = Look::of_style(
-                        drawn.background,
-                        drawn.border,
-                        Arc::from([]),
-                        LineAlign::Inside,
-                    );
+                    let way = on_its_way(i, *f, &|f| {
+                        at(f).map_or_else(|| segment.look.clone(), |there| there.look.clone())
+                    });
+                    let look = way.as_ref().unwrap_or(&segment.look);
+                    paint_part(renderer, drawn_in(i, bounds), look);
                     if let Some(r) = radii.get_mut(i) {
                         *r = look.radii();
                     }
-                    paint_part(renderer, *bounds, &look);
-                    draw_label(renderer, i, ink(drawn.text_color));
+                    indicator(renderer, i);
+                    draw_label(renderer, i, segment.label.map_or(style.text_color, ink));
+                }
+                if thin {
+                    separators(renderer);
+                }
+            }
+            (None, Some(today)) => {
+                if let Some((track, form)) =
+                    (today.track.get(disabled)).zip(today.forms.get(disabled))
+                {
+                    let shadows = today.parts.track_shadows(!self.enabled);
+                    let look = track_look(&track(theme), shadows, form);
+                    crate::scale::with_widget(layout.bounds(), || {
+                        paint_part(renderer, layout.bounds(), &look);
+                    });
+                }
+                if !thin {
+                    separators(renderer);
+                }
+                // One that reaches over its neighbours after them.
+                let reaches = |i: &usize| margin_of(*i).is_some_and(|m| m.reaches_out());
+                let (over, under): (Vec<usize>, Vec<usize>) = (0..count).partition(reaches);
+                for i in under.into_iter().chain(over) {
+                    let (Some(bounds), Some(f)) = (segments.get(i), flags.get(i)) else {
+                        continue;
+                    };
+                    let Some((look, label)) = today.segment(theme, i, *f) else {
+                        continue;
+                    };
+                    let way = on_its_way(i, *f, &|f| {
+                        (today.segment(theme, i, f)).map_or_else(|| look.clone(), |(look, _)| look)
+                    });
+                    let look = way.as_ref().unwrap_or(&look);
+                    if let Some(r) = radii.get_mut(i) {
+                        *r = look.radii();
+                    }
+                    paint_part(renderer, drawn_in(i, bounds), look);
+                    indicator(renderer, i);
+                    draw_label(renderer, i, ink(label));
                 }
                 if thin {
                     separators(renderer);
@@ -1029,14 +1246,13 @@ where
             }
             (None, None) => {}
         }
-        let focused = state
-            .focus
-            .iter()
-            .position(|focus| focus.field && focus.window);
-        if let Some(i) = focused.filter(|_| self.enabled)
-            && let (Some(focus), Some(bounds), Some(radii)) =
-                (state.focus.get(i), segments.get(i), radii.get(i))
-        {
+        // The focused segment's ring, and one that leaves.
+        let focused = state.focus.iter().zip(&segments).zip(&radii);
+        for (i, ((focus, bounds), radii)) in focused.enumerate() {
+            let focus = Focus {
+                field: focus.field && self.enabled,
+                ..*focus
+            };
             let (look, key) = self
                 .look
                 .rings

@@ -2,7 +2,8 @@
 //! [`tool_bar`], [`card`] and [`dialog`], each the part's
 //! [`part_box`] (its shadows, fill, stroke and corners) with the content
 //! padded inside its stroke and in its text colour; [`tool_item`], an item
-//! of a tool bar's row; [`dialog_middle`] and [`dialog_header`], a dialog
+//! of a tool bar's row, and [`tool_separator`], the line between two
+//! groups of them; [`dialog_middle`] and [`dialog_header`], a dialog
 //! panel's place and its title's; and [`close_button`], a flat button with
 //! the theme's close icon.
 
@@ -11,7 +12,7 @@ use iced_widget::container;
 use native_theme::{PartStyle, ResolvedTheme, TextStyle, WidgetState};
 
 use super::{Button, ButtonKind, Icon};
-use crate::mapping::{padding_inside, padding_with};
+use crate::mapping::{dialog_content_padding, padding_inside, padding_with};
 use crate::paint::part_box;
 use crate::{IconRole, Mapped};
 
@@ -102,8 +103,8 @@ where
 /// buttons alone 42; at 9 pt 29 at 8 down), else at the exact half, as
 /// iced's row centres. An item not wrapped in a
 /// [`tool_item`] does not count to the row's height and stands where its
-/// row puts it. A vertical rule between the items (`rule::vertical`, whose
-/// height is `Fill`) may stand in any of the rows, at the bar's row height,
+/// row puts it. A line between the items ([`tool_separator`], or a
+/// `rule::vertical`, whose height is `Fill` too) may stand in any of the rows, at the bar's row height,
 /// so long as no row round it has its height set to `Length::Shrink`: a
 /// row so set lays what fills its height, the rule or a row holding it, at
 /// the height of its other items, none where it holds nothing else, so a
@@ -159,6 +160,32 @@ where
     Element::new(tool::ToolItem(item.into()))
 }
 
+/// The line between two groups of items in a [`tool_bar`]'s row,
+/// `toolbar.separator(NONE)`'s, `(DISABLED)`'s in a bar that is not
+/// `enabled`: in its fill, its `min_size[0]` wide, in the room its margin
+/// keeps on each side, the same side from right to left too (K342);
+/// `separator.color` and `separator.thickness` where it states no fill or
+/// no width, as a menu's separator. It fills its row's height, as
+/// `rule::vertical` does, in a [`tool_bar`] that of the items beside it, and
+/// takes no event. Narrower than a physical pixel it lies on one pixel, as
+/// KDE draws it (K397).
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] where `toolbar.separator` states a fill the painter
+/// cannot draw (a layered fill with no fallback colour), or a margin that
+/// is not a length of 0 or more.
+pub fn tool_separator<'a, Message, Renderer>(
+    r: &ResolvedTheme,
+    enabled: bool,
+) -> Mapped<Element<'a, Message, Theme, Renderer>>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
+    Ok(Element::new(tool::ToolLine::of(r, enabled)?))
+}
+
 /// `content` in the theme's card: `card.container(NONE)`'s box (KDE's
 /// shadows K13, K14), its text the colour it inherits, as
 /// `styles::container_card`. A `container(..).style(..)` keeps
@@ -185,7 +212,8 @@ where
 }
 
 /// `content` in the theme's dialog panel: `dialog.panel`'s box (KDE's
-/// shadow K12) in `dialog.body`'s colour. The panel alone: where it stands
+/// shadow K12) in `dialog.body`'s colour, padded as content with neither
+/// header nor footer ([`crate::dialog_padding`]). The panel alone: where it stands
 /// and what holds it are the application's.
 ///
 /// # Errors
@@ -200,11 +228,12 @@ where
     Message: 'a,
     Renderer: iced_core::Renderer + 'a,
 {
-    boxed(
+    let padding = dialog_content_padding(&r.dialog, [false, false], Padding::ZERO);
+    part_box(
         &r.dialog.panel,
         "dialog.panel",
         Some(&r.dialog.body),
-        content,
+        container(content).padding(padding),
     )
 }
 
@@ -310,10 +339,11 @@ where
     Renderer: svg::Renderer + image::Renderer<Handle = image::Handle> + 'a,
 {
     let size = crate::icons::on_display(r, kind.icon_size(r))?;
-    let named = |name| crate::icons::named_icon_to_svg_handle(r, name, size);
-    let (handle, over) = match (named("window-close-symbolic"), named("window-close")) {
+    let at_rest = crate::icons::named_icon_to_tint(r, "window-close-symbolic", size);
+    let over = crate::icons::named_icon_to_svg_handle(r, "window-close", size);
+    let (handle, over) = match (at_rest, over) {
         (Some(at_rest), Some(over)) => (at_rest, Some(Icon::in_own_colors(over))),
-        _ => match crate::icons::role_icon_to_svg_handle(r, IconRole::WindowClose, size) {
+        _ => match crate::icons::role_icon_to_tint(r, IconRole::WindowClose, size) {
             Some(handle) => (handle, None),
             None => return Ok(None),
         },
@@ -326,3 +356,6 @@ mod placed;
 #[cfg(test)]
 mod tests;
 mod tool;
+
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use tool::ToolLine;

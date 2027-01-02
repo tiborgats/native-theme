@@ -73,6 +73,34 @@ thread_local! {
     /// the context menu round it to set when that menu closes
     /// ([`menu_key_closing`]).
     static MENU_KEY_CLOSING: RefCell<Option<Rc<Cell<bool>>>> = const { RefCell::new(None) };
+    /// Which way a widget that takes the key press now asks the focus to go
+    /// on from it ([`leave_focus`]).
+    static LEAVES: Cell<Option<bool>> = const { Cell::new(None) };
+    /// Whether a bar's title takes the focus from the widget that holds it
+    /// ([`take_focus`]).
+    static TAKES: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Asks the innermost [`window_scale`] to take the focus from the widget that
+/// holds it, for a bar's title that has it and is no widget of its own; to
+/// be called while the widgets take an event, and nothing where no
+/// [`window_scale`] is round them.
+#[cfg_attr(not(feature = "iced_aw"), allow(dead_code))]
+pub(crate) fn take_focus() {
+    if ONE_FOCUS.with(Cell::get) {
+        TAKES.with(|takes| takes.set(true));
+    }
+}
+
+/// Asks the innermost [`window_scale`] to give the focus to the control
+/// after the one that takes the key press now, where `next`, else to the
+/// one before it, as Tab and Shift+Tab do; nothing where none is round it,
+/// a widget of iced's having no way to move the focus to another: the key
+/// then goes on to the application.
+pub(crate) fn leave_focus(next: bool) {
+    if focus_held().is_some() {
+        LEAVES.with(|leaves| leaves.set(Some(next)));
+    }
 }
 
 /// Whether `event` is a press of the Menu key (iced's `Named::ContextMenu`),
@@ -85,6 +113,26 @@ pub(crate) fn is_menu_key(event: &Event) -> bool {
             ..
         })
     )
+}
+
+/// Whether `event` is one an item view may ask the context menu round it at
+/// ([`menu_key_at`]): a press of the Menu key ([`is_menu_key`]), its
+/// release, or a press of Shift+F10. Which of them opens it is the view's.
+pub(crate) fn asks_for_menu(event: &Event) -> bool {
+    use keyboard::key::Named;
+    is_menu_key(event)
+        || match event {
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key: keyboard::Key::Named(Named::F10),
+                modifiers,
+                ..
+            }) => *modifiers == keyboard::Modifiers::SHIFT,
+            Event::Keyboard(keyboard::Event::KeyReleased {
+                key: keyboard::Key::Named(Named::ContextMenu),
+                ..
+            }) => true,
+            _ => false,
+        }
 }
 
 /// States `point`, in the window, as where the context menu round the item
@@ -153,12 +201,12 @@ pub(crate) fn take_menu_key_closing() -> Option<Rc<Cell<bool>>> {
 
 /// What an item view stated at the Menu key for the context menu round it
 /// ([`menu_key_at`], [`menu_key_closing`]) cleared at an `event` other than
-/// the Menu key, which no view states anything at: where no context menu
-/// round the view took it at the Menu key's own event, none being round
-/// it or the one round it being open already, it is nobody's after that
-/// event.
+/// the Menu key's and Shift+F10 ([`asks_for_menu`]), which no view states
+/// anything at: where no context menu round the view took it at that key's
+/// own event, none being round it or the one round it being open already,
+/// it is nobody's after that event.
 pub(crate) fn menu_key_settle(event: &Event) {
-    if !is_menu_key(event) {
+    if !asks_for_menu(event) {
         let _ = take_menu_key_at();
         let _ = take_menu_key_closing();
     }
@@ -256,8 +304,8 @@ pub(crate) fn keeps_one_focus() -> bool {
 
 /// Whether a widget held iced's keyboard focus before the key press the
 /// widgets round which the innermost [`window_scale`] takes it now (iced's
-/// own text input among them): `None` where no [`window_scale`] wraps them
-/// or the event is no key press.
+/// own text input among them), of an overlay's the overlay's own: `None`
+/// where no [`window_scale`] wraps them or the event is no key press.
 #[cfg_attr(not(feature = "iced_aw"), allow(dead_code))]
 pub(crate) fn focus_held() -> Option<bool> {
     FOCUS_HELD.with(Cell::get)
@@ -556,7 +604,10 @@ pub(crate) fn widget_drawn(bounds: Rectangle) -> Option<Restore<Option<Rectangle
 /// iced for the window's scale (`iced::window::scale_factor(id)`), multiply
 /// it by the application's own `scale_factor` where it sets one, keep it
 /// for that window, and hand it to [`window_scale`] in that window's
-/// `view`.
+/// `view`. On Linux the window's handle then tells what draws it too, for the
+/// same context
+/// ([`with_display_backend`](native_theme::ThemeContext::with_display_backend);
+/// the crate's README reads it).
 ///
 /// ```rust,ignore
 /// fn subscription(_state: &State) -> iced::Subscription<Message> {
@@ -1086,6 +1137,37 @@ fn one_focus<W>(
     two
 }
 
+/// Whether one of the widgets `operate` goes through holds the keyboard
+/// focus as `event`, a key press, comes ([`focus_held`]); `None` for any other
+/// event.
+fn held_at(event: &Event, operate: impl FnOnce(&mut dyn Operation)) -> Option<bool> {
+    let key = matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. }));
+    key.then(|| {
+        let mut focused = Focused::default();
+        operate(&mut focused);
+        focused.0.contains(&true)
+    })
+}
+
+/// Moves the focus among the widgets `operate` goes through as one of them
+/// asked while it took an event ([`take_focus`], [`leave_focus`]).
+fn move_focus<Message>(
+    shell: &mut Shell<'_, Message>,
+    mut operate: impl FnMut(&mut dyn Operation),
+) {
+    if TAKES.with(Cell::take) {
+        operate(&mut iced_core::widget::operation::focusable::unfocus::<()>());
+        shell.request_redraw();
+    }
+    if let Some(next) = LEAVES.with(Cell::take)
+        && !shell.is_event_captured()
+    {
+        crate::widgets::tab_from(next, operate);
+        shell.capture_event();
+        shell.request_redraw();
+    }
+}
+
 /// The widget [`window_scale`] returns.
 struct WindowScale<'a, Message, Renderer> {
     scale: Stated,
@@ -1180,12 +1262,22 @@ where
     ) {
         let scale = self.scale;
         let key = matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. }));
-        let held = key.then(|| {
-            let mut focused = Focused::default();
-            self.operate(tree, layout, renderer, &mut focused);
-            focused.0.contains(&true)
+        let held = held_at(event, |operation| {
+            self.operate(tree, layout, renderer, operation);
         });
         let _held = set(&FOCUS_HELD, held);
+        // A bar's title that has the keys of the focused widget is given the
+        // press first: that widget would take it too.
+        if held == Some(true)
+            && !shell.is_event_captured()
+            && crate::widgets::lend(event, |operation| {
+                self.operate(tree, layout, renderer, operation);
+            })
+        {
+            shell.capture_event();
+            shell.request_redraw();
+            return;
+        }
         // Alt and a letter across the window: the controls and the bar's
         // titles marking it, in its widgets and then in its overlays, as one
         // window asks core; once, where a `window_scale` round this one has
@@ -1258,7 +1350,7 @@ where
                 return;
             }
         }
-        let mut content = (&mut self.content, tree);
+        let mut content = (&mut self.content, &mut *tree);
         let left = one_focus(
             &mut content,
             event,
@@ -1276,6 +1368,9 @@ where
         if left {
             shell.request_redraw();
         }
+        move_focus(shell, |operation| {
+            self.operate(tree, layout, renderer, operation);
+        });
     }
 
     fn mouse_interaction(
@@ -1406,6 +1501,10 @@ where
         }) {
             return;
         }
+        let held = held_at(event, |operation| {
+            self.operate(layout, renderer, operation);
+        });
+        let _held = set(&FOCUS_HELD, held);
         let scale = self.scale;
         let left = one_focus(
             self,
@@ -1423,6 +1522,9 @@ where
         if left {
             shell.request_redraw();
         }
+        move_focus(shell, |operation| {
+            self.operate(layout, renderer, operation);
+        });
     }
 
     fn mouse_interaction(

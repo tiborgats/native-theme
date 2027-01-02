@@ -129,6 +129,63 @@ fn a_bar_draws_its_one_edge_beside_its_content() -> TestResult {
     Ok(())
 }
 
+/// The line between two items of a kde-breeze tool bar is
+/// `toolbar.separator`'s, 1 wide with 4 before it and 3 after, as high as
+/// the bar's row (K239), in its `DISABLED` fill in a disabled bar. The row
+/// had no line of the theme's to hold.
+#[test]
+fn a_tool_bars_separator_is_the_themes_line() -> TestResult {
+    let item = |side: f32| tool_item(Space::new().width(side).height(side));
+    for context in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = Model::preset(Preset::KdeBreeze).resolve(&context);
+        for (enabled, state) in [(true, WidgetState::NONE), (false, WidgetState::DISABLED)] {
+            let row = iced_widget::row![item(34.0), tool_separator(&r, enabled)?, item(20.0)];
+            let bar: El<'_> = tool_bar(&r, row)?;
+            let mut window = Window::new(bar, Size::new(140.0, 80.0))?;
+            let shot = window.shot(1.0);
+            let pixel = |x, y| window.pixel(&shot, 1.0, x, y);
+            let line = crate::mapping::fill(&r.toolbar.separator(state), "fill")?;
+            let [red, green, blue, _] = line.into_rgba8();
+            let (drawn, ground) = (Some([red, green, blue]), pixel(20, 20));
+            assert_ne!(drawn, ground, "a line to see");
+            // The bar's padding is 6: the line's room is 40 to 48.
+            for y in 6..40 {
+                assert_eq!(pixel(44, y), drawn, "{state:?}: row {y}");
+            }
+            for (x, y) in [(43, 20), (45, 20), (44, 5), (44, 40)] {
+                assert_eq!(pixel(x, y), ground, "{state:?}: {x}, {y}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A theme that states no line for its tool bar has its separator's there:
+/// material-3, whose two states are one.
+#[test]
+fn an_unstated_tool_separator_is_the_themes_separator() -> TestResult {
+    let r = Model::preset(Preset::Material3).resolve(&ThemeContext::light());
+    let part = r.toolbar.separator(WidgetState::NONE);
+    assert!(!part.stated.contains(native_theme::PartStated::FILL));
+    let row = iced_widget::row![
+        tool_item(Space::new().width(34.0).height(34.0)),
+        tool_separator(&r, true)?
+    ];
+    let element: El<'_> = tool_bar(&r, row)?;
+    let window = Window::new(element, Size::new(140.0, 80.0))?;
+    let mut node = Layout::new(&window.node);
+    while node.children().count() == 1 {
+        node = node.children().next().ok_or("no row")?;
+    }
+    let line = node.children().nth(1).ok_or("no line")?.bounds();
+    assert_eq!(line.size(), Size::new(r.separator.thickness, 34.0));
+    let line = tool::ToolLine::of(&r, true)?;
+    assert_eq!(line, tool::ToolLine::of(&r, false)?);
+    let color = crate::to_color(r.separator.color);
+    assert!(format!("{line:?}").contains(&format!("{color:?}")));
+    Ok(())
+}
+
 /// Each box maps under every bundled preset in both schemes, and lays its
 /// content out inside the part's padding inside its stroke, a bar's inside
 /// its one line.
@@ -182,6 +239,15 @@ fn each_box_maps_and_pads_its_content() -> TestResult {
                             left: p.left + left,
                         }
                     }
+                    // Content with neither header nor footer (gnome-rows.md
+                    // GN-92.18).
+                    "dialog" => {
+                        let mut panel = part(&r);
+                        let sides = r.dialog.content_padding(false, false);
+                        let [top, right, bottom, left] = sides.map(Option::unwrap_or_default);
+                        panel.padding = native_theme::Edges::new(top, right, bottom, left);
+                        padding_inside(&panel, Padding::ZERO)
+                    }
                     _ => padding_inside(&part(&r), Padding::ZERO),
                 };
                 let size = Layout::new(&window.node).bounds().size();
@@ -226,12 +292,10 @@ fn close_button_is_a_flat_button_with_the_close_icon() -> TestResult {
             (Some(_), Some(ours)) => {
                 bundled += usize::from(is_bundled);
                 let size = ButtonKind::Flat.icon_size(&r);
-                let named = |name| crate::icons::named_icon_to_svg_handle(&r, name, size);
+                let named = |name| crate::icons::named_icon_to_tint(&r, name, size);
                 let handle = named("window-close-symbolic")
                     .filter(|_| named("window-close").is_some())
-                    .or_else(|| {
-                        crate::icons::role_icon_to_svg_handle(&r, IconRole::WindowClose, size)
-                    })
+                    .or_else(|| crate::icons::role_icon_to_tint(&r, IconRole::WindowClose, size))
                     .ok_or_else(|| format!("{preset:?}: the named close icon does not load"))?;
                 let want: El<'_> =
                     Button::icon_only(&r, ButtonKind::Flat, Icon::in_text_color(handle))?
@@ -260,6 +324,36 @@ fn close_button_is_a_flat_button_with_the_close_icon() -> TestResult {
     assert!(
         bundled > 0,
         "no preset of a bundled set states a close icon"
+    );
+    Ok(())
+}
+
+/// Under adwaita, whose text is translucent, the close button's icon is the
+/// text's alpha once: drawn as one loaded in no colour. Loaded in the text's
+/// colour, its alpha with it, and tinted in the text again, it would be paler.
+#[test]
+fn the_close_icon_takes_a_translucent_texts_alpha_once() -> TestResult {
+    let mut r = Model::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.icons.set = native_theme::icons::IconSet::Material;
+    let text = r.colors.window.foreground.ok_or("no text colour")?;
+    assert!(text.a < 1.0, "an opaque text shows nothing");
+    let plain = crate::icons::custom_icon_to_svg_handle(
+        &IconRole::WindowClose,
+        r.icons.set,
+        None,
+        None,
+        None,
+    )
+    .ok_or("Material has no close icon")?;
+    let want: El<'_> = Button::icon_only(&r, ButtonKind::Flat, Icon::in_text_color(plain))?
+        .on_press_maybe(Some(()))
+        .into();
+    let ours: El<'_> = close_button(&r, ())?.ok_or("no close button")?;
+    let room = Size::new(100.0, 100.0);
+    let (mut ours, mut want) = (Window::new(ours, room)?, Window::new(want, room)?);
+    assert!(
+        shot(&mut ours) == shot(&mut want),
+        "the alpha is laid twice"
     );
     Ok(())
 }

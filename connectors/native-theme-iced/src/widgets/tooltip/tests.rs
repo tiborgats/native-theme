@@ -9,6 +9,8 @@ use crate::widgets::drop_down::tests::{drawn, drawn_at, key_event};
 use crate::widgets::text_field::tests::{El, TestResult, Window, assert_between};
 use crate::widgets::window_scale;
 
+mod dismissal;
+
 const SIZE: Size = Size::new(500.0, 200.0);
 /// The controls' size, the first one's corner and the room between two.
 const CONTROL: Size = Size::new(80.0, 30.0);
@@ -260,6 +262,76 @@ fn second_tooltip_inside_the_window_after_the_short_delay() -> TestResult {
     Ok(())
 }
 
+/// Where `timings.tooltip_reshow_from` is `Closed` (gnome-rows.md GN-92.12)
+/// the window counts from the first tooltip's hiding, however long it stood:
+/// the next comes after the short delay within 500 ms of it, and while the
+/// first still stands, and after the whole delay later. Counted from the
+/// showing, each would wait the whole.
+#[test]
+fn the_short_delay_counts_from_the_hiding() -> TestResult {
+    use TooltipReshowFrom::{Closed, Shown};
+    // Left at 3 s, the first is hidden 300 ms on.
+    for (from, hovered, delay) in [
+        (Closed, 3_100, 61),
+        (Closed, 3_700, 61),
+        (Closed, 3_900, 700),
+        (Shown, 3_100, 700),
+        (Shown, 3_700, 700),
+    ] {
+        let mut r = dark();
+        r.timings.tooltip_reshow_ms = Some(500);
+        r.timings.tooltip_reshow_delay_ms = Some(61);
+        r.timings.tooltip_linger_ms = Some(300);
+        r.timings.tooltip_reshow_from = Some(from);
+        let mut clock = Clock::new(controls(&r, &["One", "Two"])?)?;
+        clock.at(0, on(0));
+        clock.at(700, on(0));
+        assert_eq!(clock.panels().len(), 1);
+        clock.at(3_000, AWAY);
+        if hovered > 3_300 {
+            clock.at(3_300, AWAY);
+        }
+        clock.at(hovered, on(1));
+        let over_second = |panels: Vec<Rectangle>| {
+            let second = CORNER.x + CONTROL.width + BETWEEN / 2.0;
+            panels.iter().any(|panel| panel.x > second)
+        };
+        let what = format!("{from:?}, on the second at {hovered}");
+        clock.at(hovered + delay - 1, on(1));
+        assert!(!over_second(clock.panels()), "{what}: early");
+        clock.at(hovered + delay, on(1));
+        assert!(over_second(clock.panels()), "{what}: not after {delay} ms");
+    }
+    Ok(())
+}
+
+/// A control taken out of the view closes its tooltip then: one the pointer
+/// reaches long after waits the whole delay. Left standing, it gave every
+/// later one the short delay.
+#[test]
+fn a_control_taken_away_closes_its_tooltip() -> TestResult {
+    let mut r = dark();
+    r.timings.tooltip_reshow_ms = Some(500);
+    r.timings.tooltip_reshow_delay_ms = Some(61);
+    r.timings.tooltip_reshow_from = Some(TooltipReshowFrom::Closed);
+    let mut clock = Clock::new(controls(&r, &["One"])?)?;
+    clock.at(0, on(0));
+    clock.at(700, on(0));
+    assert_eq!(clock.panels().len(), 1);
+    // The closing has the time of the machine's clock, an hour before the
+    // next frame's.
+    clock.window.rebuild(Space::new().into());
+    assert_eq!(SHOWINGS.get().standing, None, "it stands still");
+    clock.window.rebuild(controls(&r, &["Two"])?);
+    let hour = 3_600_000;
+    clock.at(hour, on(0));
+    clock.at(hour + 699, on(0));
+    assert_eq!(clock.panels(), [], "after the short delay");
+    clock.at(hour + 700, on(0));
+    assert_eq!(clock.panels().len(), 1, "not after the whole");
+    Ok(())
+}
+
 /// The tooltip stands for 300 ms after the pointer has left (K98), then
 /// fades out over 600 ms by `QuartOut` (K59); back on the control in time,
 /// it stays.
@@ -494,12 +566,14 @@ fn the_inner_of_two_tooltips_shows_alone() -> TestResult {
     Ok(())
 }
 
-/// A press, a key, the wheel and the window's loss of the focus (K98) hide
-/// the tooltip, which fades, and reach the window; it stays away while the pointer rests on the control, and
-/// comes again once the pointer has left and come back.
+/// Where the theme states no dismissal a press, a key, the wheel and the
+/// window's loss of the focus hide the tooltip, which fades, and reach the
+/// window; it stays away while the pointer rests on the control, and comes
+/// again once the pointer has left and come back.
 #[test]
 fn a_press_hides_it_at_once() -> TestResult {
-    let r = dark();
+    let mut r = dark();
+    r.tooltip.dismissal = None;
     let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
     let wheel = Event::Mouse(mouse::Event::WheelScrolled {
         delta: mouse::ScrollDelta::Lines { x: 0.0, y: 1.0 },

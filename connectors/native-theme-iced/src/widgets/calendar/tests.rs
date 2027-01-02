@@ -8,6 +8,8 @@ use crate::widgets::drop_down::tests::SIZE;
 use crate::widgets::mirrored::theme;
 use crate::widgets::text_field::tests::{TestResult, renderer};
 
+mod fading;
+
 const DATE: Date = Date::from_ymd(2026, 12, 15);
 
 /// A window holding a date picker whose calendar is open, at a scale.

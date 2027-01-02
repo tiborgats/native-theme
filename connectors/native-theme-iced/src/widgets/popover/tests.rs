@@ -102,6 +102,49 @@ fn the_popover_leaves_over_its_exit() -> TestResult {
     Ok(())
 }
 
+/// A popover that draws no arrow keeps its size on its way in and out and
+/// fades alone, whatever `popover.entrance_scale` the theme states: each of
+/// its frames is that of a theme that states none. Without the code it grows
+/// about its middle and shrinks back.
+#[test]
+fn a_popover_without_an_arrow_keeps_its_size() -> TestResult {
+    let mut smaller = kde();
+    smaller.popover.entrance_scale = Some(0.5);
+    let macos = Model::preset(Preset::MacosTahoe).resolve(&ThemeContext::light());
+    assert!(
+        macos
+            .popover
+            .entrance_scale
+            .is_some_and(|scale| scale < 1.0)
+    );
+    for (what, r) in [("kde-breeze", smaller), ("macos-tahoe", macos)] {
+        let mut fading = r.clone();
+        fading.popover.entrance_scale = None;
+        let start = Instant::now();
+        let mut windows = Vec::new();
+        for r in [&r, &fading] {
+            windows.push((Window::new(popover_at_30(r, true)?, SIZE)?, r));
+        }
+        for (open, from) in [(true, 0), (false, 2000)] {
+            let mut frames = Vec::new();
+            for (window, r) in &mut windows {
+                window.rebuild(popover_at_30(r, open)?);
+                let mut shots = Vec::new();
+                for ms in [0, 50, 100, 1000] {
+                    let _ = window.redraw_at(start + Duration::from_millis(from + ms));
+                    shots.push(window.shot(1.0));
+                }
+                frames.push(shots);
+            }
+            let same = frames.first() == frames.last();
+            assert!(same, "{what}, open {open}");
+            let drawn = (frames.iter().flatten().flatten()).any(|channel| *channel != u8::MAX);
+            assert!(drawn, "{what}, open {open}: something is drawn");
+        }
+    }
+    Ok(())
+}
+
 /// A popover on its way out takes no press and shows no pointer of its own;
 /// opened again it does.
 #[test]

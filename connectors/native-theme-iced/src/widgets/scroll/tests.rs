@@ -8,6 +8,13 @@ use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, assert_be
 const ID: &str = "area";
 const WINDOW: Size = Size::new(300.0, 300.0);
 
+mod ends;
+mod floating;
+mod painted_width;
+mod reveal;
+mod shadow;
+mod widths;
+
 /// An area of `r` 200 by 200 scrolling `direction` over content of
 /// `content`, as [`ID`].
 fn area(
@@ -121,12 +128,12 @@ fn scroll_to_then_a_frame_sends_on_scroll() -> TestResult {
     .on_scroll(|_| ());
     let mut window = Window::new(ours.into(), WINDOW)?;
     let _ = redraw(&mut window, mouse::Cursor::Unavailable);
-    // The handle 200 × 200 / 1000 = 40 long at the top of the groove,
-    // 179 to 200 across; held 20 down it and moved 100 lower: 100 of its
-    // 160 of travel, 500 of the 800 to scroll.
+    // The handle 194 × 200 / 1000 = 38.8 long, 3 from the top of the groove
+    // (kde-more.md K300), 179 to 200 across; held 20 down it and moved 100
+    // lower: 100 of its 155.2 of travel, 515 of the 800 to scroll.
     assert_eq!(press(&mut window, 190.0, 20.0), 0);
     assert_eq!(move_to(&mut window, 190.0, 120.0), 0);
-    assert_eq!(offset(&mut window, ID), Some(Vector::new(0.0, 500.0)));
+    assert_eq!(offset(&mut window, ID), Some(Vector::new(0.0, 515.0)));
     assert_eq!(redraw(&mut window, at(190.0, 120.0)), 1);
     assert_eq!(redraw(&mut window, at(190.0, 120.0)), 0);
     Ok(())
@@ -170,10 +177,11 @@ fn a_move_across_a_held_handle_keeps_the_offset() -> TestResult {
     Ok(())
 }
 
-/// kde-breeze's handle (U38 to U40): its share of the 200 px groove, the
-/// view a quarter, a half and nine tenths of the content, and at least 20
-/// (`scrollbar.min_thumb_length`) for content 100 times the view; at the
-/// first offset at the groove's start, at the last at its end; 8 wide, 7
+/// kde-breeze's handle (U38 to U40): its share of the 200 px groove but 3
+/// at either end (kde-more.md K300), the view a quarter, a half and nine
+/// tenths of the content, and at least 20 (`scrollbar.min_thumb_length`)
+/// for content 100 times the view; at the first offset at the start of
+/// those 194, at the last at their end; 8 wide, 7
 /// in from the groove's left edge of 21 (the line 1, then (21 − 1 − 8) / 2).
 #[test]
 fn the_handle_is_its_share() -> TestResult {
@@ -187,14 +195,15 @@ fn the_handle_is_its_share() -> TestResult {
     let area = Rectangle::new(Point::ORIGIN, Size::new(221.0, 200.0));
     let view = Rectangle::new(Point::ORIGIN, Size::new(200.0, 200.0));
     for (content, length) in [
-        (800.0, 50.0),
-        (400.0, 100.0),
-        (2000.0 / 9.0, 180.0),
+        (800.0, 48.5),
+        (400.0, 97.0),
+        (2000.0 / 9.0, 174.6),
         (20_000.0, 20.0),
     ] {
         let size = Size::new(200.0, content);
-        for (offset, start) in [(0.0, 0.0), (content - 200.0, 200.0 - length)] {
-            let bars = ours.bars(area, view, size, Vector::new(0.0, offset));
+        for (offset, start) in [(0.0, 3.0), (content - 200.0, 197.0 - length)] {
+            let widths = ours.look.at_rest();
+            let bars = ours.bars(area, view, size, Vector::new(0.0, offset), widths);
             let bar = bars.vertical.ok_or("no vertical bar")?;
             assert_eq!(
                 bar.groove,
@@ -237,9 +246,10 @@ fn a_drag_reaches_both_ends() -> TestResult {
         Some(Vector::new(0.0, 0.0)),
         "released"
     );
-    // On the groove at 150: the handle's middle there, 130 of 160.
+    // On the groove at 150: the middle of the handle, 38.8 long, there, its
+    // start 127.6 of 155.2 on its way.
     let _ = press(&mut window, 190.0, 150.0);
-    assert_eq!(offset(&mut window, ID), Some(Vector::new(0.0, 650.0)));
+    assert_eq!(offset(&mut window, ID), Some(Vector::new(0.0, 658.0)));
     let _ = move_to(&mut window, 190.0, 100.0);
     assert_eq!(offset(&mut window, ID), Some(Vector::new(0.0, 400.0)));
     Ok(())
@@ -711,7 +721,8 @@ fn the_handle_fades_on_its_three_flags() -> TestResult {
             let now = later + std::time::Duration::from_millis(ms);
             let _ = fades.frame(&part.runs, to.0.thumb_state(to.1), now);
         }
-        to.0.thumb(bar, to.1, &fades).ok_or("no handle")
+        let ways = (&fades, &PartFade::default());
+        to.0.thumb(bar, to.1, ways).ok_or("no handle")
     };
     let close = |got: Option<Color>, want: native_theme::Color, what: &str| {
         let got = got.map(|c| [c.r, c.g, c.b, c.a]);
@@ -916,7 +927,7 @@ fn the_notch_after_the_inner_end_moves_the_outer() -> TestResult {
 #[test]
 fn the_wheel_over_a_bar_scrolls_its_area() -> TestResult {
     let r = kde();
-    let groove = scroll_look(&r, WidgetState::UNFOCUSED_VIEW)?.bars[0].groove;
+    let [groove, ..] = scroll_look(&r, WidgetState::UNFOCUSED_VIEW)?.bars[0].at_rest();
     assert!(groove > 0.0);
     let mut window = Window::new(nested(&r)?, WINDOW)?;
     let on_bar = at(150.0 - groove / 2.0, 150.0);
@@ -968,23 +979,29 @@ fn no_chaining_keeps_only_the_wheel_along_the_area() -> TestResult {
     Ok(())
 }
 
-/// The handle keeps off the groove's line only where the line is drawn:
-/// a line on the vertical groove's left side moves the handle 1 px right,
-/// and none where the groove's corners are rounded, on which the painter
-/// draws a line of one side as none.
+/// The handle, 8 wide in the groove's 21 and of no stated margin, keeps off
+/// the groove's line: one on the vertical groove's left side moves it half a
+/// pixel right, to 6 from the right side, whose corners round or not (a line
+/// that ends in a round one is drawn where the window's scale is stated), and
+/// one of no width by nothing.
 #[test]
 fn the_handle_keeps_off_only_a_drawn_line() -> TestResult {
-    let left = native_theme::StrokeSide {
-        width: 1.0,
+    let left = |width| native_theme::StrokeSide {
+        width,
         paint: Paint::Solid(native_theme::Color::new(0.2, 0.3, 0.9, 1.0)),
     };
     let none = || native_theme::StrokeSide {
         width: 0.0,
         paint: Paint::None,
     };
-    let line = Stroke::sides(none(), none(), none(), left, StrokeAlign::Inside);
-    for (corners, inside) in [(None, [1.0, 0.0]), (Some(4.0), [0.0, 0.0])] {
-        let mut part = native_theme::PartPatch::new().stroke(line.clone());
+    for (corners, width, margin) in [
+        (None, 1.0, 6.0),
+        (Some(4.0), 1.0, 6.0),
+        (None, 0.0, 6.5),
+        (Some(4.0), 0.0, 6.5),
+    ] {
+        let line = Stroke::sides(none(), none(), none(), left(width), StrokeAlign::Inside);
+        let mut part = native_theme::PartPatch::new().stroke(line);
         if let Some(radius) = corners {
             part = part.corners(native_theme::Corners::uniform(radius));
         }
@@ -993,8 +1010,11 @@ fn the_handle_keeps_off_only_a_drawn_line() -> TestResult {
             .with_patch(patch)
             .resolve(&ThemeContext::light());
         let look = scroll_look(&r, WidgetState::UNFOCUSED_VIEW)?;
-        assert_eq!(look.bars[0].inside, inside, "corners {corners:?}");
-        assert_eq!(look.bars[0].track.draws_line(), corners.is_none());
+        let what = format!("corners {corners:?}, a line of {width}");
+        assert_eq!(look.bars[0].at_rest(), [21.0, 8.0, margin], "{what}");
+        for track in &look.bars[0].tracks {
+            assert_eq!(track.line_width(), width, "{what}");
+        }
     }
     Ok(())
 }
@@ -1053,24 +1073,32 @@ fn floating_bars_show_while_the_pointer_is_over() -> TestResult {
     Ok(())
 }
 
-/// Under macos-tahoe, which states no fill for a handle off the pointer,
-/// the handle is in iced's own scroller's colour while the pointer is over
-/// the area and off its bar.
+/// A handle of no stated fill (none of the presets') is in iced's own
+/// scroller's colour while the pointer is over the area and off its bar.
 #[test]
 fn an_unstated_handle_is_iceds_own() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::MacosTahoe).resolve(&ThemeContext::light());
+    let mut r = native_theme::Theme::preset(Preset::MacosTahoe).resolve(&ThemeContext::light());
     assert!(r.scrollbar.overlay_mode);
-    let look = scroll_look(&r, WidgetState::NONE)?;
-    let [bar, _] = &*look.bars;
-    let [off_the_bar, ..] = &bar.thumbs;
-    assert_eq!(off_the_bar.fill(), None);
-    let content = Size::new(100.0, 1000.0);
-    let area = area(&r, WidgetState::NONE, Scroll::Vertical, content)?;
-    let mut window = Window::new(area, WINDOW)?;
+    r.scrollbar.reveal = None;
+    let mut look = scroll_look(&r, WidgetState::NONE)?;
+    let unstated = Look::of(&PartStyle::default(), "scrollbar.thumb(NONE)", None)?;
+    assert_eq!(unstated.fill(), None);
+    for bar in look.bars.iter_mut() {
+        bar.thumbs = std::array::from_fn(|_| unstated.clone());
+    }
+    let [_, handle, margin] = look.bars[0].at_rest();
+    let area = scroll_with(
+        look,
+        Scroll::Vertical,
+        Space::new().width(100.0).height(1000.0),
+    )
+    .width(200.0)
+    .height(200.0);
+    let mut window = Window::new(area.into(), WINDOW)?;
     let over = at(50.0, 50.0);
     let _ = redraw(&mut window, over);
     let shot = window.shot_under(1.0, over);
-    let x = (200.0 - bar.groove / 2.0) as u32;
+    let x = (200.0 - margin - handle / 2.0) as u32;
     let own = Theme::Light.extended_palette().background.strongest.color;
     let [red, green, blue, _] = own.into_rgba8();
     assert!(same(
@@ -1127,6 +1155,7 @@ fn a_nested_framed_views_bars_end_at_the_outer_area() -> TestResult {
         for overlay in [false, true] {
             let mut r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
             r.scrollbar.overlay_mode = overlay;
+            r.scrollbar.reveal = None;
             for (head, turned) in [(true, -20.0), (false, 0.0)] {
                 let what = format!("{preset:?}, overlay {overlay}, head {head}");
                 let cell = || Space::new().width(20.0).height(20.0);
@@ -1209,7 +1238,8 @@ fn a_nested_framed_views_bars_end_at_the_outer_area() -> TestResult {
                     let under = EDGE + OUTER + past;
                     assert_eq!(row(under), white, "{what}: {under}, under it");
                 }
-                assert_ne!(row(EDGE + 60.0), white, "{what}: the view");
+                let seen = (0..OUTER as u32).any(|y| row(EDGE + y as f32) != white);
+                assert!(seen, "{what}: the view");
             }
         }
     }

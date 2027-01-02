@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use iced_core::{Event, keyboard, mouse};
 
-use super::rows::is_disabled;
+use super::rows::{RowSet, is_disabled};
 
 /// The items the application holds selected, rows or columns, and the
 /// message that hands it the items selected after a press or a key, in
@@ -47,6 +47,11 @@ impl<'a, Message> Selection<'a, Message> {
     /// held.
     pub(crate) fn changed(&self, items: &BTreeSet<usize>) -> Option<Message> {
         (*items != self.items).then(|| (self.on_change)(items.iter().copied().collect()))
+    }
+
+    /// The first row selected of `rows`, none of them disabled.
+    pub(crate) fn first(&self, rows: RowSet<'_>) -> Option<usize> {
+        (self.items.iter().copied()).find(|row| rows.enabled(*row))
     }
 }
 
@@ -172,6 +177,17 @@ pub(crate) enum Change {
     /// selects that alone; K1273: columns 0 and 2 selected by code, 2
     /// current, Space selects column 2 alone, Ctrl+Space leaves column 0).
     One(bool),
+    /// The range from the anchor to the item reached, the rest cleared, or
+    /// kept where `true`: WinUI's Shift, with Control too, in a view that
+    /// selects as its mode Extended does (windows.md E43), and GTK's in a
+    /// view of several rows (gnome-rows.md GN-89.3, GN-89.8).
+    Range(bool),
+    /// Every item not disabled selected, none where every one is already,
+    /// the anchor kept: WinUI's Ctrl+A (E43).
+    AllOrNone,
+    /// No item selected, the anchor kept: GTK's Ctrl+Shift+A (gnome-rows.md
+    /// GN-89.6).
+    Nothing,
 }
 
 /// What a view keeps of its selection between events: the anchor a Shift
@@ -261,7 +277,8 @@ impl Anchor {
     /// anchor yet runs from `from`, the current item, which a view gives as
     /// the row at its top where none is current (K1266: after a Tab in,
     /// Shift+Down 0-1; row 3 current by code, a Shift+click on 6 3-6; none
-    /// current, a Shift+click on row 6 0-6), else from `to`. The items
+    /// current, a Shift+click on row 6 0-6), else from `to`; WinUI's
+    /// [`Change::Range`] from the first selected one (E117). The items
     /// kept beside a range are only those `now` still holds: the
     /// application's own change of the selection, a clear in code, drops
     /// the others; the anchor it keeps, a later Shift range running from
@@ -318,6 +335,31 @@ impl Anchor {
                     now.iter().copied().filter(|item| *item != to).collect()
                 } else {
                     std::iter::once(to).filter(enabled).collect()
+                }
+            }
+            Change::Range(keep) => {
+                // With no anchor yet the first selected item is it, else the
+                // first of all (windows.md E117; GTK's is not read).
+                let anchor =
+                    *(self.at).get_or_insert_with(|| now.first().copied().unwrap_or_default());
+                self.kept.clear();
+                let rest = now.iter().copied().filter(|_| keep);
+                (anchor.min(to)..=anchor.max(to))
+                    .chain(rest)
+                    .filter(enabled)
+                    .collect()
+            }
+            Change::Nothing => {
+                self.kept.clear();
+                BTreeSet::new()
+            }
+            Change::AllOrNone => {
+                self.kept.clear();
+                let all: BTreeSet<usize> = (0..count).filter(enabled).collect();
+                if all.is_subset(now) {
+                    BTreeSet::new()
+                } else {
+                    all
                 }
             }
         }
@@ -408,9 +450,9 @@ pub(crate) fn press_change(
 /// K1261: a middle press on row 3 of rows 3 and 5, or 3 to 5,
 /// alike). Not measured: a release elsewhere, or after a key during the
 /// hold, which changes nothing here, nor does a finger lost, a cancelled
-/// touch; the items changing during the hold,
-/// the release then taken on the item's number. Never where `single`, the
-/// view selecting one item at most.
+/// touch; the items changing during the hold, the press then following its
+/// item by the key the application gave it. Never where `single`, the view
+/// selecting one item at most.
 pub(crate) fn leaves_to_release(
     event: &Event,
     modifiers: keyboard::Modifiers,
@@ -431,6 +473,21 @@ pub(crate) fn leaves_to_release(
 /// Qt does on such a layout is not measured (K1271: no Russian key map
 /// could be set; a Cyrillic key with no Latin symbol selects nothing).
 pub(crate) fn is_select_all(event: &Event) -> bool {
+    is_a_with(event, keyboard::Modifiers::CTRL)
+}
+
+/// Whether `event` is Ctrl+Shift+A, which in GTK's views selects nothing
+/// (gnome-rows.md GN-89.6), the letter read as [`is_select_all`] reads it.
+pub(crate) fn is_select_none(event: &Event) -> bool {
+    is_a_with(
+        event,
+        keyboard::Modifiers::CTRL | keyboard::Modifiers::SHIFT,
+    )
+}
+
+/// Whether `event` is the press of the key A with `held`, and no other
+/// modifier.
+fn is_a_with(event: &Event, held: keyboard::Modifiers) -> bool {
     matches!(
         event,
         Event::Keyboard(keyboard::Event::KeyPressed {
@@ -441,7 +498,7 @@ pub(crate) fn is_select_all(event: &Event) -> bool {
         }) if key
             .to_latin(*physical_key)
             .is_some_and(|letter| letter.eq_ignore_ascii_case(&'a'))
-            && *modifiers == keyboard::Modifiers::CTRL
+            && *modifiers == held
     )
 }
 
@@ -473,6 +530,22 @@ mod tests {
             assert_eq!(now, want, "to {to}");
             at = to;
         }
+    }
+
+    /// E117: WinUI's range with no anchor yet runs from the first selected
+    /// row, the later ones from there too, and from the first row of all
+    /// where none is selected; from the current row, as Qt's runs, it would
+    /// be 6-7 and 7.
+    #[test]
+    fn winuis_range_without_an_anchor_runs_from_the_first_selected_row() {
+        let mut anchor = Anchor::default();
+        let now = anchor.apply(Change::Range(false), (Some(6), 7), &set(&[4, 9]), 40, &[]);
+        assert_eq!(now, set(&[4, 5, 6, 7]));
+        let now = anchor.apply(Change::Range(false), (Some(7), 2), &now, 40, &[]);
+        assert_eq!(now, set(&[2, 3, 4]));
+        let mut anchor = Anchor::default();
+        let now = anchor.apply(Change::Range(false), (Some(7), 2), &set(&[]), 40, &[]);
+        assert_eq!(now, set(&[0, 1, 2]));
     }
 
     /// K1173: after a Ctrl+click on row 8 (rows 5 and 8 selected) Shift

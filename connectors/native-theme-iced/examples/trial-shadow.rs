@@ -552,7 +552,7 @@ fn run_frames() -> Result<()> {
         .window
         .background
         .ok_or("kde-breeze states no light window background")?;
-    let ground = Color::from_rgba(window.r, window.g, window.b, window.a);
+    let ground = native_theme_iced::to_color(window);
     let (page_w, page_h) = (
         4.0 * 300.0 + 3.0 * 40.0 + 120.0,
         5.0 * 150.0 + 4.0 * 40.0 + 120.0,

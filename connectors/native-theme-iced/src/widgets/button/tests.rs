@@ -14,6 +14,16 @@ use crate::widgets::text_line::TextLines;
 use crate::widgets::text_line::tests::texts;
 use crate::widgets::tool_bar;
 
+mod circle;
+mod fill_alone;
+mod gtk;
+mod held;
+mod moves;
+mod pressed_toggle;
+mod titled;
+mod tool_focus;
+mod winui;
+
 const SIZE: Size = Size::new(320.0, 120.0);
 const ID: &str = "button";
 
@@ -296,9 +306,9 @@ fn each_kind_and_state_draws_the_style_functions_look() -> TestResult {
 /// Under a theme without a raster rule of its own (every bundled preset but
 /// kde-breeze) a button's fill and line are iced's one quad of its style,
 /// pixel for pixel as an iced container of that style, at scale 1 and at 1.5,
-/// on either renderer (`ICED_TEST_BACKEND`): macos-monterey dark's
-/// translucent line of half a pixel alike on all four sides, no darker dot in
-/// the round corners of windows-11's default button.
+/// on either renderer (`ICED_TEST_BACKEND`): a translucent line of half a
+/// pixel, laid on macos-monterey dark's without their shadows, alike on all four
+/// sides, no darker dot in the round corners of windows-11's default button.
 #[test]
 fn a_buttons_fill_and_line_are_iceds_one_quad() -> TestResult {
     let (mut wrong, mut seen) = (Vec::new(), Vec::new());
@@ -307,7 +317,15 @@ fn a_buttons_fill_and_line_are_iceds_one_quad() -> TestResult {
             continue;
         }
         for context in [ThemeContext::light(), ThemeContext::dark()] {
-            let r = native_theme::Theme::preset(preset).resolve(&context);
+            let mut theme = native_theme::Theme::preset(preset);
+            if (preset, context.scheme) == (Preset::MacosMonterey, native_theme::Scheme::Dark) {
+                let line = native_theme::Color::new(1.0, 1.0, 1.0, 0.25);
+                let body = PartPatch::new()
+                    .shadows(None)
+                    .stroke(native_theme::Stroke::uniform(0.5, line));
+                theme = theme.with_patch(ThemePatch::new().button(ButtonRule::new().body(body)));
+            }
+            let r = theme.resolve(&context);
             let ground = to_color(r.colors.window.background.ok_or("no window colour")?);
             let on_ground = |element: El<'static>| -> El<'static> {
                 iced_widget::container(element)
@@ -331,7 +349,8 @@ fn a_buttons_fill_and_line_are_iceds_one_quad() -> TestResult {
                     let style = (button.style)(&Theme::Light, status);
                     let shadowed = (button.look.state(false, status))
                         .is_some_and(|look| !look.shadows.is_empty());
-                    if shadowed || style.background.is_none() || style.border.width == 0.0 {
+                    let flat = matches!(style.background, Some(iced_core::Background::Color(_)));
+                    if shadowed || !flat || style.border.width == 0.0 {
                         continue;
                     }
                     let name = format!("{preset:?} {:?} {kind:?} {status:?}", context.scheme);
@@ -789,9 +808,123 @@ fn an_icon_only_tool_button_takes_the_stated_least_size() -> TestResult {
     Ok(())
 }
 
+/// The box a tool button of `r` showing its icon alone draws, its margin
+/// left out, and its icon's.
+fn pictured(r: &ResolvedTheme) -> Result<(Rectangle, Rectangle), Box<dyn std::error::Error>> {
+    let handle = svg::Handle::from_memory(SQUARE.as_bytes());
+    let tool: Ours = Button::icon_only(r, ButtonKind::Toolbar, Icon::in_text_color(handle))?;
+    let margin = tool.margin;
+    let window = Window::new(framed(tool), SIZE)?;
+    let mut leaf = Layout::new(&window.node)
+        .children()
+        .next()
+        .ok_or("no button")?;
+    while let Some(child) = leaf.children().next() {
+        leaf = child;
+    }
+    let drawn = bounds(&window).ok_or("no button")?.shrink(margin);
+    Ok((drawn, leaf.bounds()))
+}
+
+/// MAC-60.59: a tool button showing its icon alone is as wide as the theme
+/// states (`toolbar.image_button_width`), its icon in its middle:
+/// macos-monterey's 40, macos-golden-gate's 36, not the icon in the padding
+/// beside a title, 34 and 46. Under macos-tahoe and kde-breeze, which state
+/// none, it is the icon in its padding, 36 and 32.
+#[test]
+fn an_icon_only_tool_button_has_its_stated_width() -> TestResult {
+    for (preset, stated, width) in [
+        (Preset::MacosMonterey, Some(40.0), 40.0),
+        (Preset::MacosGoldenGate, Some(36.0), 36.0),
+        (Preset::MacosTahoe, None, 36.0),
+        (Preset::KdeBreeze, None, 32.0),
+    ] {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(preset).resolve(&context);
+            let what = format!("{preset:?} {:?}", r.context.scheme);
+            assert_eq!(r.toolbar.image_button_width, stated, "{what}");
+            let (drawn, icon) = pictured(&r)?;
+            // kde-breeze's pen is 1.001 wide.
+            assert!((drawn.width - width).abs() < 0.01, "{what}: {drawn:?}");
+            assert!(
+                (icon.center_x() - drawn.center_x()).abs() < 0.01,
+                "{what}: {icon:?} in {drawn:?}"
+            );
+            // An application's own iced button, laid by the same box.
+            let (padding, [floor, _]) = tool_button_icon_box(&r)?;
+            let own = floor.map_or(icon.width, |floor| floor.max(icon.width)) + padding.x();
+            assert!((own - width).abs() < 0.01, "{what}: {own}");
+        }
+    }
+    Ok(())
+}
+
+/// An icon that asks for more than `toolbar.image_button_width` widens its
+/// tool button to itself inside the button's line, no padding beside it: 60
+/// under macos-golden-gate, whose line of two colours iced's one border does
+/// not draw, and under kde-breeze's rules with that width, 60 in its 1.001
+/// px line. A width that is no length maps to no button.
+#[test]
+fn a_tool_button_is_as_wide_as_a_wide_icon_asks() -> TestResult {
+    let wide = |preset| {
+        native_theme::Theme::preset(preset)
+            .with_patch(
+                ThemePatch::new()
+                    .toolbar(ToolbarRule::new().button_icon(IconPatch::new().size(60.0))),
+            )
+            .resolve(&ThemeContext::light())
+    };
+    let mut r = wide(Preset::MacosGoldenGate);
+    let mut lined = wide(Preset::KdeBreeze);
+    lined.toolbar.image_button_width = Some(36.0);
+    for (r, line) in [(&r, 0.0), (&lined, 1.001)] {
+        let drawn_line = crate::mapping::line_width(&r.toolbar.button(WidgetState::NONE));
+        assert_eq!(drawn_line, line);
+        let (drawn, icon) = pictured(r)?;
+        assert_eq!(icon.width, 60.0);
+        let want = 60.0 + 2.0 * line;
+        assert!((drawn.width - want).abs() < 1e-3, "{drawn:?}, not {want}");
+    }
+    for width in [-1.0, f32::NAN, f32::INFINITY] {
+        r.toolbar.image_button_width = Some(width);
+        let home = tool_button_icon_box(&r).err().map(|unmapped| unmapped.0);
+        assert_eq!(home, Some("toolbar.image_button_width"), "{width}");
+        assert!(pictured(&r).is_err(), "{width}");
+    }
+    Ok(())
+}
+
+/// The width of an icon alone is no labelled tool button's: one of
+/// macos-golden-gate with a text, or a text and an icon, is as wide as
+/// under the same theme stating none, its 12 beside the content.
+#[test]
+fn a_labelled_tool_button_keeps_its_padding() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::MacosGoldenGate).resolve(&ThemeContext::light());
+    let mut none = r.clone();
+    none.toolbar.image_button_width = None;
+    for icon in [false, true] {
+        let size = |r: &ResolvedTheme| -> Result<(Padding, Size), Box<dyn std::error::Error>> {
+            let button = labelled(r, ButtonKind::Toolbar, true)?;
+            let button = if icon {
+                let handle = svg::Handle::from_memory(SQUARE.as_bytes());
+                button.icon(Icon::in_text_color(handle))
+            } else {
+                button
+            };
+            let padding = button.padding;
+            let window = Window::new(framed(button), SIZE)?;
+            Ok((padding, bounds(&window).ok_or("no button")?.size()))
+        };
+        let (padding, stated) = size(&r)?;
+        assert_eq!([padding.left, padding.right], [12.0; 2], "icon: {icon}");
+        assert_eq!((padding, stated), size(&none)?, "icon: {icon}");
+    }
+    Ok(())
+}
+
 /// A tool button takes the push button's padding and corners,
 /// `button.body(NONE)`'s, on each side `toolbar.button(NONE)` states none
-/// (windows-11, the macOS presets, material-3): material-3's 24 px icon in
+/// (material-3 among the presets): material-3's 24 px icon in
 /// 24 a side is 72 wide, and [`crate::styles::toolbar_button`] rounds it as
 /// the push button.
 #[test]
@@ -830,9 +963,7 @@ fn a_tool_button_without_a_padding_takes_the_push_buttons() -> TestResult {
             }
         }
     }
-    for preset in [Preset::Windows11, Preset::MacosTahoe, Preset::Material3] {
-        assert!(unstated.contains(&preset), "{preset:?} states a padding");
-    }
+    assert!(unstated.contains(&Preset::Material3), "{unstated:?}");
     let r = native_theme::Theme::preset(Preset::Material3).resolve(&ThemeContext::light());
     let handle = svg::Handle::from_memory(SQUARE.as_bytes());
     let tool: Ours = Button::icon_only(&r, ButtonKind::Toolbar, Icon::in_text_color(handle))?;
@@ -1050,7 +1181,7 @@ fn tab_reaches_buttons_in_order_passing_a_tool_button_over() -> TestResult {
     let r = kde();
     assert_eq!(
         r.toolbar.button_focus,
-        Some(native_theme::ButtonFocus::Never)
+        Some(native_theme::ToolbarButtonFocus::Never)
     );
     let button = |kind, id: &'static str, enabled: bool| -> Mapped<El<'static>> {
         Ok(Button::new(&r, kind, iced_widget::text(id))?
@@ -1128,7 +1259,7 @@ fn space_and_enter_press_once_for_each_press() -> TestResult {
     Ok(())
 }
 
-/// Where the theme states no `button.interaction` (adwaita), a button
+/// Where the theme states no `button.interaction`, a button
 /// answers as iced's own `button` (iced_widget 0.14.2 `src/button.rs`,
 /// `update`): a left press and its release over it click it once, the
 /// press giving no focus; it is no Tab stop, takes no focus and no Space,
@@ -1136,8 +1267,8 @@ fn space_and_enter_press_once_for_each_press() -> TestResult {
 /// at a left press alone and takes no key.
 #[test]
 fn without_an_interaction_a_button_is_iceds_own() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(r.button.interaction, None);
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.button.interaction = None;
     let none = mouse::Cursor::Unavailable;
     let press = |button| Event::Mouse(mouse::Event::ButtonPressed(button));
     let release = |button| Event::Mouse(mouse::Event::ButtonReleased(button));
@@ -1694,6 +1825,35 @@ fn the_expander_header_toggles_at_the_press_without_the_focus() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states no Qt button the header toggles once, at the
+/// press, and is filled in `expander.header(PRESSED)` until the release,
+/// then hovered again: adwaita's, which stayed hovered while it was held.
+#[test]
+fn a_held_expander_header_is_drawn_pressed() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let mut window = Window::new(framed(expander(&r)?), SIZE)?;
+    let b = bounds(&window).ok_or("no header")?;
+    // Between the title and the header's far end.
+    let at = b.center();
+    let on = mouse::Cursor::Available(at);
+    let left = mouse::Button::Left;
+    let (hover, pressed) = (WidgetState::HOVER, WidgetState::PRESSED);
+    for (event, published, state) in [
+        (mouse::Event::CursorMoved { position: at }, 0, hover),
+        (mouse::Event::ButtonPressed(left), 1, pressed),
+        (mouse::Event::ButtonReleased(left), 0, hover),
+    ] {
+        let handled = window.event(Event::Mouse(event), on);
+        assert_eq!(handled.published, published, "{event:?}");
+        let _ = window.frame(Instant::now(), on);
+        let shot = window.shot_under(1.0, on);
+        let fill = crate::mapping::fill(&r.expander.header(state), "expander.header.fill")?;
+        let got = window.pixel(&shot, 1.0, at.x as u32, at.y as u32);
+        assert!(near(got, over(Color::WHITE, fill)), "{event:?}: {got:?}");
+    }
+    Ok(())
+}
+
 /// The expander's header toggles at a press of any button (kde-more.md
 /// K928).
 #[test]
@@ -1775,6 +1935,54 @@ fn a_disabled_button_holds_no_focus() -> TestResult {
     let _ = window.redraw_at(Instant::now());
     let state = state_of::<State>(&window.tree).ok_or("no state")?;
     assert!(!state.focus.field);
+    Ok(())
+}
+
+/// A button disabled while it holds the focus loses it in the next frame,
+/// and its ring of 200 ms leaves from that frame on, each next one asked for.
+/// Taken in before the focus is dropped, the ring would be gone in that frame
+/// with no other asked for, and come back whole in a later one.
+#[test]
+fn a_ring_only_fades_on_a_button_that_is_disabled() -> TestResult {
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.button.interaction = Some(native_theme::ButtonInteraction::QAbstractButton);
+    r.focus_ring.transition = Some(native_theme::Transition {
+        duration_ms: 200,
+        delay_ms: 0,
+        timing: native_theme::Timing::Linear,
+    });
+    r.focus_ring.exit_transition = r.focus_ring.transition;
+    let rings = button_look(&r, ButtonKind::Plain)?.rings;
+    let whole = rings.1.ok_or("no ring")?.color.a;
+    let alpha = |window: &Window<'_>| {
+        let focus = state_of::<State>(&window.tree)?.focus;
+        Some(focus.shown(rings.0, rings.1)?.color.a)
+    };
+    let mut window = Window::new(framed(labelled(&r, ButtonKind::Plain, true)?), SIZE)?;
+    let _ = window.event(
+        key_press(key::Named::Tab, false),
+        mouse::Cursor::Unavailable,
+    );
+    window.focus(ID);
+    let start = Instant::now() + Duration::from_secs(1);
+    let _ = window.redraw_at(start);
+    assert_eq!(alpha(&window), Some(whole));
+
+    window.rebuild(framed(labelled(&r, ButtonKind::Plain, false)?));
+    for (ms, part) in [(1000, 1.0), (1100, 0.5)] {
+        let asked = window.redraw_at(start + Duration::from_millis(ms)).asked;
+        let got = alpha(&window).ok_or(format!("no ring at {ms}"))?;
+        assert!((got - whole * part).abs() < 1e-3, "{got} at {ms}");
+        assert_eq!(
+            asked,
+            iced_core::window::RedrawRequest::NextFrame,
+            "at {ms}"
+        );
+    }
+    for ms in [1200, 5000] {
+        let _ = window.redraw_at(start + Duration::from_millis(ms));
+        assert_eq!(alpha(&window), None, "at {ms}");
+    }
     Ok(())
 }
 

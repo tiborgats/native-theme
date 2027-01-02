@@ -4,6 +4,9 @@ use native_theme_test_fixtures::shadow as reference;
 
 use super::*;
 
+mod platforms;
+pub(crate) use platforms::platform_cases;
+
 /// Review 39 S4: kde-breeze's scroll bar thumb under Breeze's frame pen,
 /// 8 wide with corners of 4.5005 and the pen's path 0.5005 in (probe FP:
 /// the pen 1.001), is laid with each corner cut on its own axis, as
@@ -18,6 +21,7 @@ fn a_thumbs_corners_are_cut_on_each_axis() {
         right: 17.4995,
         bottom: 49.4995,
         radii: [4.0; 4],
+        continuous: false,
     };
     let pen = 1.001;
     let qt = Qt::Pen {
@@ -308,6 +312,7 @@ pub(crate) fn physical(
         right: (x + width) * scale,
         bottom: (y + height) * scale,
         radii: [r; 4],
+        continuous: false,
     };
     let layers = case
         .layers
@@ -522,7 +527,7 @@ fn layout_equals_direct_grid() {
             let (part, layers) = physical(case, (margin(case), margin(case)), (1.0, 1.0), scale);
             let floors = [part.left, part.top].map(f64::floor);
             let phases = [part.left - floors[0], part.top - floors[1], 0.0, 0.0];
-            let least = cut_lines(phases, part.radii, &layers)
+            let least = cut_lines(phases, part.radii, false, &layers)
                 .map(|[cl, ct, cr, cb]| (cl - cr, ct - cb))
                 .unwrap_or_else(|| panic!("{}: no cut lines", case.name));
             for extra in -2..=2 {
@@ -541,7 +546,7 @@ fn layout_equals_direct_grid() {
                         top: top - ft,
                         right: right - fl,
                         bottom: bottom - ft,
-                        radii: part.radii,
+                        ..part
                     };
                     let grid = Grid::of(&own, &layers, Over::default());
                     assert!(grid.is_some(), "{}: too large", case.name);
@@ -684,6 +689,7 @@ fn boxes_at_whole_places_share_their_entries() {
                 right: painted(x + 100, scale),
                 bottom: painted(70, scale),
                 radii: [case.radius * s; 4],
+                continuous: false,
             };
             let layers: Vec<Layer> = case
                 .layers
@@ -727,6 +733,7 @@ fn a_canvas_at_the_bound_holds_at_most_the_bound() {
             right: 40.0,
             bottom: 30.0,
             radii: [radius; 4],
+            continuous: false,
         };
         let layer = |blur: f64| [black(0.0, 4.0, blur, 0.0, 0.3)];
         let (mut fitting, mut over) = (0.0_f64, 4000.0_f64);
@@ -772,6 +779,7 @@ fn fits_counts_the_stated_radii() {
         right: 70.0,
         bottom: 70.0,
         radii: [25.0; 4],
+        continuous: false,
     };
     assert_eq!(draw(&part, &layers, Over::default(), |_| {}), Err(TooLarge));
 }
@@ -787,6 +795,7 @@ fn a_shadow_past_the_bound_is_not_drawn() {
         right: 310.0,
         bottom: 210.0,
         radii: [5.0; 4],
+        continuous: false,
     };
     for layer in [
         black(0.0, 4.0, 2000.0, 0.0, 0.3),
@@ -967,6 +976,7 @@ fn own_cells_equal_each_pixel_laid_alone() {
         right,
         bottom,
         radii: [0.0; 4],
+        continuous: false,
     };
     let (fill, line) = ([0.94, 0.94, 0.95, 1.0], [0.4, 0.5, 0.6, 0.7]);
     let mut cases: Vec<Vec<Pass>> = Vec::new();

@@ -156,6 +156,15 @@ impl TextLook {
         renderer: &Renderer,
         content: &str,
     ) -> f32 {
+        self.paragraph(renderer, content).min_width()
+    }
+
+    /// `content` on one line, laid out in this look.
+    pub(crate) fn paragraph<Renderer: text::Renderer<Font = iced_core::Font>>(
+        &self,
+        renderer: &Renderer,
+        content: &str,
+    ) -> Renderer::Paragraph {
         let size = self.size(renderer);
         Renderer::Paragraph::with_text(line_text(
             content,
@@ -163,7 +172,6 @@ impl TextLook {
             self.line(size),
             self.font(renderer),
         ))
-        .min_width()
     }
 
     /// The middle [`Self::draw`] centres the label on so that it stands

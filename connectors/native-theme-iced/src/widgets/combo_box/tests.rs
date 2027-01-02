@@ -9,8 +9,15 @@ use crate::widgets::drop_down::tests::{
     not_static_noto_sans, press, px, send, shot,
 };
 use crate::widgets::text_field::tests::{
-    TestResult, Timed, Window, assert_between, assert_focus_fades_from_the_hovered_line, kde, lined,
+    TestResult, Timed, Window, assert_between, assert_focus_fades_from_the_hovered_line, kde,
+    lined, reddened,
 };
+
+mod corners;
+mod join;
+mod place;
+mod rule;
+mod winui;
 
 const ID: &str = "combo-box";
 
@@ -62,7 +69,7 @@ fn the_fields_placeholder_is_the_combo_boxs() -> TestResult {
     let want = crate::to_color(native_theme::Color::from_srgb8(0x70, 0x7d, 0x8a, 0xff));
     assert_eq!(field.placeholder_ink(), want);
     let mut unstated = r.clone();
-    unstated.combo_box = native_theme::Theme::preset(Preset::Adwaita)
+    unstated.combo_box = native_theme::Theme::preset(Preset::Material3)
         .resolve(&ThemeContext::light())
         .combo_box;
     let own = TextField::<(), iced::Renderer>::new(&unstated, "", "")?.placeholder_ink();
@@ -103,17 +110,25 @@ fn an_edit_height_of_the_line_and_the_padding_holds_it() -> TestResult {
 
 /// `combo_box.field`'s margin is a drop-down's alone: an editable combo
 /// box, whose frame is its whole widget (K254), reads none of it and is
-/// built under a margin a drop-down reports.
+/// built under a margin a drop-down reports; where its list stands as a
+/// drop-down's (`combo_box.edit_list_as_plain`, K909) it reads the margin
+/// for the list and reports it too.
 #[test]
 fn an_editable_combo_box_reads_no_field_margin() -> TestResult {
     use native_theme::{Edges, PartPatch};
     let patch = ThemePatch::new()
         .combo_box(ComboBoxRule::new().field(PartPatch::new().margin(Edges::all(-1.0))));
-    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+    let mut r = native_theme::Theme::preset(Preset::KdeBreeze)
         .with_patch(patch)
         .resolve(&ThemeContext::light());
     let options = fruit();
     let (typed, picked) = (Picked::default(), Picked::default());
+    assert_eq!(r.combo_box.edit_list_as_plain, Some(true));
+    assert_eq!(
+        combo_box(&r, &options, "", &typed, &picked).err(),
+        Some(crate::Unmapped("combo_box.field(NONE).margin.top"))
+    );
+    r.combo_box.edit_list_as_plain = None;
     assert!(combo_box(&r, &options, "", &typed, &picked).is_ok());
     assert_eq!(drop_down_look(&r)?.margin, Padding::ZERO);
     let drop_down = super::super::DropDown::<'_, String, (), iced::Renderer>::new(
@@ -165,7 +180,9 @@ fn an_editable_box_is_ringed_by_its_edit_focus() -> TestResult {
 
 /// Under every preset, light and dark, a box holding the focus is drawn with
 /// its ring at the ring's place, after Tab and after a press, there but for
-/// a ring for keyboard focus only; without the focus it has none.
+/// a ring for keyboard focus only; without the focus it has none. adwaita's
+/// box rings its parts itself (`rule::adwaita_rings_the_part_with_the_focus`)
+/// and has none round the whole.
 #[test]
 fn a_focused_box_is_drawn_with_its_ring() -> TestResult {
     let options = fruit();
@@ -320,7 +337,7 @@ impl<'a> Run<'a> {
 /// press outside is drawn as after an operation, which asks it for its
 /// focus; where the theme states no `combo_box.interaction` a row taken
 /// gives the focus up, in the list's own events, which the box's ring does
-/// not see.
+/// not see. GTK's list opens by the arrow alone.
 #[test]
 fn the_ring_goes_with_the_focus_a_taken_row_gives_up() -> TestResult {
     let options = fruit();
@@ -328,8 +345,11 @@ fn the_ring_goes_with_the_focus_a_taken_row_gives_up() -> TestResult {
     let mut given_up = 0;
     for preset in Preset::ALL {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
-            let r = native_theme::Theme::preset(*preset).resolve(&ctx);
-            let own_rule = r.combo_box.interaction.is_none();
+            let mut r = native_theme::Theme::preset(*preset).resolve(&ctx);
+            // Two pictures of one caret, whatever the time between them.
+            r.caret.blink_off_ms = Some(0);
+            let rule = r.combo_box.interaction;
+            let own_rule = rule.is_none();
             for by_key in [false, true] {
                 for way in ["a row", "Enter", "Escape", "outside"] {
                     let what = format!("{preset:?} {ctx:?}, by a key {by_key}: {way}");
@@ -342,11 +362,18 @@ fn the_ring_goes_with_the_focus_a_taken_row_gives_up() -> TestResult {
                     } else {
                         run.click(field.center());
                     }
-                    if !own_rule {
+                    // F4 opens no list of AppKit's.
+                    if rule == Some(native_theme::ComboBoxInteraction::NsPopUpButton) {
+                        run.key(key::Named::ArrowDown);
+                    } else if rule == Some(native_theme::ComboBoxInteraction::GtkDropDown) {
+                        let look = drop_down_look(&r)?;
+                        let size = look.text_size.ok_or("no text size")?;
+                        run.click(look.edit_column_in(field, size).center());
+                    } else if !own_rule {
                         run.key(key::Named::F4);
                     }
                     let _ = run.shot();
-                    let row = run.found("Banana").ok_or("no open list")?;
+                    let row = (run.found("Banana")).ok_or_else(|| format!("{what}: no list"))?;
                     let before = picked.borrow().len();
                     match way {
                         "a row" => run.click(row.center()),
@@ -421,7 +448,7 @@ fn typing_opens_the_list_and_enter_takes_its_row() -> TestResult {
     Ok(())
 }
 
-/// Under no `combo_box.interaction` (adwaita) the open list moves as iced's
+/// Under no `combo_box.interaction` the open list moves as iced's
 /// own `ComboBox` moves its list's hovered option (iced_widget 0.14.2
 /// `src/combo_box.rs`, `update`): Down from no row to the first, Up on the
 /// first to the last and Down on the last to the first, a held key's
@@ -430,8 +457,8 @@ fn typing_opens_the_list_and_enter_takes_its_row() -> TestResult {
 #[test]
 fn with_no_interaction_stated_the_open_list_moves_as_iceds_combo_box() -> TestResult {
     use crate::widgets::drop_down::tests::held_key;
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(r.combo_box.interaction, None);
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.combo_box.interaction = None;
     let all = fruit();
     let (typed, picked) = (Picked::default(), Picked::default());
     let ours = combo_box(&r, &all, "", &typed, &picked)?;
@@ -485,7 +512,7 @@ fn with_no_interaction_stated_the_open_list_moves_as_iceds_combo_box() -> TestRe
     Ok(())
 }
 
-/// Under no `combo_box.interaction` (adwaita) the list opens as iced's own
+/// Under no `combo_box.interaction` (material-3) the list opens as iced's own
 /// `ComboBox`'s does, when the field takes the focus, and Escape takes the
 /// field's focus and closes it; kde-breeze's (`QComboBox`) opens on typing
 /// or the column, not on the focus.
@@ -496,7 +523,7 @@ fn the_list_opens_on_the_focus_where_no_interaction_is_stated() -> TestResult {
     });
     for (r, opens) in [
         (
-            native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light()),
+            native_theme::Theme::preset(Preset::Material3).resolve(&ThemeContext::light()),
             true,
         ),
         (kde(), false),
@@ -517,7 +544,7 @@ fn the_list_opens_on_the_focus_where_no_interaction_is_stated() -> TestResult {
     Ok(())
 }
 
-/// Under no `combo_box.interaction` (adwaita) the list shows while the
+/// Under no `combo_box.interaction` (material-3) the list shows while the
 /// field holds the focus, as iced's own `ComboBox`'s does: a press on the
 /// field's text, one on the arrow's column and the window's loss of the
 /// focus and its return leave the field focused and the list open; a press
@@ -528,11 +555,11 @@ fn without_an_interaction_the_list_shows_while_the_field_holds_the_focus() -> Te
     let window_event = |event: window::Event, window: &mut Window<'_>| {
         let _ = send(window, Event::Window(event), mouse::Cursor::Unavailable);
     };
-    let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let material = native_theme::Theme::preset(Preset::Material3).resolve(&ThemeContext::light());
     let all = fruit();
     let (typed, picked) = (Picked::default(), Picked::default());
-    let ours = combo_box(&adwaita, &all, "", &typed, &picked)?;
-    let look = drop_down_look(&adwaita)?;
+    let ours = combo_box(&material, &all, "", &typed, &picked)?;
+    let look = drop_down_look(&material)?;
     let mut window = Window::new(framed(ours, None), SIZE)?;
     let at = field(&window).ok_or("no field")?;
     window.focus(ID);
@@ -569,12 +596,15 @@ fn without_an_interaction_the_list_shows_while_the_field_holds_the_focus() -> Te
         Some(1),
         "the window's focus back: the row kept"
     );
-    window.rebuild(framed(combo_box(&adwaita, &[], "", &typed, &picked)?, None));
+    window.rebuild(framed(
+        combo_box(&material, &[], "", &typed, &picked)?,
+        None,
+    ));
     assert!(list(&mut window).is_none(), "no options: no list shown");
     window_event(window::Event::Focused, &mut window);
     assert!(!is_open(&window), "no options: the list closed");
     window.rebuild(framed(
-        combo_box(&adwaita, &all, "", &typed, &picked)?,
+        combo_box(&material, &all, "", &typed, &picked)?,
         None,
     ));
     window_event(window::Event::Focused, &mut window);
@@ -813,10 +843,14 @@ fn the_arrow_takes_kde_breezes_measured_colours() -> TestResult {
     ] {
         let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ctx);
         let look = drop_down_look(&r)?;
-        let [at_rest, on_column, off] = look.edit_arrow;
-        assert_eq!(at_rest.color, Some(hex(rest)), "at rest");
-        assert_eq!(on_column.color, Some(hex(hover)), "on the column");
-        assert_eq!(off.color, Some(hex(disabled)), "disabled");
+        let color = |state| look.edit_arrow.at(state).color;
+        assert_eq!(color(WidgetState::NONE), Some(hex(rest)), "at rest");
+        assert_eq!(color(WidgetState::HOVER), Some(hex(hover)), "on the column");
+        assert_eq!(
+            color(WidgetState::DISABLED),
+            Some(hex(disabled)),
+            "disabled"
+        );
     }
     let r = kde();
     let all = fruit();
@@ -996,6 +1030,98 @@ fn the_arrow_fades_with_the_pointer_on_its_column() -> TestResult {
     let _ = t.at(370, over);
     assert_between(arrow(t.at(390, over)), blue, red, 0.5, "turned round");
     assert_eq!(arrow(t.at(440, over)), blue);
+    assert!(!t.redraw);
+    Ok(())
+}
+
+/// The editable box's arrow has `combo_box.edit_chevron`'s colour of a press
+/// on its column while the box has the focus by Tab, held as long as the
+/// button is, and not its colour where no key gave the focus. Without the
+/// state asked it would keep the hovered arrow's.
+#[test]
+fn the_arrow_is_drawn_pressed_with_the_focus() -> TestResult {
+    let green = native_theme::Color::rgb(0.0, 1.0, 0.0);
+    let pressed = ComboBoxRule::new()
+        .states(WidgetState::PRESSED | WidgetState::FOCUS_VISIBLE)
+        .edit_chevron(IconPatch::new().color(green));
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(ThemePatch::new().combo_box(pressed))
+        .resolve(&ThemeContext::light());
+    let look = drop_down_look(&r)?;
+    let column_width = look.column.ok_or("no arrow column")?;
+    let all = fruit();
+    for by_key in [true, false] {
+        let ours = combo_box(&r, &all, "", &Picked::default(), &Picked::default())?;
+        let mut window = Window::new(framed(ours, None), SIZE)?;
+        let at = field(&window).ok_or("no field")?;
+        let column = Rectangle {
+            x: at.x + at.width - look.padding.right - column_width,
+            y: at.y,
+            width: column_width,
+            height: at.height,
+        };
+        let position = column.center();
+        let on = mouse::Cursor::Available(position);
+        let is_green = |window: &mut Window<'_>| {
+            let now = Instant::now();
+            for at in [now, now + Duration::from_secs(1)] {
+                let _ = window.frame(at, on);
+            }
+            let shot = window.shot_under(1.0, on);
+            let green = crate::to_color(green);
+            near(nearest(&shot, column, green), green, 60.0)
+        };
+        if by_key {
+            let _ = named(&mut window, key::Named::Tab);
+            window.operate_chained(widget::operation::focusable::focus_next::<()>());
+            assert!(window.holds_focus(), "precondition");
+        }
+        let moved = Event::Mouse(mouse::Event::CursorMoved { position });
+        let _ = send(&mut window, moved, on);
+        assert!(!is_green(&mut window), "hovered, by a key {by_key}");
+        let down = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+        let _ = send(&mut window, down, on);
+        assert_eq!(is_green(&mut window), by_key, "pressed, by a key {by_key}");
+        let up = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+        let _ = send(&mut window, up, on);
+        assert!(!is_green(&mut window), "let go, by a key {by_key}");
+    }
+    Ok(())
+}
+
+/// The box behind adwaita's arrow goes along the transition
+/// `combo_box.edit_arrow_button` states from white to red as the pointer comes
+/// to the arrow, and back from where it stands. Without the code it is red
+/// at the first frame.
+#[test]
+fn the_arrows_box_goes_along_its_transition() -> TestResult {
+    let r = reddened(
+        Preset::Adwaita,
+        WidgetState::HOVER,
+        |patch, states, part| {
+            patch.combo_box(ComboBoxRule::new().states(states).edit_arrow_button(part))
+        },
+    );
+    let all = fruit();
+    let ours = combo_box(&r, &all, "", &Picked::default(), &Picked::default())?;
+    let mut t = Timed::new(ours.into(), SIZE)?;
+    let at = t.window.node.bounds();
+    let point = ((at.x + at.width - 30.0) as u32, at.center_y() as u32);
+    let over = mouse::Cursor::Available(Point::new(at.x + at.width - 18.0, at.center_y()));
+    let none = mouse::Cursor::Unavailable;
+    let (white, red) = ([255; 3], [255, 0, 0]);
+    for (ms, cursor, share) in [
+        (0, none, 0.0),
+        (1000, over, 0.0),
+        (1050, over, 0.5),
+        (1200, over, 1.0),
+        (2000, none, 1.0),
+        (2050, none, 0.5),
+        (2200, none, 0.0),
+    ] {
+        let shown = t.at(ms, cursor).px(point);
+        assert_between(shown, white, red, share, &format!("{ms}"));
+    }
     assert!(!t.redraw);
     Ok(())
 }

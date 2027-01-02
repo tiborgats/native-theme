@@ -8,7 +8,10 @@ use iced_core::{Length, Padding, image, svg, text};
 use native_theme::{Direction, PartStated, ResolvedTheme, WidgetState};
 
 use super::mark::MarkPaint;
-use super::row::{Dim, Fitted, RowLook, part_opacity, pointed};
+use super::part_rings::{RowRing, view_rings};
+use super::row::{Dim, Fitted, RowLook, RowMoves, part_opacity, pointed, selection_bar};
+use super::rows::layers::{LayerMoves, focus_place_of, frame_states, place_of, view_states};
+use super::rows::rule::Rule;
 use super::rows::{
     FOCUS, FOCUS_STATES, FrameLook, Keys, ListRow, RowPaint, RowsLook, RowsView, STATES, VIEW,
     focus_frame, focus_homes,
@@ -16,7 +19,7 @@ use super::rows::{
 use super::scroll::{DISABLED_VIEW, ScrollLook, asked, scroll_look, scroll_looks};
 use super::selection::Selection;
 use crate::paint::Look;
-use crate::{Mapped, RingHomes, Unmapped, part_ring_look};
+use crate::{Mapped, RingHomes, Unmapped};
 
 /// A row's padding on a side `list.row(NONE)` leaves unstated: iced has no
 /// list, and this is what `iced_aw` gives the rows of its `SelectionList`
@@ -137,7 +140,12 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
     let l = &r.list;
     let always = asked(enabled);
     let off = WidgetState::DISABLED;
-    let at = |flags: WidgetState| pointed(flags | always, l.interaction.is_some());
+    let qt = matches!(
+        l.interaction,
+        Some(native_theme::ListInteraction::QtItemView)
+    );
+    let rule = Rule::of_list(l.interaction);
+    let at = |flags: WidgetState| pointed(flags | always, qt);
     let (frame_homes, row_homes, highlight_homes) = if enabled {
         (
             FRAME_HOMES,
@@ -151,9 +159,12 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
             super::rows::row_homes!("list.highlight", "|DISABLED"),
         )
     };
-    let fades = "list.container(NONE).fades";
-    let container = |flags| l.container(pointed(flags, l.interaction.is_some()));
-    let frame = FrameLook::of(r, always, frame_homes, fades, container)?;
+    let motion = (
+        "list.container(NONE).transition",
+        "list.container(NONE).fades",
+    );
+    let container = |flags| l.container(pointed(flags, qt));
+    let frame = FrameLook::of(r, always, frame_homes, motion, container)?;
     let (inset, inner_radius) =
         frame_room(&l.container(WidgetState::NONE), "list.container(NONE)")?;
     let [radius, _, _, _] = frame.rest().radii();
@@ -171,6 +182,8 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
             let under_dim = part_opacity(r, always, flags, |state| l.row(state), row_home)?;
             let highlight = |state| l.highlight(state);
             let highlight_dim = part_opacity(r, always, flags, highlight, highlight_home)?;
+            let bar = |state| l.selection_indicator(pointed(state, l.interaction.is_some()));
+            let bar = selection_bar(r, always, flags, bar, "list.selection_indicator(..)")?;
             let flags = at(flags);
             let parts = |state| [l.container(state & off), l.row(state), highlight(state)];
             Ok(RowPaint {
@@ -180,7 +193,8 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
                     highlight_home,
                     Some(&l.item_label(flags)),
                 )?
-                .at_opacity(highlight_dim),
+                .at_opacity(highlight_dim)
+                .with_bar(bar),
                 dim: dim.on(r, flags, parts),
                 dim_in_enabled: dim.on_enabled(r, flags, parts),
                 icon: MarkPaint::of(&l.item_icon(flags)),
@@ -197,12 +211,45 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
         .zip(focus_homes)
         .map(|(flags, home)| focus_frame(&l.item_focus(at(flags)), home))
         .collect::<Mapped<Vec<_>>>()?;
+    let states = view_states(always, qt);
+    let painted = |state| -> Option<&RowPaint> { rows.get(place_of(state)?) };
+    let moves = LayerMoves {
+        under: RowMoves::of(
+            r,
+            ("list.row(NONE).transition", "list.row(NONE).fades"),
+            &states,
+            |state| l.row(state),
+            |state| painted(state)?.under.as_ref().map(Fitted::as_row),
+        ),
+        highlight: RowMoves::of(
+            r,
+            (
+                "list.highlight(NONE).transition",
+                "list.highlight(NONE).fades",
+            ),
+            &states,
+            |state| l.highlight(state),
+            |state| Some(painted(state)?.look.clone()),
+        ),
+        focus: RowMoves::of(
+            r,
+            (
+                "list.item_focus(NONE).transition",
+                "list.item_focus(NONE).fades",
+            ),
+            &frame_states(always, qt),
+            |state| l.item_focus(state),
+            |state| focus.get(focus_place_of(state)?)?.clone(),
+        ),
+    };
     let row = l.row(WidgetState::NONE);
-    let ring = |flags: WidgetState| part_ring_look(r, &l.container(flags), RingHomes::LIST, radius);
-    let qt = matches!(
-        l.interaction,
-        Some(native_theme::ListInteraction::QtItemView)
-    );
+    // The rows have a current one where the theme states the view's keys.
+    let row_ring = if qt || rule.is_some() {
+        let homes = (RingHomes::LIST_ROW, "list.row");
+        RowRing::of(r, |flags| l.row(flags), homes, Padding::ZERO)?
+    } else {
+        None
+    };
     let (double_click, double_distance) = super::rows::pairing(r, qt);
     Ok(RowsLook {
         frame,
@@ -210,6 +257,7 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
         inner_radius,
         rows,
         focus,
+        moves,
         content: crate::padding_with(&row, 0.0, Padding::new(AW_ROW_PADDING)),
         min_height: row.min_size[1],
         icon_x: l.icon_inset,
@@ -219,16 +267,22 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
         gap: 0.0,
         header: None,
         header_dim: Dim::default(),
-        ring: (
-            ring(WidgetState::FOCUSED)?,
-            ring(WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE)?,
-        ),
+        ring: view_rings(
+            r,
+            |flags| l.container(flags),
+            (RingHomes::LIST, radius),
+            row_ring.as_ref(),
+        )?,
+        row_ring,
         rtl: r.context.direction == Direction::Rtl,
         keys: Keys::List,
         qt,
+        rule,
+        press_focuses: l.takes_focus_at_press != Some(false),
+        selects_at_press: l.selects_at_press,
         double_click,
         double_distance,
-        reveal_wait: super::rows::reveal_wait(r, qt),
+        reveal_wait: super::rows::reveal_wait(r, qt || rule.is_some_and(Rule::waits)),
     })
 }
 
@@ -239,8 +293,12 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// focus in an active window and `HOVER` while the pointer is over it (a
 /// KDE list's line turns the accent colour with the focus, its hover colour
 /// under the pointer); its ring is `list.container(FOCUSED)`'s where the
-/// theme states one, else the theme's `focus_ring` (none on KDE, whose item
-/// views draw none). The rows lie inside the frame's line and
+/// theme states one (none on KDE, whose item views draw none). Where the
+/// theme states a focus for `list.row` and the list's keys
+/// (`list.interaction`), that ring goes round the current row, by its own
+/// offset, for a row a key reached where the ring is a key's alone. Where
+/// it states neither, the theme's `focus_ring` goes round the frame. The
+/// rows lie inside the frame's line and
 /// `list.container`'s padding, in the crate's scroll area
 /// ([`super::scroll()`]), whose bars are drawn as a view's without the focus
 /// while the list lacks it.
@@ -333,6 +391,39 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// (K274 (7), K275 (2); KDE's list does nothing there, a defect not
 /// copied).
 ///
+/// Those are the keys and presses of `list.interaction` `QtItemView`. Under
+/// `GtkListBox` (gnome-rows.md GN-29, GN-83.22, GN-89.1 to GN-89.9) the
+/// release of a click chooses its row, shows it whole and gives the focus,
+/// the press not, and none once the pointer has left the row pressed; Up,
+/// Down, Home, End and the page keys choose, with Shift too, and with
+/// Control, or both, move the current row alone; Space and Enter choose it, Enter's
+/// activation having no message, and Ctrl+Space turns its choice over; Tab
+/// and Shift+Tab choose the next row and the one before, and from the last
+/// and the first go on, as Ctrl+Tab does; into the list Tab goes to the
+/// chosen row, with none chosen to the first, which is then chosen, and
+/// Shift+Tab to the last. GTK gives a disabled row the choice, and forgets a
+/// press held longer than the double-click time: neither is copied. Under
+/// `NsTableView` (macos-rows.md F2I-3.1 to F2I-3.4, MAC-48.1) Up and Down
+/// choose, End shows the last row and keeps the choice, letters choose the
+/// first row whose text begins with them, and a part-shown row pressed is
+/// shown whole after `UiTimings::row_reveal_wait_ms` where the theme gives
+/// it. Under `WinUiListView` (windows.md E36 to E44) Up, Down, Home and End
+/// choose, at an end scroll what is left of the view and go on; the page
+/// keys go to the last or the first row wholly shown, from there on by a
+/// page; with Control each moves the current row alone; Space and Enter
+/// choose it, and Ctrl+Space turns its choice over; the release of a click
+/// chooses its row, or with Control clears the choice of the chosen one,
+/// shows it whole and gives the focus, the press not; the right button
+/// gives a row the focus alone; the focus, gone and come back, is on the
+/// chosen row, with none chosen on the one it left (E107); Shift with a key
+/// does nothing of its own (E109); Shift+F10 at its press and the Menu key
+/// at its release open the context menu round the list at the current row.
+/// Any other key goes on. Where `list.takes_focus_at_press` is `false` a
+/// press chooses and gives no focus. `list.selects_at_press` states by
+/// itself when a row is chosen: `true` at the press, `false` (macOS 27,
+/// macos-rows.md MAC-57.22) at the release on the same row, the row held
+/// drawn as at rest and the one chosen before as it was.
+///
 /// The list fills the width it is given; its height is `height()`, the
 /// rows' by default.
 pub struct List<'a, Message, Renderer> {
@@ -403,8 +494,8 @@ where
     /// each part it draws, the frame, the rows, their highlights, labels and
     /// icons and the scroll bars, with `DISABLED` too, its chosen row with
     /// `SELECTED` as ever, and what is under the pointer with `HOVER` only
-    /// where the theme states how it behaves (`list.interaction`, the
-    /// handles by `scrollbar.interaction`: kde-breeze); it
+    /// where the theme says it behaves as Qt's (`list.interaction`
+    /// `QtItemView`, the handles by `scrollbar.interaction`: kde-breeze); it
     /// chooses nothing, does not scroll and is no Tab stop, nor is a control
     /// in it, also where its current row is removed ([`ListRow::key`]; not
     /// measured).
@@ -484,8 +575,28 @@ where
     /// dropped and the others found again by their keys, where they differ
     /// from `rows` (K1262). Not measured: Shift+Space and Ctrl+Shift+Space,
     /// which do nothing; the anchor after the application changes the
-    /// selection, kept. Under `list.interaction` other than `QtItemView`
-    /// the keys are not the list's and every press selects its row alone.
+    /// selection, kept. Under `NsTableView` a press with Shift selects the
+    /// range from the row pressed before and one with Command (Control off
+    /// macOS) adds its row (macos-rows.md F2I-3.4), and a key selects its
+    /// row alone; under `GtkListBox` the list is a `GtkListView` that selects
+    /// several (gnome-rows.md GN-89.2 to GN-89.9): a press gives its row the
+    /// focus and its release, wherever it is, selects it alone, with Control
+    /// turns it over, with Shift selects the range from the anchor alone and
+    /// with both beside the rest; a moving key selects its row alone, with
+    /// Shift the range, with Control moves the current row alone; Space and
+    /// Ctrl+Space turn the current row over, with Shift they select it
+    /// beside the others, Ctrl+A selects every row and
+    /// Ctrl+Shift+A none, Tab and Shift+Tab move the current row alone, and
+    /// Enter goes on. Where Ctrl+Down left the current row unselected, GTK's
+    /// plain moving key selects that row and does not move, and with Shift
+    /// ranges to it (GN-89.2, GN-89.3): not copied, here it goes on to the
+    /// next. Under `WinUiListView`, as in WinUI's mode Extended
+    /// (windows.md E43), a click, a moving key and Space select their row
+    /// alone, Shift with a click, a moving key, Space or Enter the range from
+    /// the anchor alone, or with Control beside the rest, Control with a click or Space
+    /// turns a row over and Ctrl+A selects every row, or none where every
+    /// one is selected; where no `list.interaction` is stated the keys are not
+    /// the list's and every press selects its row alone.
     #[must_use]
     pub fn selection(
         mut self,
@@ -522,6 +633,7 @@ where
             on_deselect: list.on_deselect,
             many: list.many,
             width: Length::Fill,
+            share: None,
             height: list.height,
             id: list.id,
             scroll,

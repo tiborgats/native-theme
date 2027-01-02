@@ -5,7 +5,7 @@ use std::rc::Rc;
 use iced_core::keyboard::{Key, Modifiers, key::Named};
 use iced_core::widget::operation::text_input::select_all as select_all_of;
 use iced_core::widget::operation::{Focusable, TextInput as Text, focusable};
-use iced_core::{Padding, Point};
+use iced_core::{Color, Padding, Point};
 use native_theme::{
     FontSize, IconPatch, InputPatch, InputRule, OsFont, Preset, SystemOverrides, ThemeContext,
     ThemePatch, WidgetPatchMap,
@@ -18,6 +18,12 @@ use crate::widgets::text_field::tests::{
     El, Handled, TestResult, Window, assert_focus_fades_from_the_hovered_line, kde, lined,
 };
 use crate::widgets::window_scale;
+
+mod gtk;
+mod keys;
+mod row;
+mod step_button;
+mod winui;
 
 const ID: &str = "number";
 const SIZE: Size = Size::new(160.0, 60.0);
@@ -1212,7 +1218,7 @@ fn a_long_number_ends_at_the_column() -> TestResult {
 #[test]
 fn a_theme_without_a_column_has_chevrons() -> TestResult {
     let r = without(|r| {
-        r.input.step_column = None;
+        r.input.step_buttons = None;
         r.marks.arrow = None;
     });
     let mut app = App::new(&r, 5, 0..=100, |field| field.width(100.0))?;
@@ -1232,28 +1238,38 @@ fn a_theme_without_a_column_has_chevrons() -> TestResult {
 }
 
 /// Each preset gives a field that draws, and Up steps it where the preset
-/// states Qt's spin box (`input.interaction` `QLineEdit`, kde-breeze alone)
-/// and nothing elsewhere: a widget only the connector has binds no platform
-/// key there.
+/// states an `input.interaction` whose spin box was read to step by it (not
+/// `NsTextField`) and nothing elsewhere: a widget only the connector has
+/// binds no platform key there.
 #[test]
 fn every_preset_has_a_number_field() -> TestResult {
     for preset in Preset::ALL {
         let r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
-        let qt = r.input.interaction.is_some();
+        let steps = !matches!(
+            r.input.interaction,
+            None | Some(native_theme::InputInteraction::NsTextField)
+        );
         let mut app = App::new(&r, 5, 0..=100, |field| field)?;
         app.window.focus(ID);
         let _ = app.at(0, NONE)?;
         let _ = app.window.shot(1.0);
         let _ = app.key(Named::ArrowUp)?;
-        let want: &[i32] = if qt { &[6] } else { &[] };
+        let want: &[i32] = if steps { &[6] } else { &[] };
         assert_eq!(app.sent(), want, "{preset:?}");
     }
     Ok(())
 }
 
-/// adwaita, which states no `input.interaction`.
+/// adwaita with nothing stated of a number field's answers and of where its
+/// step buttons stand.
 fn adwaita() -> ResolvedTheme {
-    native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light())
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.input.interaction = None;
+    r.input.wheel_steps = None;
+    r.input.step_buttons = None;
+    r.timings.spin_repeat_delay_ms = None;
+    r.timings.spin_repeat_interval_ms = None;
+    r
 }
 
 /// A press on the up chevron of a field 100 wide whose theme states no
@@ -1275,7 +1291,6 @@ fn up_chevron(app: &mut App<i32>) -> TestResult {
 fn with_no_interaction_stated_an_edit_stands_where_from_str_reads_a_number_of_the_range()
 -> TestResult {
     let r = adwaita();
-    assert_eq!(r.input.interaction, None);
     for (typed, shown, sent) in [
         ("42", "42", vec![4, 42]),
         ("4x", "4", vec![4]),
@@ -1389,6 +1404,7 @@ fn with_no_interaction_stated_no_spin_box_rule_acts() -> TestResult {
 #[test]
 fn with_no_interaction_stated_an_arrow_steps_by_one_and_takes_no_focus() -> TestResult {
     let mut r = adwaita();
+    r.input.interaction = None;
     r.input.wheel_steps = Some(true);
     let mut app = App::new(&r, 0, 0..=100, |field| field.width(100.0))?;
     app.ctrl(true)?;
@@ -1430,11 +1446,11 @@ fn the_arrows_fade_each_by_itself() -> TestResult {
             .children
             .first()
             .and_then(state_of::<State<P>>);
-        let arrows = StepArrows::of(&app.r);
+        let arrows = StepArrows::of(&app.r).ok()?;
         state.and_then(|state| {
             let shown = state.shown?.get(index).copied()?;
             arrows
-                .paint(state.arrows.get(index)?, shown, Color::BLACK)
+                .paint(state.arrows.get(index)?, shown, false, Color::BLACK)
                 .color
         })
     };

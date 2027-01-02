@@ -17,22 +17,29 @@ use iced_core::{
 };
 use iced_widget::text_input::{self, Status, TextInput, Value, cursor};
 use native_theme::{
-    CaretDirectionMark, CaretTyping, ResolvedTheme, ShadowLayer, TextStated, TextStyle, WidgetState,
+    CaretDirectionMark, CaretTyping, Corners, PartStated, PartStyle, ResolvedTheme, ShadowLayer,
+    TextStated, TextStyle, WidgetState,
 };
 
 use super::baseline::FieldText;
-use super::blink::{Blink, Typed};
+use super::blink::{Blink, Typed, places_the_caret};
 use super::caret_flag::{caret_flag, draw_flag};
 use super::tab_moves::TabFocus;
+use super::text_area::on_device_columns;
 use crate::LineAlign;
-use crate::fade::{Fades, FlagRuns, MIXED, faded_look};
+use crate::fade::{PartFade, PartMoves};
 use crate::focus_ring::{FocusRing, RingLook};
+use crate::mapping::borders::corner_radii;
+use crate::mapping::ramp::Ramp;
 use crate::opacity::{Faded as _, ink};
+use crate::paint::form::Form;
 use crate::paint::{Look, paint_part};
-use crate::styles::faint_label;
-use crate::toolkit::styles::Faint;
+use crate::styles::disabled_hint;
+use crate::toolkit::styles::painted;
 use crate::widgets::button::line_align_of;
 use crate::{Mapped, RingHomes, Unmapped, part_ring_look, radius_of, text_color_of, to_color};
+
+pub(crate) mod keys;
 
 /// iced's own caret width, 1 logical pixel (iced_widget 0.14.2
 /// `src/text_input.rs`, `draw`; `src/text_editor.rs`, `draw`): the width a
@@ -58,7 +65,7 @@ pub(crate) struct TextLook {
     pub(crate) caret: Color,
     /// `caret.width`; iced's own 1 where unstated.
     pub(crate) caret_width: f32,
-    /// `caret.blink_on_ms`, `blink_off_ms`, `blink_timeout_ms`.
+    /// `caret.blink_on_ms`, `blink_off_ms`, `blink_timeout_ms`, `fade_ms`.
     pub(crate) blink: Blink,
     /// `caret.direction_mark`; iced's own caret, with no flag, where
     /// `None`.
@@ -137,44 +144,60 @@ pub(crate) fn state_mut<T: 'static>(tree: &mut Tree) -> Option<&mut T> {
 /// What iced paints of a field's box: its fill and its line.
 pub(crate) type FieldBox = (Background, Border);
 
-/// A field's fades, whose frame iced paints from a style closure: the
-/// closure answers the fill and the line the fades give in place of the
+/// How a field goes from one state's look to the next's, by its fades, else
+/// by its transition, whose frame iced paints from a style closure: the
+/// closure answers the fill and the line on their way in place of the
 /// style's own ([`Self::faded`]).
 pub(crate) struct FieldFades {
-    runs: Option<FlagRuns>,
+    moves: Option<PartMoves>,
     drawn: Rc<Cell<Option<FieldBox>>>,
 }
 
 impl FieldFades {
-    /// The fades of `part`, a field at rest, stated at `home`.
-    fn of(r: &ResolvedTheme, part: &native_theme::PartStyle, home: &'static str) -> Self {
+    /// The changes of a field, `part` its style by state, stated at `homes`.
+    fn of(
+        r: &ResolvedTheme,
+        homes: (&'static str, &'static str),
+        part: impl Fn(WidgetState) -> native_theme::PartStyle,
+    ) -> Self {
+        let states = [
+            field_state(true, false, false),
+            field_state(true, false, true),
+            field_state(true, true, false),
+            field_state(true, true, true),
+            field_state(false, false, false),
+        ];
         Self {
-            runs: FlagRuns::of(r, part.stated_fades(), home, MIXED),
+            moves: PartMoves::of(r, homes, states, part),
             drawn: Rc::new(Cell::new(None)),
         }
     }
 
     /// `input.field`'s.
     pub(crate) fn input(r: &ResolvedTheme) -> Self {
-        let field = r.input.field(WidgetState::NONE);
-        Self::of(r, &field, "input.field(NONE).fades")
+        let homes = ("input.field(NONE).transition", "input.field(NONE).fades");
+        Self::of(r, homes, |state| r.input.field(state))
     }
 
     /// `text_area.field`'s.
     pub(crate) fn text_area(r: &ResolvedTheme) -> Self {
-        let field = r.text_area.field(WidgetState::NONE);
-        Self::of(r, &field, "text_area.field(NONE).fades")
+        let homes = (
+            "text_area.field(NONE).transition",
+            "text_area.field(NONE).fades",
+        );
+        Self::of(r, homes, |state| r.text_area.field(state))
     }
 
     /// The look at `state` of a field whose look at any state `look`
-    /// gives, by its fades' progress in `fades`.
+    /// gives, as `way` shows it.
     pub(crate) fn look(
         &self,
-        fades: &Fades,
+        way: &PartFade,
         state: WidgetState,
         look: impl Fn(WidgetState) -> Look,
     ) -> Look {
-        faded_look(self.runs.as_ref(), fades, state, look)
+        way.look(self.moves.as_ref(), state, &look)
+            .unwrap_or_else(|| look(state))
     }
 
     /// What a style closure answers for its fill and its line in place of
@@ -192,39 +215,43 @@ impl FieldFades {
         }
     }
 
-    /// The frame at `now` of a field at `state`, its progress in `fades`,
-    /// asking for the next one while a fade runs.
+    /// The frame at `now` of a field at `state`, `way` taken on, asking for
+    /// the next one while it runs.
     pub(crate) fn frame<Message>(
         &self,
-        fades: &mut Fades,
+        way: &mut PartFade,
         state: WidgetState,
         now: Instant,
         shell: &mut Shell<'_, Message>,
     ) {
-        if let Some(runs) = &self.runs
-            && fades.frame(runs, state, now).1
-        {
+        if way.frame(self.moves.as_ref(), state, now) {
             shell.request_redraw();
         }
     }
 
     /// Gives the closure the fill and the line of a field at `state`,
-    /// `own` giving the style's at any state. A gradient fill, which no
-    /// style function of the crate gives, stays the state's own.
+    /// `own` giving the style's at any state.
     pub(crate) fn draw(
         &self,
-        fades: &Fades,
+        way: &PartFade,
         state: WidgetState,
         own: impl Fn(WidgetState) -> FieldBox,
     ) {
-        self.drawn.set(self.runs.as_ref().map(|runs| {
-            let look = faded_look(Some(runs), fades, state, |x| {
+        self.drawn.set(self.moves.as_ref().map(|_| {
+            let look = self.look(way, state, |x| {
                 let (fill, line) = own(x);
                 Look::of_style(Some(fill), line, Arc::from([]), crate::LineAlign::Inside)
             });
-            let fill = look.fill().map(Background::Color);
-            (fill.unwrap_or_else(|| own(state).0), look.border())
+            let fill = look.background().unwrap_or_else(|| own(state).0);
+            (fill, look.border())
         }));
+    }
+
+    /// Gives the closure a field with no fill and no line: the widget has
+    /// drawn them under iced's.
+    pub(crate) fn drawn_under(&self) {
+        let none = Background::Color(Color::TRANSPARENT);
+        self.drawn.set(Some((none, Border::default())));
     }
 }
 
@@ -272,6 +299,57 @@ pub(crate) fn field_status(state: WidgetState) -> Status {
 /// A style function of iced's field.
 type StyleFn<'a> = Rc<dyn Fn(&Theme, Status) -> text_input::Style + 'a>;
 
+/// What of a field's frame at one state no style of iced's holds.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct BoxLine {
+    /// Where the field's line lies.
+    align: LineAlign,
+    /// Its centre's inset where the part states it.
+    inset: Option<f32>,
+    /// The form of its line and corners.
+    form: Form,
+    /// Whether its fill is a gradient.
+    ramped: bool,
+    shadows: Arc<[ShadowLayer]>,
+}
+
+impl BoxLine {
+    /// That of `field`, the part at `home`.
+    fn of(field: &native_theme::PartStyle, home: &'static str) -> Mapped<Self> {
+        Ok(Self {
+            align: line_align_of(field, home)?,
+            inset: crate::paint::stroke_inset_of(field, home)?,
+            form: Form::of(field),
+            ramped: Ramp::of(&field.fill).is_some(),
+            shadows: crate::paint::shadows_of(field, home)?,
+        })
+    }
+
+    /// Whether iced's fill and border draw the whole frame, but for where a
+    /// fill ends under an opaque line.
+    fn is_iceds(&self) -> bool {
+        self.form.is_plain() && !self.ramped && self.shadows.is_empty()
+    }
+
+    /// This frame, a disabled field's, its line and its shadows at the
+    /// field's `opacity` where they are `rest`'s, the enabled one's.
+    fn dimmed(mut self, rest: &Self, opacity: Option<f32>) -> Self {
+        self.form = self.form.dimmed(&rest.form, opacity);
+        if let Some(opacity) = opacity.filter(|o| o.is_finite() && *o < 1.0)
+            && self.shadows == rest.shadows
+        {
+            self.shadows = (rest.shadows.iter())
+                .map(|layer| {
+                    let mut layer = *layer;
+                    layer.color.a *= opacity;
+                    layer
+                })
+                .collect();
+        }
+        self
+    }
+}
+
 /// The states iced paints a field at ([`field_status`]), each with where
 /// the theme states its line.
 const BOX_STATES: [(WidgetState, &str); 5] = [
@@ -285,84 +363,117 @@ const BOX_STATES: [(WidgetState, &str); 5] = [
     (WidgetState::DISABLED, "input.field(DISABLED).stroke"),
 ];
 
-/// Where `input.field`'s line lies at each of [`BOX_STATES`], which says
-/// where the field's fill ends under an opaque one: kde-breeze's at the
-/// pen's centre line (kde-more.md K215), and how far inside the edge that
-/// centre lies where the part states it (`PartStyle::stroke_inset`: probe
-/// FP's 0.5005).
+/// [`BOX_STATES`] of a multi-line field.
+const AREA_STATES: [(WidgetState, &str); 5] = [
+    (WidgetState::NONE, "text_area.field(NONE).stroke"),
+    (WidgetState::HOVER, "text_area.field(HOVER).stroke"),
+    (WidgetState::FOCUSED, "text_area.field(FOCUSED).stroke"),
+    (
+        WidgetState::FOCUSED.union(WidgetState::HOVER),
+        "text_area.field(FOCUSED | HOVER).stroke",
+    ),
+    (WidgetState::DISABLED, "text_area.field(DISABLED).stroke"),
+];
+
+/// `part` with `corners` in place of its own where given, which the theme
+/// states at the home beside them.
+pub(crate) fn with_corners(
+    mut part: PartStyle,
+    corners: Option<(Corners, &'static str)>,
+) -> PartStyle {
+    if let Some((corners, _)) = corners {
+        part.corners = corners;
+        part.stated |= PartStated::CORNERS;
+    }
+    part
+}
+
+/// What [`frame_lines`] gives of `text_area.field`, where iced's editor
+/// cannot draw the frame by itself at some state: a side of its own, the
+/// continuous corner or a shadow; else `None`.
+///
+/// # Errors
+///
+/// As [`frame_lines`].
+pub(crate) fn area_lines(r: &ResolvedTheme) -> Mapped<Option<[BoxLine; 5]>> {
+    let a = &r.text_area;
+    let lines = frame_lines(|state| a.field(state), a.disabled_opacity, AREA_STATES)?;
+    Ok((!lines.iter().all(BoxLine::is_iceds)).then_some(lines))
+}
+
+/// Where the line of a field whose part in a state is `field`'s lies at each
+/// of `states`, which says where the field's fill ends under an opaque one:
+/// kde-breeze's at the pen's centre line (kde-more.md K215), and how far
+/// inside the edge that centre lies where the part states it
+/// (`PartStyle::stroke_inset`: probe FP's 0.5005); its [`Form`], the line
+/// under WinUI's focused field among it; and its shadows; a disabled field's
+/// at `opacity`.
 ///
 /// # Errors
 ///
 /// [`Unmapped`] where the theme states an alignment iced has no form for,
-/// or an inset core refuses.
-fn box_aligns(r: &ResolvedTheme) -> Mapped<[(LineAlign, Option<f32>); 5]> {
-    let [rest, hover, focus, both, disabled] = BOX_STATES.map(|(state, home)| {
-        let field = r.input.field(state);
-        Ok((
-            line_align_of(&field, home)?,
-            crate::paint::stroke_inset_of(&field, home)?,
-        ))
-    });
-    Ok([rest?, hover?, focus?, both?, disabled?])
+/// an inset core refuses or a shadow the painter cannot draw.
+fn frame_lines(
+    field: impl Fn(WidgetState) -> PartStyle,
+    opacity: Option<f32>,
+    states: [(WidgetState, &'static str); 5],
+) -> Mapped<[BoxLine; 5]> {
+    let [rest, hover, focus, both, disabled] =
+        states.map(|(state, home)| BoxLine::of(&field(state), home));
+    let rest = rest?;
+    let disabled = disabled?.dimmed(&rest, opacity);
+    Ok([rest, hover?, focus?, both?, disabled])
 }
 
 /// A field's fill and line at `state` in `theme`: `style`'s, by the fades'
 /// progress in `progress`, the fill ending under an opaque line where
-/// `aligns` ([`box_aligns`]) lay the line at that state.
+/// `aligns` ([`frame_lines`]) lay the line at that state.
 pub(crate) fn box_look(
     style: &StyleFn<'_>,
     fades: &FieldFades,
-    aligns: &[(LineAlign, Option<f32>); 5],
+    aligns: &[BoxLine; 5],
     theme: &Theme,
-    progress: &Fades,
+    progress: &PartFade,
     state: WidgetState,
 ) -> Look {
-    let none: Arc<[ShadowLayer]> = Arc::from([]);
-    fades.look(progress, state, |x| {
+    frame_look(fades, aligns, progress, state, |x| {
         let own = style(theme, field_status(x));
-        let (align, inset) = box_align(aligns, x);
-        Look::of_style(Some(own.background), own.border, Arc::clone(&none), align).with_inset(inset)
+        (own.background, own.border)
     })
 }
 
-/// Of `aligns` ([`box_aligns`]), the one at `state`.
-fn box_align(
-    aligns: &[(LineAlign, Option<f32>); 5],
+/// [`box_look`] of a field whose style gives `own` at any state.
+pub(crate) fn frame_look(
+    fades: &FieldFades,
+    lines: &[BoxLine; 5],
+    progress: &PartFade,
     state: WidgetState,
-) -> (LineAlign, Option<f32>) {
-    let [rest, hover, focus, both, disabled] = *aligns;
+    own: impl Fn(WidgetState) -> FieldBox,
+) -> Look {
+    fades.look(progress, state, |x| {
+        let (background, border) = own(x);
+        let line = box_align(lines, x);
+        let fill = painted(Some(background));
+        Look::of_style(
+            Some(background),
+            border,
+            Arc::clone(&line.shadows),
+            line.align,
+        )
+        .with_inset(line.inset)
+        .with_form(&line.form, fill)
+    })
+}
+
+/// Of `aligns` ([`frame_lines`]), the one at `state`.
+fn box_align(aligns: &[BoxLine; 5], state: WidgetState) -> &BoxLine {
+    let [rest, hover, focus, both, disabled] = aligns;
     match field_status(state) {
         Status::Active => rest,
         Status::Hovered => hover,
         Status::Focused { is_hovered: false } => focus,
         Status::Focused { is_hovered: true } => both,
         Status::Disabled => disabled,
-    }
-}
-
-/// A disabled field's placeholder: the colour the theme states for it, and
-/// what dims it where that is the one at rest ([`faint_label`]).
-#[derive(Clone, Copy)]
-pub(crate) struct DisabledHint {
-    stated: Option<Color>,
-    faint: Option<Faint>,
-}
-
-impl DisabledHint {
-    /// The hint of a field of `r` whose placeholder's style by state is
-    /// `placeholder`.
-    pub(crate) fn of(r: &ResolvedTheme, placeholder: impl Fn(WidgetState) -> TextStyle) -> Self {
-        let off = WidgetState::DISABLED;
-        Self {
-            stated: text_color_of(&placeholder(off)),
-            faint: faint_label(r, placeholder),
-        }
-    }
-
-    /// The colour to draw it in, `rest` the one at rest.
-    pub(crate) fn over(self, rest: Color) -> Color {
-        let color = self.stated.unwrap_or(rest);
-        self.faint.map_or(color, |faint| faint.ink(color))
     }
 }
 
@@ -415,15 +526,22 @@ where
 /// `colors.text_selection.background` (the run drawn apart from the rest,
 /// so no dark edge of the unselected glyphs shows round the light ones), and
 /// the caret `caret.width` wide (iced's 1 where unstated) in `colors.caret`,
+/// both as high as the text's line to the nearest device pixel, whatever
+/// the field's least height, and on whole device pixels as the caret is across,
 /// blinking by `caret.blink_on_ms` and `blink_off_ms` (iced's 500 ms each
 /// where unstated) from the last change of text, cursor or focus, steady
 /// where `blink_off_ms` is 0, and shown for good once `blink_timeout_ms`
-/// has passed, as GTK keeps it. Where the theme states `input.caret_typing`
+/// has passed, as GTK keeps it; it fades out over the last `caret.fade_ms`
+/// of the time it shows and in over the last of the time it hides, where the
+/// theme states that and both times. Where the theme states `input.caret_typing`
 /// (kde-breeze's `SolidUntilRelease`, K806, K954, K955), typing holds the
 /// caret as it states: the blink starting again, shown, at each key's
 /// press, a repeat's too, and at each release, a modifier's press leaving
 /// its phase; or shown at a press, the blink keeping its phase
-/// (`ShownAtPress`, K807). The field has no read-only state: iced's
+/// (`ShownAtPress`, K807); or as GTK's entry does (`Unaffected`, GN-86): a
+/// letter leaves the blink and its end as they are, an arrow starts it
+/// again, the next fade a whole cycle less one fade after the key, and a
+/// press of the pointer leaves the phase and puts the end off. The field has no read-only state: iced's
 /// `TextInput` has none, and one with no [`Self::on_input`] is disabled and
 /// takes no focus, so `caret.shown_in_read_only` reaches no field of this
 /// crate's. While the window is in the background a
@@ -456,23 +574,29 @@ where
     font: Option<Renderer::Font>,
     size: Option<Pixels>,
     line_height: text::LineHeight,
+    /// The theme's line of a field's text ([`theme_text_line`]) as a part of
+    /// the text's size: as high as the caret and the selection are where the
+    /// line the field lays the text on is higher; that line where `None`.
+    own_line: Option<f32>,
     align_x: alignment::Horizontal,
     /// [`Self::on_input`]'s; a field without one is disabled.
     on_input: Option<OnInput<'a, Message>>,
     on_submit: Option<Message>,
     style: StyleFn<'a>,
-    fades: FieldFades,
+    fades: Box<FieldFades>,
     /// Where the field's line lies at each state iced paints it at, and
-    /// its centre's inset where the part states it.
-    aligns: [(LineAlign, Option<f32>); 5],
-    look: TextLook,
+    /// its centre's inset where the part states it, and its form.
+    aligns: Box<[BoxLine; 5]>,
+    look: Box<TextLook>,
     /// Where the text and the placeholder stand, where the theme says.
     place: Option<FieldText>,
     ring: Option<RingLook>,
     key_ring: Option<RingLook>,
-    /// `input.interaction` `QLineEdit`: Escape passes on, as Qt's line
-    /// edit leaves it (K264), and Enter submits as Qt's (K234, K585,
-    /// K586); else iced's field takes both.
+    /// `input.interaction`, whose keys [`keys`] has where they are not
+    /// iced's.
+    rule: Option<native_theme::InputInteraction>,
+    /// `input.interaction` `QLineEdit`: Enter submits as Qt's line edit's
+    /// (K234, K585, K586); else iced's field takes it.
     qt_keys: bool,
     /// `input.caret_typing`; iced's own where `None`.
     typing: Option<CaretTyping>,
@@ -493,23 +617,40 @@ where
     /// [`Unmapped`] where the theme states the field, its caret width or
     /// its focus ring in a form iced cannot draw.
     pub fn new(r: &ResolvedTheme, placeholder: &str, value: &str) -> Mapped<Self> {
+        Self::cornered(r, placeholder, value, |_| None)
+    }
+
+    /// [`Self::new`] of a field with the corners `corners` gives in a state,
+    /// `input.field`'s where it gives none.
+    pub(crate) fn cornered(
+        r: &ResolvedTheme,
+        placeholder: &str,
+        value: &str,
+        corners: impl Fn(WidgetState) -> Option<(Corners, &'static str)>,
+    ) -> Mapped<Self> {
         let own = crate::styles::text_input(r)?;
-        let hint = DisabledHint::of(r, |state| r.input.placeholder(state));
-        let style: StyleFn<'a> = Rc::new(move |theme, status| {
-            let own = own(theme, status);
-            match status {
-                Status::Disabled => text_input::Style {
-                    placeholder: hint.over(own.placeholder),
-                    ..own
-                },
-                _ => own,
+        let style: StyleFn<'a> = match corners(WidgetState::NONE) {
+            None => Rc::new(own),
+            Some((corners, home)) => {
+                let radius = corner_radii(&corners, home)?;
+                Rc::new(move |theme: &Theme, status| {
+                    let own = own(theme, status);
+                    text_input::Style {
+                        border: Border {
+                            radius,
+                            ..own.border
+                        },
+                        ..own
+                    }
+                })
             }
-        });
-        let (ring, key_ring) = field_rings(r, |state| r.input.field(state), RingHomes::INPUT)?;
-        let fades = FieldFades::input(r);
+        };
+        let field = |state| with_corners(r.input.field(state), corners(state));
+        let (ring, key_ring) = field_rings(r, field, RingHomes::INPUT)?;
+        let fades = Box::new(FieldFades::input(r));
         Ok(Self {
             input: input_of_style(placeholder, value, &style),
-            aligns: box_aligns(r)?,
+            aligns: Box::new(frame_lines(field, r.input.disabled_opacity, BOX_STATES)?),
             placeholder: placeholder.to_owned(),
             value: Value::new(value),
             secure: false,
@@ -519,15 +660,17 @@ where
             font: None,
             size: None,
             line_height: text::LineHeight::default(),
+            own_line: theme_text_line(r).map(|line| line / r.input.text(WidgetState::NONE).size_px),
             align_x: alignment::Horizontal::Left,
             on_input: None,
             on_submit: None,
             style,
             fades,
-            look: text_look(r)?,
+            look: Box::new(text_look(r)?),
             place: FieldText::of(r),
             ring,
             key_ring,
+            rule: r.input.interaction,
             qt_keys: matches!(
                 r.input.interaction,
                 Some(native_theme::InputInteraction::QLineEdit)
@@ -550,7 +693,7 @@ where
     }
 
     /// This field with its placeholder in `placeholder`'s colour by state,
-    /// dimmed in a disabled field ([`DisabledHint`]), where it states one at
+    /// dimmed in a disabled field ([`disabled_hint`]), where it states one at
     /// rest, in place of `input.placeholder`'s.
     pub(crate) fn placeholder_in(
         mut self,
@@ -558,7 +701,7 @@ where
         placeholder: impl Fn(WidgetState) -> TextStyle,
     ) -> Self {
         if let Some(rest) = text_color_of(&placeholder(WidgetState::NONE)) {
-            let hint = DisabledHint::of(r, placeholder);
+            let hint = disabled_hint(r, placeholder);
             let style = Rc::clone(&self.style);
             self.style = Rc::new(move |theme, status| text_input::Style {
                 placeholder: match status {
@@ -759,6 +902,26 @@ impl<Message, Renderer> TextField<'_, Message, Renderer>
 where
     Renderer: text::Renderer,
 {
+    /// The top and the height of the caret and the selection in the text box
+    /// `bounds`, on whole device pixels of the window at the scale
+    /// [`crate::window_scale`] states (1 where it states none): as many of
+    /// them as the text's own line ([`Self::own_line`]), no higher than the
+    /// box, is nearest to, in the box's middle, an odd one left over below
+    /// them, and none above the box's first.
+    fn text_rows(&self, renderer: &Renderer, bounds: Rectangle) -> (f32, f32) {
+        use crate::scale::WHOLE;
+        let size = self.size.unwrap_or_else(|| renderer.default_size()).0;
+        let own = (self.own_line.map(|line| line * size))
+            .filter(|own| *own > 0.0 && *own < bounds.height)
+            .unwrap_or(bounds.height);
+        let (scale, scrolled) = (crate::scale::current(), crate::scale::scrolled());
+        let rows = (own * scale + WHOLE).round().max(1.0);
+        let device = |y: f32| (y - scrolled) * scale + WHOLE;
+        let first = (device(bounds.center_y()) - rows / 2.0).floor();
+        let first = first.max(device(bounds.y).floor());
+        (first / scale + scrolled, rows / scale)
+    }
+
     /// The text iced lays out and draws: the value, its secure form where
     /// the field hides it.
     fn shown(&self) -> Value {
@@ -802,7 +965,7 @@ struct State<P: text::Paragraph> {
     /// `draw`).
     composing: bool,
     /// The line's fades.
-    fades: Fades,
+    fades: PartFade,
 }
 
 impl<P: text::Paragraph> State<P> {
@@ -819,15 +982,16 @@ impl<P: text::Paragraph> State<P> {
             seen: (false, cursor::Cursor::default()),
             shown: None,
             composing: false,
-            fades: Fades::default(),
+            fades: PartFade::default(),
         }
     }
 
     /// Takes in the focus and cursor `input` iced's field holds now: a
     /// change of either, or `changed`, a change iced published, restarts
     /// the blink, and a field gaining the focus holds the window's, as
-    /// iced's does. Where `typed`, a key's press that leaves the clock
-    /// running made the change, only a change of focus restarts it.
+    /// iced's does. Where `typed`, a key's press or a click that leaves the
+    /// clock running or started it itself made the change, only a change of
+    /// focus restarts it.
     fn observe(&mut self, input: Option<(bool, cursor::Cursor)>, changed: bool, typed: bool) {
         let seen = input.unwrap_or((false, cursor::Cursor::default()));
         if seen.0 && !self.seen.0 {
@@ -838,15 +1002,16 @@ impl<P: text::Paragraph> State<P> {
         }
         if seen.0 != self.seen.0 || (!typed && (changed || seen != self.seen)) {
             self.changed = Instant::now();
+            self.typed.clear();
         } else if typed && changed {
             self.typed_change = true;
         }
         self.seen = seen;
     }
 
-    /// Whether the blink shows the caret at the frame's time.
-    fn caret_shown(&self, blink: Blink) -> bool {
-        blink.shown_at(self.changed, self.typed, self.now)
+    /// The opacity the blink gives the caret at the frame's time.
+    fn caret_opacity(&self, blink: Blink) -> f32 {
+        blink.opacity_at(self.changed, self.typed, self.now)
     }
 }
 
@@ -1009,6 +1174,7 @@ where
             let typed = std::mem::take(&mut state.typed_change);
             if state.value.content() != shown && !typed {
                 state.changed = Instant::now();
+                state.typed.clear();
             }
             let _ = state.value.update(text::Text {
                 content: shown.as_str(),
@@ -1097,21 +1263,20 @@ where
             && let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree)
         {
             let now = Instant::now();
-            if state.typed.key(self.typing, key, now) {
-                state.changed = now;
-            }
+            let (blink, typed) = (self.look.blink, &mut state.typed);
+            state.changed = blink.key(state.changed, typed, self.typing, key, now);
             shell.request_redraw();
             matches!(key, keyboard::Event::KeyPressed { .. })
-                && !Typed::restarts_at_press(self.typing)
+                && !Typed::restarts_at_change(self.typing)
         } else {
             false
         };
         // iced's field gives up the focus at Escape and keeps the key; Qt's
         // passes it on, to a dialog that it closes (kde-more.md K264, K359:
-        // a line edit ignores Escape, one press closes its `QDialog`), where
-        // the theme states `input.interaction` `QLineEdit`.
+        // a line edit ignores Escape, one press closes its `QDialog`), and
+        // so do the fields of [`keys::escape_goes_on`].
         if let Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) = event
-            && self.qt_keys
+            && keys::escape_goes_on(self.rule)
             && *key == keyboard::Key::Named(keyboard::key::Named::Escape)
         {
             return;
@@ -1143,19 +1308,14 @@ where
                 return;
             }
         }
-        let events = match event {
-            Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. })
-                if self.qt_keys
-                    && input_of::<Renderer::Paragraph>(tree)
-                        .is_some_and(|(focused, _)| focused) =>
-            {
-                let selected = input_of::<Renderer::Paragraph>(tree).is_some_and(|(_, caret)| {
-                    matches!(caret.state(&self.shown()), cursor::State::Selection { .. })
-                });
-                clipboard_keys(key, *modifiers, selected).unwrap_or_else(|| vec![event.clone()])
-            }
-            _ => vec![event.clone()],
-        };
+        let focused = input_of::<Renderer::Paragraph>(tree).filter(|(focused, _)| *focused);
+        let events = (self.rule.zip(focused))
+            .and_then(|(rule, (_, caret))| {
+                let selected =
+                    matches!(caret.state(&self.shown()), cursor::State::Selection { .. });
+                keys::handed(rule, event, selected)
+            })
+            .unwrap_or_else(|| vec![event.clone()]);
         let Some(child) = tree.children.first_mut() else {
             return;
         };
@@ -1191,7 +1351,20 @@ where
         let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) else {
             return;
         };
-        state.observe(input, published, typed);
+        let before = state.seen;
+        let clicked = Typed::keeps_at_a_click(self.typing)
+            && before.0
+            && places_the_caret(event)
+            && pointer.is_over(layout.bounds());
+        state.observe(input, published, typed || clicked);
+        // GTK's entry starts a blink that has ended again at a press that
+        // moves its caret alone (gnome-rows.md GN-86.5).
+        if clicked && state.seen.0 {
+            let moved = state.seen != before;
+            let now = Instant::now();
+            state.changed = (self.look.blink).click(state.changed, &mut state.typed, moved, now);
+            shell.request_redraw();
+        }
         match event {
             Event::InputMethod(input_method::Event::Opened | input_method::Event::Closed) => {
                 state.composing = false;
@@ -1210,17 +1383,10 @@ where
         state.shown = Some(shown);
         self.fades.frame(&mut state.fades, shown, *now, shell);
         let index = matches!(caret.state(&value), cursor::State::Index(_));
-        if focused
-            && state.window
-            && enabled
-            && index
-            && let Some(next) = self
-                .look
+        if focused && state.window && enabled && index {
+            self.look
                 .blink
-                .next_change_at(state.changed, state.typed, *now)
-            && let Some(at) = now.checked_add(next)
-        {
-            shell.request_redraw_at(at);
+                .ask_redraw(state.changed, state.typed, *now, shell);
         }
     }
 
@@ -1328,20 +1494,28 @@ where
         };
         let right = bounds.x + bounds.width;
         let column = |index| bounds.x + caret_and_scroll(raw, bounds.width, index).0 + shift;
+        let (rows_top, rows) = self.text_rows(renderer, bounds);
         let strip = |from: f32, to: f32| Rectangle {
             x: from,
-            y: bounds.y,
+            y: rows_top,
             width: to - from,
-            height: bounds.height,
+            height: rows,
         };
-        let caret_shown = focused
-            && state.window
-            && self.on_input.is_some()
-            && state.caret_shown(self.look.blink);
+        let opacity = state.caret_opacity(self.look.blink);
+        let caret_shown = focused && state.window && self.on_input.is_some() && opacity > 0.0;
+        let caret_color = self.look.caret.scale_alpha(opacity);
 
         match caret {
             cursor::State::Selection { start, end } if focused => {
-                renderer.with_layer(clip, |renderer| {
+                // The selection's rows reach up to a device pixel past a
+                // text box that lies between two.
+                let layer_top = clip.y.min(rows_top);
+                let layer = Rectangle {
+                    y: layer_top,
+                    height: (clip.y + clip.height).max(rows_top + rows) - layer_top,
+                    ..clip
+                };
+                renderer.with_layer(layer, |renderer| {
                     let (from, to) = (column(start.min(end)), column(start.max(end)));
                     renderer.with_translation(Vector::new(shift, 0.0), |renderer| {
                         renderer.fill_quad(
@@ -1375,40 +1549,31 @@ where
             // clipped to the text box and the caret not, which at the end of
             // text aligned right lies just past the box.
             cursor::State::Index(index) if caret_shown => {
-                // Placed as iced places its own: at a whole logical pixel,
-                // then moved by the shift (a quad snaps to the pixel grid
-                // before the move).
-                // In a line of both directions under `caret.direction_mark`
-                // `QtFlag`, where Qt stands it, flagged (K808).
+                // On whole device pixels where it is drawn, the shift in it,
+                // as the text area's. In a line of both directions under
+                // `caret.direction_mark` `QtFlag`, where Qt stands it,
+                // flagged (K808).
                 let flag = caret_flag(self.look.direction_mark, raw, index);
-                let from_start = match flag {
-                    Some((at, _)) => at,
-                    None => caret_and_scroll(raw, bounds.width, index).0,
+                let x = match flag {
+                    Some((from_start, _)) => (bounds.x + from_start).floor() + shift,
+                    None => column(index),
                 };
-                let stem = Rectangle {
-                    x: (bounds.x + from_start).floor(),
-                    y: bounds.y,
+                let stem = on_device_columns(Rectangle {
+                    x: x + crate::scale::WHOLE,
+                    y: rows_top,
                     width: self.look.caret_width,
-                    height: bounds.height,
-                };
-                renderer.with_translation(Vector::new(shift, 0.0), |renderer| {
-                    renderer.fill_quad(
-                        Quad {
-                            bounds: stem,
-                            ..Quad::default()
-                        },
-                        ink(self.look.caret),
-                    );
-                    if let Some((_, left)) = flag {
-                        draw_flag(
-                            renderer,
-                            stem,
-                            left,
-                            self.look.caret,
-                            crate::scale::current(),
-                        );
-                    }
+                    height: rows,
                 });
+                renderer.fill_quad(
+                    Quad {
+                        bounds: stem,
+                        ..Quad::default()
+                    },
+                    ink(caret_color),
+                );
+                if let Some((_, left)) = flag {
+                    draw_flag(renderer, stem, left, caret_color, crate::scale::current());
+                }
                 draw_text(renderer);
             }
             cursor::State::Index(_) | cursor::State::Selection { .. } => draw_text(renderer),
@@ -1445,5 +1610,7 @@ where
     }
 }
 
+#[cfg(test)]
+mod frame_tests;
 #[cfg(test)]
 pub(crate) mod tests;
