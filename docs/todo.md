@@ -3275,6 +3275,8 @@ a picture shows it and the code was not read for it.
       pending list; unit: M1; sorted as "pending (581) a disabled chosen row, macOS"; release in the sorting: 0.8.4.
       *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* the macOS presets letter a disabled row
       that is chosen in the disabled text's colour on the chosen row's fill; no run has drawn that state. A Mac run.
+      *2027-01-02:* read on macOS 26 (MAC-62.6): the chosen row is filled #dcdcdc and #464646, as in a view without the
+      focus, and no text is dimmed. Left: macos-tahoe states it, and 15 and 27 are not read.
 - [ ] [error 0.8.5] material-3 states no look of a disabled button that is on. The widget's side is built (8228b1fc9).
       Crate: native-theme; size S; checked: the pending list; unit: none; sorted as "pending (591) disabled button
       that is on, preset"; release in the sorting: 0.8.5.
@@ -3375,6 +3377,14 @@ docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the co
       buttons, 8 (M-6). Left of (a): the transitions, the line inside monterey's opaque panels, the stroke of a submenu's
       arrow, `window.caption_icon`, the three timings, the destructive button pressed on monterey. Left of (o): the
       panel of `presentsCalendarOverlay`; the calendar's own cells are read.
+      *2027-01-02, read on macOS 26 alone* (MAC-62.1 to MAC-62.17; macos-tahoe has to state them). Of (b): a tool button
+      in each state, a held segment, check box, radio button, switch and slider, a tab at rest and held, a pressed row
+      of a source list. Of (f): a drag's start, where the larger axis counts and not the sum (E36); the switch's sizes,
+      and the font and the rooms of every size (E48); the pause after typed letters, about 1.25 s (F2I-3.3); a disabled
+      list and a disabled scroll bar, which draws no handle; a tab bar and a progress bar have no disabled state. Besides:
+      a tooltip's text colour, and the side bar's edge, which is a floating panel's. 15 and 27 are not read for any of
+      these but where an older row has them. Left of a destructive button: the held one of an alert, on every version; in
+      a plain window it is the plain button (MAC-62.2).
 - [ ] [measure 0.8.4] **The Windows run**, the questions of windows-11 in one. (a) the `[[open]]` groups of
       docs/unstated-properties.toml that name windows-11: a maximized window's title bar
       (`window.title_bar_maximized`, its height and its lower line); the time and the curve of a progress bar's

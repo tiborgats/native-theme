@@ -394,10 +394,15 @@ row = "macos.md E47"
 reason = "no capture shows a window zoomed, tiled or in full screen"
 
 [[reason]]
-presets = ["macos-*"]
+presets = ["macos-monterey", "macos-golden-gate"]
 properties = ["timings.drag_rule"]
 row = "macos.md E36"
 reason = "every trial moved along one axis: whether both add up was not read"
+
+[[open]]
+presets = ["macos-tahoe"]
+properties = ["timings.drag_rule"]
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-62.5: the larger axis counts, and a move of 4 starts the drag, where the rule starts one past the distance. The preset has to state both"
 
 [[reason]]
 presets = ["macos-*"]
@@ -1599,10 +1604,15 @@ row = "macos.md 47"
 reason = "a table's frame is its scroll view's border, which the application chooses"
 
 [[reason]]
-presets = ["macos-*"]
+presets = ["macos-monterey", "macos-golden-gate"]
 properties = ["colors.tooltip.foreground"]
 row = "measured/macos-rows.md MAC-52.1"
 reason = "in dark the help tag's ink is lighter than controlTextColor at any coverage, so its colour is not known; light states it"
+
+[[open]]
+presets = ["macos-tahoe"]
+properties = ["colors.tooltip.foreground"]
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-62.1: #ffffffe5 in dark and #000000b2 in light, where the preset states #000000d8. The preset has to state both"
 
 [[reason]]
 presets = ["kde-breeze"]
