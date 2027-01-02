@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use super::*;
@@ -57,12 +57,9 @@ fn messages(output: &[u8], named: &str) -> usize {
     changed_rx.iter().count()
 }
 
-/// The setting's name in the lines of `desktop`'s monitor; `None` where it has no such command.
+/// The setting's name in the lines of `desktop`'s monitor; `None` where it has no such setting.
 fn named(desktop: LinuxDesktop) -> Option<&'static str> {
-    match text_scale_setting(desktop)?.source {
-        Source::Command { named, .. } => Some(named),
-        Source::File { .. } => None,
-    }
+    text_scale_setting(desktop).map(|setting| setting.tool.named)
 }
 
 /// The lines each desktop's monitor was seen to print for two changes, those it starts with among them
@@ -217,83 +214,18 @@ fn a_missing_tool_is_silent() {
     drop(monitor);
 }
 
-/// A setting a tool keeps is watched by its monitor arguments, for the lines that name it: with the
-/// arguments of a read, which print another name here, or with no monitor, no message would come.
+/// A setting is watched by its tool's monitor arguments, for the lines that name it: with the arguments
+/// of a read, which print another name here, or with no monitor, no message would come.
 #[test]
-fn a_command_s_setting_is_watched_by_its_monitor() {
+fn a_setting_is_watched_by_its_tool_s_monitor() {
     let (changed_tx, changed_rx) = mpsc::channel();
-    let source = Source::Command {
+    let tool = Tool {
         program: "sh",
         get: &["-c", "echo read; exit 1"],
         monitor: &["-c", "echo 'dpi: 120.0'; exec sleep 30"],
         named: "dpi",
     };
-    let watch = monitor(&source, None, changed_tx);
+    let watch = monitor(&tool, changed_tx);
     assert_eq!(changed_rx.recv_timeout(TIMEOUT), Ok(()));
     assert!(watch.is_some());
-}
-
-/// A setting a file keeps is watched in the config directory, and dropping the watch ends it; without
-/// that directory, or without the file's folder in it, there is no watch.
-#[test]
-fn a_file_s_setting_is_watched_in_the_config_directory() -> io::Result<()> {
-    let config_home = Folder::new("config")?;
-    let source = Source::File {
-        path: "lxqt/session.conf",
-        section: "Font",
-        key: "dpi",
-    };
-    for home in [None, Some(config_home.0.clone())] {
-        let (changed_tx, _changed_rx) = mpsc::channel();
-        assert!(monitor(&source, home, changed_tx).is_none());
-    }
-    std::fs::create_dir(config_home.0.join("lxqt"))?;
-    let (changed_tx, changed_rx) = mpsc::channel();
-    let watch = monitor(&source, Some(config_home.0.clone()), changed_tx);
-    assert!(watch.is_some());
-    std::fs::write(config_home.0.join("lxqt/session.conf"), "[Font]\ndpi=120\n")?;
-    assert_eq!(changed_rx.recv_timeout(TIMEOUT), Ok(()));
-    drop(watch);
-    // The sender goes with the watch: what is left of the write's messages comes, and then the end.
-    while changed_rx.recv_timeout(TIMEOUT).is_ok() {}
-    assert_eq!(changed_rx.try_recv(), Err(mpsc::TryRecvError::Disconnected));
-    Ok(())
-}
-
-/// A write to the file, its replacement by a rename and its removal are changes; a write to its
-/// neighbour and a read are not. A folder that does not exist is an error.
-#[test]
-fn a_file_is_watched_through_its_folder() -> io::Result<()> {
-    let folder = Folder::new("file")?;
-    let file = folder.0.join("session.conf");
-    let neighbour = folder.0.join("session.conf.new");
-
-    let (changed_tx, changed_rx) = mpsc::channel();
-    let watcher = watch_file(file.clone(), changed_tx).unwrap();
-    // No event is in the channel: the last one is older than the pause.
-    let settled = || while changed_rx.recv_timeout(Duration::from_millis(300)).is_ok() {};
-
-    std::fs::write(&neighbour, "[Font]\ndpi=120\n").unwrap();
-    assert!(
-        changed_rx.recv_timeout(Duration::from_millis(300)).is_err(),
-        "a neighbour's write is a change"
-    );
-    std::fs::rename(&neighbour, &file).unwrap();
-    assert_eq!(changed_rx.recv_timeout(TIMEOUT), Ok(()), "replaced");
-    settled();
-    std::fs::write(&file, "[Font]\ndpi=144\n").unwrap();
-    assert_eq!(changed_rx.recv_timeout(TIMEOUT), Ok(()), "written");
-    settled();
-    std::fs::read_to_string(&file).unwrap();
-    assert!(
-        changed_rx.recv_timeout(Duration::from_millis(300)).is_err(),
-        "a read is a change"
-    );
-    std::fs::remove_file(&file).unwrap();
-    assert_eq!(changed_rx.recv_timeout(TIMEOUT), Ok(()), "removed");
-    drop(watcher);
-
-    let (changed_tx, _changed_rx) = mpsc::channel();
-    assert!(watch_file(folder.0.join("missing/session.conf"), changed_tx).is_err());
-    Ok(())
 }

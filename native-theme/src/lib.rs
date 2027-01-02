@@ -440,7 +440,7 @@ pub struct AccessibilityPreferences {
     /// scale factor from the `Xft.dpi` gnome-settings-daemon writes as
     /// 96 × `text-scaling-factor` × the window scale, so the toolkit applies
     /// the preference. It is so on a Cinnamon X11 session, whose daemon writes
-    /// 96 × its factor there, and on a MATE, Xfce or LXQt one, whose setting
+    /// 96 × its factor there, and on a MATE or Xfce one, whose setting
     /// is that font resolution itself. Where `WINIT_X11_SCALE_FACTOR`
     /// or `GPUI_X11_SCALE_FACTOR` overrides that scale, the application owns
     /// the scale and the factor is applied nowhere.

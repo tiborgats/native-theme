@@ -1890,6 +1890,7 @@ fn a_part_with_its_own_ring_offset_states_its_ring() -> TestResult {
                 };
                 let mut want = theme.focus_ring.clone();
                 want.offset = offset;
+                want.kept_at_press = (what == "slider thumb").then_some(true);
                 assert_eq!(ring, &want, "{what} {contrast:?}");
             }
             let mut global = FocusIndicator::new(
@@ -1913,7 +1914,9 @@ fn a_part_with_its_own_ring_offset_states_its_ring() -> TestResult {
             assert_eq!(combo_box.edit_focus.as_ref(), entry.as_deref());
             let trigger = |ring: &Option<FocusIndicator>| ring.as_ref().and_then(|r| r.trigger);
             assert_eq!(trigger(&combo_box.edit_focus), Some(FocusTrigger::Always));
-            assert_eq!(combo_box.edit_arrow_focus.as_ref(), Some(&global));
+            let mut arrow = global.clone();
+            arrow.kept_at_press = Some(true);
+            assert_eq!(combo_box.edit_arrow_focus, Some(arrow));
             assert_eq!(theme.button.body(ButtonQuery::new(none)).focus, None);
             assert_eq!(theme.checkbox.indicator(none).focus, None);
             assert_eq!(theme.focus_ring.offset, FOCUS_RING_OFFSET);

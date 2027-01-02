@@ -300,6 +300,7 @@
     "corners": null,
     "trigger": "keyboard_only",
     "returns_with_window": null,
+    "kept_at_press": null,
     "timeout_ms": null,
     "transition": {
       "duration_ms": 230,
@@ -1370,6 +1371,7 @@
           "corners": null,
           "trigger": "always",
           "returns_with_window": null,
+          "kept_at_press": null,
           "timeout_ms": null,
           "transition": {
             "duration_ms": 230,
@@ -1808,6 +1810,7 @@
           "corners": null,
           "trigger": "keyboard_only",
           "returns_with_window": null,
+          "kept_at_press": null,
           "timeout_ms": null,
           "transition": {
             "duration_ms": 230,
@@ -2179,6 +2182,7 @@
           "corners": null,
           "trigger": "keyboard_only",
           "returns_with_window": null,
+          "kept_at_press": null,
           "timeout_ms": null,
           "transition": {
             "duration_ms": 230,
@@ -2536,6 +2540,7 @@
           "corners": null,
           "trigger": "keyboard_only",
           "returns_with_window": null,
+          "kept_at_press": null,
           "timeout_ms": null,
           "transition": {
             "duration_ms": 230,
@@ -2998,6 +3003,7 @@
           "corners": null,
           "trigger": "keyboard_only",
           "returns_with_window": null,
+          "kept_at_press": null,
           "timeout_ms": null,
           "transition": {
             "duration_ms": 230,
@@ -4338,6 +4344,7 @@
       ],
       "round": true
     },
+    "arrow_mirrored": null,
     "toggles_at_press": null,
     "highlight_after_arrow": null,
     "branch_line": null,
@@ -5591,6 +5598,7 @@
           "corners": null,
           "trigger": "keyboard_only",
           "returns_with_window": null,
+          "kept_at_press": null,
           "timeout_ms": null,
           "transition": {
             "duration_ms": 230,
@@ -5811,6 +5819,7 @@
       "corners": "none",
       "trigger": "keyboard_only",
       "returns_with_window": null,
+      "kept_at_press": null,
       "timeout_ms": null,
       "transition": {
         "duration_ms": 230,

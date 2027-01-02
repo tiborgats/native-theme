@@ -1410,6 +1410,9 @@ const SIDEBAR_ITEM_FOCUS_RING_CORNER_RADIUS: f32 = 3.0;
 const FOCUS_RING_KEYBOARD_ONLY: bool = true;
 // a ring by Tab is there again as its window comes back to the front (windows-rows.md W-147)
 const FOCUS_RING_RETURNS: bool = true;
+// a press gives the focus as the pointer's, whose ring does not show (windows-rows.md W-167, W-51;
+// windows.md E144)
+const FOCUS_RING_KEPT_AT_PRESS: bool = false;
 
 // `Resolved.icon_set`: SymbolThemeFontFamily "Segoe Fluent Icons,Segoe MDL2 Assets"
 // (dxaml/xcp/dxaml/themes/generic.xaml:20 at microsoft-ui-xaml 2.5.1)
@@ -4675,10 +4678,11 @@ fn radio(
 /// The focus visual at `offset`: the 2px outer ring in the focus ring's
 /// colour around the 1px inner one in `FocusStrokeColorInner`, under high
 /// contrast `COLOR_WINDOWTEXT` around `COLOR_WINDOW` ([`HighContrast`]),
-/// shown on keyboard focus only, again with its window.
+/// shown on keyboard focus only, again with its window, gone at a press.
 fn focus_ring(c: &SchemeColors, roles: &ColorRoles, offset: f32) -> FocusIndicator {
     FocusIndicator {
         returns_with_window: Some(FOCUS_RING_RETURNS),
+        kept_at_press: Some(FOCUS_RING_KEPT_AT_PRESS),
         ..FocusIndicator::new(
             FocusKind::Ring,
             // `defaults.focus_ring_color`: platform-facts.md (§2.1.5)
@@ -5001,6 +5005,8 @@ fn tree(
     tree.indent = Some(TREE_INDENT);
     tree.arrow_gap = Some(TREE_ARROW_GAP);
     tree.arrow_shape = Some(mark_line(TREE_ARROW_MARK_LINE));
+    // `tree.arrow_mirrored`: windows-rows.md W-152: the closed arrow keeps its direction
+    tree.arrow_mirrored = Some(false);
     // `tree.toggles_at_press`: windows.md E153
     tree.toggles_at_press = Some(true);
     // `tree.highlight_after_arrow`: windows.md E150 to E152
@@ -7134,6 +7140,7 @@ fn combo_box(
             // stated. Each state's look comes at once (windows.md E132, E137).
             PartProp::Focus(Some(Arc::new(FocusIndicator {
                 returns_with_window: Some(FOCUS_RING_RETURNS),
+                kept_at_press: Some(FOCUS_RING_KEPT_AT_PRESS),
                 ..FocusIndicator::new(
                     FocusKind::Ring,
                     Stroke::uniform(

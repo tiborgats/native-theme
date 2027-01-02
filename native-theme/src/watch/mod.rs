@@ -494,8 +494,8 @@ impl Debounce {
 /// signal, and the desktop's own text scale setting, which the portal does
 /// not forward: Cinnamon's, MATE's and Xfce's
 /// through the desktop's tool (`gsettings monitor`, `xfconf-query -m`), a
-/// process that runs until the subscription is dropped or the program ends,
-/// and LXQt's in `lxqt/session.conf` in the config directory; on macOS
+/// process that runs until the subscription is dropped or the program ends;
+/// on macOS
 /// the appearance, system-colour, scroller-style and accessibility-display
 /// notifications; on Windows `UISettings::ColorValuesChanged`, by which a
 /// change of high contrast arrives too, `TextScaleFactorChanged`,
@@ -894,7 +894,7 @@ mod tests {
             "org.gnome.desktop.interface enable-animations",
         ),
         // The portal forwards no schema of these desktops' own: their tools
-        // print each change, and LXQt's file is watched.
+        // print each change.
         (
             "readerless",
             "org.cinnamon.desktop.interface text-scaling-factor",
@@ -910,7 +910,6 @@ mod tests {
             "xsettings /Xft/DPI",
             "xfconf-query -c xsettings -p /Xft/DPI -m",
         ),
-        ("readerless", "lxqt/session.conf", "lxqt/session.conf"),
         (
             "macos",
             "AppleInterfaceStyle",
@@ -1049,24 +1048,24 @@ mod tests {
     #[test]
     fn the_watcher_without_a_reader_observes_every_source() {
         use crate::LinuxDesktop;
-        use crate::reader::readerless::{Source, text_scale_setting};
+        use crate::reader::readerless::text_scale_setting;
 
         let own: Vec<String> = [
             LinuxDesktop::Cinnamon,
             LinuxDesktop::Mate,
             LinuxDesktop::Xfce,
-            LinuxDesktop::LxQt,
         ]
         .into_iter()
-        .map(
-            |desktop| match &text_scale_setting(desktop).unwrap().source {
-                Source::Command {
-                    program, monitor, ..
-                } => format!("{program} {}", monitor.join(" ")),
-                Source::File { path, .. } => (*path).to_owned(),
-            },
-        )
+        .filter_map(text_scale_setting)
+        .map(|setting| {
+            format!(
+                "{} {}",
+                setting.tool.program,
+                setting.tool.monitor.join(" ")
+            )
+        })
         .collect();
+        assert_eq!(own.len(), 3);
         for notification in table_notifications("readerless") {
             let by_the_portal = notification
                 .split_once(' ')

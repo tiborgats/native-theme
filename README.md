@@ -44,7 +44,7 @@ normally adds just one dependency.
 
 **OS reader coverage:** KDE Plasma, GNOME and Budgie on Linux, macOS, and
 Windows. Other Linux desktops get the `adwaita` preset in the OS's light or
-dark mode, and on Cinnamon, MATE, Xfce and LXQt at its text scale. Where `XDG_CURRENT_DESKTOP` is unset or names no desktop the crate
+dark mode, and on Cinnamon, MATE and Xfce at its text scale. Where `XDG_CURRENT_DESKTOP` is unset or names no desktop the crate
 knows, the desktop portal's backend names the desktop, KDE or GNOME (with the
 `portal` feature), and where no backend answers, the user's `kdeglobals` makes
 it KDE (with the `kde` feature).

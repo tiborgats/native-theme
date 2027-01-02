@@ -707,6 +707,9 @@ sparse! {
         decoration: opt TextDecoration,
         /// `blend_mode`.
         blend_mode: opt BlendMode,
+        /// `plate`.
+        #[cfg_attr(feature = "serde", serde(with = "crate::serial::nullable"))]
+        plate: opt Option<Color>,
         /// `centre_baseline`, applied after every other property, so after
         /// those of the face and the size, which clear it.
         centre_baseline: opt f32,
@@ -730,6 +733,7 @@ impl TextPatch {
             self.optical_size.map(TextProp::OpticalSize),
             self.decoration.map(TextProp::Decoration),
             self.blend_mode.map(TextProp::BlendMode),
+            self.plate.map(TextProp::Plate),
             self.centre_baseline.map(TextProp::CentreBaseline),
             self.line_gap.map(TextProp::LineGap),
         ]
@@ -757,6 +761,9 @@ impl TextPatch {
         }
         if let Some(decoration) = &self.decoration {
             check::decoration(&at("decoration"), decoration)?;
+        }
+        if let Some(Some(plate)) = &self.plate {
+            check::color(&at("plate"), plate)?;
         }
         if let Some(offset) = &self.centre_baseline {
             check::finite(&at("centre_baseline"), offset)?;
@@ -791,6 +798,9 @@ sparse! {
         /// icon's base: a rule that requires a state may not state them.
         #[cfg_attr(feature = "serde", serde(with = "crate::serial::nullable"))]
         fades: opt Option<Arc<[FlagFade<IconStated>]>>,
+        /// `plate`.
+        #[cfg_attr(feature = "serde", serde(with = "crate::serial::nullable"))]
+        plate: opt Option<Color>,
     }
 }
 
@@ -806,6 +816,7 @@ impl IconPatch {
             self.stroke_width.map(IconProp::StrokeWidth),
             self.blend_mode.map(IconProp::BlendMode),
             self.fades.clone().map(IconProp::Fades),
+            self.plate.map(IconProp::Plate),
         ]
         .into_iter()
         .flatten()
@@ -825,6 +836,9 @@ impl IconPatch {
         }
         if let Some(Some(width)) = &self.stroke_width {
             check::size(&at("stroke_width"), width)?;
+        }
+        if let Some(Some(plate)) = &self.plate {
+            check::color(&at("plate"), plate)?;
         }
         if let Some(Some(fades)) = &self.fades {
             for (index, fade) in fades.iter().enumerate() {
@@ -1550,6 +1564,7 @@ widget_patch! {
             arrow_gap: f32 => size,
             arrow_icon_gap: f32 => size,
             arrow_shape: MarkShape => mark,
+            arrow_mirrored: bool => none,
             toggles_at_press: bool => none,
             highlight_after_arrow: bool => none,
             branch_line: Stroke => stroke,
@@ -2584,6 +2599,7 @@ impl Finite for TextProp {
             | Self::CentreBaseline(value)
             | Self::LineGap(value) => value.is_finite(),
             Self::OpticalSize(size) => size.all_finite(),
+            Self::Plate(plate) => plate.all_finite(),
             Self::Decoration(decoration) => {
                 decoration.color.all_finite() && decoration.thickness.all_finite()
             }
@@ -2602,6 +2618,7 @@ impl Finite for IconProp {
             Self::Size(value) | Self::Opacity(value) => value.is_finite(),
             Self::Color(color) => color.all_finite(),
             Self::StrokeWidth(width) => width.all_finite(),
+            Self::Plate(plate) => plate.all_finite(),
             Self::Fades(fades) => fades
                 .iter()
                 .flat_map(|fades| fades.iter())

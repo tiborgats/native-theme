@@ -512,7 +512,7 @@ pub struct ComboBoxParts {
     pub chevron: IconStyle,
     /// The chevron of an editable combo box.
     pub edit_chevron: IconStyle,
-    /// The text shown while nothing is chosen.
+    /// The text a plain combo box shows while nothing is chosen.
     pub placeholder: TextStyle,
     /// The box behind the chevron.
     pub arrow_button: PartStyle,
@@ -797,9 +797,12 @@ impl ComboBoxWidget {
         self.edit_chevron.eval(&query.into())
     }
 
-    /// The text style for `query` of the text a combo box shows while
-    /// nothing is chosen, plain and editable alike; it states nothing where
-    /// no source states it (the toolkit's own).
+    /// The text style for `query` of the text a plain combo box shows while
+    /// nothing is chosen; it states nothing where no source states it (the
+    /// toolkit's own). The hint of an editable one is its text field's,
+    /// [`input.placeholder`](crate::widgets::InputWidget::placeholder):
+    /// GNOME's plain box shows its text in full ink, which in a field would
+    /// look like a typed one (gnome-rows.md GN-92.14).
     #[must_use]
     pub fn placeholder(&self, query: impl Into<StyleQuery>) -> TextStyle {
         self.placeholder.eval(&query.into())

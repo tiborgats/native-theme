@@ -184,44 +184,60 @@ fn stated_by_macos<T: Copy + PartialEq + std::fmt::Debug>(
 }
 
 /// A ring the keyboard showed is there again with its window on Windows (windows-rows.md W-147) and
-/// is gone under KDE (kde-more.md K949, K1009, K1010); no other preset has a row for it, and nothing
-/// is stated beside an indicator every focus shows. KDE's line under an expander's title is drawn for
-/// the focus itself (K201), and no window made active again was read of it.
+/// is gone under KDE (kde-more.md K949, K1009, K1010); a press on the control takes it away on
+/// Windows (windows-rows.md W-51, W-167) and leaves it under KDE (kde-more.md K949, K961) and, where
+/// it was read, on a slider's knob and an editable combo box's arrow, under GNOME (gnome-rows.md
+/// GN-93.3, GN-92.28). No other preset has a row for either, and nothing is stated beside an
+/// indicator every focus shows. KDE's line under an expander's title is drawn for the focus itself
+/// (K201), and no window made active again was read of it.
 #[test]
 fn a_keyboard_ring_comes_back_with_its_window() {
     for (preset, theme) in every_theme() {
-        let returns = match preset {
-            Preset::Windows11 => Some(true),
-            Preset::KdeBreeze => Some(false),
-            _ => None,
+        let (returns, kept) = match preset {
+            Preset::Windows11 => (Some(true), Some(false)),
+            Preset::KdeBreeze => (Some(false), Some(true)),
+            _ => (None, None),
         };
         let none = WidgetState::NONE;
         let on = |part: PartStyle| part.focus.as_deref().cloned();
+        let gnome = (preset == Preset::Adwaita).then_some(true);
+        for ring in [
+            on(theme.slider.thumb(none)),
+            theme.combo_box.edit_arrow_focus.clone(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            assert_eq!(ring.kept_at_press, kept.or(gnome), "{preset:?} {ring:?}");
+        }
         let rings = [
             Some(theme.focus_ring.clone()),
             theme.combo_box.edit_focus.clone(),
-            theme.combo_box.edit_arrow_focus.clone(),
             on(theme.button.body(none)),
             on(theme.checkbox.container(none)),
             on(theme.checkbox.indicator(none)),
             on(theme.radio.container(none)),
             on(theme.radio.indicator(none)),
             on(theme.slider.container(none)),
-            on(theme.slider.thumb(none)),
             on(theme.input.field(none)),
             on(theme.text_area.field(none)),
             on(theme.combo_box.field(WidgetState::FOCUS_VISIBLE)),
             on(theme.segmented_control.segment(none)),
             on(theme.sidebar.item(none)),
             on(theme.tab.tab(WidgetState::SELECTED)),
+            on(theme.list.row(none)),
+            on(theme.switch.container(none)),
+            on(theme.switch.track(none)),
         ];
         for ring in rings.into_iter().flatten() {
             let keyboard = ring.trigger == Some(FocusTrigger::KeyboardOnly);
-            let want = returns.filter(|_| keyboard);
-            assert_eq!(ring.returns_with_window, want, "{preset:?} {ring:?}");
+            let want = (returns.filter(|_| keyboard), kept.filter(|_| keyboard));
+            let stated = (ring.returns_with_window, ring.kept_at_press);
+            assert_eq!(stated, want, "{preset:?} {ring:?}");
         }
         if let Some(line) = on(theme.expander.header(none)) {
-            assert_eq!(line.returns_with_window, None, "{preset:?}");
+            let stated = (line.returns_with_window, line.kept_at_press);
+            assert_eq!(stated, (None, None), "{preset:?}");
         }
     }
 }
@@ -471,11 +487,19 @@ fn winui_panels_unroll() {
 /// KDE's 20 a level, 6 to the text and 5 to an icon, its arrow apart from the row (kde-more.md
 /// K1305, K1308); GNOME's 20 and 4, at the release (gnome-rows.md GN-95.1, GN-95.6); WinUI's 16,
 /// the text right after a box of 40 (windows.md E150, E153); macOS' 13 and 5, no more read
-/// (macos-rows.md MAC-60.70); the phones state none.
+/// (macos-rows.md MAC-60.70); the phones state none. Right to left the closed arrow points to the
+/// left on KDE and GNOME (kde-more.md K1310, gnome-rows.md GN-95.3) and to the right as before on
+/// Windows (windows-rows.md W-152); on macOS its direction was not read.
 #[test]
 fn each_desktop_states_its_tree() {
     for (preset, theme) in every_theme() {
         let tree = &theme.tree;
+        let mirrored = match preset {
+            Preset::KdeBreeze | Preset::Adwaita => Some(true),
+            Preset::Windows11 => Some(false),
+            _ => None,
+        };
+        assert_eq!(tree.arrow_mirrored, mirrored, "{preset:?}");
         let sizes = [tree.indent, tree.arrow_gap, tree.arrow_icon_gap];
         let ways = [tree.toggles_at_press, tree.highlight_after_arrow];
         let arrow = tree.arrow(WidgetState::NONE);

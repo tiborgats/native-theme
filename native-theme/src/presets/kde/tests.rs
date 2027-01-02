@@ -7873,6 +7873,7 @@ fn the_focus_rings_the_indicator_and_the_handle() {
                 Some(FocusTrigger::KeyboardOnly),
             );
             want.returns_with_window = Some(false);
+            want.kept_at_press = Some(true);
             assert_eq!(ring, Some(want), "{radius}");
         }
     }

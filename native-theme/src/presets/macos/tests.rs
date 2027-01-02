@@ -5624,7 +5624,8 @@ fn the_panels_and_the_title_bar_have_two_looks() {
         ]
         .map(|ctx| {
             let away = ctx.clone().with_window_active(false);
-            [ctx, away].map(|ctx| Theme::preset(preset).resolve(&ctx))
+            // Boxed: eight themes are more than a test thread's stack holds.
+            [ctx, away].map(|ctx| Box::new(Theme::preset(preset).resolve(&ctx)))
         });
         let want = [translucent, opaque, opaque, opaque];
         for ([theme, away], want) in themes.iter().zip(want) {

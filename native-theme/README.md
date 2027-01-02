@@ -142,8 +142,9 @@ on title bars switched on, the title bar's in both schemes at normal contrast;
 portal: none); other contexts use the preset's colours. On other Linux desktops,
 `from_system()` returns `adwaita` with the detected scheme and motion
 preference, and at the text scale of the desktop's own settings on Cinnamon
-(`text-scaling-factor`), MATE, Xfce and LXQt (their font resolution over 96).
-None of the four has a setting for high contrast. When a platform's reader
+(`text-scaling-factor`), MATE and Xfce (their font resolution over 96). LXQt
+has no setting that enlarges its programs' text, and none of the four has one
+for high contrast. When a platform's reader
 feature is disabled, `from_system()` returns `Error::FeatureDisabled` on KDE,
 macOS and Windows — use `Theme::from_system_or_default()` to fall back cleanly
 to the platform's preset — and on GNOME and Budgie `adwaita` with the detected

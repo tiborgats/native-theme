@@ -8,9 +8,11 @@
 //! The settings' names, types and defaults are the desktops' published
 //! schemas' and what their daemons were measured to make of them
 //! (`docs/todo_v0.8.3_correct-values-facts/gnome.md` E41 to E52, E110 to
-//! E115).
-//! What a tool prints or a file holds is not trusted: a value that is no
-//! number, or one outside the setting's range, is reported and not used.
+//! E115). LXQt has no setting that enlarges its programs' text, so its scale
+//! stays 1: the `[Font] dpi` of its `session.conf` changes no text, and its
+//! session writes no `Xft.dpi` (E50, E52).
+//! What a tool prints is not trusted: a value that is no number, or one
+//! outside the setting's range, is reported and not used.
 //!
 //! # Sources
 //!
@@ -20,7 +22,6 @@
 //!   scale (E41).
 //! - `org.mate.font-rendering dpi`: MATE's font resolution (E44).
 //! - `xsettings /Xft/DPI`: Xfce's font resolution (E47).
-//! - `lxqt/session.conf`: LXQt's font resolution, `[Font] dpi` (E50).
 //!
 //! # Sources not watched
 //!
@@ -44,42 +45,29 @@ use super::DiagnosticEntry;
 use crate::detect::{LINUX_FONT_DPI, LinuxDesktop, SUBPROCESS_TIMEOUT};
 use crate::query::{MotionPreference, Scheme, TEXT_SCALE_MAX, TEXT_SCALE_MIN, ThemeContext};
 
-/// Where a desktop keeps a setting.
+/// A tool of a desktop's that gives a setting.
 #[derive(Debug)]
 #[cfg_attr(
     not(all(feature = "watch", feature = "portal")),
     allow(dead_code, reason = "the watcher alone reads `monitor` and `named`")
 )]
-pub(crate) enum Source {
-    /// A tool of the desktop's.
-    Command {
-        /// The tool.
-        program: &'static str,
-        /// The arguments with which it prints the setting's value and ends.
-        get: &'static [&'static str],
-        /// The arguments with which it runs on and prints a line for every
-        /// change of the setting.
-        monitor: &'static [&'static str],
-        /// The setting's name as such a line gives it.
-        named: &'static str,
-    },
-    /// A key of a file that no tool reads or watches.
-    File {
-        /// The file's path in the user's config directory
-        /// ([`crate::detect::xdg_config_home`]).
-        path: &'static str,
-        /// The key's section.
-        section: &'static str,
-        /// The key.
-        key: &'static str,
-    },
+pub(crate) struct Tool {
+    /// The tool.
+    pub(crate) program: &'static str,
+    /// The arguments with which it prints the setting's value and ends.
+    pub(crate) get: &'static [&'static str],
+    /// The arguments with which it runs on and prints a line for every
+    /// change of the setting.
+    pub(crate) monitor: &'static [&'static str],
+    /// The setting's name as such a line gives it.
+    pub(crate) named: &'static str,
 }
 
 /// A desktop's setting that says how large its text is.
 #[derive(Debug)]
 pub(crate) struct TextScaleSetting {
-    /// Where it is kept.
-    pub(crate) source: Source,
+    /// What gives it.
+    pub(crate) tool: Tool,
     /// The value by which it says that nothing is set.
     unset: Option<f32>,
     /// The value of a text scale of 1.
@@ -97,7 +85,7 @@ const FONT_DPI_RANGE: RangeInclusive<f32> =
 /// Cinnamon's (E41): a factor from 0.5 to 3.0, default 1.0, which its daemon
 /// writes into the X11 font size (E43).
 static CINNAMON: TextScaleSetting = TextScaleSetting {
-    source: Source::Command {
+    tool: Tool {
         program: "gsettings",
         get: &[
             "get",
@@ -120,7 +108,7 @@ static CINNAMON: TextScaleSetting = TextScaleSetting {
 /// is the X11 font size's own (E46). Its default, 0.0, is no resolution: the
 /// daemon then writes the X server's own (E111).
 static MATE: TextScaleSetting = TextScaleSetting {
-    source: Source::Command {
+    tool: Tool {
         program: "gsettings",
         get: &["get", "org.mate.font-rendering", "dpi"],
         monitor: &["monitor", "org.mate.font-rendering", "dpi"],
@@ -135,7 +123,7 @@ static MATE: TextScaleSetting = TextScaleSetting {
 /// fresh profile prints too. -1 is no resolution: the daemon then writes none
 /// (E112).
 static XFCE: TextScaleSetting = TextScaleSetting {
-    source: Source::Command {
+    tool: Tool {
         program: "xfconf-query",
         get: &["-c", "xsettings", "-p", "/Xft/DPI"],
         monitor: &["-c", "xsettings", "-p", "/Xft/DPI", "-m"],
@@ -146,30 +134,13 @@ static XFCE: TextScaleSetting = TextScaleSetting {
     range: FONT_DPI_RANGE,
 };
 
-/// LXQt's (E50): the fonts' resolution, the one value there is (E52), default
-/// 96. The user's file is taken where `lxqt.conf` lies, whose icon theme
-/// [`crate::detect::detect_icon_theme`] reads. Where LXQt keeps it, and
-/// whether a fresh account has one, no source says and no session was run
-/// (E50), so a missing file is reported and not taken for the default.
-static LXQT: TextScaleSetting = TextScaleSetting {
-    source: Source::File {
-        path: "lxqt/session.conf",
-        section: "Font",
-        key: "dpi",
-    },
-    unset: None,
-    one: LINUX_FONT_DPI,
-    range: FONT_DPI_RANGE,
-};
-
 /// The setting of `desktop` that says how large its text is; `None` where no
-/// source names one.
+/// source names one, and on LXQt, which has none (E50).
 pub(crate) fn text_scale_setting(desktop: LinuxDesktop) -> Option<&'static TextScaleSetting> {
     match desktop {
         LinuxDesktop::Cinnamon => Some(&CINNAMON),
         LinuxDesktop::Mate => Some(&MATE),
         LinuxDesktop::Xfce => Some(&XFCE),
-        LinuxDesktop::LxQt => Some(&LXQT),
         _ => None,
     }
 }
@@ -225,7 +196,6 @@ pub(crate) fn read(desktop: LinuxDesktop) -> (ThemeContext, Option<DiagnosticEnt
             .with_motion(motion),
         desktop,
         |program, args| run_after(start.elapsed(), program, args),
-        read_config_file,
     )
 }
 
@@ -245,41 +215,22 @@ fn run_after(elapsed: Duration, program: &str, args: &[&str]) -> io::Result<Outp
     crate::detect::run_with_timeout(program, args, left)
 }
 
-/// The file at `path` in the user's config directory.
-fn read_config_file(path: &str) -> io::Result<String> {
-    let dir = crate::detect::xdg_config_home()
-        .ok_or_else(|| io::Error::other(crate::detect::CONFIG_HOME_UNRESOLVED))?;
-    std::fs::read_to_string(dir.join(path))
-}
-
-/// `context` with the text scale of `desktop`'s setting, a command run by
-/// `run` or a file in the config directory read by `read_file`, and with it
-/// what the X11 font size holds of it, which is all of it on each of these
-/// desktops (E43, E46, E49, E52). Where nothing is set, where the file lacks
-/// the key (the scale is then the schema's default, 1) and on a desktop
-/// without such a setting `context` stays as it is; and so it does where the
-/// setting cannot be read or used, which the diagnostic says.
+/// `context` with the text scale of `desktop`'s setting, whose command `run`
+/// runs, and with it what the X11 font size holds of it, which is all of it
+/// on each of these desktops (E43, E46, E49). Where nothing is set and on a
+/// desktop without such a setting `context` stays as it is; and so it does
+/// where the setting cannot be read or used, which the diagnostic says.
 fn lay_text_scale(
     mut context: ThemeContext,
     desktop: LinuxDesktop,
     run: impl FnOnce(&str, &[&str]) -> io::Result<Output>,
-    read_file: impl FnOnce(&str) -> io::Result<String>,
 ) -> (ThemeContext, Option<DiagnosticEntry>) {
     let Some(setting) = text_scale_setting(desktop) else {
         return (context, None);
     };
-    let scale = match &setting.source {
-        Source::Command { program, get, .. } => crate::detect::printed(run(program, get))
-            .and_then(|printed| setting.scale(printed.trim())),
-        Source::File { path, section, key } => read_file(path)
-            .map_err(|e| format!("unreadable ({e})"))
-            .and_then(
-                |content| match crate::icons::ini_entry(&content, section, key) {
-                    Some(value) => setting.scale(value),
-                    None => Ok(None),
-                },
-            ),
-    };
+    let Tool { program, get, .. } = setting.tool;
+    let scale =
+        crate::detect::printed(run(program, get)).and_then(|printed| setting.scale(printed.trim()));
     match scale {
         Ok(Some(scale)) => {
             context = context.with_text_scale(scale);
@@ -287,7 +238,7 @@ fn lay_text_scale(
             (context, None)
         }
         Ok(None) => (context, None),
-        Err(reason) => (context, Some(not_taken(&setting.source, &reason))),
+        Err(reason) => (context, Some(not_taken(&setting.tool, &reason))),
     }
 }
 
@@ -295,18 +246,16 @@ fn lay_text_scale(
 /// a tool printed, which may be of any length. A design value.
 const LONGEST_REASON: usize = 200;
 
-/// The diagnostic of a text scale that `source` did not give, for `reason`.
-fn not_taken(source: &Source, reason: &str) -> DiagnosticEntry {
-    let (name, setting) = match source {
-        Source::Command { program, get, .. } => {
-            (*program, format!("`{program} {}`", get.join(" ")))
-        }
-        Source::File { path, section, key } => (*path, format!("`[{section}] {key}`")),
-    };
+/// The diagnostic of a text scale that `tool` did not give, for `reason`.
+fn not_taken(tool: &Tool, reason: &str) -> DiagnosticEntry {
+    let Tool { program, get, .. } = tool;
     let reason: String = reason.chars().take(LONGEST_REASON).collect();
     DiagnosticEntry::new(
-        name,
-        format!("{setting}: {reason}; the text scale stays 1.0"),
+        program,
+        format!(
+            "`{program} {}`: {reason}; the text scale stays 1.0",
+            get.join(" ")
+        ),
     )
 }
 

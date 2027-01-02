@@ -89,6 +89,8 @@ pub enum TextProp {
     Decoration(TextDecoration),
     /// `blend_mode`.
     BlendMode(BlendMode),
+    /// `plate`.
+    Plate(Option<Color>),
     /// `centre_baseline`, restated after a prop of the face or the size
     /// (which clears it) where the metrics of the face it names are measured;
     /// it has no `stated` bit.
@@ -118,6 +120,8 @@ pub enum IconProp {
     /// `fades`, read at the icon's base: a rule that requires a state
     /// states it for no reader.
     Fades(Option<Arc<[FlagFade<IconStated>]>>),
+    /// `plate`.
+    Plate(Option<Color>),
 }
 
 /// Matches a widget's variant value `V` against a rule's matcher `M`.
@@ -1101,6 +1105,10 @@ fn apply_text(style: &mut TextStyle, prop: &TextProp, mark: StateMark) {
             style.blend_mode = *v;
             TextStated::BLEND_MODE
         }
+        TextProp::Plate(v) => {
+            style.plate = *v;
+            TextStated::PLATE
+        }
         TextProp::CentreBaseline(v) => {
             style.centre_baseline = Some(*v);
             TextStated::default()
@@ -1156,6 +1164,10 @@ fn apply_icon(style: &mut IconStyle, prop: &IconProp, mark: StateMark) {
         IconProp::Fades(v) => {
             style.fades = v.clone();
             IconStated::FADES
+        }
+        IconProp::Plate(v) => {
+            style.plate = *v;
+            IconStated::PLATE
         }
     };
     style.stated |= bits;

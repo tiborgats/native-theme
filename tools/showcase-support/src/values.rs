@@ -302,7 +302,7 @@ const PART_PROPERTIES: [&str; 24] = [
 ];
 
 /// The properties of `TextStyle` a home reads.
-const TEXT_PROPERTIES: [&str; 12] = [
+const TEXT_PROPERTIES: [&str; 13] = [
     "family",
     "color",
     "size_px",
@@ -315,10 +315,11 @@ const TEXT_PROPERTIES: [&str; 12] = [
     "optical_size",
     "decoration",
     "blend_mode",
+    "plate",
 ];
 
 /// The properties of `IconStyle` a home reads.
-const ICON_PROPERTIES: [&str; 7] = [
+const ICON_PROPERTIES: [&str; 8] = [
     "size",
     "color",
     "opacity",
@@ -326,6 +327,7 @@ const ICON_PROPERTIES: [&str; 7] = [
     "rendering_mode",
     "stroke_width",
     "blend_mode",
+    "plate",
 ];
 
 /// Whether `property` is a property of a part, a text or an icon.

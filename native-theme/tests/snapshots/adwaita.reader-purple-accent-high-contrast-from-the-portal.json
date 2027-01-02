@@ -298,6 +298,7 @@
     "corners": null,
     "trigger": "keyboard_only",
     "returns_with_window": null,
+    "kept_at_press": null,
     "timeout_ms": 3000,
     "transition": {
       "duration_ms": 200,
@@ -970,6 +971,7 @@
               "corners": null,
               "trigger": "keyboard_only",
               "returns_with_window": null,
+              "kept_at_press": null,
               "timeout_ms": 3000,
               "transition": {
                 "duration_ms": 200,
@@ -1413,6 +1415,7 @@
           "corners": null,
           "trigger": "always",
           "returns_with_window": null,
+          "kept_at_press": null,
           "timeout_ms": null,
           "transition": {
             "duration_ms": 200,
@@ -1938,6 +1941,7 @@
           "corners": null,
           "trigger": "keyboard_only",
           "returns_with_window": null,
+          "kept_at_press": null,
           "timeout_ms": 3000,
           "transition": {
             "duration_ms": 200,
@@ -2198,6 +2202,7 @@
           "corners": null,
           "trigger": "keyboard_only",
           "returns_with_window": null,
+          "kept_at_press": null,
           "timeout_ms": 3000,
           "transition": {
             "duration_ms": 200,
@@ -2265,6 +2270,7 @@
           "corners": null,
           "trigger": "keyboard_only",
           "returns_with_window": null,
+          "kept_at_press": null,
           "timeout_ms": 3000,
           "transition": {
             "duration_ms": 200,
@@ -2720,6 +2726,7 @@
           "corners": null,
           "trigger": "keyboard_only",
           "returns_with_window": null,
+          "kept_at_press": true,
           "timeout_ms": 3000,
           "transition": {
             "duration_ms": 200,
@@ -3492,6 +3499,7 @@
           "corners": null,
           "trigger": "keyboard_only",
           "returns_with_window": null,
+          "kept_at_press": null,
           "timeout_ms": 3000,
           "transition": {
             "duration_ms": 200,
@@ -4238,6 +4246,7 @@
           "corners": null,
           "trigger": "keyboard_only",
           "returns_with_window": null,
+          "kept_at_press": null,
           "timeout_ms": 3000,
           "transition": {
             "duration_ms": 200,
@@ -4560,6 +4569,7 @@
       ],
       "round": true
     },
+    "arrow_mirrored": true,
     "toggles_at_press": false,
     "highlight_after_arrow": false,
     "branch_line": null,
@@ -4699,6 +4709,7 @@
           "corners": null,
           "trigger": "keyboard_only",
           "returns_with_window": null,
+          "kept_at_press": null,
           "timeout_ms": 3000,
           "transition": {
             "duration_ms": 200,
@@ -5250,6 +5261,7 @@
       "corners": null,
       "trigger": "always",
       "returns_with_window": null,
+      "kept_at_press": null,
       "timeout_ms": null,
       "transition": {
         "duration_ms": 200,
@@ -5292,6 +5304,7 @@
       "corners": null,
       "trigger": "keyboard_only",
       "returns_with_window": null,
+      "kept_at_press": true,
       "timeout_ms": 3000,
       "transition": {
         "duration_ms": 200,
@@ -5380,6 +5393,7 @@
           "corners": null,
           "trigger": "keyboard_only",
           "returns_with_window": null,
+          "kept_at_press": null,
           "timeout_ms": 3000,
           "transition": {
             "duration_ms": 200,
@@ -5797,6 +5811,7 @@
           "corners": null,
           "trigger": "keyboard_only",
           "returns_with_window": null,
+          "kept_at_press": null,
           "timeout_ms": 3000,
           "transition": {
             "duration_ms": 200,
@@ -6120,6 +6135,7 @@
           "corners": null,
           "trigger": "keyboard_only",
           "returns_with_window": null,
+          "kept_at_press": null,
           "timeout_ms": 3000,
           "transition": {
             "duration_ms": 200,
@@ -6288,6 +6304,7 @@
           "corners": null,
           "trigger": "keyboard_only",
           "returns_with_window": null,
+          "kept_at_press": null,
           "timeout_ms": 3000,
           "transition": {
             "duration_ms": 200,

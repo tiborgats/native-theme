@@ -16,7 +16,8 @@ use crate::style::{IconStyle, PartStyle, TextStyle};
 /// one above it; the box of its arrow, [`arrow_button`](Self::arrow_button);
 /// and its content. A row without children keeps that box empty, so that its
 /// content begins where that of a folder beside it does. All of it is
-/// mirrored where the text runs right to left.
+/// mirrored where the text runs right to left, the shape of a closed folder's
+/// arrow alone as [`arrow_mirrored`](Self::arrow_mirrored) says.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct TreeWidget {
@@ -37,9 +38,16 @@ pub struct TreeWidget {
     /// [`Marks::arrow`](crate::Marks::arrow) does, drawn in its place by
     /// [`arrow`](Self::arrow)'s size, colour and stroke width. An open
     /// folder's points down; a closed one's is the same shape with its two
-    /// coordinates exchanged, so that it points to the row's end. `None`
+    /// coordinates exchanged, so that it points to the right, mirrored right
+    /// to left as [`arrow_mirrored`](Self::arrow_mirrored) says. `None`
     /// where no source states it: `Marks::arrow`.
     pub arrow_shape: Option<MarkShape>,
+    /// Whether a closed folder's arrow is mirrored where the text runs right
+    /// to left, and so points to the left there (`true`), or points to the
+    /// right in both directions of writing (`false`), as WinUI's does, whose
+    /// place alone changes sides (windows-rows.md W-152). `None` where no
+    /// source states it: mirrored, pointing to the row's end.
+    pub arrow_mirrored: Option<bool>,
     /// Whether the arrow opens and closes its folder at the press (`true`)
     /// or at the release (`false`); in both cases neither selects the row.
     /// `None` where no source states it.
@@ -117,6 +125,7 @@ impl TreeWidget {
             arrow_gap: None,
             arrow_icon_gap: None,
             arrow_shape: None,
+            arrow_mirrored: None,
             toggles_at_press: None,
             highlight_after_arrow: None,
             branch_line: None,

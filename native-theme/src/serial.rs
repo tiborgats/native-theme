@@ -861,7 +861,7 @@ impl<'de> Deserialize<'de> for PartStated {
 
 /// Each property bit of an icon and its name, in bit order: an icon patch's
 /// key.
-const ICON_PROPERTY_NAMES: [(IconStated, &str); 8] = [
+const ICON_PROPERTY_NAMES: [(IconStated, &str); 9] = [
     (IconStated::SIZE, "size"),
     (IconStated::COLOR, "color"),
     (IconStated::OPACITY, "opacity"),
@@ -870,6 +870,7 @@ const ICON_PROPERTY_NAMES: [(IconStated, &str); 8] = [
     (IconStated::STROKE_WIDTH, "stroke_width"),
     (IconStated::BLEND_MODE, "blend_mode"),
     (IconStated::FADES, "fades"),
+    (IconStated::PLATE, "plate"),
 ];
 
 /// The names of the properties set, in bit order (`["color"]`).
@@ -1223,6 +1224,9 @@ impl Serialize for TextStyle {
         if has(TextStated::BLEND_MODE) {
             map.serialize_entry("blend_mode", &self.blend_mode)?;
         }
+        if has(TextStated::PLATE) {
+            map.serialize_entry("plate", &NoneOr(&self.plate))?;
+        }
         if let Some(size) = &self.defined_size {
             map.serialize_entry("defined_size", size)?;
         }
@@ -1264,6 +1268,9 @@ impl Serialize for IconStyle {
         }
         if has(IconStated::FADES) {
             map.serialize_entry("fades", &NoneOr(&self.fades))?;
+        }
+        if has(IconStated::PLATE) {
+            map.serialize_entry("plate", &NoneOr(&self.plate))?;
         }
         map.end()
     }
@@ -1458,7 +1465,7 @@ ruled_widget! {
         item_icon, header_rest, item_focus, item_check, drop_indicator, selection_indicator
     }
     TreeWidget {
-        origin, indent, arrow_gap, arrow_icon_gap, arrow_shape, toggles_at_press,
+        origin, indent, arrow_gap, arrow_icon_gap, arrow_shape, arrow_mirrored, toggles_at_press,
         highlight_after_arrow, branch_line, branch_line_disabled, branch_line_arrow_room,
         rows_transition;
         row, highlight, selection_indicator, item_label, arrow, arrow_button

@@ -2380,6 +2380,10 @@ const FOCUS_RING_KEYBOARD_ONLY: bool = true;
 // `focus_ring.returns_with_window`: kde-more.md K949, K1009, K1010 (measured): the focus the window's
 // activation gives back has `ActiveWindowFocusReason`, and no ring
 const FOCUS_RING_RETURNS: bool = false;
+/// Whether a ring the keyboard showed stays when its control is pressed.
+// `focus_ring.kept_at_press`: kde-more.md K949, K961 (measured, every widget that has the ring): kept
+// when a click follows the Tab, as the press leaves the focus and its reason as they are
+const FOCUS_RING_KEPT_AT_PRESS: bool = true;
 
 /// The focus band's offset from a check box's box and a radio button's
 /// circle: none, the band lies outside them.
@@ -8179,6 +8183,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             transition: Some(transition(NO_TRANSITION, motion.motion)),
             exit_transition: Some(transition(NO_TRANSITION, motion.motion)),
             returns_with_window: Some(FOCUS_RING_RETURNS),
+            kept_at_press: Some(FOCUS_RING_KEPT_AT_PRESS),
             ..FocusIndicator::new(
                 FocusKind::Ring,
                 Stroke::uniform(FOCUS_RING_WIDTH, colors.focus_ring),
@@ -9465,11 +9470,13 @@ fn part_focus(roles: &ColorRoles, offset: f32, radius: f32) -> PartProp {
 
 /// The `QFocusFrame`'s band, [`FOCUS_RING_WIDTH`] wide in the focus ring's
 /// colour from `offset` outside the part, its inner edge rounded by `radius`:
-/// for the keyboard alone, and gone once the window is made active again
-/// ([`FOCUS_RING_RETURNS`]).
+/// for the keyboard alone, kept at a press of its control
+/// ([`FOCUS_RING_KEPT_AT_PRESS`]) and gone once the window is made active
+/// again ([`FOCUS_RING_RETURNS`]).
 fn keyboard_band(roles: &ColorRoles, offset: f32, radius: f32) -> FocusIndicator {
     FocusIndicator {
         returns_with_window: Some(FOCUS_RING_RETURNS),
+        kept_at_press: Some(FOCUS_RING_KEPT_AT_PRESS),
         ..FocusIndicator::new(
             FocusKind::Ring,
             // `focus` ring: platform-facts.md (§2.1.5), kde-more.md K139, K948: 2 wide
@@ -15813,6 +15820,8 @@ fn tree(c: &SchemeColors, motion: KdeMotion) -> TreeWidget {
     tree.indent = Some(TREE_COLUMN);
     tree.arrow_gap = Some(TREE_ARROW_GAP);
     tree.arrow_icon_gap = Some(TREE_ARROW_ICON_GAP);
+    // `tree.arrow_mirrored`: kde-more.md K1310 (measured)
+    tree.arrow_mirrored = Some(true);
     // `tree.toggles_at_press`: kde-more.md K1304, K1308 (measured)
     tree.toggles_at_press = Some(true);
     // `tree.highlight_after_arrow`: kde-more.md K1305 (measured)

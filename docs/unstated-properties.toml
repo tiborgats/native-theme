@@ -2079,9 +2079,27 @@ reason = "no row of this platform reads a ring after its window was made active 
 
 [[reason]]
 presets = ["adwaita"]
-properties = ["combo_box.edit_focus.returns_with_window"]
+properties = ["combo_box.edit_focus.{returns_with_window,kept_at_press}"]
 row = "gnome.md E148"
 reason = "the ring is there whenever the entry has the focus, not for the keyboard alone"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["focus_ring.kept_at_press"]
+row = "measured/gnome-rows.md GN-93.3, GN-92.28"
+reason = "read on a slider's knob and an editable combo box's arrow alone, whose own rings state it"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["focus_ring.kept_at_press"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "no row of this platform reads a press on a control whose ring is shown"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["tree.arrow_mirrored"]
+row = "measured/macos-rows.md MAC-63.12"
+reason = "right to left the whole row was read mirrored; which way its closed arrow points, the row does not say"
 
 [[reason]]
 presets = ["kde-breeze"]

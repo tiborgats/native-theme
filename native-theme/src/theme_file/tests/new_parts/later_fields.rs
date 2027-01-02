@@ -72,6 +72,7 @@ fn a_tree_is_read_back() -> TestResult {
         .arrow_gap(6.0)
         .arrow_icon_gap(5.0)
         .arrow_shape(shape.clone())
+        .arrow_mirrored(false)
         .toggles_at_press(false)
         .highlight_after_arrow(true)
         .branch_line(Stroke::uniform(1.0, RED))
@@ -91,6 +92,7 @@ fn a_tree_is_read_back() -> TestResult {
         "arrow_gap = 6.0",
         "arrow_icon_gap = 5.0",
         "arrow_shape = { lines = [[[0.3, 0.4], [0.5, 0.6], [0.7, 0.4]]], round = false }",
+        "arrow_mirrored = false",
         "toggles_at_press = false",
         "highlight_after_arrow = true",
         "branch_line = { width = 1.0, color = \"#ff0000\" }",
@@ -112,6 +114,7 @@ fn a_tree_is_read_back() -> TestResult {
     );
     assert_eq!(tree.arrow_shape, Some(shape));
     assert_eq!(theme.marks.arrow, base.marks.arrow);
+    assert_eq!(tree.arrow_mirrored, Some(false));
     assert_eq!(tree.toggles_at_press, Some(false));
     assert_eq!(tree.highlight_after_arrow, Some(true));
     assert_eq!(tree.branch_line, Some(Stroke::uniform(1.0, RED)));
@@ -137,6 +140,7 @@ fn a_tree_is_read_back() -> TestResult {
             tree.arrow_gap.is_some(),
             tree.arrow_icon_gap.is_some(),
             tree.arrow_shape.is_some(),
+            tree.arrow_mirrored.is_some(),
             tree.toggles_at_press.is_some(),
             tree.highlight_after_arrow.is_some(),
             tree.branch_line.is_some(),
@@ -145,6 +149,54 @@ fn a_tree_is_read_back() -> TestResult {
             tree.rows_transition.is_some(),
         ];
         assert_eq!(stated, lines.map(|other| other == line), "{line}");
+    }
+    Ok(())
+}
+
+/// The plate behind a text and behind an icon: stated by the hovered rule, stated as none by the
+/// pressed one, and unstated at rest; a colour that is no colour is refused.
+#[test]
+fn a_plate_is_read_back() -> TestResult {
+    let rule = |states, plate| {
+        TreeRule::new()
+            .states(states)
+            .arrow(IconPatch::new().plate(plate))
+            .item_label(TextPatch::new().plate(plate))
+    };
+    let patch = ThemePatch::new()
+        .tree(rule(WidgetState::HOVER, Some(RED)))
+        .tree(rule(WidgetState::PRESSED, None));
+    let file = "[[widgets.tree.rules]]\nstates = [\"hover\"]\n\
+                arrow = { plate = \"#ff0000\" }\nitem_label = { plate = \"#ff0000\" }\n\n\
+                [[widgets.tree.rules]]\nstates = [\"pressed\"]\n\
+                arrow = { plate = \"none\" }\nitem_label = { plate = \"none\" }\n";
+    let tree = read_back(&patch, file)?.tree;
+    for (state, plate, stated) in [
+        (WidgetState::NONE, None, false),
+        (WidgetState::HOVER, Some(RED), true),
+        (WidgetState::HOVER | WidgetState::PRESSED, None, true),
+    ] {
+        let (text, icon) = (tree.item_label(state), tree.arrow(state));
+        assert_eq!((text.plate, icon.plate), (plate, plate), "{state:?}");
+        assert_eq!(text.stated.contains(TextStated::PLATE), stated, "{state:?}");
+        assert_eq!(icon.stated.contains(IconStated::PLATE), stated, "{state:?}");
+    }
+    let broken = Some(Color { r: f32::NAN, ..RED });
+    for (patch, path) in [
+        (
+            TreeRule::new().arrow(IconPatch::new().plate(broken)),
+            "widgets.tree.rules[0].arrow.plate",
+        ),
+        (
+            TreeRule::new().item_label(TextPatch::new().plate(broken)),
+            "widgets.tree.rules[0].item_label.plate",
+        ),
+    ] {
+        let refused = ThemePatch::new().tree(patch).validate();
+        assert!(
+            refused.is_err_and(|e| e.to_string().contains(path)),
+            "{path}"
+        );
     }
     Ok(())
 }

@@ -390,9 +390,10 @@ impl Theme {
     /// (`windows`). On other Linux desktops, and on GNOME and Budgie without
     /// the `portal` feature, which [`diagnostics`](Self::diagnostics) then
     /// reports, returns the `adwaita` preset with the detected light/dark
-    /// scheme and reduced-motion preference, and on Cinnamon, MATE, Xfce and
-    /// LXQt at the text scale of their own settings; none of these four has a
-    /// setting for high contrast.
+    /// scheme and reduced-motion preference, and on Cinnamon, MATE and Xfce
+    /// at the text scale of their own settings; LXQt has none that enlarges
+    /// its programs' text. None of these four has a setting for high
+    /// contrast.
     ///
     /// The returned theme carries the OS's [`ThemeContext`] (readable via
     /// [`context`](Self::context)), the live [`SystemOverrides`] (readable via
