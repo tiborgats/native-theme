@@ -196,7 +196,7 @@ line in this file at `04b7a6339`, the commit that added `todo_v0.8.3_kde-spec.md
 | L194 | presets/macos.rs, `toolbar_button_rest`, `toolbar_button_corners` | macos-monterey: the 1 px ring of a titled toolbar button at rest (#dfdfdf / #414141) is not stated | D | No longer true: `toolbar.text_button_stroke` states the line on macOS 15 and the three connectors draw it | native-theme | S | NEW | MAC-17.2, MAC-54.2; test `montereys_titled_tool_button_has_a_line` | - |
 | L195 | presets/macos.rs, `toolbar_button_rest` (macos-tahoe) | macOS 26: the 1 px rim of a toolbar button (#3e3e3e at rest, dark) is not stated | U | The rim of a tool button on macOS 26 follows what lies under the glass, so no fixed colour is it: dark over the window #2f2f2f, over #808080 #7a7a7a, over white #ffffff. Ours has none | native-theme | - | NEW | MAC-51.3 | - |
 | L196 | presets/macos.rs, `checkbox_unchecked_border` (dark) | macos-monterey dark: the faint rim outside the box is left out | D | No longer true: the preset states it as two shadow layers | native-theme | - | NEW | the snapshot of `macos-monterey` dark, `checkbox.indicator` | - |
-| L197 | presets/macos.rs, `scrollbar` | The resting overlay handle is not stated | M | - | native-theme | S | macos.md 21; rationale C5 | a run is planned | 0.8.4 |
+| L197 | presets/macos.rs, `scrollbar` | The resting overlay handle is not stated | D | No longer true: read and stated, 7 wide on macOS 15 and 6 on 26 and 27, black at 0.50 in light; in dark it was read whole on 26 alone | native-theme | S | macos.md 21; rationale C5 | MAC-62.12, MAC-66.15, MAC-66.16; the snapshots, `scrollbar.thumb` | - |
 | L198 | presets/macos.rs, `scrollbar_min_thumb_length` | The least handle length of an overlay bar is the other style's 40 | D | No longer true: measured, 20 in both styles and on both versions, and stated | native-theme | - | NEW | MAC-CTL-10; `scrollbar.min_thumb_length` | - |
 | L199 | presets/macos.rs, `segment_edge` | macos-monterey: a pressed segment's edge, "whose sides were not read" | U | Measured, and not one line: pressed, each edge of a segment changes apart and the top is two rows deep, which no stroke of the model holds. Ours keeps the edge of rest | native-theme | - | NEW | MAC-51.2 | - |
 | L200 | presets/macos.rs, `expander` | The pressed chevron is not stated | V | - | native-theme | - | macos.md 17 | WRONG, with a value | - |
@@ -1256,10 +1256,10 @@ Every row of the tables above. A row without a size, or sized by part, stands in
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
 | E | 76 | 29 | 9 | 10 | 7 |
-| M | 41 | 9 | 8 | 0 | 0 |
+| M | 40 | 9 | 8 | 0 | 0 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 244 | 150 | 0 | 1 | 0 |
-| D | 213 | 169 | 21 | 2 | 1 |
+| D | 214 | 169 | 21 | 2 | 1 |
 | F | 50 | 27 | 0 | 1 | 0 |
 | all | 629 | 384 | 38 | 14 | 8 |
 
