@@ -1555,6 +1555,11 @@ const LIST_HIGHLIGHT_MARGIN: Edges = Edges::symmetric(2.0, 4.0);
 // 5 + 2 = 7 under it
 const TREE_ROW_HEIGHT: f32 = 32.0;
 const TREE_ROW_PADDING: Edges = Edges::new(5.0, 0.0, 7.0, 0.0);
+// how much further in the row's content stands on every side under high contrast: the outline of 1
+// of the row's grid, the margin of 1 of the multiple selection's grid in it and that one's outline
+// of 1, so the row is 38 high, 8 over the content and 10 under it, and the arrow's box stands 7 in;
+// the bar of a chosen row stands within the first of the three (windows-rows.md W-150)
+const HIGH_CONTRAST_TREE_INSET: f32 = 3.0;
 // how much further in each level of a tree stands, and the arrow's box, 4 from the row's edge with
 // the text right after it, which takes the press in the height of the row's content, 20 and no less
 // than its text's line (windows.md E150, E153)
@@ -1601,9 +1606,10 @@ const SCROLLBAR_GROOVE_CORNER_RADIUS: f32 = 6.0;
 // `scrollbar.thumb.margin`: 3 from the groove's outer edge, the indicator and the thumb (measured,
 // windows-rows.md W-55)
 const SCROLLBAR_THUMB_MARGIN: f32 = 3.0;
-// `scrollbar.track.margin`: 0, the groove reaches both ends of its view: HorizontalTrackRect and
-// VerticalTrackRect span the bar's five cells with a Margin of 0 (windows-rows.md W-133)
-const SCROLLBAR_GROOVE_END_MARGIN: f32 = 0.0;
+// `scrollbar.track.margin` at the bar's ends: 1, the bar's own from its view's edges
+// (ScrollViewerScrollBarMargin; windows-rows.md W-158, measured); the groove reaches both ends of
+// the bar, HorizontalTrackRect and VerticalTrackRect span its five cells with a Margin of 0 (W-133)
+const SCROLLBAR_GROOVE_END_MARGIN: f32 = 1.0;
 // `scrollbar.track.padding` at the bar's ends: an arrow's button as long as ScrollBarSize, 12,
 // which keeps its room at rest too (windows-rows.md W-133)
 const SCROLLBAR_ARROW_LENGTH: f32 = 12.0;
@@ -4950,6 +4956,11 @@ fn tree(
             arrow.rule(states, [IconProp::Color(ink)])
         })
         .build();
+    let inset = if hc.active() {
+        HIGH_CONTRAST_TREE_INSET
+    } else {
+        0.0
+    };
     let arrow_button = RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::MinSize([
@@ -4957,7 +4968,7 @@ fn tree(
                 Some(TREE_CONTENT_HEIGHT.max(typography.body.line_height)),
             ]),
             PartProp::Margin(physical_edges(
-                Edges::new(0.0, 0.0, 0.0, TREE_ARROW_BUTTON_INSET),
+                Edges::new(0.0, 0.0, 0.0, TREE_ARROW_BUTTON_INSET + inset),
                 direction,
             )),
         ])
@@ -4965,8 +4976,16 @@ fn tree(
     let mut tree = TreeWidget::new(WidgetOrigin::Native, arrow, arrow_button);
     tree.row = RuleBuilder::new(PartStyle::default())
         .base([
-            PartProp::MinSize([None, Some(TREE_ROW_HEIGHT)]),
-            PartProp::PaddingSides(TREE_ROW_PADDING, EdgeFlags::TOP | EdgeFlags::BOTTOM),
+            PartProp::MinSize([None, Some(TREE_ROW_HEIGHT + 2.0 * inset)]),
+            PartProp::PaddingSides(
+                Edges::new(
+                    TREE_ROW_PADDING.top + inset,
+                    0.0,
+                    TREE_ROW_PADDING.bottom + inset,
+                    0.0,
+                ),
+                EdgeFlags::TOP | EdgeFlags::BOTTOM,
+            ),
         ])
         .build();
     let highlight = RuleBuilder::new(PartStyle::default());
@@ -4990,6 +5009,19 @@ fn tree(
         TREE_SELECTION_BAR_CORNER_RADIUS,
         hc.highlight.unwrap_or(c.accent_fill),
     )
+    .base(hc.active().then(|| {
+        let beside = physical_edges(
+            Edges::new(0.0, 0.0, 0.0, HIGH_CONTRAST_TREE_BORDER_WIDTH),
+            direction,
+        );
+        PartProp::MarginSides(
+            beside,
+            match direction {
+                Direction::Ltr => EdgeFlags::LEFT,
+                Direction::Rtl => EdgeFlags::RIGHT,
+            },
+        )
+    }))
     .rules(
         hc.button_text
             .map(|_| [selected_hover, selected_pressed])
@@ -5064,9 +5096,10 @@ fn across_in(
 /// contrast*), in the button text's outline (windows-rows.md W-123), which
 /// the groove has under high contrast alone. The handle has no outline and no
 /// shadow. The bar waits before it widens and before it narrows again
-/// (windows.md E132, E135). The groove reaches both ends of its view and keeps
-/// at each the room of the bar's arrow, which the model does not hold; the
-/// handle's transparent stroke is the handle's own (windows-rows.md W-133).
+/// (windows.md E132, E135). The groove ends 1 before its view's ends
+/// (windows-rows.md W-158) and keeps at each the room of the bar's arrow,
+/// which the model does not hold; the handle's transparent stroke is the
+/// handle's own (W-133).
 /// It overlays the content where `overlay`.
 fn scrollbar(
     c: &SchemeColors,
@@ -5718,7 +5751,8 @@ fn progress_bar(
             // A rectangle without a line (windows.md E135).
             PartProp::Stroke(Stroke::None),
             corners(PROGRESS_BAR_CORNER_RADIUS),
-            PartProp::MinSize([None, Some(PROGRESS_BAR_FILL_HEIGHT)]),
+            // No least length: the value's share of the track, 0 at 0 (windows-rows.md W-157).
+            PartProp::MinSize([Some(0.0), Some(PROGRESS_BAR_FILL_HEIGHT)]),
             PartProp::MaxSize([None, Some(PROGRESS_BAR_FILL_HEIGHT)]),
             // It moves to a new value (windows-rows.md W-137).
             PartProp::Transition(Some(transition(THEME_MOVE, motion))),
@@ -5854,7 +5888,9 @@ fn menu(
             PartProp::MinSize([None, Some(MENU_ITEM_MIN_HEIGHT)]),
             // `menu.border.corner_radius`: platform-facts.md (§2.6, §2.1.6), windows.md D32
             corners(layout.corner_radius),
-            // No outline, MenuFlyoutItem's BorderThickness 0 under high contrast too, and each
+            // No fill of its own at rest, disabled neither (windows-rows.md W-157).
+            PartProp::Fill(Paint::None),
+            // No outline,MenuFlyoutItem's BorderThickness 0 under high contrast too, and each
             // state's look at once (windows.md E132, E138).
             PartProp::Stroke(Stroke::None),
             PartProp::Transition(Some(AT_ONCE)),

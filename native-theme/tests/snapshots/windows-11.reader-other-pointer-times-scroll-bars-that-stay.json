@@ -3077,7 +3077,7 @@
         "stroke": "none",
         "corners": 1.5,
         "min_size": [
-          "none",
+          0.0,
           3.0
         ],
         "max_size": [
@@ -3174,8 +3174,8 @@
           "orientation": "vertical",
           "track": {
             "margin": {
-              "top": 0.0,
-              "bottom": 0.0
+              "top": 1.0,
+              "bottom": 1.0
             }
           }
         },
@@ -3183,8 +3183,8 @@
           "orientation": "horizontal",
           "track": {
             "margin": {
-              "right": 0.0,
-              "left": 0.0
+              "right": 1.0,
+              "left": 1.0
             }
           }
         },
@@ -3795,6 +3795,7 @@
     },
     "item": {
       "base": {
+        "fill": "none",
         "stroke": "none",
         "corners": 4.0,
         "padding": {

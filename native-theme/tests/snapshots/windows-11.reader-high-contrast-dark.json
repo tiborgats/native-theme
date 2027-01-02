@@ -2879,7 +2879,7 @@
         "stroke": "none",
         "corners": 1.5,
         "min_size": [
-          "none",
+          0.0,
           3.0
         ],
         "max_size": [
@@ -2990,8 +2990,8 @@
           "orientation": "vertical",
           "track": {
             "margin": {
-              "top": 0.0,
-              "bottom": 0.0
+              "top": 1.0,
+              "bottom": 1.0
             }
           }
         },
@@ -2999,8 +2999,8 @@
           "orientation": "horizontal",
           "track": {
             "margin": {
-              "right": 0.0,
-              "left": 0.0
+              "right": 1.0,
+              "left": 1.0
             }
           }
         },
@@ -3610,6 +3610,7 @@
     },
     "item": {
       "base": {
+        "fill": "none",
         "stroke": "none",
         "corners": 4.0,
         "padding": {
@@ -4431,12 +4432,12 @@
     "row": {
       "base": {
         "padding": {
-          "top": 5.0,
-          "bottom": 7.0
+          "top": 8.0,
+          "bottom": 10.0
         },
         "min_size": [
           "none",
-          32.0
+          38.0
         ]
       }
     },
@@ -4540,6 +4541,9 @@
     "selection_indicator": {
       "base": {
         "corners": 2.0,
+        "margin": {
+          "left": 1.0
+        },
         "min_size": [
           3.0,
           16.0
@@ -4741,7 +4745,7 @@
           "top": 0.0,
           "right": 0.0,
           "bottom": 0.0,
-          "left": 4.0
+          "left": 7.0
         },
         "min_size": [
           40.0,

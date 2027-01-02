@@ -2390,6 +2390,11 @@ impl ContrastTheme {
 
     /// The preset under this theme.
     fn resolve(&self) -> ResolvedTheme {
+        self.resolve_in(Direction::Ltr)
+    }
+
+    /// The preset under this theme, laid out in `direction`.
+    fn resolve_in(&self, direction: Direction) -> ResolvedTheme {
         use crate::reader::{OsColors, OsSelectionColors, OsSurfaceOverrides};
         let surface = |background, foreground| {
             Some(SurfaceColors {
@@ -2423,7 +2428,8 @@ impl ContrastTheme {
             .resolve(
                 &ThemeContext::default()
                     .with_scheme(self.scheme)
-                    .with_contrast(Contrast::High),
+                    .with_contrast(Contrast::High)
+                    .with_direction(direction),
             )
     }
 
@@ -2491,6 +2497,41 @@ fn contrast_themes_outline_a_tree_s_rows() {
             assert_eq!(tree.arrow.color, ink, "{what}");
             assert_eq!(tree.item_label.color, ink, "{what}");
             assert_eq!(solid(&tree.selection_indicator.fill), bar, "{what}");
+        }
+    }
+}
+
+/// Under a contrast theme a tree's row is 38 high and its content, its arrow's
+/// box and with it its text stand 3 further in, and a chosen row's bar 1 in
+/// from the highlight's leading edge (windows-rows.md W-150).
+#[test]
+fn a_contrast_theme_makes_a_tree_s_row_higher() {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let side = |edges: Edges| match direction {
+            Direction::Ltr => edges.left,
+            Direction::Rtl => edges.right,
+        };
+        let plain = ThemeContext::light().with_direction(direction);
+        let plain = Theme::preset(Preset::Windows11).resolve(&plain);
+        for (theme, height, above, below, arrow) in std::iter::once((plain, 32.0, 5.0, 7.0, 4.0))
+            .chain(ContrastTheme::all().map(|t| (t.resolve_in(direction), 38.0, 8.0, 10.0, 7.0)))
+        {
+            let high = height > 32.0;
+            let parts = theme.tree.parts(SELECTED);
+            assert_eq!(parts.row.min_size, [None, Some(height)], "{direction:?}");
+            assert_eq!(parts.row.padding.top, above, "{direction:?}");
+            assert_eq!(parts.row.padding.bottom, below, "{direction:?}");
+            assert_eq!(side(parts.arrow_button.margin), arrow, "{direction:?}");
+            let bar = parts.selection_indicator;
+            let leading = match direction {
+                Direction::Ltr => PartStated::MARGIN_LEFT,
+                Direction::Rtl => PartStated::MARGIN_RIGHT,
+            };
+            assert_eq!(bar.stated.contains(leading), high, "{direction:?}");
+            assert!(!bar.stated.contains(PartStated::MARGIN_TOP));
+            if high {
+                assert_eq!(side(bar.margin), 1.0, "{direction:?}");
+            }
         }
     }
 }
@@ -4275,9 +4316,9 @@ fn dots_grow_and_the_scroll_bar_waits() {
 /// The scroll bar's indicator and its thumb stand 3 from the groove's outer edge (W-55), the
 /// groove's ends are round at twice the thumb's corners (ScrollBar_themeresources.xaml at
 /// microsoft-ui-xaml 2.7.2): with no margin the indicator of 2 stood in the middle of the 12, and
-/// the groove had each toolkit's own ends. The groove reaches both ends of its view and keeps 12 at
-/// each, and 3 at each end of the handle are not drawn, at rest too (W-133): without the 12 the
-/// handle ran under the arrows' places, and without the 3 all the 30 of the shortest were drawn.
+/// the groove had each toolkit's own ends. The groove ends 1 before its view's ends (W-158) and keeps
+/// 12 at each, and 3 at each end of the handle are not drawn, at rest too (W-133): without the 12
+/// the handle ran under the arrows' places, and without the 3 all the 30 of the shortest were drawn.
 #[test]
 fn the_scroll_bar_s_parts_stand_and_end_as_winui_s() {
     let along_upright = PartStated::MARGIN_TOP
@@ -4304,23 +4345,24 @@ fn the_scroll_bar_s_parts_stand_and_end_as_winui_s() {
             assert_eq!(upright.margin, edge, "{direction:?} {state:?}");
             let flat = bar.thumb(at(Orientation::Horizontal));
             assert_eq!(flat.margin, Edges::new(0.0, 3.0, 3.0, 3.0), "{state:?}");
-            for (orientation, ends, arrows) in [
+            for (orientation, ends, room) in [
                 (
                     Orientation::Vertical,
                     along_upright,
-                    Edges::symmetric(12.0, 0.0),
+                    Edges::symmetric(1.0, 0.0),
                 ),
                 (
                     Orientation::Horizontal,
                     along_flat,
-                    Edges::symmetric(0.0, 12.0),
+                    Edges::symmetric(0.0, 1.0),
                 ),
             ] {
+                let arrows = Edges::symmetric(12.0 * room.top, 12.0 * room.left);
                 let track = bar.track(at(orientation));
                 assert!(track.stated.contains(PartStated::CORNERS), "{state:?}");
                 assert_eq!(track.corners, Corners::uniform(6.0), "{state:?}");
                 assert!(track.stated.contains(ends), "{orientation:?} {state:?}");
-                assert_eq!(track.margin, Edges::all(0.0), "{orientation:?} {state:?}");
+                assert_eq!(track.margin, room, "{orientation:?} {state:?}");
                 assert_eq!(track.padding, arrows, "{orientation:?} {state:?}");
             }
         }
