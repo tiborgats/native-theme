@@ -530,8 +530,8 @@ struct SchemeColors {
     /// casts the selected segment's ([`segment_shadow`](Self::segment_shadow)).
     tab_selected_shadow: Option<ShadowLayer>,
     sidebar_background: Color,
-    /// The line inside the source list's own edge, 1 wide; `None` where it is
-    /// a panel's in the border.
+    /// The line inside the source list's own edge, 1 wide, on the sides
+    /// [`Generation::sidebar_line_all_round`] says; `None` where it has none.
     sidebar_line: Option<Color>,
     sidebar_foreground: Color,
     /// A chosen source-list row's fill in a focused list, a pressed one's too
@@ -1562,7 +1562,9 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `list.drop_indicator` (measured, measured/macos-rows.md MAC-63.35)
     list_drop_line: true,
     tab_edge: None,
-    sidebar_line: None,
+    // `sidebar.container.stroke`: the divider, #d1d1d1, read with Reduce Transparency off and
+    // stated with it on too (measured, measured/macos-rows.md MAC-66.18)
+    sidebar_line: Some(srgb8(0xd1d1_d1ff)),
     sidebar_pressed: None,
     // `switch.on_mark.fill`, `switch.off_mark.stroke`: #ffffff and black at 0.33 (measured,
     // measured/macos-rows.md MAC-65.44)
@@ -2137,7 +2139,8 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `list.drop_indicator` (measured, measured/macos-rows.md MAC-63.35)
     list_drop_line: true,
     tab_edge: None,
-    sidebar_line: None,
+    // `sidebar.container.stroke`: #000000, as in light (measured, measured/macos-rows.md MAC-66.18)
+    sidebar_line: Some(srgb8(0x0000_00ff)),
     sidebar_pressed: None,
     // `switch.on_mark.fill`, `switch.off_mark.stroke`: #ffffff and white at 0.33 (measured,
     // measured/macos-rows.md MAC-65.44)
@@ -2651,8 +2654,8 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // `list.drop_indicator` (measured, measured/macos-rows.md MAC-63.35)
     list_drop_line: true,
     tab_edge: None,
-    // `sidebar.container.stroke`: #ffffff, Reduce Transparency off, as it was read alone
-    // (measured, measured/macos-rows.md MAC-62.13). That the source list is a panel 8 inside the
+    // `sidebar.container.stroke`: #ffffff, read with Reduce Transparency off and stated with it on
+    // too (measured, measured/macos-rows.md MAC-62.13). That the source list is a panel 8 inside the
     // window, round and with a shadow, is not stated: the application lays it out
     sidebar_line: Some(srgb8(0xffff_ffff)),
     sidebar_pressed: None,
@@ -3321,6 +3324,8 @@ const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
     // the line between two rows where a drag would drop was read in dark alone
     // (measured/macos-rows.md MAC-63.35)
     list_drop_line: false,
+    // `sidebar.container.stroke`: the source list is flat and has no line (measured,
+    // measured/macos-rows.md MAC-66.17)
     sidebar_line: None,
     // `switch.on_mark.fill`: #fcfcfc (measured, measured/macos-rows.md MAC-53.2, MAC-56.3)
     switch_on_mark: srgb8(0xfcfc_fcff),
@@ -3744,6 +3749,9 @@ struct Generation {
     caption_button_diameter: f32,
     /// The space between two caption buttons, and before and above the first.
     caption_button_gap: f32,
+    /// Whether the source list's line ([`SchemeColors::sidebar_line`]) runs
+    /// round it, as a panel's, or stands at its side towards the content.
+    sidebar_line_all_round: bool,
     /// The marks of the close, the minimize and the zoom button, each as large
     /// as its longer side.
     caption_marks: [f32; 3],
@@ -4260,6 +4268,8 @@ const MONTEREY: Generation = Generation {
     // `window.caption_icon.size`: a cross about 6.5 across, a bar of 8 x 2 and two triangles in a
     // box of 6 x 6 (measured, measured/macos-rows.md MAC-65.36)
     caption_marks: [6.5, 8.0, 6.0],
+    // (measured, measured/macos-rows.md MAC-66.18)
+    sidebar_line_all_round: false,
     // `slider.track_height`: platform-facts.md (§2.9): barRectFlipped 4 high (probe)
     slider_track_height: 4.0,
     // `slider.thumb_diameter`: platform-facts.md (§2.9): NSSlider knob 20 (measured, macOS 14.8.9
@@ -4967,6 +4977,8 @@ const TAHOE: Generation = Generation {
     // `window.caption_icon.size`: a cross of 8 x 8, a bar of 8 x 2 and two triangles in a box of
     // 6 x 6 (measured, measured/macos-rows.md MAC-64.12)
     caption_marks: [8.0, 8.0, 6.0],
+    // (measured, measured/macos-rows.md MAC-62.13)
+    sidebar_line_all_round: true,
     // `slider.track_height`: platform-facts.md (§2.9): barRectFlipped 6 high (probe)
     slider_track_height: 6.0,
     // `slider.thumb.min_size`: platform-facts.md (§2.9): the knob is a 20 x 16 capsule (probe)
@@ -5746,11 +5758,6 @@ const SIDEBAR_HEADING_INSET: f32 = 16.0;
 /// (backlog 812; TEXT-1.1).
 const TEXT_AREA_PADDING_HORIZONTAL: f32 = 5.0;
 
-/// The sidebar's line: 0.7.2's `defaults.border.line_width`, which the one
-/// pixel of the controls' lines (macos.md 41, 42) does not replace, as the
-/// sidebar's own line was not read there.
-const PANEL_LINE_WIDTH: f32 = 0.5;
-
 /// The menu panel's space above its first and below its last item, and an
 /// item's box from the panel's sides (measured/macos.md A28; MENUS-2.2, 3.1).
 const MENU_PANEL_PADDING: f32 = 5.0;
@@ -6202,7 +6209,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         menu,
         menu_bar: menu_bar(c),
         tab: tab(c, g, &paints, &colors, &typography, motion),
-        sidebar: sidebar(c, g, &colors, &typography, units),
+        sidebar: sidebar(c, g, &colors, &typography, units, ctx.direction),
         toolbar: toolbar(c, g, &paints, &typography, system, motion, ctx.direction),
         status_bar: status_bar(c, &typography),
         popover: popover(c, g, &colors, &typography, popover_scale, popover_motion),
@@ -9650,9 +9657,8 @@ fn tab(
     )
 }
 
-/// The sidebar: its pane in its own background in the default border colour
-/// (0.7.2's partial border inheritance: colour and width only) at
-/// [`PANEL_LINE_WIDTH`]; a
+/// The sidebar: its pane in its own background with its own line, where it has
+/// one ([`SchemeColors::sidebar_line`]); a
 /// selected item in the selection's colours (0.7.2:
 /// `sidebar.selection_background` and `selection_text_color` are the
 /// selection's where unstated); the UI font (0.7.2: `sidebar.font` is
@@ -9668,16 +9674,28 @@ fn sidebar(
     roles: &ColorRoles,
     typography: &Typography,
     units: FontUnits,
+    direction: Direction,
 ) -> SidebarWidget {
+    let line = match (c.sidebar_line, direction) {
+        (None, _) => Stroke::None,
+        (Some(line), _) if g.sidebar_line_all_round => Stroke::uniform(1.0, line),
+        (Some(line), direction) => {
+            let none = StrokeSide::default;
+            let line = StrokeSide {
+                width: 1.0,
+                paint: Paint::Solid(line),
+            };
+            let [right, left] = match direction {
+                Direction::Ltr => [line, none()],
+                Direction::Rtl => [none(), line],
+            };
+            Stroke::sides(none(), right, none(), left, StrokeAlign::Inside)
+        }
+    };
     let container = RuleBuilder::new(PartStyle::default())
         .base([
             fill(c.sidebar_background),
-            // `sidebar.container.stroke`: the floating panel's own line where it was read
-            // (measured, measured/macos-rows.md MAC-62.13)
-            PartProp::Stroke(c.sidebar_line.map_or_else(
-                || Stroke::uniform(PANEL_LINE_WIDTH, c.border),
-                |line| Stroke::uniform(1.0, line),
-            )),
+            PartProp::Stroke(line),
             // `sidebar.container.focus`: no ring, as the table's (measured,
             // measured/macos-rows.md MAC-30.3, F2F-4.1)
             PartProp::Focus(None),

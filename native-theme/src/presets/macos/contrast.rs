@@ -647,7 +647,7 @@ pub(super) const TAHOE_LIGHT: SchemeColors = {
         sidebar_pressed: Some(srgb8(0x002f_ccff)),
         // the floating panel's line was not read here, and white is none on a light fill: the
         // border's is drawn
-        sidebar_line: None,
+        sidebar_line: Some(srgb8(0x0000_0059)),
         segmented_rim: Some(FieldEdge::all(srgb8(0x0000_00d2))),
         // (measured, measured/macos-rows.md MAC-57.27)
         checkbox_unchecked_border: FieldEdge::all(srgb8(0x0000_00f9)),
@@ -768,7 +768,7 @@ pub(super) const TAHOE_DARK: SchemeColors = {
         tooltip_foreground: Some(srgb8(0xffff_ffff)),
         contrast_tooltip_line: Some(0.70),
         sidebar_pressed: Some(srgb8(0x3895_fbff)),
-        sidebar_line: None,
+        sidebar_line: Some(srgb8(0xffff_ff4c)),
         segmented_rim: Some(FieldEdge::all(srgb8(0xffff_ffd3))),
         checkbox_unchecked_border: FieldEdge::all(srgb8(0xffff_ffec)),
         checkbox_disabled_border: FieldEdge::all(srgb8(0xffff_ff77)),
