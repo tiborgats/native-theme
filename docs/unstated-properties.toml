@@ -1701,7 +1701,7 @@ reason = "the ring lies round the arrow, which is expander.arrow_focus"
 [[reason]]
 presets = ["macos-*"]
 properties = ["breadcrumb.container.focus"]
-row = 'todo.md "a path control with the focus"'
+row = 'todo_closed.md "a path control with the focus"'
 reason = "how the ring is drawn there: unknown, as no run gave a path control the focus. One that has it would answer it"
 
 [[reason]]
