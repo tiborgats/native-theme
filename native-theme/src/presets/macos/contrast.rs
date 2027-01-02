@@ -329,14 +329,21 @@ pub(super) const MONTEREY_LIGHT: SchemeColors = {
         card_border: Some(srgb8(0x0000_0069)),
         // (measured, measured/macos-rows.md MAC-CTC-4.4); the track's fill stays (TEXTC-1.6)
         scrollbar_thumb_legacy: srgb8(0x9090_90ff),
-        // `scrollbar.track.stroke`, legacy style (measured, measured/macos-rows.md TEXTC-1.6); the
-        // overlay style's were not read
+        // `scrollbar.track.stroke`, legacy style (measured, measured/macos-rows.md TEXTC-1.6)
         scrollbar_track_legacy_lines: Some([srgb8(0xc8c8_c8ff); 2]),
+        // hovered and held alike, the legacy knob; the overlay one, black at 0.64, in a line of
+        // white at 0.15, and its groove, which keeps the normal level's fill, with its two lines
+        // (measured, measured/macos-rows.md MAC-65.20)
+        scrollbar_thumb_legacy_active: srgb8(0x5757_57ff),
+        scrollbar_thumb_overlay_active: Some((srgb8(0x0000_00a3), srgb8(0xffff_ff26))),
+        scrollbar_track_overlay_active: srgb8(0xfafa_fabf),
+        scrollbar_track_overlay_lines: Some([srgb8(0xb2b2_b2c7), srgb8(0xeeee_eec0)]),
         // `toolbar.button`, fill and stroke: a line round every one, with a title or an image
-        // alone, held too; hovered as at rest; on, the line's colour, its hover not read (measured,
-        // measured/macos-rows.md MAC-64.23, MAC-CTC-5.2); its label and its icon
+        // alone, held too, black at 0.65, in dark white (MAC-65.19); hovered as at rest; on, the
+        // line's colour, its hover not read (measured, measured/macos-rows.md MAC-64.23,
+        // MAC-CTC-5.2); its label and its icon
         toolbar_button_shape: None,
-        toolbar_button_edge: Some(FieldEdge::all(srgb8(0x5252_52ff))),
+        toolbar_button_edge: Some(FieldEdge::all(srgb8(0x0000_00a6))),
         toolbar_button_hover: srgb8(0x0000_0000),
         toolbar_button_pressed: srgb8(0xcfcf_cfff),
         toolbar_checked_off_accent: Some((
@@ -359,7 +366,10 @@ pub(super) const MONTEREY_LIGHT: SchemeColors = {
         // `input.placeholder(DISABLED).color`: the same, in dark as at rest (measured,
         // measured/macos-rows.md MAC-64.21)
         placeholder_disabled: Some(srgb8(0x0000_008e)),
-        segment_disabled_label: Some(srgb8(0x0000_008e)),
+        segment_disabled_label: srgb8(0x0000_008e),
+        // `window.title.color` in a window that is not key (measured, measured/macos-rows.md
+        // MAC-66.21)
+        title_inactive: Some(srgb8(0x7272_72ff)),
         // `tooltip.text`, `tooltip.panel`, stroke and the first layer of its shadows, black at 0.71
         // above and 0.74 below it (derived, the shadow's own share taken off,
         // measured/macos-rows.md MAC-64.16)
@@ -480,16 +490,20 @@ pub(super) const MONTEREY_DARK: SchemeColors = {
         tab_selected_off_accent: Some((srgb8(0xffff_ffff), srgb8(0x0000_00ff))),
         card_border: Some(srgb8(0xffff_ff80)),
         scrollbar_thumb_legacy: srgb8(0xc8c8_c8ff),
-        scrollbar_thumb_legacy_active: srgb8(0xc8c8_c8ff),
+        scrollbar_thumb_legacy_active: srgb8(0xffff_ffff),
+        scrollbar_thumb_overlay_active: Some((srgb8(0xffff_ffb3), srgb8(0x0000_001a))),
+        // the far line as the groove
+        scrollbar_track_overlay_active: srgb8(0x4646_46f2),
+        scrollbar_track_overlay_lines: Some([srgb8(0x8c8c_8cf2), srgb8(0x4646_46f2)]),
         // `scrollbar.thumb.shadows`: black at 0.10 round the legacy knob, where the normal level
-        // has 0.18 (measured, measured/macos-rows.md MAC-60.56); the overlay one's, as at the
-        // normal level, was not read
+        // has 0.18 (measured, measured/macos-rows.md MAC-60.56); the overlay one's at rest, as at
+        // the normal level, was not read
         scrollbar_thumb_lines: [Some(srgb8(0x0000_001a)), Some(srgb8(0x0000_002e))],
         // (measured, measured/macos-rows.md MAC-CTC-4.4, TEXTC-1.6)
         scrollbar_track_legacy: srgb8(0x4646_46ff),
         scrollbar_track_legacy_lines: Some([srgb8(0x5454_54ff), srgb8(0x4d4d_4dff)]),
         toolbar_button_shape: None,
-        toolbar_button_edge: Some(FieldEdge::all(srgb8(0xb8b8_b8ff))),
+        toolbar_button_edge: Some(FieldEdge::all(srgb8(0xffff_ffa6))),
         toolbar_button_hover: srgb8(0x0000_0000),
         toolbar_button_pressed: srgb8(0x7d7d_7dff),
         toolbar_checked_off_accent: Some((
@@ -497,7 +511,7 @@ pub(super) const MONTEREY_DARK: SchemeColors = {
             srgb8(0xaeae_aeff),
             srgb8(0xc6c6_c6ff),
         )),
-        // on, in the line
+        // on, in the line as drawn over the bar
         toolbar_checked_edge: Some(srgb8(0xb8b8_b8ff)),
         toolbar_label: srgb8(0xc2c2_c2ff),
         toolbar_label_hover: None,
@@ -506,7 +520,8 @@ pub(super) const MONTEREY_DARK: SchemeColors = {
         toolbar_icon: (srgb8(0xbbbb_bbff), srgb8(0xbbbb_bbff)),
         toolbar_icon_pressed: Some(srgb8(0xf8f8_f8ff)),
         toolbar_checked_icon: (srgb8(0x0909_09ff), srgb8(0x0909_09ff), srgb8(0x0909_09ff)),
-        segment_disabled_label: Some(srgb8(0xffff_ff7f)),
+        segment_disabled_label: srgb8(0xffff_ff7f),
+        title_inactive: Some(srgb8(0xcbcb_cbff)),
         tooltip_foreground: Some(srgb8(0xffff_ffff)),
         tooltip_rim: PanelRim::Line(FieldEdge::all(srgb8(0xffff_ffb3))),
         contrast_tooltip_line: Some(0.70),
@@ -547,7 +562,8 @@ pub(super) const TAHOE_LIGHT: SchemeColors = {
             ]),
             segmented_disabled: Some(FieldEdge::all(srgb8(0x0000_006a))),
             // (measured, measured/macos-rows.md MAC-CTC-3.4), the lower line, not read, the sides';
-            // disabled, at the end away from the knob (the same file, MAC-60.28)
+            // disabled, at the end away from the knob and where the lines above and below are
+            // straight (the same file, MAC-65.21)
             switch: Some([
                 FieldEdge {
                     top: srgb8(0x0000_00ff),
@@ -555,9 +571,9 @@ pub(super) const TAHOE_LIGHT: SchemeColors = {
                     bottom: srgb8(0x0000_00ee),
                 },
                 FieldEdge {
-                    top: srgb8(0x0000_0065),
-                    side: srgb8(0x0000_0077),
-                    bottom: srgb8(0x0000_0064),
+                    top: srgb8(0x0000_007e),
+                    side: srgb8(0x0000_0078),
+                    bottom: srgb8(0x0000_007f),
                 },
             ]),
             switch_on: None,
@@ -595,7 +611,9 @@ pub(super) const TAHOE_LIGHT: SchemeColors = {
         // as `macos-monterey`'s (measured, measured/macos-rows.md MAC-64.21, MAC-64.22, MAC-64.16);
         // the second, faint line inside the tooltip's edge has no field
         control_disabled_text: Some(srgb8(0x0000_008e)),
-        segment_disabled_label: Some(srgb8(0x0000_008e)),
+        segment_disabled_label: srgb8(0x0000_008e),
+        // as `macos-monterey`'s (measured, measured/macos-rows.md MAC-66.21)
+        title_inactive: Some(srgb8(0x7f7f_7fff)),
         tooltip_foreground: Some(srgb8(0x0000_00ff)),
         tooltip_rim: PanelRim::Line(FieldEdge::all(srgb8(0xffff_ffb3))),
         contrast_tooltip_line: Some(0.70),
@@ -682,9 +700,9 @@ pub(super) const TAHOE_DARK: SchemeColors = {
             switch: Some([
                 FieldEdge::all(srgb8(0xf3f3_f3e2)),
                 FieldEdge {
-                    top: srgb8(0xffff_ff64),
-                    side: srgb8(0xffff_ff7b),
-                    bottom: srgb8(0xffff_ff64),
+                    top: srgb8(0xfbfb_fb78),
+                    side: srgb8(0xffff_ff71),
+                    bottom: srgb8(0xf7f7_f779),
                 },
             ]),
             switch_on: None,
@@ -708,7 +726,8 @@ pub(super) const TAHOE_DARK: SchemeColors = {
             side: srgb8(0xffff_ffd3),
             bottom: srgb8(0xffff_ffd9),
         }),
-        segment_disabled_label: Some(srgb8(0xffff_ff7f)),
+        segment_disabled_label: srgb8(0xffff_ff7f),
+        title_inactive: Some(srgb8(0xc8c8_c8ff)),
         tooltip_foreground: Some(srgb8(0xffff_ffff)),
         tooltip_rim: PanelRim::Line(FieldEdge::all(srgb8(0xffff_ffb3))),
         contrast_tooltip_line: Some(0.70),
@@ -799,10 +818,33 @@ pub(super) const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
     // from the pixel outside the left edge, the only one read, #0000003a, and #0000004b for both
     // the popover and the alert (derived, measured/macos-rows.md MAC-58.15, MAC-58.7)
     contrast_outer_lines: Some([0.12, 0.20, 0.12]),
+    // the text of a disabled button, field, segment and menu item, and a menu's shortcuts and
+    // headings, in dark the disabled text's own #ffffff7f (measured, measured/macos-rows.md
+    // MAC-65.12)
+    control_disabled_text: Some(srgb8(0x0000_008e)),
+    segment_disabled_label: srgb8(0x0000_008e),
+    // `window.title.color` in a window that is not key (measured, measured/macos-rows.md MAC-66.21)
+    title_inactive: Some(srgb8(0x7f7f_7fff)),
+    // `tooltip.text`, `tooltip.panel.stroke`: #f6f6f6f7 and, in dark, #585858da with the panel's
+    // #dededee6 and #2b2b2bd2 under them (measured, measured/macos-rows.md MAC-65.10), and the line
+    // outside it, black at 0.20 and 0.22, of which the shadow has what the normal level's read 0.25
+    // and 0.51 leave over the line stated there (derived, the same row)
+    tooltip_foreground: Some(srgb8(0x0000_00ff)),
+    tooltip_rim: PanelRim::Line(FieldEdge::all(layer_above(
+        srgb8(0xf6f6_f6f7),
+        srgb8(0xdede_dee6),
+    ))),
+    contrast_tooltip_line: Some(0.125),
+    // `window.frame.shadows`, its line, in a window that is not key too, fainter than the normal
+    // level's (measured, measured/macos-rows.md MAC-66.20); the alert's own line is
+    // `contrast_outer_lines`'
+    window_shadow: panel_shadow(0.13, 0.4, 40.0, 18.0),
+    window_inactive_shadow: panel_shadow(0.13, 0.214, 15.5, 7.0),
+    dialog_shadow: Some(super::GOLDEN_GATE_LIGHT.window_shadow),
     translucent: TranslucentLook {
-        // (measured, measured/macos-rows.md MAC-58.15)
+        // (measured, measured/macos-rows.md MAC-58.15, MAC-65.11)
         menu_background: srgb8(0xffff_ffb9),
-        menu_rim: PanelRim::Line(FieldEdge::all(srgb8(0xfdfd_fdeb))),
+        menu_rim: lit_ends(0xffff_fff1, 0xfdfd_fdeb),
         // (measured, measured/macos-rows.md MAC-58.6, MAC-58.7)
         popover_background: srgb8(0xffff_ffbc),
         popover_rim: lit_ends(0xffff_fff3, 0xfdfd_fded),
@@ -843,13 +885,29 @@ pub(super) const GOLDEN_GATE_DARK: SchemeColors = SchemeColors {
     // 20 levels above the one at rest, hovered and held alike
     toolbar_button_hover: srgb8(0x3333_33ff),
     toolbar_button_pressed: srgb8(0x3333_33ff),
+    toolbar_button_pressed_still: None,
     // #00000040, and #0000006b for both the popover and the alert
     contrast_outer_lines: Some([0.12, 0.32, 0.12]),
+    segment_disabled_label: srgb8(0xffff_ff7f),
+    title_inactive: Some(srgb8(0xcaca_caff)),
+    tooltip_foreground: Some(srgb8(0xffff_ffff)),
+    tooltip_rim: PanelRim::Line(FieldEdge::all(layer_above(
+        srgb8(0x5858_58da),
+        srgb8(0x2b2b_2bd2),
+    ))),
+    contrast_tooltip_line: Some(0.125),
+    window_shadow: panel_shadow(0.135, 0.7, 40.0, 18.0),
+    window_inactive_shadow: panel_shadow(0.14, 0.465, 15.7, 6.6),
+    dialog_shadow: Some(super::GOLDEN_GATE_DARK.window_shadow),
+    // `window.frame.stroke`, key and not (measured, measured/macos-rows.md MAC-66.20)
+    window_rim: lit_top(0x4f4f_4fff, 0x4949_49ff),
+    window_inactive_rim: lit_top(0x4b4b_4bff, 0x4444_44ff),
     translucent: TranslucentLook {
         menu_background: srgb8(0x1e1e_1eec),
         menu_rim: lit_ends(0x7070_70f1, 0x4e4e_4ef0),
         popover_background: srgb8(0x2020_20e4),
-        popover_rim: lit_ends(0x7b7b_7bdf, 0x5656_56dc),
+        // (measured, measured/macos-rows.md MAC-65.11)
+        popover_rim: lit_ends(0x7171_71ec, 0x5050_50e9),
         dialog_background: srgb8(0x2424_24d3),
         dialog_rim: lit_ends(0x7b7b_7bdf, 0x5656_56dc),
         title_bar_line: srgb8(0xafaf_afff),

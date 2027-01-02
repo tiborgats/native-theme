@@ -48,6 +48,9 @@ pub(super) struct AccentPaints {
     pub(super) toolbar: Option<[Paint; 2]>,
     /// The highlighted row of a menu.
     pub(super) menu_row: Color,
+    /// The same where the menu's panel is opaque; `None` where it is the same
+    /// or the scheme states it ([`SchemeColors::menu_row`](super::SchemeColors)).
+    pub(super) menu_row_opaque: Option<Color>,
     /// The line of what holds the accent, 1 wide inside it; `None` where it
     /// has none.
     pub(super) edge: Option<Color>,
@@ -353,7 +356,9 @@ pub(super) fn focus_ring(accent: Color, scheme: Scheme, contrast: Contrast) -> C
     ring.with_alpha(f32::from(FOCUS_RING_ALPHA) / f32::from(u8::MAX))
 }
 
-/// macOS 26 (fits-accents.md, 2.2 and 3.1).
+/// macOS 26 (fits-accents.md, 2.2 and 3.1). Under Increase Contrast every
+/// weight was read with the default accent alone, its held, its disabled and
+/// its line's too, and is carried to the others, where nothing was read.
 pub(super) fn tahoe(accent: Color, scheme: Scheme, contrast: Contrast) -> AccentPaints {
     let with = mixed_in(scheme);
     let menu_rows = match scheme {
@@ -468,6 +473,7 @@ pub(super) fn tahoe(accent: Color, scheme: Scheme, contrast: Contrast) -> Accent
         progress: solid.clone(),
         toolbar: Some([solid, toolbar_pressed]),
         menu_row: entry(menu_rows, accent, scheme).map_or(accent, srgb8),
+        menu_row_opaque: menu_row_opaque(accent, scheme, contrast),
         edge,
         edge_disabled,
         button_edge: edge,
@@ -512,14 +518,17 @@ pub(super) fn golden_gate(accent: Color, scheme: Scheme, contrast: Contrast) -> 
         toggle_disabled: Paint::Solid(disabled),
         // no accent (macos-rows.md MAC-56.2, MAC-57.38)
         check_disabled: None,
-        // read on macOS 26 alone (macos-rows.md MAC-62.7); Increase Contrast's held looks too
-        // (MAC-62.14)
-        segment_disabled: None,
+        // the disabled toggle's: with the track under it #0071edb9 and #1384feba, under Increase
+        // Contrast #0033b3c9 and #408ce1c8, each within 2 of 255 (measured, macos-rows.md
+        // MAC-66.9, MAC-65.12)
+        segment_disabled: Some(Paint::Solid(disabled)),
+        // Increase Contrast's held looks were read on macOS 26 alone (macos-rows.md MAC-62.14)
         check_pressed: Paint::Solid(accent.mix_srgb(with, CHECKED_PRESSED_MIX)),
         slider_pressed: Some(Paint::Solid(accent.mix_srgb(with, CHECKED_PRESSED_MIX))),
         switch_disabled: Paint::Solid(switch_disabled),
         toolbar: Some([Paint::Solid(accent), Paint::Solid(toolbar_pressed)]),
         menu_row: accent,
+        menu_row_opaque: None,
         edge: None,
         edge_disabled: None,
         button_edge: None,
@@ -656,6 +665,7 @@ fn monterey_at_normal_contrast(accent: Color, scheme: Scheme) -> AccentPaints {
         progress: filled,
         toolbar: None,
         menu_row: one(tables.menu_row),
+        menu_row_opaque: menu_row_opaque(accent, scheme, Contrast::Normal),
         edge: None,
         edge_disabled: None,
         button_edge: None,
@@ -761,6 +771,40 @@ const MENU_ROW_TAHOE_DARK: Table<u32> = [
     0xcc2d_cbbf,
     0xe64b_92bf,
 ];
+
+// `menu.item(HOVER).fill` with Reduce Transparency on, macOS 15 and 26 alike but for blue's in
+// dark, which each scheme states (measured, macos-rows.md MAC-65.23)
+const MENU_ROW_OPAQUE_LIGHT: Table<Option<u32>> = [
+    Some(0xb6b6_b6ff),
+    Some(0xc115_1aff),
+    Some(0xd860_00ff),
+    Some(0xd49e_00ff),
+    Some(0x3398_15ff),
+    None,
+    Some(0x8d10_8fff),
+    Some(0xce41_82ff),
+];
+const MENU_ROW_OPAQUE_DARK: Table<Option<u32>> = [
+    Some(0x7878_78ff),
+    Some(0xda29_2cff),
+    Some(0xe05f_00ff),
+    Some(0xd69d_00ff),
+    Some(0x349c_16ff),
+    None,
+    Some(0xb717_b5ff),
+    Some(0xd234_7aff),
+];
+
+/// A menu's highlighted row on an opaque panel, under Increase Contrast read
+/// with the default accent alone, which the scheme states.
+fn menu_row_opaque(accent: Color, scheme: Scheme, contrast: Contrast) -> Option<Color> {
+    let rows = match (contrast, scheme) {
+        (Contrast::Normal, Scheme::Light) => &MENU_ROW_OPAQUE_LIGHT,
+        (Contrast::Normal, Scheme::Dark) => &MENU_ROW_OPAQUE_DARK,
+        _ => return None,
+    };
+    entry(rows, accent, scheme).flatten().map(srgb8)
+}
 
 // fits-accents.md, 3.2, each table under its name there
 const G1: Table<Stops> = [
