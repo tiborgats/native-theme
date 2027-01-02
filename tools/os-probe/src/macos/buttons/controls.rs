@@ -18,6 +18,7 @@
 //! ([`super::layer`]). The analysis reads each control's part from the
 //! layers at the rects this pass records.
 
+pub(super) mod last;
 pub(super) mod remaining;
 pub(super) mod specimens;
 
@@ -49,7 +50,7 @@ use crate::macos::{
 use crate::out;
 
 /// The sheet's window origin, in AppKit's screen points.
-const CONTROLS_ORIGIN: NSPoint = NSPoint::new(40.0, 60.0);
+pub(super) const CONTROLS_ORIGIN: NSPoint = NSPoint::new(40.0, 60.0);
 
 /// The sheet's content size, in points.
 const CONTROLS_CONTENT: NSSize = NSSize::new(900.0, 540.0);
@@ -1089,7 +1090,7 @@ fn appearances(
 
 /// The sheet's window and the mode's other window, if any, ordered out and
 /// closed.
-fn close(window: &NSWindow, other: Option<Retained<NSWindow>>) {
+pub(super) fn close(window: &NSWindow, other: Option<Retained<NSWindow>>) {
     window.orderOut(None);
     window.close();
     if let Some(other) = other {
@@ -2820,7 +2821,7 @@ fn build(pass: &Pass<'_>) -> Result<(Sheet, Vec<Pending>, Keep), String> {
 /// An NSButton (NSBezelStyleToolbar, `TITLE`) as the view of the one item of
 /// an NSToolbar (identifier `id`) given to `window`; the button and the
 /// toolbar's delegate, which must stay alive while the toolbar is shown.
-fn toolbar_with_button(
+pub(super) fn toolbar_with_button(
     mtm: objc2::MainThreadMarker,
     window: &NSWindow,
     id: &str,
@@ -4098,6 +4099,7 @@ pub(super) fn park_cases() -> Vec<super::ParkCase> {
     .into_iter()
     .chain([specimens::park_case()])
     .chain(remaining::park_cases())
+    .chain(last::park_cases())
     .collect()
 }
 

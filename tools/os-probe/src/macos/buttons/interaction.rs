@@ -10,6 +10,7 @@
 //! keys; and two clicks 300 ms apart at stepped distances.
 
 pub(super) mod keys;
+pub(super) mod neighbour;
 pub(super) mod trials;
 
 use std::cell::{Cell, RefCell};

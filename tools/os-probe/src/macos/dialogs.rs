@@ -464,7 +464,7 @@ impl Grounds<'_> {
 }
 
 /// The alert's windows, buttons and every subview in its window.
-fn alert_reads(alert: &NSAlert, window: &NSWindow) -> Table {
+pub(super) fn alert_reads(alert: &NSAlert, window: &NSWindow) -> Table {
     let mut t = Table::new();
     out::put(&mut t, "window_frame_xywh", rect(window.frame()));
     out::put(

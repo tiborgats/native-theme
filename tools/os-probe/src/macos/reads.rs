@@ -1406,7 +1406,7 @@ fn collect_subviews(root: &NSView, view: &NSView, depth: i64, rows: &mut Vec<Val
 }
 
 /// `view` rendered at `scale` to `path`; the file as `rel` and its size.
-fn render_value(view: &NSView, scale: f64, path: &Path, rel: &str) -> Value {
+pub(super) fn render_value(view: &NSView, scale: f64, path: &Path, rel: &str) -> Value {
     let bounds = view.bounds();
     let rep = match bitmap_at_scale(bounds.size, scale) {
         Ok(rep) => rep,

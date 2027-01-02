@@ -117,7 +117,7 @@ fn keep(source: Retained<ffi::TableSource>) {
 
 /// Warp the cursor to `at` (Quartz points) and post a mouse-moved there:
 /// whether the event was made.
-fn move_to(at: NSPoint) -> bool {
+pub(super) fn move_to(at: NSPoint) -> bool {
     let _ = CGWarpMouseCursorPosition(at);
     post_mouse(CGEventType::MouseMoved, at, CGMouseButton::Left, NO_FLAGS)
 }
@@ -130,7 +130,7 @@ fn window_class(window: &NSWindow) -> String {
 
 /// The first visible window of the application whose class name holds
 /// "ToolTip".
-fn tip_window(app: &NSApplication) -> Option<Retained<NSWindow>> {
+pub(super) fn tip_window(app: &NSApplication) -> Option<Retained<NSWindow>> {
     app.windows()
         .iter()
         .find(|w| w.isVisible() && window_class(w).contains("ToolTip"))

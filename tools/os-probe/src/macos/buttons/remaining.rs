@@ -5,8 +5,8 @@
 //! [`controls::remaining`], the posted trials (`tooltip`, `cmd-click`,
 //! `type-select`, `drag-axes`) [`interaction::trials`], the keys and presses
 //! of a list, a tree, a menu, a pop-up button and text fields (`keys-…`)
-//! [`interaction::keys`]; this module starts them and holds the reads both
-//! share.
+//! [`interaction::keys`], the last cases (`last-…`) [`last`]; this module
+//! starts them and holds the reads they share.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -19,7 +19,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSOperatingSystemVersion, NSPoint, NSSize};
 use toml::{Table, Value};
 
-use super::{Pass, controls, interaction, px_ratio};
+use super::{Pass, controls, interaction, last, px_ratio};
 use crate::macos::layer::{Rgba, hex};
 use crate::macos::{APPEARANCES, color_value, font_table, ns, pixel_index, rect};
 use crate::out;
@@ -44,6 +44,7 @@ pub(super) fn remaining_table(
         "overlay-handle" => controls::remaining::overlay_handle_table(pass),
         "sidebar-divider" => controls::remaining::sidebar_divider_table(pass),
         keys if keys.starts_with("keys-") => interaction::keys::keys_table(pass, keys),
+        last if last.starts_with("last-") => last::last_table(pass, version, last),
         other => {
             let mut t = Table::new();
             out::put(

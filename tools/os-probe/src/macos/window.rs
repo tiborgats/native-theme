@@ -309,7 +309,7 @@ fn build(session: &Session<'_>, case: Case) -> Result<Built, String> {
 
 /// The window's frame, content layout rectangle, title bar height, the
 /// three standard buttons and every view of its frame view.
-fn reads(window: &NSWindow) -> Table {
+pub(super) fn reads(window: &NSWindow) -> Table {
     let mut t = Table::new();
     let frame = window.frame();
     let layout = window.contentLayoutRect();

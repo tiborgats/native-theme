@@ -43,14 +43,14 @@ const WIDE: f64 = 130.0;
 
 /// A sheet with what its captures need: the targets to hover and press, and
 /// the views that are no case (read by name).
-struct Stage {
-    sheet: Sheet,
-    pending: Vec<Pending>,
+pub(super) struct Stage {
+    pub(super) sheet: Sheet,
+    pub(super) pending: Vec<Pending>,
     views: Vec<(&'static str, Retained<NSView>)>,
 }
 
 /// An empty sheet `name` whose content is `content` in size.
-fn stage(pass: &Pass<'_>, name: &'static str, size: NSSize) -> Result<Stage, String> {
+pub(super) fn stage(pass: &Pass<'_>, name: &'static str, size: NSSize) -> Result<Stage, String> {
     let (window, content, backdrop) = sheet_window(pass.mtm, CONTROLS_ORIGIN, size, false)?;
     let mut notes = Table::new();
     out::put(
@@ -79,7 +79,7 @@ impl Stage {
     /// sized to fit in column `x` and row `row`, `wide` pt wide where it is
     /// given, as the case `name`.
     #[allow(clippy::too_many_arguments)]
-    fn add(
+    pub(super) fn add(
         &mut self,
         name: &'static str,
         setup: &'static str,
@@ -108,14 +108,19 @@ impl Stage {
     }
 
     /// Add `view` at its own frame, its frame read as `name`.
-    fn add_view(&mut self, name: &'static str, view: &NSView) {
+    pub(super) fn add_view(&mut self, name: &'static str, view: &NSView) {
         self.sheet.content.addSubview(view);
         self.views.push((name, view.retain()));
     }
 
     /// The sheet shown, read and captured per appearance; `reads` is called
     /// once each appearance is set.
-    fn run(&mut self, pass: &Pass<'_>, reads: &dyn Fn(&Sheet, &mut Table), t: &mut Table) {
+    pub(super) fn run(
+        &mut self,
+        pass: &Pass<'_>,
+        reads: &dyn Fn(&Sheet, &mut Table),
+        t: &mut Table,
+    ) {
         let pending = std::mem::take(&mut self.pending);
         let sheet = &self.sheet;
         let window = &sheet.window;
@@ -139,7 +144,12 @@ impl Stage {
 
 /// A push button titled `TITLE`, destructive, disabled and the default one
 /// (`keyEquivalent` Return) as asked.
-fn push(pass: &Pass<'_>, destructive: bool, default: bool, enabled: bool) -> Retained<NSButton> {
+pub(super) fn push(
+    pass: &Pass<'_>,
+    destructive: bool,
+    default: bool,
+    enabled: bool,
+) -> Retained<NSButton> {
     let b = NSButton::new(pass.mtm);
     b.setButtonType(NSButtonType::MomentaryPushIn);
     b.setBezelStyle(NSBezelStyle::Push);
@@ -153,7 +163,12 @@ fn push(pass: &Pass<'_>, destructive: bool, default: bool, enabled: bool) -> Ret
 }
 
 /// A button of `kind`, titled `title`, its state on where `on`.
-fn toggle(pass: &Pass<'_>, kind: NSButtonType, title: &str, on: bool) -> Retained<NSButton> {
+pub(super) fn toggle(
+    pass: &Pass<'_>,
+    kind: NSButtonType,
+    title: &str,
+    on: bool,
+) -> Retained<NSButton> {
     let b = NSButton::new(pass.mtm);
     b.setButtonType(kind);
     b.setTitle(&ns(title));
@@ -162,7 +177,7 @@ fn toggle(pass: &Pass<'_>, kind: NSButtonType, title: &str, on: bool) -> Retaine
 }
 
 /// A segmented control of `SEGMENTS`, the first selected.
-fn segmented(pass: &Pass<'_>) -> Result<Retained<NSSegmentedControl>, String> {
+pub(super) fn segmented(pass: &Pass<'_>) -> Result<Retained<NSSegmentedControl>, String> {
     let s = NSSegmentedControl::new(pass.mtm);
     s.setSegmentCount(isize::try_from(SEGMENTS.len()).map_err(|e| e.to_string())?);
     for (i, label) in (0_isize..).zip(SEGMENTS) {
@@ -191,7 +206,7 @@ fn field(pass: &Pass<'_>, text: &str) -> Retained<NSTextField> {
     f
 }
 
-fn no_reads(_: &Sheet, _: &mut Table) {}
+pub(super) fn no_reads(_: &Sheet, _: &mut Table) {}
 
 // ── The destructive button ──────────────────────────────────────────────────
 
