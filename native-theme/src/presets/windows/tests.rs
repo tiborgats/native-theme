@@ -1924,22 +1924,6 @@ fn a_menu_has_its_own_check() {
         }
         assert_eq!(theme.menu.check(DISABLED).color, colors.disabled_text);
     }
-    for t in ContrastTheme::all() {
-        let menu = t.resolve().menu;
-        t.check(&[
-            ("menu check", Some(menu.check(REST).color), t.button_text),
-            (
-                "menu check, hovered",
-                Some(menu.check(HOVER).color),
-                t.highlight_text,
-            ),
-            (
-                "menu check, disabled",
-                Some(menu.check(DISABLED).color),
-                t.gray,
-            ),
-        ]);
-    }
 }
 
 /// A day of the calendar is a circle 40 wide (windows-rows.md W-27): the
@@ -2006,17 +1990,7 @@ fn a_calendar_s_days_are_marked() {
         let chosen = calendar.parts(CalendarQuery::new(SELECTED));
         t.check(&[
             ("today", look(&today.day).0, t.highlight),
-            (
-                "today's number",
-                Some(today.day_label.color),
-                t.highlight_text,
-            ),
             ("chosen day's line", look(&chosen.day).1, t.highlight),
-            (
-                "chosen day's number",
-                Some(chosen.day_label.color),
-                t.highlight,
-            ),
         ]);
     }
 }
@@ -2453,49 +2427,170 @@ const CHECKED: WidgetState = WidgetState::CHECKED;
 const DISABLED: WidgetState = WidgetState::DISABLED;
 const REST: WidgetState = WidgetState::NONE;
 
-/// A tree's row in each state: its fill, its outline of 1, its text's and its
-/// arrow's colour, and the bar of a selected one (windows.md E151, E152;
+/// WinUI draws every text under a contrast theme, and every icon that is a
+/// glyph of its font, in the window's text colour on a plate of the window's
+/// colour, disabled in the grey text, whatever it stands on (windows-rows.md
+/// W-154, windows.md E156). In the brushes' colours a hovered menu item's text
+/// was the highlighted text. A link's is the hotlight's, and a tab's keeps its
+/// brushes and has no plate, as the marks that are animated pictures do.
+#[test]
+fn contrast_themes_lay_texts_on_a_plate() {
+    let states = [
+        REST,
+        HOVER,
+        PRESSED,
+        SELECTED,
+        CHECKED,
+        WidgetState::OPEN,
+        SELECTED | HOVER,
+        CHECKED | PRESSED,
+        DISABLED,
+        SELECTED | DISABLED,
+        CHECKED | DISABLED,
+    ];
+    for t in ContrastTheme::all() {
+        let theme = t.resolve();
+        for state in states {
+            let row = ListQuery::new(state);
+            let push = ButtonQuery::new(state);
+            let texts = [
+                ("button", theme.button.label(push)),
+                (
+                    "primary button",
+                    theme.button.label(ButtonQuery::primary().state(state)),
+                ),
+                ("check box", theme.checkbox.label(state)),
+                ("radio button", theme.radio.label(state)),
+                ("switch", theme.switch.label(state)),
+                ("field", theme.input.text(state)),
+                ("placeholder", theme.input.placeholder(state)),
+                ("field's helper", theme.input.helper_text(state)),
+                ("text area", theme.text_area.text(state)),
+                (
+                    "text area's placeholder",
+                    theme.text_area.placeholder(state),
+                ),
+                ("text area's helper", theme.text_area.helper_text(state)),
+                ("combo box", theme.combo_box.label(state)),
+                (
+                    "combo box's placeholder",
+                    theme.combo_box.placeholder(state),
+                ),
+                ("combo box's row", theme.combo_box.item_label(state)),
+                ("segment", theme.segmented_control.label(state)),
+                ("list row", theme.list.item_label(row)),
+                ("list header", theme.list.header_label(row)),
+                ("tree row", theme.tree.item_label(state)),
+                ("side bar item", theme.sidebar.item_label(state)),
+                ("side bar header", theme.sidebar.section_header(state)),
+                ("menu item", theme.menu.item_label(state)),
+                ("menu shortcut", theme.menu.shortcut(state)),
+                ("menu bar item", theme.menu_bar.item_label(state)),
+                ("tool button", theme.toolbar.button_label(state)),
+                ("breadcrumb", theme.breadcrumb.item_label(state)),
+                ("expander", theme.expander.header_label(state)),
+                ("group box", theme.group_box.title(state)),
+                (
+                    "calendar's day",
+                    theme
+                        .calendar
+                        .day_label(CalendarQuery::new(state).variant(CalendarDay::Today)),
+                ),
+            ];
+            let icons = [
+                ("button", theme.button.icon(push)),
+                ("tree arrow", theme.tree.arrow(state)),
+                ("side bar item", theme.sidebar.item_icon(state)),
+                ("menu item", theme.menu.icon(state)),
+                ("menu check", theme.menu.check(state)),
+                ("submenu arrow", theme.menu.submenu_arrow(state)),
+                ("tool button", theme.toolbar.button_icon(state)),
+            ];
+            let ink = if state.contains(DISABLED) {
+                t.gray
+            } else {
+                t.window_text
+            };
+            let plate = Some(t.window);
+            for (name, text) in &texts {
+                assert_eq!(text.color, ink, "{name}, {state:?} in {t:?}");
+                assert_eq!(text.plate, plate, "{name}, {state:?} in {t:?}");
+                assert!(text.stated.contains(TextStated::PLATE), "{name}");
+            }
+            for (name, icon) in &icons {
+                assert_eq!(icon.color, ink, "{name}'s icon, {state:?} in {t:?}");
+                assert_eq!(icon.plate, plate, "{name}'s icon, {state:?} in {t:?}");
+            }
+            let link = theme.link.label(state);
+            let hotlight = if state.contains(DISABLED) {
+                t.gray
+            } else {
+                theme.colors.link
+            };
+            assert_eq!((link.color, link.plate), (hotlight, plate), "{state:?}");
+            assert_eq!(theme.tab.label(state).plate, None, "{state:?}");
+            assert_eq!(theme.tab.close_icon(state).plate, None, "{state:?}");
+            assert_eq!(theme.checkbox.checkmark(state).plate, None, "{state:?}");
+            assert_eq!(theme.combo_box.chevron(state).plate, None, "{state:?}");
+            assert_eq!(theme.expander.arrow(state).plate, None, "{state:?}");
+        }
+        if let Some(hotlight) = t.hotlight {
+            assert_eq!(theme.colors.link, hotlight);
+        }
+        for text in [
+            &theme.menu.section_label,
+            &theme.calendar.title,
+            &theme.calendar.weekday_label,
+            &theme.dialog.title,
+            &theme.dialog.body,
+            &theme.popover.text,
+            &theme.tooltip.text,
+            &theme.status_bar.label,
+        ] {
+            assert_eq!((text.color, text.plate), (t.window_text, Some(t.window)));
+        }
+        for kind in STATUS_KINDS {
+            for text in [theme.message.label(kind), theme.badge.label(kind)] {
+                assert_eq!((text.color, text.plate), (t.window_text, Some(t.window)));
+            }
+            assert_eq!(theme.message.icon(kind).plate, None);
+        }
+    }
+    for theme in both_schemes() {
+        assert_eq!(theme.menu.item_label(HOVER).plate, None);
+        assert!(
+            !theme
+                .menu
+                .item_label(HOVER)
+                .stated
+                .contains(TextStated::PLATE)
+        );
+    }
+}
+
+/// A tree's row in each state: its fill, its outline of 1 and the bar of a
+/// selected one (windows.md E152;
 /// `TreeViewItemSelectionIndicatorForeground…`). Without a look of its own
 /// the row had the list's, the highlight for its fill.
 #[test]
 fn contrast_themes_outline_a_tree_s_rows() {
     for t in ContrastTheme::all() {
         let theme = t.resolve();
-        for (state, fill, outline, ink, bar) in [
-            (REST, t.window, t.window, t.button_text, None),
-            (HOVER, t.window, t.highlight, t.highlight, None),
-            (PRESSED, t.window, t.window, t.highlight, None),
-            (DISABLED, t.window, t.window, t.gray, None),
-            (
-                SELECTED,
-                t.window,
-                t.highlight,
-                t.highlight,
-                Some(t.highlight),
-            ),
-            (
-                SELECTED | HOVER,
-                t.face,
-                t.button_text,
-                t.button_text,
-                Some(t.button_text),
-            ),
-            (
-                SELECTED | PRESSED,
-                t.face,
-                t.face,
-                t.button_text,
-                Some(t.button_text),
-            ),
-            (SELECTED | DISABLED, t.window, t.gray, t.gray, Some(t.gray)),
+        for (state, fill, outline, bar) in [
+            (REST, t.window, t.window, None),
+            (HOVER, t.window, t.highlight, None),
+            (PRESSED, t.window, t.window, None),
+            (DISABLED, t.window, t.window, None),
+            (SELECTED, t.window, t.highlight, Some(t.highlight)),
+            (SELECTED | HOVER, t.face, t.button_text, Some(t.button_text)),
+            (SELECTED | PRESSED, t.face, t.face, Some(t.button_text)),
+            (SELECTED | DISABLED, t.window, t.gray, Some(t.gray)),
         ] {
             let tree = theme.tree.parts(state);
             let what = format!("{state:?} in {t:?}");
             assert_eq!(solid(&tree.highlight.fill), Some(fill), "{what}");
             let outline = Stroke::uniform(1.0, outline);
             assert_eq!(tree.highlight.stroke, outline, "{what}");
-            assert_eq!(tree.arrow.color, ink, "{what}");
-            assert_eq!(tree.item_label.color, ink, "{what}");
             assert_eq!(solid(&tree.selection_indicator.fill), bar, "{what}");
         }
     }
@@ -2602,46 +2697,11 @@ fn contrast_themes_colour_lists_and_menus() {
         let (sidebar, combo) = (&theme.sidebar, &theme.combo_box);
         let item = |state| ListQuery::new(state);
         t.check(&[
-            (
-                "list text",
-                Some(list.item_label(item(REST)).color),
-                t.button_text,
-            ),
-            (
-                "menu text",
-                Some(menu.item_label(REST).color),
-                t.button_text,
-            ),
-            (
-                "menu shortcut",
-                Some(menu.shortcut(REST).color),
-                t.window_text,
-            ),
             ("menu outline", look(&menu.panel(REST)).1, t.window_text),
             (
                 "menu separator",
                 look(&menu.separator(REST)).0,
                 t.window_text,
-            ),
-            (
-                "open submenu",
-                Some(menu.item_label(WidgetState::OPEN).color),
-                t.highlight,
-            ),
-            (
-                "open arrow",
-                Some(menu.submenu_arrow(WidgetState::OPEN).color),
-                t.highlight,
-            ),
-            (
-                "menu bar text",
-                Some(bar.item_label(REST).color),
-                t.button_text,
-            ),
-            (
-                "side bar header",
-                Some(sidebar.section_header(REST).color),
-                t.button_text,
             ),
             ("combo fill", look(&combo.field(REST)).0, t.face),
             ("combo fill, hovered", look(&combo.field(HOVER)).0, t.window),
@@ -2680,48 +2740,13 @@ fn contrast_themes_colour_lists_and_menus() {
                     look(&list.highlight(item(state))).0,
                     t.highlight,
                 ),
-                (
-                    "list row text",
-                    Some(list.item_label(item(state)).color),
-                    t.highlight_text,
-                ),
                 ("menu item", look(&menu.item(state)).0, t.highlight),
-                (
-                    "menu item text",
-                    Some(menu.item_label(state).color),
-                    t.highlight_text,
-                ),
-                (
-                    "menu shortcut",
-                    Some(menu.shortcut(state).color),
-                    t.highlight_text,
-                ),
-                (
-                    "menu bar item text",
-                    Some(bar.item_label(state).color),
-                    t.highlight,
-                ),
-                (
-                    "submenu arrow",
-                    Some(menu.submenu_arrow(state).color),
-                    t.highlight_text,
-                ),
             ]);
         }
         for state in [HOVER, PRESSED, SELECTED] {
             t.check(&[
                 ("side bar item", look(&sidebar.item(state)).0, t.highlight),
-                (
-                    "side bar item text",
-                    Some(sidebar.item_label(state).color),
-                    t.highlight_text,
-                ),
                 ("combo item", look(&combo.item(state)).0, t.highlight),
-                (
-                    "combo item text",
-                    Some(combo.item_label(state).color),
-                    t.highlight_text,
-                ),
             ]);
         }
         assert!(
@@ -2972,7 +2997,7 @@ fn contrast_themes_colour_tabs_links_and_fields() {
         let tab = |state: WidgetState| look(&theme.tab.tab(state)).0;
         let tab_text = |state: WidgetState| Some(theme.tab.label(state).color);
         let expander = &theme.expander;
-        let (segments, link) = (&theme.segmented_control, &theme.link);
+        let segments = &theme.segmented_control;
         t.check(&[
             ("tab", tab(REST), t.face),
             ("tab text", tab_text(REST), t.window_text),
@@ -3005,33 +3030,13 @@ fn contrast_themes_colour_tabs_links_and_fields() {
             ("selected tab text", tab_text(SELECTED), t.highlight),
             ("expander header", look(&expander.header(REST)).0, t.face),
             (
-                "expander text",
-                Some(expander.header_label(REST).color),
-                t.button_text,
-            ),
-            (
                 "expander outline",
                 look(&expander.container(REST)).1,
                 t.button_text,
             ),
             (
-                "expander text, disabled",
-                Some(expander.header_label(DISABLED).color),
-                t.gray,
-            ),
-            (
                 "expander outline, disabled",
                 look(&expander.container(DISABLED)).1,
-                t.gray,
-            ),
-            (
-                "segment text",
-                Some(segments.label(REST).color),
-                t.button_text,
-            ),
-            (
-                "segment text, disabled",
-                Some(segments.label(DISABLED).color),
                 t.gray,
             ),
             (
@@ -3055,24 +3060,8 @@ fn contrast_themes_colour_tabs_links_and_fields() {
                 t.window,
             ),
             (
-                "link, hovered",
-                Some(link.label(HOVER).color),
-                t.window_text,
-            ),
-            (
-                "link, pressed",
-                Some(link.label(PRESSED).color),
-                t.highlight,
-            ),
-            ("link, disabled", Some(link.label(DISABLED).color), t.gray),
-            (
                 "field outline, disabled",
                 look(&theme.input.field(DISABLED)).1,
-                t.gray,
-            ),
-            (
-                "field text, disabled",
-                Some(theme.input.text(DISABLED).color),
                 t.gray,
             ),
         ]);
@@ -3081,11 +3070,6 @@ fn contrast_themes_colour_tabs_links_and_fields() {
                 ("tab", tab(state), t.highlight),
                 ("tab text", tab_text(state), t.highlight_text),
                 ("expander header", look(&expander.header(state)).0, t.face),
-                (
-                    "expander text",
-                    Some(expander.header_label(state).color),
-                    t.highlight,
-                ),
                 (
                     "expander outline",
                     look(&expander.container(state)).1,
@@ -3099,14 +3083,7 @@ fn contrast_themes_colour_tabs_links_and_fields() {
             ]);
         }
         for state in [HOVER, PRESSED, SELECTED] {
-            t.check(&[
-                ("segment", look(&segments.segment(state)).0, t.highlight),
-                (
-                    "segment text",
-                    Some(segments.label(state).color),
-                    t.highlight_text,
-                ),
-            ]);
+            t.check(&[("segment", look(&segments.segment(state)).0, t.highlight)]);
         }
         assert!(
             matches!(expander.container(REST).stroke, Stroke::Uniform { width, .. } if width == 2.0 * theme.layout.border_width)
@@ -3114,9 +3091,9 @@ fn contrast_themes_colour_tabs_links_and_fields() {
     }
 }
 
-/// The message, the badge, the breadcrumb and the calendar's popup under a
-/// contrast theme (the `HighContrast` dictionaries of InfoBar, InfoBadge,
-/// BreadcrumbBar and CalendarView at microsoft-ui-xaml 2.7.2).
+/// The message, the badge and the calendar's popup under a contrast theme (the
+/// `HighContrast` dictionaries of InfoBar, InfoBadge and CalendarView at
+/// microsoft-ui-xaml 2.7.2).
 #[test]
 fn contrast_themes_colour_messages_and_badges() {
     for t in ContrastTheme::all() {
@@ -3130,29 +3107,14 @@ fn contrast_themes_colour_messages_and_badges() {
                     t.button_text,
                 ),
                 (
-                    "message text",
-                    Some(theme.message.label(kind).color),
-                    t.window_text,
-                ),
-                (
                     "message icon",
                     Some(theme.message.icon(kind).color),
                     t.highlight,
                 ),
                 ("badge", look(&theme.badge.container(kind)).0, t.highlight),
-                (
-                    "badge text",
-                    Some(theme.badge.label(kind).color),
-                    t.highlight_text,
-                ),
             ]);
         }
-        let crumb = |state: WidgetState| Some(theme.breadcrumb.item_label(state).color);
         t.check(&[
-            ("breadcrumb", crumb(REST), t.button_text),
-            ("breadcrumb, hovered", crumb(HOVER), t.highlight),
-            ("breadcrumb, pressed", crumb(PRESSED), t.highlight),
-            ("breadcrumb, disabled", crumb(DISABLED), t.gray),
             ("calendar popup", look(&theme.calendar.popup).0, t.face),
             (
                 "calendar popup's outline",

@@ -6175,7 +6175,7 @@
             "disabled"
           ],
           "label": {
-            "color": "#ffffff3f"
+            "color": "#ffffff40"
           }
         },
         {
@@ -6184,7 +6184,7 @@
             "selected"
           ],
           "label": {
-            "color": "#ffffff3f"
+            "color": "#ffffff40"
           }
         }
       ]

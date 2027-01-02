@@ -41,8 +41,8 @@ that differ are read, at `inactive`, and so does each preset without a palette
   new one cannot be forgotten, and so is a filled part that neither a stack
   nor `NO_TEXT` names. Icons and marks are no text.
 
-A translucent fill is laid over what is below it and a translucent text over
-its ground; of a gradient the stop that gives the lowest ratio counts. The
+A translucent fill is laid over what is below it, a text's own plate over them
+all, and a translucent text over its ground; of a gradient the stop that gives the lowest ratio counts. The
 ratio is WCAG 2's. A disabled text is counted apart: WCAG 1.4.3 holds it to
 no ratio. A text part that states something but not its colour has none (the
 model gives it none from elsewhere, and the toolkit draws its own): nothing
@@ -559,13 +559,16 @@ class Theme:
             self.add(pair, at, *self.place(pair, below, states, axes), states, tuple(axes.items()), below)
 
     def place(self, pair: str, below: tuple[str, ...], states: frozenset[str], axes: dict[str, object]) -> tuple[object, list]:
-        """A text's colour and the fills below it for a query."""
+        """A text's colour and the fills below it for a query, its own plate
+        the last of them."""
 
         def asked(path: str, key: str):
             value = self.asked(path, key, states, axes)
             return asked(INSTEAD[path], key) if value is None and path in INSTEAD else value
 
-        return asked(pair, "color"), [asked(path, "fill") for path in below]
+        fills = [asked(path, "fill") for path in below]
+        plate = self.asked(pair, "plate", states, axes)
+        return asked(pair, "color"), fills if plate is None else [*fills, plate]
 
     def asked(self, path: str, key: str, states: frozenset[str], axes: dict[str, object]):
         part = field(self.snapshot, path)
@@ -1195,6 +1198,13 @@ def self_test() -> int:
         "the tools area",
         {at: colours for at, (colours, _) in read_rows(snapshot(**bars), "toolbar.button_label").items()},
         {"": "#767676 on #ffffff", "tools-area": "#767676 on #eeeeee"},
+    )
+    plated = {"text": {"base": {"color": "#101010"}, "rules": [{"states": ["hover"], "text": {"color": "#ffffff", "plate": "#000000"}}]}}
+    plated["field"] = {"fill": "#eeeeee"}
+    check(
+        "a text on its own plate",
+        {at: colours for at, (colours, _) in read_rows(snapshot(input=plated), "input.text").items()},
+        {"": "#101010 on #eeeeee", "hover": "#ffffff on #000000"},
     )
     theme = Theme("one", "light", snapshot(button=button)).read()
     check("a disabled text apart", {row.at for row in below(theme, disabled=True)} >= {"disabled", "primary disabled"}, True)

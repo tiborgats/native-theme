@@ -35484,26 +35484,26 @@ context = { motion = "reduced" }
 # windows.md, *High contrast*, and backlog 1636, unit W2: the themes High Contrast White (light) and Black (dark)
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "list.item_label(NONE).color"
-value = "#202020"
-source = "D33: the system colour button text"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "list.item_label(NONE).color"
 value = "#ffffff"
-source = "D33: the system colour button text"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
 row = "Windows D33"
@@ -35550,92 +35550,92 @@ context = { contrast = "high" }
 test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "list.item_label(HOVER).color"
-value = "#fff5e3"
-source = "D33: the system colour highlight text"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "list.item_label(HOVER).color"
-value = "#263b50"
-source = "D33: the system colour highlight text"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "list.item_label(PRESSED).color"
-value = "#fff5e3"
-source = "D33: the system colour highlight text"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "list.item_label(PRESSED).color"
-value = "#263b50"
-source = "D33: the system colour highlight text"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "menu.item_label(NONE).color"
-value = "#202020"
-source = "D33: the system colour button text"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "menu.item_label(NONE).color"
 value = "#ffffff"
-source = "D33: the system colour button text"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "menu.shortcut(NONE).color"
 value = "#3d3d3d"
-source = "D33: the system colour window text"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "menu.shortcut(NONE).color"
 value = "#ffffff"
-source = "D33: the system colour window text"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
 row = "Windows D33"
@@ -35682,48 +35682,48 @@ context = { contrast = "high" }
 test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "menu.item_label(OPEN).color"
-value = "#903909"
-source = "D33: the system colour highlight"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "menu.item_label(OPEN).color"
-value = "#8ee3f0"
-source = "D33: the system colour highlight"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "menu.submenu_arrow(OPEN).color"
-value = "#903909"
-source = "D33: the system colour highlight"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "menu.submenu_arrow(OPEN).color"
-value = "#8ee3f0"
-source = "D33: the system colour highlight"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
 row = "Windows D33"
@@ -35770,158 +35770,158 @@ context = { contrast = "high" }
 test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "menu.item_label(HOVER).color"
-value = "#fff5e3"
-source = "D33: the system colour highlight text"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "menu.item_label(HOVER).color"
-value = "#263b50"
-source = "D33: the system colour highlight text"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "menu.item_label(PRESSED).color"
-value = "#fff5e3"
-source = "D33: the system colour highlight text"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "menu.item_label(PRESSED).color"
-value = "#263b50"
-source = "D33: the system colour highlight text"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "menu.shortcut(HOVER).color"
-value = "#fff5e3"
-source = "D33: the system colour highlight text"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "menu.shortcut(HOVER).color"
-value = "#263b50"
-source = "D33: the system colour highlight text"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "menu.shortcut(PRESSED).color"
-value = "#fff5e3"
-source = "D33: the system colour highlight text"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "menu.shortcut(PRESSED).color"
-value = "#263b50"
-source = "D33: the system colour highlight text"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "menu_bar.item_label(NONE).color"
-value = "#202020"
-source = "D33: the system colour button text"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "menu_bar.item_label(NONE).color"
 value = "#ffffff"
-source = "D33: the system colour button text"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "menu_bar.item_label(HOVER).color"
-value = "#903909"
-source = "D33: the system colour highlight"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "menu_bar.item_label(HOVER).color"
-value = "#8ee3f0"
-source = "D33: the system colour highlight"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "menu_bar.item_label(PRESSED).color"
-value = "#903909"
-source = "D33: the system colour highlight"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "menu_bar.item_label(PRESSED).color"
-value = "#8ee3f0"
-source = "D33: the system colour highlight"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
 row = "Windows D33"
@@ -36012,70 +36012,70 @@ context = { contrast = "high" }
 test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "sidebar.item_label(HOVER).color"
-value = "#fff5e3"
-source = "D33: the system colour highlight text"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "sidebar.item_label(HOVER).color"
-value = "#263b50"
-source = "D33: the system colour highlight text"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "sidebar.item_label(PRESSED).color"
-value = "#fff5e3"
-source = "D33: the system colour highlight text"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "sidebar.item_label(PRESSED).color"
-value = "#263b50"
-source = "D33: the system colour highlight text"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "sidebar.item_label(SELECTED).color"
-value = "#fff5e3"
-source = "D33: the system colour highlight text"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "sidebar.item_label(SELECTED).color"
-value = "#263b50"
-source = "D33: the system colour highlight text"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
 row = "Windows D33"
@@ -36254,70 +36254,70 @@ context = { contrast = "high" }
 test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "combo_box.item_label(HOVER).color"
-value = "#fff5e3"
-source = "D33: the system colour highlight text"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "combo_box.item_label(HOVER).color"
-value = "#263b50"
-source = "D33: the system colour highlight text"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "combo_box.item_label(PRESSED).color"
-value = "#fff5e3"
-source = "D33: the system colour highlight text"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "combo_box.item_label(PRESSED).color"
-value = "#263b50"
-source = "D33: the system colour highlight text"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "combo_box.item_label(SELECTED).color"
-value = "#fff5e3"
-source = "D33: the system colour highlight text"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "combo_box.item_label(SELECTED).color"
-value = "#263b50"
-source = "D33: the system colour highlight text"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
 row = "Windows E9"
@@ -37222,475 +37222,299 @@ context = { contrast = "high" }
 test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
 
 [[entry]]
-row = "Windows D33"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "expander.header_label(NONE).color"
-value = "#202020"
-source = "D33: the system colour button text"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "Windows D33"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "dark"
-at = "expander.header_label(NONE).color"
-value = "#ffffff"
-source = "D33: the system colour button text"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "Windows D33"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "light"
-at = "expander.container(NONE).stroke.color"
-value = "#202020"
-source = "D33: the system colour button text"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "Windows D33"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "dark"
-at = "expander.container(NONE).stroke.color"
-value = "#ffffff"
-source = "D33: the system colour button text"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "Windows D33"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "light"
-at = "expander.header_label(DISABLED).color"
-value = "#676767"
-source = "D33: the system colour gray"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "Windows D33"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "dark"
-at = "expander.header_label(DISABLED).color"
-value = "#a6a6a6"
-source = "D33: the system colour gray"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "Windows D33"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "light"
-at = "expander.container(DISABLED).stroke.color"
-value = "#676767"
-source = "D33: the system colour gray"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "Windows D33"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "dark"
-at = "expander.container(DISABLED).stroke.color"
-value = "#a6a6a6"
-source = "D33: the system colour gray"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "Windows D33"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "light"
-at = "expander.header_label(HOVER).color"
-value = "#903909"
-source = "D33: the system colour highlight"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "Windows D33"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "dark"
-at = "expander.header_label(HOVER).color"
-value = "#8ee3f0"
-source = "D33: the system colour highlight"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "Windows D33"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "light"
-at = "expander.header_label(PRESSED).color"
-value = "#903909"
-source = "D33: the system colour highlight"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "Windows D33"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "dark"
-at = "expander.header_label(PRESSED).color"
-value = "#8ee3f0"
-source = "D33: the system colour highlight"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "Windows D33"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "light"
-at = "expander.container(HOVER).stroke.color"
-value = "#903909"
-source = "D33: the system colour highlight"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "Windows D33"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "dark"
-at = "expander.container(HOVER).stroke.color"
-value = "#8ee3f0"
-source = "D33: the system colour highlight"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "Windows D33"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "light"
-at = "expander.container(PRESSED).stroke.color"
-value = "#903909"
-source = "D33: the system colour highlight"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "Windows D33"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "dark"
-at = "expander.container(PRESSED).stroke.color"
-value = "#8ee3f0"
-source = "D33: the system colour highlight"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "Windows D33"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "light"
-at = "toolbar.button(HOVER).fill"
-value = "#903909"
-source = "D33: the system colour highlight"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "Windows D33"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "dark"
-at = "toolbar.button(HOVER).fill"
-value = "#8ee3f0"
-source = "D33: the system colour highlight"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "Windows D33"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "light"
-at = "toolbar.button(PRESSED).fill"
-value = "#903909"
-source = "D33: the system colour highlight"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "Windows D33"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "dark"
-at = "toolbar.button(PRESSED).fill"
-value = "#8ee3f0"
-source = "D33: the system colour highlight"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "Windows D33"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "light"
-at = "expander.container(NONE).stroke.width"
-value = 2.0
-source = "D33: ExpanderHeaderBorderThickness 2 under high contrast"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "Windows D33"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "dark"
-at = "expander.container(NONE).stroke.width"
-value = 2.0
-source = "D33: ExpanderHeaderBorderThickness 2 under high contrast"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "Windows D34"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "light"
-at = "link.label(HOVER).color"
 value = "#3d3d3d"
-source = "D34: the system colour window text"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D34"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
-at = "link.label(HOVER).color"
+at = "expander.header_label(NONE).color"
 value = "#ffffff"
-source = "D34: the system colour window text"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows D34"
+row = "Windows D33"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
-at = "link.label(PRESSED).color"
-value = "#903909"
-source = "D34: the system colour highlight"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "Windows D34"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "dark"
-at = "link.label(PRESSED).color"
-value = "#8ee3f0"
-source = "D34: the system colour highlight"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "Windows D35"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "light"
-at = "input.field(DISABLED).stroke.color"
-value = "#676767"
-source = "D35: the system colour gray"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "Windows D35"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "dark"
-at = "input.field(DISABLED).stroke.color"
-value = "#a6a6a6"
-source = "D35: the system colour gray"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "Windows D35"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "light"
-at = "input.text(DISABLED).color"
-value = "#676767"
-source = "D35: the system colour gray"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "Windows D35"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "dark"
-at = "input.text(DISABLED).color"
-value = "#a6a6a6"
-source = "D35: the system colour gray"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "backlog 1636"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "light"
-at = "segmented_control.segment(HOVER).fill"
-value = "#903909"
-source = "backlog 1636: the system colour highlight"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "backlog 1636"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "dark"
-at = "segmented_control.segment(HOVER).fill"
-value = "#8ee3f0"
-source = "backlog 1636: the system colour highlight"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "backlog 1636"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "light"
-at = "segmented_control.segment(PRESSED).fill"
-value = "#903909"
-source = "backlog 1636: the system colour highlight"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "backlog 1636"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "dark"
-at = "segmented_control.segment(PRESSED).fill"
-value = "#8ee3f0"
-source = "backlog 1636: the system colour highlight"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "backlog 1636"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "light"
-at = "segmented_control.segment(SELECTED).fill"
-value = "#903909"
-source = "backlog 1636: the system colour highlight"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "backlog 1636"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "dark"
-at = "segmented_control.segment(SELECTED).fill"
-value = "#8ee3f0"
-source = "backlog 1636: the system colour highlight"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "backlog 1636"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "light"
-at = "segmented_control.label(HOVER).color"
-value = "#fff5e3"
-source = "backlog 1636: the system colour highlight text"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "backlog 1636"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "dark"
-at = "segmented_control.label(HOVER).color"
-value = "#263b50"
-source = "backlog 1636: the system colour highlight text"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "backlog 1636"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "light"
-at = "segmented_control.label(PRESSED).color"
-value = "#fff5e3"
-source = "backlog 1636: the system colour highlight text"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "backlog 1636"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "dark"
-at = "segmented_control.label(PRESSED).color"
-value = "#263b50"
-source = "backlog 1636: the system colour highlight text"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "backlog 1636"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "light"
-at = "segmented_control.label(SELECTED).color"
-value = "#fff5e3"
-source = "backlog 1636: the system colour highlight text"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "backlog 1636"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "dark"
-at = "segmented_control.label(SELECTED).color"
-value = "#263b50"
-source = "backlog 1636: the system colour highlight text"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
-
-[[entry]]
-row = "backlog 1636"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "light"
-at = "segmented_control.label(NONE).color"
+at = "expander.container(NONE).stroke.color"
 value = "#202020"
-source = "backlog 1636: the system colour button text"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.container(NONE).stroke.color"
+value = "#ffffff"
+source = "D33: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.header_label(DISABLED).color"
+value = "#676767"
+source = "D33: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.header_label(DISABLED).color"
+value = "#a6a6a6"
+source = "D33: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.container(DISABLED).stroke.color"
+value = "#676767"
+source = "D33: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.container(DISABLED).stroke.color"
+value = "#a6a6a6"
+source = "D33: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.header_label(HOVER).color"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.header_label(HOVER).color"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.header_label(PRESSED).color"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.header_label(PRESSED).color"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.container(HOVER).stroke.color"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.container(HOVER).stroke.color"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.container(PRESSED).stroke.color"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.container(PRESSED).stroke.color"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.button(HOVER).fill"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.button(HOVER).fill"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.button(PRESSED).fill"
+value = "#903909"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.button(PRESSED).fill"
+value = "#8ee3f0"
+source = "D33: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.container(NONE).stroke.width"
+value = 2.0
+source = "D33: ExpanderHeaderBorderThickness 2 under high contrast"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.container(NONE).stroke.width"
+value = 2.0
+source = "D33: ExpanderHeaderBorderThickness 2 under high contrast"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D35"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.field(DISABLED).stroke.color"
+value = "#676767"
+source = "D35: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D35"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.field(DISABLED).stroke.color"
+value = "#a6a6a6"
+source = "D35: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows D35"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.text(DISABLED).color"
+value = "#676767"
+source = "D35: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows D35"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.text(DISABLED).color"
+value = "#a6a6a6"
+source = "D35: the system colour gray"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "backlog 1636"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.segment(HOVER).fill"
+value = "#903909"
+source = "backlog 1636: the system colour highlight"
 context = { contrast = "high" }
 test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
 
@@ -37699,11 +37523,143 @@ row = "backlog 1636"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
-at = "segmented_control.label(NONE).color"
-value = "#ffffff"
-source = "backlog 1636: the system colour button text"
+at = "segmented_control.segment(HOVER).fill"
+value = "#8ee3f0"
+source = "backlog 1636: the system colour highlight"
 context = { contrast = "high" }
 test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "backlog 1636"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.segment(PRESSED).fill"
+value = "#903909"
+source = "backlog 1636: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "backlog 1636"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.segment(PRESSED).fill"
+value = "#8ee3f0"
+source = "backlog 1636: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "backlog 1636"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.segment(SELECTED).fill"
+value = "#903909"
+source = "backlog 1636: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "backlog 1636"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.segment(SELECTED).fill"
+value = "#8ee3f0"
+source = "backlog 1636: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.label(HOVER).color"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.label(HOVER).color"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.label(PRESSED).color"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.label(PRESSED).color"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.label(SELECTED).color"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.label(SELECTED).color"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.label(NONE).color"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.label(NONE).color"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
 row = "backlog 1636"
@@ -37714,7 +37670,7 @@ at = "segmented_control.label(DISABLED).color"
 value = "#676767"
 source = "backlog 1636: the system colour gray"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
 row = "backlog 1636"
@@ -37725,7 +37681,7 @@ at = "segmented_control.label(DISABLED).color"
 value = "#a6a6a6"
 source = "backlog 1636: the system colour gray"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_tabs_links_and_fields"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
 row = "Windows E96"
@@ -37816,92 +37772,92 @@ context = { contrast = "high" }
 test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
 
 [[entry]]
-row = "Windows E96"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "badge.label(NONE; kind=Information).color"
-value = "#fff5e3"
-source = "W-64: the system colour highlight text"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows E96"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "badge.label(NONE; kind=Information).color"
-value = "#263b50"
-source = "W-64: the system colour highlight text"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows E96"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "breadcrumb.item_label(NONE).color"
-value = "#202020"
-source = "W-63: the system colour button text"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows E96"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "breadcrumb.item_label(NONE).color"
 value = "#ffffff"
-source = "W-63: the system colour button text"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows E96"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "breadcrumb.item_label(HOVER).color"
-value = "#903909"
-source = "W-63: the system colour highlight"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows E96"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "breadcrumb.item_label(HOVER).color"
-value = "#8ee3f0"
-source = "W-63: the system colour highlight"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows E96"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "breadcrumb.item_label(PRESSED).color"
-value = "#903909"
-source = "W-63: the system colour highlight"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[entry]]
-row = "Windows E96"
+row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "breadcrumb.item_label(PRESSED).color"
-value = "#8ee3f0"
-source = "W-63: the system colour highlight"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
 context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
 
 [[not_taken]]
 row = "Windows E98"
@@ -102883,6 +102839,7 @@ context = { contrast = "high" }
 at = "tree.row(NONE).min_size[1]"
 value = 38.0
 source = "measured/windows-rows.md W-150"
+test = "src/presets/windows/tests.rs::a_contrast_theme_makes_a_tree_s_row_higher"
 
 [[entry]]
 row = "Windows E150"
@@ -102893,6 +102850,7 @@ context = { contrast = "high" }
 at = "tree.row(NONE).min_size[1]"
 value = 38.0
 source = "measured/windows-rows.md W-150"
+test = "src/presets/windows/tests.rs::a_contrast_theme_makes_a_tree_s_row_higher"
 
 [[entry]]
 row = "Windows E150"
@@ -102903,6 +102861,7 @@ context = { contrast = "high" }
 at = "tree.row(NONE).padding.top"
 value = 8.0
 source = "measured/windows-rows.md W-150"
+test = "src/presets/windows/tests.rs::a_contrast_theme_makes_a_tree_s_row_higher"
 
 [[entry]]
 row = "Windows E150"
@@ -102913,6 +102872,7 @@ context = { contrast = "high" }
 at = "tree.row(NONE).padding.top"
 value = 8.0
 source = "measured/windows-rows.md W-150"
+test = "src/presets/windows/tests.rs::a_contrast_theme_makes_a_tree_s_row_higher"
 
 [[entry]]
 row = "Windows E150"
@@ -102923,6 +102883,7 @@ context = { contrast = "high" }
 at = "tree.row(NONE).padding.bottom"
 value = 10.0
 source = "measured/windows-rows.md W-150"
+test = "src/presets/windows/tests.rs::a_contrast_theme_makes_a_tree_s_row_higher"
 
 [[entry]]
 row = "Windows E150"
@@ -102933,6 +102894,7 @@ context = { contrast = "high" }
 at = "tree.row(NONE).padding.bottom"
 value = 10.0
 source = "measured/windows-rows.md W-150"
+test = "src/presets/windows/tests.rs::a_contrast_theme_makes_a_tree_s_row_higher"
 
 [[entry]]
 row = "Windows E150"
@@ -102943,6 +102905,7 @@ context = { contrast = "high" }
 at = "tree.arrow_button(NONE).margin.left"
 value = 7.0
 source = "measured/windows-rows.md W-150"
+test = "src/presets/windows/tests.rs::a_contrast_theme_makes_a_tree_s_row_higher"
 
 [[entry]]
 row = "Windows E150"
@@ -102953,6 +102916,7 @@ context = { contrast = "high" }
 at = "tree.arrow_button(NONE).margin.left"
 value = 7.0
 source = "measured/windows-rows.md W-150"
+test = "src/presets/windows/tests.rs::a_contrast_theme_makes_a_tree_s_row_higher"
 
 [[entry]]
 row = "Windows E150"
@@ -102963,6 +102927,7 @@ context = { contrast = "high" }
 at = "tree.selection_indicator(SELECTED).margin.left"
 value = 1.0
 source = "measured/windows-rows.md W-150"
+test = "src/presets/windows/tests.rs::a_contrast_theme_makes_a_tree_s_row_higher"
 
 [[entry]]
 row = "Windows E150"
@@ -102973,6 +102938,7 @@ context = { contrast = "high" }
 at = "tree.selection_indicator(SELECTED).margin.left"
 value = 1.0
 source = "measured/windows-rows.md W-150"
+test = "src/presets/windows/tests.rs::a_contrast_theme_makes_a_tree_s_row_higher"
 
 [[entry]]
 row = "Windows E135"
@@ -103027,3 +102993,533 @@ scheme = "dark"
 at = "progress_bar.fill(NONE).min_size[0]"
 value = 0.0
 source = "measured/windows-rows.md W-157: the share to the whole pixel, 0 at 0"
+
+# windows.md E156, measured/windows-rows.md W-154: the plate behind a text under a contrast theme; a tab has none
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+context = { contrast = "high" }
+at = "menu.item_label(HOVER).plate"
+value = "#fffaef"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+context = { contrast = "high" }
+at = "menu.item_label(HOVER).plate"
+value = "#202020"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+context = { contrast = "high" }
+at = "menu.item_label(DISABLED).plate"
+value = "#fffaef"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+context = { contrast = "high" }
+at = "menu.item_label(DISABLED).plate"
+value = "#202020"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+context = { contrast = "high" }
+at = "menu.shortcut(PRESSED).plate"
+value = "#fffaef"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+context = { contrast = "high" }
+at = "menu.shortcut(PRESSED).plate"
+value = "#202020"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+context = { contrast = "high" }
+at = "menu.submenu_arrow(HOVER).plate"
+value = "#fffaef"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+context = { contrast = "high" }
+at = "menu.submenu_arrow(HOVER).plate"
+value = "#202020"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+context = { contrast = "high" }
+at = "list.item_label(SELECTED).plate"
+value = "#fffaef"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+context = { contrast = "high" }
+at = "list.item_label(SELECTED).plate"
+value = "#202020"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+context = { contrast = "high" }
+at = "sidebar.item_label(SELECTED).plate"
+value = "#fffaef"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+context = { contrast = "high" }
+at = "sidebar.item_label(SELECTED).plate"
+value = "#202020"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+context = { contrast = "high" }
+at = "sidebar.item_icon(SELECTED).plate"
+value = "#fffaef"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+context = { contrast = "high" }
+at = "sidebar.item_icon(SELECTED).plate"
+value = "#202020"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+context = { contrast = "high" }
+at = "tree.item_label(SELECTED).plate"
+value = "#fffaef"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+context = { contrast = "high" }
+at = "tree.item_label(SELECTED).plate"
+value = "#202020"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+context = { contrast = "high" }
+at = "tree.arrow(SELECTED).plate"
+value = "#fffaef"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+context = { contrast = "high" }
+at = "tree.arrow(SELECTED).plate"
+value = "#202020"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+context = { contrast = "high" }
+at = "menu_bar.item_label(HOVER).plate"
+value = "#fffaef"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+context = { contrast = "high" }
+at = "menu_bar.item_label(HOVER).plate"
+value = "#202020"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+context = { contrast = "high" }
+at = "expander.header_label(HOVER).plate"
+value = "#fffaef"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+context = { contrast = "high" }
+at = "expander.header_label(HOVER).plate"
+value = "#202020"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+context = { contrast = "high" }
+at = "toolbar.button_icon(HOVER).plate"
+value = "#fffaef"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+context = { contrast = "high" }
+at = "toolbar.button_icon(HOVER).plate"
+value = "#202020"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+context = { contrast = "high" }
+at = "button.label(HOVER).plate"
+value = "#fffaef"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+context = { contrast = "high" }
+at = "button.label(HOVER).plate"
+value = "#202020"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+context = { contrast = "high" }
+at = "link.label(NONE).plate"
+value = "#fffaef"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+context = { contrast = "high" }
+at = "link.label(NONE).plate"
+value = "#202020"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+context = { contrast = "high" }
+at = "message.label(NONE).plate"
+value = "#fffaef"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+context = { contrast = "high" }
+at = "message.label(NONE).plate"
+value = "#202020"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+context = { contrast = "high" }
+at = "tree.item_label(NONE).color"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+context = { contrast = "high" }
+at = "tree.item_label(NONE).color"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+context = { contrast = "high" }
+at = "tree.item_label(HOVER).color"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+context = { contrast = "high" }
+at = "tree.item_label(HOVER).color"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+context = { contrast = "high" }
+at = "tree.item_label(SELECTED).color"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+context = { contrast = "high" }
+at = "tree.item_label(SELECTED).color"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+context = { contrast = "high" }
+at = "tree.arrow(SELECTED).color"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+context = { contrast = "high" }
+at = "tree.arrow(SELECTED).color"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+context = { contrast = "high" }
+at = "list.item_label(SELECTED).color"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+context = { contrast = "high" }
+at = "list.item_label(SELECTED).color"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+context = { contrast = "high" }
+at = "sidebar.item_icon(SELECTED).color"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+context = { contrast = "high" }
+at = "sidebar.item_icon(SELECTED).color"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+context = { contrast = "high" }
+at = "toolbar.button_icon(HOVER).color"
+value = "#3d3d3d"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+context = { contrast = "high" }
+at = "toolbar.button_icon(HOVER).color"
+value = "#ffffff"
+source = "windows.md E156, measured/windows-rows.md W-154"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+context = { contrast = "high" }
+at = "tab.label(SELECTED).plate"
+value = "unstated"
+source = "windows.md E156, measured/windows-rows.md W-154: none"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+context = { contrast = "high" }
+at = "tab.label(SELECTED).plate"
+value = "unstated"
+source = "windows.md E156, measured/windows-rows.md W-154: none"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+context = { contrast = "high" }
+at = "expander.arrow(NONE).plate"
+value = "unstated"
+source = "windows.md E156, measured/windows-rows.md W-154: none"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+context = { contrast = "high" }
+at = "expander.arrow(NONE).plate"
+value = "unstated"
+source = "windows.md E156, measured/windows-rows.md W-154: none"
+test = "src/presets/windows/tests.rs::contrast_themes_lay_texts_on_a_plate"
