@@ -65,7 +65,16 @@ pub(super) struct AccentPaints {
     /// The checked and the half-checked box's and the chosen circle's line, as
     /// [`edge`](Self::edge).
     pub(super) check_edge: Option<Color>,
-    /// A disabled switch's that is on, as [`edge`](Self::edge).
+    /// The same disabled, as [`edge_disabled`](Self::edge_disabled).
+    pub(super) check_edge_disabled: Option<Color>,
+    /// The selected segment's line, as [`edge`](Self::edge), held where it is
+    /// another than at rest, and disabled, as
+    /// [`edge_disabled`](Self::edge_disabled).
+    pub(super) segment_edge: Option<Color>,
+    pub(super) segment_edge_pressed: Option<Color>,
+    pub(super) segment_edge_disabled: Option<Color>,
+    /// A disabled switch's that is on, as [`edge`](Self::edge), or, where it
+    /// is translucent, as [`edge_disabled`](Self::edge_disabled).
     pub(super) switch_edge_disabled: Option<Color>,
 }
 
@@ -87,20 +96,30 @@ impl AccentPaints {
 
     /// A disabled switch's that is on; `None` where it has none.
     pub(super) fn disabled_switch_stroke(&self) -> Option<PartProp> {
-        self.switch_edge_disabled
-            .map(|edge| edge_stroke(Some(edge)))
+        self.switch_edge_disabled.map(|edge| {
+            if edge.a < 1.0 {
+                whole_stroke(edge)
+            } else {
+                edge_stroke(Some(edge))
+            }
+        })
     }
 
     /// The line of what holds the accent while it is disabled; `None` where it
     /// has none.
     pub(super) fn disabled_contrast_stroke(&self) -> Option<PartProp> {
-        self.edge_disabled
-            .map(|edge| PartProp::Stroke(Stroke::uniform_aligned(1.0, edge, StrokeAlign::Outside)))
+        self.edge_disabled.map(whole_stroke)
     }
 }
 
+/// The line `edge`, 1 wide, a pixel read with the fill included, which ends at
+/// its inner side.
+pub(super) fn whole_stroke(edge: Color) -> PartProp {
+    PartProp::Stroke(Stroke::uniform_aligned(1.0, edge, StrokeAlign::Outside))
+}
+
 /// The line `edge`, 1 wide inside its part, or none.
-fn edge_stroke(edge: Option<Color>) -> PartProp {
+pub(super) fn edge_stroke(edge: Option<Color>) -> PartProp {
     PartProp::Stroke(edge.map_or(Stroke::None, |edge| Stroke::uniform(1.0, edge)))
 }
 
@@ -312,7 +331,7 @@ fn mixed_in(scheme: Scheme) -> Color {
 
 /// Each channel of `accent`, of 0 to 255, times `slope` plus `offset`, held
 /// within sRGB, or within the accent's own channel where that lies outside it.
-fn line(accent: Color, slope: f32, offset: f32) -> Color {
+pub(super) fn line(accent: Color, slope: f32, offset: f32) -> Color {
     let channel = |v: f32| {
         let level = (v * 255.0).round();
         (level * slope + offset)
@@ -491,6 +510,10 @@ pub(super) fn tahoe(accent: Color, scheme: Scheme, contrast: Contrast) -> Accent
         button_edge: edge,
         button_text: None,
         check_edge: edge,
+        check_edge_disabled: edge_disabled,
+        segment_edge: edge,
+        segment_edge_pressed: None,
+        segment_edge_disabled: edge_disabled,
         switch_edge_disabled,
     }
 }
@@ -547,6 +570,9 @@ pub(super) fn golden_gate(accent: Color, scheme: Scheme, contrast: Contrast) -> 
         edge_disabled: None,
         button_edge: None,
         check_edge: None,
+        check_edge_disabled: None,
+        segment_edge: None,
+        segment_edge_disabled: None,
         switch_edge_disabled: None,
         ..tahoe(accent, scheme, contrast)
     }
@@ -869,6 +895,10 @@ fn monterey_at_normal_contrast(accent: Color, scheme: Scheme) -> AccentPaints {
         button_edge: None,
         button_text: None,
         check_edge: None,
+        check_edge_disabled: None,
+        segment_edge: None,
+        segment_edge_pressed: None,
+        segment_edge_disabled: None,
         switch_edge_disabled: None,
     }
 }

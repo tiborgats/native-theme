@@ -362,9 +362,15 @@ pub(crate) struct UnwatchedMacosSettings {
     /// The user default `showToolbarButtonShapes` of
     /// `com.apple.universalaccess`, 1 while the shapes of toolbar buttons are
     /// shown, on macOS 15 and 26 (measured/macos-rows.md MAC-54.1, MAC-56.4).
-    /// That macOS lets an application read it is not verified; where it does
-    /// not, the default reads as absent.
+    /// An application without a sandbox reads it (MAC-65.22); where one cannot,
+    /// the default reads as absent.
     pub(crate) toolbar_button_shapes: NumberDefault,
+    /// The user default `ButtonShapesEnabled` of `com.apple.Accessibility`,
+    /// 1 while "Show borders" of macOS 27 is on (measured/macos-rows.md
+    /// MAC-65.1); macOS 26 writes it with Increase Contrast and has no such
+    /// setting (MAC-64.14). That macOS lets an application read it is not
+    /// verified; where it does not, the default reads as absent.
+    pub(crate) show_borders: NumberDefault,
 }
 
 /// What the object `value` of a user default holds.
@@ -389,19 +395,19 @@ pub(crate) fn read_unwatched_settings() -> UnwatchedMacosSettings {
             .map_or(NumberDefault::Absent, |value| number_default(&value))
     }
 
+    /// The default `key` of the domain `suite`.
+    fn number_of(suite: &str, key: &str) -> NumberDefault {
+        NSUserDefaults::initWithSuiteName(NSUserDefaults::alloc(), Some(&NSString::from_str(suite)))
+            .as_deref()
+            .map_or(NumberDefault::Absent, |defaults| number(defaults, key))
+    }
+
     let defaults = NSUserDefaults::standardUserDefaults();
-    let accessibility = NSUserDefaults::initWithSuiteName(
-        NSUserDefaults::alloc(),
-        Some(&NSString::from_str("com.apple.universalaccess")),
-    );
     UnwatchedMacosSettings {
         keyboard_ui_mode: number(&defaults, "AppleKeyboardUIMode"),
         font_smoothing: number(&defaults, "AppleFontSmoothing"),
-        toolbar_button_shapes: accessibility
-            .as_deref()
-            .map_or(NumberDefault::Absent, |defaults| {
-                number(defaults, "showToolbarButtonShapes")
-            }),
+        toolbar_button_shapes: number_of("com.apple.universalaccess", "showToolbarButtonShapes"),
+        show_borders: number_of("com.apple.Accessibility", "ButtonShapesEnabled"),
     }
 }
 

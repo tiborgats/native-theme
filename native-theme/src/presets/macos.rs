@@ -225,7 +225,8 @@
 //! weights ([`accents`]); an accent of the application's is used as given at
 //! both levels. With
 //! `ThemeContext::button_shapes` a toolbar button of `macos-monterey` has its
-//! outline ([`SchemeColors::toolbar_button_shape`]); with
+//! outline ([`SchemeColors::toolbar_button_shape`]) and every control of
+//! `macos-golden-gate` a line ([`borders`]); with
 //! `ThemeContext::differentiate_without_color` the switch shows its marks.
 //! Bold text changes nothing: macOS has no such setting. Of the system's
 //! settings with no colour, full keyboard access makes the toolbar's buttons
@@ -315,6 +316,7 @@ use crate::widgets::{
 use crate::window::{CaptionButtonKind, CaptionLayout, EdgeFlags, WindowChrome};
 
 mod accents;
+mod borders;
 mod contrast;
 mod translucent;
 
@@ -917,9 +919,9 @@ impl FieldEdge {
     }
 }
 
-/// The lines AppKit draws round its controls under Increase Contrast alone,
-/// 1 wide; of two, the first is the control's at rest, the second the disabled
-/// one's.
+/// The lines AppKit draws round its controls under Increase Contrast, and on
+/// macOS 27 while "Show borders" is on ([`borders`]), 1 wide; of two, the first
+/// is the control's at rest, the second the disabled one's.
 #[derive(Clone, Copy)]
 struct ContrastEdges {
     /// The push button's and the pop-up button's.
@@ -935,13 +937,24 @@ struct ContrastEdges {
     switch_thumb: Option<[FieldEdge; 2]>,
     /// The slider's groove's, and its filled part's while it is disabled.
     slider_track: Option<FieldEdge>,
+    /// That disabled filled part's; `None` where it is the groove's.
+    slider_filled_disabled: Option<FieldEdge>,
     /// The slider's knob's.
     slider_thumb: Option<[FieldEdge; 2]>,
+    /// The slider's and the switch's knob's where it lies just outside them,
+    /// over what is there.
+    thumbs_outside: Option<[Color; 2]>,
     /// The progress bar's groove's.
     progress_bar: Option<FieldEdge>,
     /// Every control's while it is held, of what holds the accent too; `None`
     /// where it is the one at rest.
     held: Option<Color>,
+    /// What moves each channel of a held fill that holds the accent, of 0 to
+    /// 255, for its line; `None` where it is `held`.
+    held_on_accent: Option<f32>,
+    /// A held tab's and a held segment's that is not chosen; `None` where it
+    /// has none of its own.
+    held_in_bars: Option<Color>,
 }
 
 impl ContrastEdges {
@@ -953,14 +966,34 @@ impl ContrastEdges {
         switch_on: None,
         switch_thumb: None,
         slider_track: None,
+        slider_filled_disabled: None,
         slider_thumb: None,
+        thumbs_outside: None,
         progress_bar: None,
         held: None,
+        held_on_accent: None,
+        held_in_bars: None,
     };
 
     /// The line of a held control, where it has one of its own.
     fn held_stroke(&self) -> Option<PartProp> {
         self.held.map(|line| FieldEdge::all(line).stroke(1.0))
+    }
+
+    /// The same of a held control that holds the accent, in `fill`.
+    fn held_stroke_over(&self, fill: &Paint) -> Option<PartProp> {
+        match (self.held_on_accent, fill) {
+            (Some(by), Paint::Solid(color)) => {
+                Some(accents::edge_stroke(Some(accents::line(*color, 1.0, by))))
+            }
+            _ => self.held_stroke(),
+        }
+    }
+
+    /// The same of a tab and of a segment that is not chosen.
+    fn held_stroke_in_bars(&self) -> Option<PartProp> {
+        self.held_in_bars
+            .map(|line| FieldEdge::all(line).stroke(1.0))
     }
 
     /// The strokes of `edges`, at rest and disabled, or none.
@@ -3584,6 +3617,9 @@ struct Generation {
     dark_increased: SchemeColors,
     /// What it paints from an accent in a scheme, at a contrast level.
     accents: fn(Color, Scheme, Contrast) -> AccentPaints,
+    /// Whether `ThemeContext::button_shapes` is its "Show borders"
+    /// ([`borders`]), which draws in every control.
+    shows_borders: bool,
     icon_set: IconSet,
     icon_theme: &'static str,
     icon_toolbar: f32,
@@ -3933,6 +3969,7 @@ const MONTEREY: Generation = Generation {
     light_increased: contrast::MONTEREY_LIGHT,
     dark_increased: contrast::MONTEREY_DARK,
     accents: accents::monterey,
+    shows_borders: false,
     // `Resolved.icon_set`: SF Symbols, AppKit's NSImage.h:80 in Xcode 16.4's macOS 15.5 SDK
     // (`xcode@16.4`), whose system images are named from the SF Symbols catalog;
     // `docs/facts/macos/tokens.toml` on `v0.8.0-rc1` at `78ee0efd`, `token.icons.set`
@@ -4616,6 +4653,7 @@ const TAHOE: Generation = Generation {
     light_increased: contrast::TAHOE_LIGHT,
     dark_increased: contrast::TAHOE_DARK,
     accents: accents::tahoe,
+    shows_borders: false,
     // `Resolved.icon_set`: SF Symbols, AppKit's NSImage.h:80 in Xcode 26.6's macOS SDK
     // (`xcode@26.6`), whose system images are named from the SF Symbols catalog;
     // `docs/facts/macos/tokens.toml` on `v0.8.0-rc1` at `78ee0efd`, `token.icons.set`
@@ -5330,6 +5368,7 @@ const GOLDEN_GATE: Generation = Generation {
     light_increased: contrast::GOLDEN_GATE_LIGHT,
     dark_increased: contrast::GOLDEN_GATE_DARK,
     accents: accents::golden_gate,
+    shows_borders: true,
     // macOS 26's, read alike: every control size, the knobs (measured/macos-rows.md MAC-65.13,
     // MAC-66.11) and their shadow on a disabled control (MAC-65.46), a disabled list (MAC-66.8)
     // and legacy scroller (MAC-65.12, MAC-66.9), an outline view (MAC-65.49 to MAC-65.52)
@@ -5993,6 +6032,11 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         lay_accent_text(&mut scheme_colors, text_on_accent(accent));
         scheme_colors.selection_foreground = text_on_accent(scheme_colors.selection_background);
     }
+    let borders = (ctx.button_shapes && g.shows_borders)
+        .then(|| borders::Lines::new(ctx.scheme, ctx.contrast));
+    if let Some(borders) = borders {
+        borders.lay_over(&mut scheme_colors, inputs.palette.is_some(), opaque);
+    }
     // Under a palette the title stands on the palette's title bar, in the palette's text.
     let title_bar_foreground = os
         .filter(|_| inputs.palette.is_none())
@@ -6004,6 +6048,9 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
     let mut paints = (g.accents)(c.accent, ctx.scheme, ctx.contrast);
     if let Some(row) = paints.menu_row_opaque.filter(|_| opaque) {
         paints.menu_row = row;
+    }
+    if let Some(borders) = borders {
+        borders.lay_over_accent(&mut paints);
     }
     let units = FontUnits {
         dpi: system.and_then(|s| s.font_dpi).unwrap_or(FONT_DPI),
@@ -7467,7 +7514,8 @@ fn button(
         )
         .rule(
             primary(WidgetState::PRESSED).except(WidgetState::DISABLED),
-            std::iter::once(painted(&paints.button_pressed)).chain(c.contrast_edges.held_stroke()),
+            std::iter::once(painted(&paints.button_pressed))
+                .chain(c.contrast_edges.held_stroke_over(&paints.button_pressed)),
         )
         .rules(
             c.button_destructive
@@ -7699,7 +7747,8 @@ fn indicator(
         )
         .rules(
             on.map(|on| RuleSelector::on(on | WidgetState::PRESSED).except(WidgetState::DISABLED)),
-            std::iter::once(painted(&paints.check_pressed)).chain(held),
+            std::iter::once(painted(&paints.check_pressed))
+                .chain(c.contrast_edges.held_stroke_over(&paints.check_pressed)),
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
@@ -7710,7 +7759,7 @@ fn indicator(
             checked_disabled
                 .map(PartProp::Fill)
                 .into_iter()
-                .chain(paints.disabled_contrast_stroke()),
+                .chain(paints.check_edge_disabled.map(accents::whole_stroke)),
         );
     g.check_sizes.iter().fold(indicator, |rules, check| {
         rules.rule(
@@ -8932,19 +8981,29 @@ fn exact(size: [f32; 2]) -> [PartProp; 2] {
 }
 
 /// The shadow `layers` of a slider's or a switch's knob, a disabled one's at
-/// half its strength where it is drawn so ([`Generation::disabled_knobs_halved`]).
+/// half its strength where it is drawn so ([`Generation::disabled_knobs_halved`]),
+/// and the line just outside it in `line`, where it has one, enabled and
+/// disabled alike ([`ContrastEdges::thumbs_outside`]).
 fn knob_shadow(
     thumb: RuleBuilder<PartStyle, PartProp>,
     g: &Generation,
     layers: &[ShadowLayer],
+    line: Option<Color>,
 ) -> RuleBuilder<PartStyle, PartProp> {
+    let line = line.map(|color| ShadowLayer {
+        color,
+        ..shadow_layer(0.0, 0.0, 1.0, 0.0)
+    });
+    let layers = layers.iter().copied();
     thumb
-        .base([PartProp::Shadows(Some(Arc::from(layers)))])
+        .base([PartProp::Shadows(Some(
+            line.into_iter().chain(layers.clone()).collect(),
+        ))])
         .rules(
             g.disabled_knobs_halved
                 .then(|| RuleSelector::on(WidgetState::DISABLED)),
             [PartProp::Shadows(Some(
-                layers.iter().copied().map(at_half).collect(),
+                line.into_iter().chain(layers.map(at_half)).collect(),
             ))],
         )
 }
@@ -9030,12 +9089,21 @@ fn slider(
                 .as_ref()
                 .map(painted)
                 .into_iter()
-                .chain(c.contrast_edges.held_stroke()),
+                .chain(
+                    paints
+                        .slider_pressed
+                        .as_ref()
+                        .and_then(|fill| c.contrast_edges.held_stroke_over(fill)),
+                ),
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
-            std::iter::once(fill(c.slider_disabled_fill))
-                .chain(groove_edge.map(|edge| edge.stroke(1.0))),
+            std::iter::once(fill(c.slider_disabled_fill)).chain(
+                c.contrast_edges
+                    .slider_filled_disabled
+                    .or(groove_edge)
+                    .map(|edge| edge.stroke(1.0)),
+            ),
         )
         .build();
     // Hovered, the knob as at rest (macOS 15: os-probe run 45198750893, macOS 26: run 45217592058,
@@ -9062,7 +9130,8 @@ fn slider(
     // `slider.thumb.shadows` (measured, measured/macos-rows.md MAC-60.42, MAC-60.43), held too: the
     // press changes the knob and the filled part beside it, not the shadow (measured, MAC-60.53,
     // MAC-65.46)
-    let thumb = knob_shadow(thumb, g, &c.slider_thumb_shadow);
+    let outside = c.contrast_edges.thumbs_outside.map(|[slider, _]| slider);
+    let thumb = knob_shadow(thumb, g, &c.slider_thumb_shadow, outside);
     let thumb = g
         .slider_sizes
         .iter()
@@ -9550,7 +9619,7 @@ fn tab(
             RuleSelector::on(WidgetState::PRESSED)
                 .except(WidgetState::DISABLED)
                 .except(WidgetState::SELECTED),
-            std::iter::once(fill(c.tab_pressed)).chain(c.contrast_edges.held_stroke()),
+            std::iter::once(fill(c.tab_pressed)).chain(c.contrast_edges.held_stroke_in_bars()),
         )
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
@@ -10204,7 +10273,7 @@ fn switch(
                 .except(WidgetState::DISABLED),
             [painted(&paints.switch_pressed), at_once()]
                 .into_iter()
-                .chain(c.contrast_edges.held_stroke()),
+                .chain(c.contrast_edges.held_stroke_over(&paints.switch_pressed)),
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
@@ -10227,8 +10296,9 @@ fn switch(
     // `switch.thumb.shadows`: on and off alike (measured, measured/macos-rows.md MAC-60.42,
     // MAC-60.44), held too: over the pressed track the pixels beside the knob are as much darker as
     // at rest (measured, MAC-60.54, MAC-65.46)
+    let outside = c.contrast_edges.thumbs_outside.map(|[_, switch]| switch);
     let thumb = match c.switch_thumb_shadow {
-        Some(layers) => knob_shadow(thumb, g, layers),
+        Some(layers) => knob_shadow(thumb, g, layers, outside),
         None => thumb,
     };
     let thumb = thumb
@@ -10935,19 +11005,27 @@ fn segmented_control(
             RuleSelector::on(WidgetState::PRESSED)
                 .except(WidgetState::DISABLED)
                 .except(WidgetState::SELECTED),
-            std::iter::once(fill(c.segment_pressed)).chain(c.contrast_edges.held_stroke()),
+            std::iter::once(fill(c.segment_pressed)).chain(c.contrast_edges.held_stroke_in_bars()),
         )
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
             selected
                 .into_iter()
                 .chain(c.segment_shadow.map(|layers| shadows(Some(layers))))
-                .chain(paints.edge.map(|_| paints.contrast_stroke())),
+                .chain(
+                    paints
+                        .segment_edge
+                        .map(|edge| accents::edge_stroke(Some(edge))),
+                ),
         )
         .rule(
             RuleSelector::on(WidgetState::SELECTED | WidgetState::PRESSED)
                 .except(WidgetState::DISABLED),
-            selected_pressed,
+            selected_pressed.into_iter().chain(
+                paints
+                    .segment_edge_pressed
+                    .map(|edge| accents::edge_stroke(Some(edge))),
+            ),
         )
         // `segmented_control.segment(SELECTED | DISABLED)`: where its own fill was read
         .rules(
@@ -10960,7 +11038,7 @@ fn segmented_control(
                 .as_ref()
                 .map(painted)
                 .into_iter()
-                .chain(paints.disabled_contrast_stroke()),
+                .chain(paints.segment_edge_disabled.map(accents::whole_stroke)),
         )
         .build();
     // Hovered, the label as at rest (`*.hovered.segment` differs in 0 pixels, macOS 15 and 26);

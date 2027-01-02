@@ -103,18 +103,23 @@ pub(crate) fn pinned_version_diagnostic(
 /// `reduced_transparency` from `accessibilityDisplayShouldReduceTransparency`,
 /// `differentiate_without_color` from
 /// `accessibilityDisplayShouldDifferentiateWithoutColor`, `button_shapes`
-/// from `showToolbarButtonShapes`; the text scale 1.0, as the 0.7.2 reader
+/// from the running version's own setting, `showToolbarButtonShapes` or, from
+/// macOS 27 on, `ButtonShapesEnabled`; the text scale 1.0, as the 0.7.2 reader
 /// leaves it, and no bold text, which macOS has no setting for. A flag that
 /// was not read leaves its field at the default.
 pub(crate) fn context_from_settings(settings: &MacosSettings) -> ThemeContext {
     let flags = settings.accessibility;
     let on = |flag: Option<bool>| flag == Some(true);
+    let shapes = match preset_of(settings.version) {
+        Preset::MacosGoldenGate => settings.unwatched.show_borders,
+        _ => settings.unwatched.toolbar_button_shapes,
+    };
     let mut context = ThemeContext::default()
         .with_scheme(scheme(settings))
         .with_contrast(contrast(settings))
         .with_reduced_transparency(on(flags.reduce_transparency))
         .with_differentiate_without_color(on(flags.differentiate_without_color))
-        .with_button_shapes(on(is_on(settings.unwatched.toolbar_button_shapes)));
+        .with_button_shapes(on(is_on(shapes)));
     if on(flags.reduce_motion) {
         context.motion = MotionPreference::Reduced;
     }
@@ -140,6 +145,7 @@ pub(crate) fn overrides_from_settings(settings: &MacosSettings) -> SystemOverrid
         ("AppleKeyboardUIMode", unwatched.keyboard_ui_mode),
         ("AppleFontSmoothing", unwatched.font_smoothing),
         ("showToolbarButtonShapes", unwatched.toolbar_button_shapes),
+        ("ButtonShapesEnabled", unwatched.show_borders),
     ]
     .into_iter()
     .filter(|(_, value)| *value == NumberDefault::NotANumber)
