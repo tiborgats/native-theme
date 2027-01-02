@@ -3409,6 +3409,27 @@ docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the co
       *Left after it:* the passes `motion-more` and `show-borders` on the machines not named; "Show borders", which 27
       alone has; (n), M-7: the trials went back to the same control; the slider's lens on 26 as numbers (MAC-64.1); the
       stroke of a submenu's arrow and the focus of a path control; the accented fills of 15 with another accent.
+      *2027-01-02, read by the passes `show-borders` on 27, `motion-more` on 15, `contrast-rt-on` on 15 and 26 and `last` on
+      15 and 27* (MAC-65.1 to MAC-65.56; the presets have to state them). On 27: "Show borders" and its key, every control
+      size, the tooltip's text, disabled parts. On 15: the transitions of (a), a text view's focus, the marks of a window's
+      buttons, `tooltip_linger_ms`, `row_reveal_extra_ms`, which has no value there either, (p), and of (b) the accented fills
+      with every accent, which closes (b). On 15 and 26: Increase Contrast with Reduce Transparency, a submenu's arrow, the
+      opaque menu's row under every accent, `showToolbarButtonShapes` read by an application. On 15 and 27: (h), (i), (l),
+      (m), (o) but for the calendar in dark, M-12, M-13, a zoomed window, the chosen tab's ring; on 27 the alert, whose text
+      leads from two lines on, which closes (k); of (d) the moment a pressed row is chosen, at the release.
+      *Left after it:* on 27 the passes `motion-more`, `contrast-rt-on` and `keys`, on 15 `keys`; (n), M-7: no first tooltip
+      came; the calendar's panel in dark, where the probe has to set the application's appearance; a submenu's arrow on 27;
+      the overlay scroll bar in `last-scrollers`, gone in every capture; the accents under Increase Contrast on 26 and 27.
+      *2027-01-02, read by the pass `remaining` on 15 and 27 and `window-contrast` on 27* (MAC-66.1 to MAC-66.22; the presets
+      have to state them). Of (f): a drag's start on 15, where the larger axis counts as on 26 (E36); the sizes, fonts and
+      rooms of every size, which are 26's on 27, the progress bar too (E48); the pause after typed letters in a table, about
+      1.27 s on 15 and 1.25 s on 27 (F2I-3.3); a disabled list on both. Besides: a tooltip's text on both and 27's dark
+      tooltip with Reduce Transparency on; the side bar's edge, a line of 1 on 15 and none on 27; a second Command+click, which
+      on 27 leaves the row chosen where it is quick; 27's window under Increase Contrast, which has no outline; the title
+      of a window that is not key, whose derived colour was wrong (F2W-3.4).
+      *Left after it:* the distance that starts a drag on 27, each trial in a process of its own; typed letters in a menu on
+      15 and 27; the overlay scroll handle whole in dark on 15 and 27; the side bar's edge with Reduce Transparency on; 27's
+      window with both Increase Contrast and Reduce Transparency; the held destructive button of an alert.
 - [ ] [measure 0.8.4] **The Windows run**, the questions of windows-11 in one. (a) the `[[open]]` groups of
       docs/unstated-properties.toml that name windows-11: a maximized window's title bar
       (`window.title_bar_maximized`, its height and its lower line); the time and the curve of a progress bar's
