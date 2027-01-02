@@ -42115,8 +42115,8 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "timings.scrollbar_auto_hide_ms"
-value = 623
-source = "macos.md E16; measured/macos-rows.md MAC-CTL-10.2: the last capture at full strength, fading by 678"
+value = 490
+source = "measured/macos-rows.md MAC-65.34: 483 to 494 after the last event"
 
 [[entry]]
 row = "macOS E16"
@@ -42124,8 +42124,8 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "timings.scrollbar_auto_hide_ms"
-value = 623
-source = "macos.md E16; measured/macos-rows.md MAC-CTL-10.2: the last capture at full strength, fading by 678"
+value = 490
+source = "measured/macos-rows.md MAC-65.34: 483 to 494 after the last event"
 
 [[entry]]
 row = "macOS E16"
@@ -45837,8 +45837,8 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "window.title(normal).color"
-value = "#979797"
-source = "macos.md E14; measured/macos-rows.md F2W-3.4: derived from the ink by the coverage of the key title, within 4"
+value = "#a4a4a4"
+source = "measured/macos-rows.md MAC-66.21: the strongest pixels, alike at two sizes of type"
 context = { window_active = false }
 
 [[entry]]
@@ -45847,8 +45847,8 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "window.title(normal).color"
-value = "#7e7e7e"
-source = "macos.md E14; measured/macos-rows.md F2W-3.4: derived from the ink by the coverage of the key title, within 4"
+value = "#656565"
+source = "measured/macos-rows.md MAC-66.21: the strongest pixels, alike at two sizes of type"
 context = { window_active = false }
 
 [[entry]]
@@ -45857,8 +45857,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "window.title(normal).color"
-value = "#a3a3a3"
-source = "macos.md E14; measured/macos-rows.md F2W-3.4: derived from the ink by the coverage of the key title, within 4"
+value = "#b8b8b8"
+source = "measured/macos-rows.md MAC-66.21: the strongest pixels, alike at two sizes of type"
 context = { window_active = false }
 
 [[entry]]
@@ -45867,8 +45867,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "window.title(normal).color"
-value = "#808080"
-source = "macos.md E14; measured/macos-rows.md F2W-3.4: derived from the ink by the coverage of the key title, within 4"
+value = "#5c5c5c"
+source = "measured/macos-rows.md MAC-66.21: as drawn in a plain window; beside a tool bar it is darker"
 context = { window_active = false }
 
 [[entry]]
@@ -51206,8 +51206,8 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "toolbar.button(PRESSED).fill"
-value = "#545454"
-source = "measured/macos-rows.md MAC-57.18; the middle of the shaded body"
+value = "#656565"
+source = "measured/macos-rows.md MAC-67.5: derived, the share of white between the film's hovered and held button, 0.10, over the hovered #545454"
 
 [[entry]]
 row = "macOS 34"
@@ -51823,8 +51823,8 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "tooltip.panel.stroke.color"
-value = "#565656"
-source = "measured/macos-rows.md MAC-52.1: macos-tahoe's; macOS 27's dark tooltip was not read with Reduce Transparency on (MAC-58.58)"
+value = "#484848"
+source = "measured/macos-rows.md MAC-66.2"
 
 [[entry]]
 row = "macOS 81"
@@ -51973,8 +51973,8 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "window.title(normal).color"
-value = "#a3a3a3"
-source = "measured/macos-rows.md F2W-3.4: macos-tahoe's; macOS 27's own was not read: MAC-58.38 compares the ink of titles alone"
+value = "#b8b8b8"
+source = "measured/macos-rows.md MAC-66.21: the strongest pixels, alike at two sizes of type"
 context = { window_active = false }
 
 [[entry]]
@@ -51983,8 +51983,8 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "window.title(normal).color"
-value = "#808080"
-source = "measured/macos-rows.md F2W-3.4: macos-tahoe's; macOS 27's own was not read: MAC-58.38 compares the ink of titles alone"
+value = "#646464"
+source = "measured/macos-rows.md MAC-66.21: as drawn in a plain window; beside a tool bar it is darker"
 context = { window_active = false }
 
 [[not_taken]]
@@ -70183,8 +70183,8 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "dialog.text_align"
-value = { start_with_content = { body_lines = 12 } }
-source = "measured/macos-rows.md MAC-58.8: one line is centred, twelve lines lead, and an accessory field and the suppression box do"
+value = { start_with_content = { body_lines = 2 } }
+source = "measured/macos-rows.md MAC-65.40: centred with one line, at the leading edge from two lines on"
 
 [[entry]]
 row = "macOS E13"
@@ -70192,12 +70192,12 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "dialog.text_align"
-value = { start_with_content = { body_lines = 12 } }
-source = "measured/macos-rows.md MAC-58.8: one line is centred, twelve lines lead, and an accessory field and the suppression box do"
+value = { start_with_content = { body_lines = 2 } }
+source = "measured/macos-rows.md MAC-65.40: centred with one line, at the leading edge from two lines on"
 
 [[not_taken]]
 row = "macOS E13"
-reason = "27 leads with an informative text of twelve lines, with an accessory view and with the box that suppresses the alert (MAC-58.8); where a longer text changes over was not read, and the model has no such form: macos-golden-gate states the centre of the alerts with a short text"
+reason = "27 leads with an accessory view and with the box that suppresses the alert too, whatever its text (MAC-58.8): the model has no such form"
 
 # 0.8.4, unit M3, the review of macOS 27: a list's pressed row
 
@@ -71403,10 +71403,6 @@ at = "menu.item(HOVER).fill"
 context = { reduced_transparency = true }
 value = "#007aff"
 source = "measured/macos-rows.md MAC-58.16: the same under every setting"
-
-[[not_taken]]
-row = "macOS E8"
-reason = "the highlighted menu item of macos-monterey with Reduce Transparency on: not read on macOS 15 (MAC-58.16 reads 26 and 27), so it keeps the translucent fill read with the setting off"
 
 [[not_taken]]
 row = "macOS E8"
@@ -74137,8 +74133,8 @@ preset = "macos-tahoe"
 scheme = "light"
 at = "toolbar.button(NONE).fill"
 context = { contrast = "increased" }
-value = "#f8f8f8"
-source = "measured/macos-rows.md MAC-57.32: Increase Contrast on"
+value = "#f1f1f1"
+source = "measured/macos-rows.md MAC-65.14: Increase Contrast and Reduce Transparency on"
 
 [[entry]]
 row = "limits L216"
@@ -74177,8 +74173,8 @@ preset = "macos-golden-gate"
 scheme = "light"
 at = "toolbar.button(NONE).fill"
 context = { contrast = "increased" }
-value = "#fafafa"
-source = "measured/macos-rows.md MAC-57.32: Increase Contrast on"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-68.8: Increase Contrast and Reduce Transparency on"
 
 [[entry]]
 row = "limits L216"
@@ -74565,10 +74561,20 @@ row = "limits L216"
 release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
-at = "menu.panel(NONE).stroke.color"
+at = "menu.panel(NONE).stroke.top.paint"
+context = { contrast = "increased", backdrop_blur = true }
+value = "#fffffff1"
+source = "measured/macos-rows.md MAC-65.11: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "menu.panel(NONE).stroke.left.paint"
 context = { contrast = "increased", backdrop_blur = true }
 value = "#fdfdfdeb"
-source = "measured/macos-rows.md MAC-58.15: Increase Contrast on"
+source = "measured/macos-rows.md MAC-65.11: Increase Contrast on"
 
 [[entry]]
 row = "limits L216"
@@ -74617,8 +74623,8 @@ preset = "macos-golden-gate"
 scheme = "dark"
 at = "popover.panel.stroke.top.paint"
 context = { contrast = "increased", backdrop_blur = true }
-value = "#7b7b7bdf"
-source = "measured/macos-rows.md MAC-58.7: Increase Contrast on"
+value = "#717171ec"
+source = "measured/macos-rows.md MAC-65.11: Increase Contrast on"
 
 [[entry]]
 row = "limits L216"
@@ -74627,8 +74633,8 @@ preset = "macos-golden-gate"
 scheme = "dark"
 at = "popover.panel.stroke.left.paint"
 context = { contrast = "increased", backdrop_blur = true }
-value = "#565656dc"
-source = "measured/macos-rows.md MAC-58.7: Increase Contrast on"
+value = "#505050e9"
+source = "measured/macos-rows.md MAC-65.11: Increase Contrast on"
 
 [[entry]]
 row = "limits L216"
@@ -74677,8 +74683,8 @@ preset = "macos-monterey"
 scheme = "light"
 at = "menu.item(HOVER).fill"
 context = { contrast = "increased" }
-value = "#0b82ffbf"
-source = "measured/macos-rows.md RUNA-1.3: Increase Contrast on"
+value = "#002dc1"
+source = "measured/macos-rows.md MAC-65.17: Increase Contrast and Reduce Transparency on"
 
 [[entry]]
 row = "limits L216"
@@ -74687,8 +74693,8 @@ preset = "macos-monterey"
 scheme = "dark"
 at = "menu.item(HOVER).fill"
 context = { contrast = "increased" }
-value = "#177be4bf"
-source = "measured/macos-rows.md RUNA-1.3: Increase Contrast on"
+value = "#1170d3"
+source = "measured/macos-rows.md MAC-65.17: Increase Contrast and Reduce Transparency on"
 
 [[entry]]
 row = "limits L216"
@@ -74816,15 +74822,15 @@ test = "src/presets/macos/tests.rs::increase_contrast_mixes_the_accent_by_its_ow
 
 [[not_taken]]
 row = "limits L216"
-reason = "the disabled and the pressed looks of macos-monterey's controls, its checked box and circle, its selected segment's label in dark (black, as on any white, MAC-CTC-2.4), the filled parts of its slider and its progress bar (MAC-CTC-4.3): the normal level's value stands, as not read under Increase Contrast"
+reason = "the held switch of macos-monterey under another accent than blue (MAC-65.55 reads blue's alone): it stays as at rest"
 
 [[not_taken]]
 row = "limits L216"
-reason = "the sidebar's label and fill, the spinner, the slider's groove, an unselected tab, the destructive button, the title bar's buttons and the window's shadow of every macOS preset: the normal level's value stands, as not read under Increase Contrast"
+reason = "the sidebar's label and fill, the spinner and the title bar's buttons of every macOS preset: the normal level's value stands, as not read under Increase Contrast"
 
 [[not_taken]]
 row = "limits L216"
-reason = "the held segment of macos-tahoe (MAC-57.28: its capture was not kept), its switched-on, disabled and image-only toolbar button (MAC-57.32) and its disclosure triangle: the normal level's value stands, as not read under Increase Contrast"
+reason = "the selected segment of macos-tahoe, held (MAC-62.14), its toolbar button that is on and disabled (MAC-62.16) and its disclosure triangle: not read under Increase Contrast, so another state's value or the normal level's stands"
 
 [[not_taken]]
 row = "limits L216"
@@ -74832,15 +74838,151 @@ reason = "the line on a tab of macos-monterey, #414141 in light (MAC-CTC-2.4): t
 
 [[not_taken]]
 row = "limits L216"
-reason = "the line under the title bar (MAC-57.31), the fill of marked text (TEXTC-1.4), the glass button (MAC-57.39) and the second row under macos-golden-gate's table header (MAC-57.31): no field holds them"
+reason = "the fill of marked text (TEXTC-1.4) and the glass button (MAC-57.39): no field holds them"
 
 [[not_taken]]
 row = "limits L216"
 reason = "the overlay scroller's knob (MAC-CTC-4.5): read over one backdrop alone, so its alpha is not known"
 
-[[not_taken]]
+[[entry]]
 row = "limits L216"
-reason = "Increase Contrast and Reduce Transparency on together (MAC-58.6: not read): the opaque fills with the contrast line"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.panel(NONE).fill"
+value = "#f0f0f0"
+context = { contrast = "increased" }
+source = "measured/macos-rows.md MAC-65.15: Increase Contrast and Reduce Transparency on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.panel(NONE).fill"
+value = "#141414"
+context = { contrast = "increased" }
+source = "measured/macos-rows.md MAC-65.15: Increase Contrast and Reduce Transparency on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.panel.fill"
+value = "#e6e6e6"
+context = { contrast = "increased" }
+source = "measured/macos-rows.md MAC-65.15: Increase Contrast and Reduce Transparency on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.panel.fill"
+value = "#141414"
+context = { contrast = "increased" }
+source = "measured/macos-rows.md MAC-65.15: Increase Contrast and Reduce Transparency on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "tooltip.panel.fill"
+value = "#fafafa"
+context = { contrast = "increased" }
+source = "measured/macos-rows.md MAC-65.15: Increase Contrast and Reduce Transparency on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "tooltip.panel.fill"
+value = "#282828"
+context = { contrast = "increased" }
+source = "measured/macos-rows.md MAC-65.15: Increase Contrast and Reduce Transparency on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.panel(NONE).fill"
+value = "#fefefe"
+context = { contrast = "increased" }
+source = "measured/macos-rows.md MAC-65.15: Increase Contrast and Reduce Transparency on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.panel(NONE).fill"
+value = "#151515"
+context = { contrast = "increased" }
+source = "measured/macos-rows.md MAC-65.15: Increase Contrast and Reduce Transparency on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.panel.fill"
+value = "#fefefe"
+context = { contrast = "increased" }
+source = "measured/macos-rows.md MAC-65.15: Increase Contrast and Reduce Transparency on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.panel.fill"
+value = "#151515"
+context = { contrast = "increased" }
+source = "measured/macos-rows.md MAC-65.15: Increase Contrast and Reduce Transparency on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "popover.panel.fill"
+value = "#fefefe"
+context = { contrast = "increased" }
+source = "measured/macos-rows.md MAC-65.15: Increase Contrast and Reduce Transparency on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "popover.panel.fill"
+value = "#151515"
+context = { contrast = "increased" }
+source = "measured/macos-rows.md MAC-65.15: Increase Contrast and Reduce Transparency on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "tooltip.panel.fill"
+value = "#fafafa"
+context = { contrast = "increased" }
+source = "measured/macos-rows.md MAC-65.15: Increase Contrast and Reduce Transparency on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tooltip.panel.fill"
+value = "#282828"
+context = { contrast = "increased" }
+source = "measured/macos-rows.md MAC-65.15: Increase Contrast and Reduce Transparency on"
 
 [[entry]]
 row = "limits L194"
@@ -75022,9 +75164,171 @@ test = "src/reader/macos/tests.rs::the_colours_are_filed_under_the_contrast_they
 row = "backlog 5923"
 reason = "bold text: macOS has no such setting (MAC-55.1, MAC-56.5), so no row follows the flag"
 
-[[not_taken]]
+[[entry]]
 row = "limits L194"
-reason = "macos-golden-gate's \"Show borders\" (MAC-56.4): what it writes and draws was not read"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "button.body(NONE).stroke.color"
+value = "#00000033"
+context = { button_shapes = true }
+source = "measured/macos-rows.md MAC-65.2: Show borders on"
+
+[[entry]]
+row = "limits L194"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "button.body(NONE).stroke.color"
+value = "#ffffff33"
+context = { button_shapes = true }
+source = "measured/macos-rows.md MAC-65.2: Show borders on"
+
+[[entry]]
+row = "limits L194"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "button.body(DISABLED).stroke.color"
+value = "#0000001a"
+context = { button_shapes = true }
+source = "measured/macos-rows.md MAC-65.2: Show borders on"
+
+[[entry]]
+row = "limits L194"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "button.body(DISABLED).stroke.color"
+value = "#ffffff1a"
+context = { button_shapes = true }
+source = "measured/macos-rows.md MAC-65.2: Show borders on"
+
+[[entry]]
+row = "limits L194"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.field(NONE).stroke.color"
+value = "#00000033"
+context = { button_shapes = true }
+source = "measured/macos-rows.md MAC-65.2: Show borders on"
+
+[[entry]]
+row = "limits L194"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.field(NONE).stroke.color"
+value = "#ffffff33"
+context = { button_shapes = true }
+source = "measured/macos-rows.md MAC-65.2: Show borders on"
+
+[[entry]]
+row = "limits L194"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "segmented_control.track(NONE).stroke.color"
+value = "#00000033"
+context = { button_shapes = true }
+source = "measured/macos-rows.md MAC-65.2: Show borders on"
+
+[[entry]]
+row = "limits L194"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "segmented_control.track(NONE).stroke.color"
+value = "#ffffff33"
+context = { button_shapes = true }
+source = "measured/macos-rows.md MAC-65.2: Show borders on"
+
+[[entry]]
+row = "limits L194"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "checkbox.indicator(NONE).stroke.color"
+value = "#00000038"
+context = { button_shapes = true }
+source = "measured/macos-rows.md MAC-65.2: Show borders on"
+
+[[entry]]
+row = "limits L194"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "checkbox.indicator(NONE).stroke.color"
+value = "#ffffff38"
+context = { button_shapes = true }
+source = "measured/macos-rows.md MAC-65.2: Show borders on"
+
+[[entry]]
+row = "limits L194"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "checkbox.indicator(CHECKED).stroke.color"
+value = "#0058d9"
+context = { button_shapes = true }
+source = "measured/macos-rows.md MAC-65.3: Show borders on, to the levels the test names"
+test = "src/presets/macos/tests.rs::show_borders_gives_every_control_of_macos_27_a_line"
+
+[[entry]]
+row = "limits L194"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "checkbox.indicator(CHECKED).stroke.color"
+value = "#269cff"
+context = { button_shapes = true }
+source = "measured/macos-rows.md MAC-65.3: Show borders on, to the levels the test names"
+test = "src/presets/macos/tests.rs::show_borders_gives_every_control_of_macos_27_a_line"
+
+[[entry]]
+row = "limits L194"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.track(CHECKED).stroke.color"
+value = "#0059d9"
+context = { button_shapes = true }
+source = "measured/macos-rows.md MAC-65.3: Show borders on, to the levels the test names"
+test = "src/presets/macos/tests.rs::show_borders_gives_every_control_of_macos_27_a_line"
+
+[[entry]]
+row = "limits L194"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.track(CHECKED).stroke.color"
+value = "#2499ff"
+context = { button_shapes = true }
+source = "measured/macos-rows.md MAC-65.3: Show borders on, to the levels the test names"
+test = "src/presets/macos/tests.rs::show_borders_gives_every_control_of_macos_27_a_line"
+
+[[entry]]
+row = "limits L194"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "button.body(NONE; variant=Primary).stroke.color"
+value = "#005adf"
+context = { button_shapes = true }
+source = "measured/macos-rows.md MAC-65.3: Show borders on, to the levels the test names"
+test = "src/presets/macos/tests.rs::show_borders_gives_every_control_of_macos_27_a_line"
+
+[[entry]]
+row = "limits L194"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "button.body(NONE; variant=Primary).stroke.color"
+value = "#209aff"
+context = { button_shapes = true }
+source = "measured/macos-rows.md MAC-65.3: Show borders on, to the levels the test names"
+test = "src/presets/macos/tests.rs::show_borders_gives_every_control_of_macos_27_a_line"
 
 [[not_taken]]
 row = "limits L195"
@@ -85196,8 +85500,8 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "colors.tooltip.foreground"
-value = "#000000d8"
-source = "measured/macos-rows.md MAC-52.1"
+value = "#000000b2"
+source = "measured/macos-rows.md MAC-62.1, MAC-65.10: the colour of the pixels the letters cover whole"
 
 [[entry]]
 row = "macOS E7"
@@ -86944,8 +87248,8 @@ preset = "macos-tahoe"
 scheme = "light"
 at = "switch.track(DISABLED).stroke.left.paint"
 context = { contrast = "increased" }
-value = "#00000077"
-source = "measured/macos-rows.md MAC-60.28: Increase Contrast on"
+value = "#00000078"
+source = "measured/macos-rows.md MAC-65.21, at the end away from the knob: Increase Contrast on"
 
 [[entry]]
 row = "limits L216"
@@ -86954,8 +87258,8 @@ preset = "macos-tahoe"
 scheme = "dark"
 at = "switch.track(DISABLED).stroke.left.paint"
 context = { contrast = "increased" }
-value = "#ffffff7b"
-source = "measured/macos-rows.md MAC-60.28: Increase Contrast on"
+value = "#ffffff71"
+source = "measured/macos-rows.md MAC-65.21, at the end away from the knob: Increase Contrast on"
 
 [[entry]]
 row = "limits L216"
@@ -102563,8 +102867,8 @@ preset = "macos-monterey"
 scheme = "light"
 context = { contrast = "increased" }
 at = "toolbar.button(NONE).stroke.color"
-value = "#525252"
-source = "measured/macos-rows.md MAC-64.23"
+value = "#000000a6"
+source = "measured/macos-rows.md MAC-65.19: Increase Contrast on"
 
 [[entry]]
 row = "limits L216"
@@ -102573,8 +102877,8 @@ preset = "macos-monterey"
 scheme = "dark"
 context = { contrast = "increased" }
 at = "toolbar.button(NONE).stroke.color"
-value = "#b8b8b8"
-source = "measured/macos-rows.md MAC-64.23"
+value = "#ffffffa6"
+source = "measured/macos-rows.md MAC-65.19: Increase Contrast on"
 
 [[entry]]
 row = "limits L216"

@@ -540,7 +540,7 @@ at = ["selected unfocused_view"]
 row = 'macos-rows.md MAC-61.8'
 reason = "the chosen row without the focus: its text in the accent, on grey"
 
-[[open]]
+[[reason]]
 presets = ["macos-*"]
 pairs = ["button.label"]
 colours = [
@@ -548,7 +548,8 @@ colours = [
   "#ff383c on #ffcdce",
 ]
 at = ["destructive pressed"]
-question = "a destructive button, pressed: MAC-27.1 and MAC-58.11 read an alert's at rest alone, and the presets keep the red on the pressed bezel; in a plain window it is the plain button, held too (MAC-62.2). A line of 'To measure' in the report of 0.8.4's macOS unit (reports/A4-macos.md)"
+row = 'macos-rows.md MAC-27.1, MAC-58.11, MAC-62.2, MAC-66.13'
+reason = "an alert's destructive button, held: unknown, as it was read at rest alone, and the presets keep its red on the pressed bezel; in a plain window it is the plain button, held too. A capture between press and release would answer it"
 
 # ---------------------------------------------------------------------------
 # A text whose colour the preset does not state
@@ -576,14 +577,6 @@ row = 'todo_v0.8.4_open-entries.md "WinUI and AppKit write none"'
 reason = "AppKit's bar writes no value"
 
 [[reason]]
-presets = ["macos-golden-gate"]
-pairs = ["tooltip.text"]
-colours = ["unstated"]
-at = ["dark"]
-row = 'macos-rows.md MAC-52.1'
-reason = "the help tag's ink in dark is lighter than controlTextColor at any coverage, so its colour is not known"
-
-[[reason]]
 presets = ["macos-*"]
 pairs = ["menu_bar.item_label"]
 colours = ["unstated"]
@@ -597,11 +590,13 @@ colours = ["unstated"]
 row = 'macos-rows.md MAC-61.16'
 reason = "AppKit names no colour for a text under a field"
 
-[[open]]
+[[reason]]
 presets = ["macos-*"]
 pairs = ["calendar.day_label"]
 colours = ["unstated"]
-question = "the chosen day's number while the picker has the focus, and a refused day's: MAC-61.15 read neither. To measure: the picker as first responder, and one with a least date"
+at = ["selected"]
+row = 'macos-rows.md MAC-61.15'
+reason = "the chosen day's number while the picker has the focus, and a refused day's: unknown. The picker as first responder, and one with a least date, would answer it"
 
 # ---------------------------------------------------------------------------
 # The palettes, by cause. What a palette's definition and the preset without it
@@ -775,7 +770,7 @@ colours = ["#3760bf on #dadde5", "#657b83 on #f7f1df"]
 row = 'kde-more.md K125'
 reason = "the path in the location bar, which KDE fills with AlternateBase, an alternate row's fill: the view's colour a little towards the text, which has 4.13 on the view itself"
 
-[[open]]
+[[reason]]
 presets = [
   "macos-monterey+alucard", "macos-monterey+catppuccin-frappe",
   "macos-monterey+catppuccin-macchiato", "macos-monterey+dracula", "macos-monterey+gruvbox-dark",
@@ -787,7 +782,8 @@ colours = [
   "#de5735 on #e1dfcf", "#e78284 on #595e75", "#ed8796 on #50556d", "#fb4934 on #6c6358",
 ]
 at = ["destructive pressed"]
-question = "a destructive button, pressed: the preset keeps the red on the pressed bezel, at 1.03 in the dark scheme without a palette, and so the palette's red stands on the palette's pressed bezel. The question is the preset's own, above: read a destructive button pressed, and the palette follows it"
+row = 'macos-rows.md MAC-27.1, MAC-62.2'
+reason = "an alert's destructive button, held: unknown on every macOS, as above, and the palette's red stands on the palette's pressed bezel as the preset's own does, at 1.03 in the dark scheme without a palette"
 
 [[reason]]
 presets = [
