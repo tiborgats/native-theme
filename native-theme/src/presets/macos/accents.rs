@@ -503,7 +503,11 @@ pub(super) fn tahoe(accent: Color, scheme: Scheme, contrast: Contrast) -> Accent
         slider_pressed: Some(slider_pressed),
         progress: solid.clone(),
         toolbar: Some([solid, toolbar_pressed]),
-        menu_row: entry(menu_rows, accent, scheme).map_or(accent, srgb8),
+        // read at the normal level, at which purple's accent in light is the one it has under
+        // Increase Contrast (macos-rows.md MAC-50.1, MAC-65.54)
+        menu_row: entry(menu_rows, accent, scheme)
+            .filter(|_| contrast == Contrast::Normal)
+            .map_or(accent, srgb8),
         menu_row_opaque: menu_row_opaque(accent, scheme, contrast),
         edge,
         edge_disabled,
@@ -581,14 +585,23 @@ pub(super) fn golden_gate(accent: Color, scheme: Scheme, contrast: Contrast) -> 
 /// macOS 12 to 15, read on 15 (fits-accents.md, 3); under Increase Contrast
 /// the parts [`Contrasted`] holds, from the eight accents there.
 pub(super) fn monterey(accent: Color, scheme: Scheme, contrast: Contrast) -> AccentPaints {
-    let paints = monterey_at_normal_contrast(accent, scheme);
+    let normal = monterey_at_normal_contrast(accent, scheme);
+    if contrast == Contrast::Normal {
+        return normal;
+    }
+    // A menu's highlighted row was read at the normal level, at which purple's accent in light is
+    // the one it has here (macos-rows.md MAC-50.1, MAC-65.54).
+    let paints = AccentPaints {
+        menu_row: accent,
+        menu_row_opaque: None,
+        ..normal
+    };
     let table = match scheme {
         Scheme::Light => &CONTRASTED_LIGHT,
         Scheme::Dark => &CONTRASTED_DARK,
     };
     let read = table
         .iter()
-        .filter(|_| contrast != Contrast::Normal)
         .find(|read| srgb8(read.accent).to_srgb8() == accent.to_srgb8());
     let Some(read) = read else {
         return paints;

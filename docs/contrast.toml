@@ -864,18 +864,18 @@ reason = "a selection without the focus: the palette's view moved towards its te
 
 [[reason]]
 presets = [
-  "macos-monterey+catppuccin-latte", "macos-monterey+solarized-dark",
-  "macos-monterey+solarized-light", "macos-tahoe+catppuccin-latte", "macos-tahoe+solarized-light",
-  "macos-tahoe+tokyo-night-day",
+  "macos-golden-gate+solarized-dark", "macos-monterey+catppuccin-latte",
+  "macos-monterey+solarized-dark", "macos-monterey+solarized-light",
+  "macos-tahoe+catppuccin-latte", "macos-tahoe+solarized-light", "macos-tahoe+tokyo-night-day",
 ]
 pairs = ["toolbar.button_label"]
 colours = [
   "#3760bf on #bec7df", "#3760bf on #c7cee1", "#4c4f69 on #b2b6c3", "#4c4f69 on #bbbfcb",
   "#4c4f69 on #bdc1cd", "#657b83 on #d2d2c5", "#657b83 on #dedbcc", "#657b83 on #e6e1d0",
-  "#839496 on #244c56",
+  "#839496 on #234b55", "#839496 on #244c56",
 ]
 at = ["hover", "pressed"]
-row = 'macos.md 34; macos-rows.md MAC-34.1; macos-rows.md MAC-57.18'
+row = 'macos.md 34; macos-rows.md MAC-34.1; macos-rows.md MAC-57.18; macos-rows.md MAC-67.5'
 reason = "a toolbar button, hovered or pressed, and one that is on in macOS 15: the palette's surface moved towards its text as far as AppKit's fill is moved towards its own, so the text loses contrast where AppKit's has more to lose"
 
 [[reason]]

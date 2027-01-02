@@ -898,13 +898,12 @@ fn the_rooms_the_labels_and_the_grooves_follow_the_control_size() {
 
 /// Every look of the controls recorded changes at once (macos-rows.md MAC-64.2
 /// to MAC-64.7, MAC-64.10 to MAC-64.12, MAC-65.26 to MAC-65.36, MAC-67.1 to
-/// MAC-67.15) but macOS 15's legacy scroll bar knob and its toolbar button
-/// under the pointer, macOS 27's filled part of a slider, its held toolbar
-/// button and its held window button, and everywhere the progress bar's
-/// length, which takes 500 ms; an overlay scroll bar goes some 500 ms after
-/// the last event, a tooltip some 260 after the pointer, both fading, and a
-/// submenu closes at once (MAC-63.23, MAC-68.19). Under no motion nothing
-/// takes a time.
+/// MAC-67.15) but macOS 15's legacy scroll bar knob, macOS 27's filled part of
+/// a slider, its held toolbar button and its held window button, and everywhere
+/// the progress bar's length, which takes 500 ms; an overlay scroll bar goes
+/// some 500 ms after the last event, a tooltip some 260 after the pointer, both
+/// fading, and a submenu closes at once (MAC-63.23, MAC-68.19). Under no motion
+/// nothing takes a time.
 #[test]
 fn the_looks_of_the_controls_change_in_the_times_read() {
     let none = WidgetState::NONE;
@@ -952,12 +951,10 @@ fn the_looks_of_the_controls_change_in_the_times_read() {
         };
         let knob = legacy.scrollbar.thumb(none).transition;
         assert_eq!(knob, Some(want), "{preset:?}");
+        // A connector takes the transition of the state a part goes to, so a button let go under
+        // the pointer and one switched off there go by the hovered look's (MAC-65.29, limits.md).
         let hovered = theme.toolbar.button(WidgetState::HOVER).transition;
-        let want = match preset {
-            Preset::MacosMonterey => linear(250, 500),
-            _ => AT_ONCE,
-        };
-        assert_eq!(hovered, Some(want), "{preset:?}");
+        assert_eq!(hovered, Some(AT_ONCE), "{preset:?}");
         let held = theme.toolbar.button(WidgetState::PRESSED).transition;
         let want = match (preset, theme.context.scheme) {
             (Preset::MacosGoldenGate, Scheme::Light) => 200,
@@ -6757,6 +6754,249 @@ fn increase_contrast_paints_macos_15_s_accented_parts_as_read() {
     }
 }
 
+/// The theme of `preset` under Increase Contrast with the system's accent
+/// `accent`.
+fn increased_with_system_accent(preset: Preset, ctx: &ThemeContext, accent: u32) -> ResolvedTheme {
+    let colors = OsColors {
+        accent: Some(hex(accent)),
+        ..OsColors::default()
+    };
+    let system = SystemOverrides {
+        color_schemes: vec![((ctx.scheme, Contrast::Increased), colors)],
+        ..SystemOverrides::default()
+    };
+    Theme::preset(preset)
+        .with_system_overrides(system)
+        .resolve(ctx)
+}
+
+/// Under Increase Contrast each other accent of System Settings paints macOS
+/// 15's parts in the gradients read under it, and in dark the line round them
+/// (MAC-65.54 to MAC-65.56); blue's are
+/// [`increase_contrast_paints_macos_15_s_accented_parts_as_read`]'s.
+/// Graphite's button is white in dark, its label black, and its box and its
+/// circle blue.
+#[test]
+fn increase_contrast_paints_macos_15_s_parts_from_each_accent_as_read() {
+    let (none, checked) = (WidgetState::NONE, WidgetState::CHECKED);
+    let (pressed, disabled) = (WidgetState::PRESSED, WidgetState::DISABLED);
+    // The accent; the two ends of the button, of the one held and of the switch; the slider's
+    // filled part; the line.
+    type Row = (u32, [u32; 2], [u32; 2], [u32; 2], u32, Option<u32>);
+    let light: [Row; 7] = [
+        (
+            0x6b6b6b,
+            [0x686868, 0x4b4b4b],
+            [0x3e3e3e, 0x2d2d2d],
+            [0x4a4a4a, 0x676767],
+            0x5959_59ff,
+            None,
+        ),
+        (
+            0xc4262b,
+            [0xaa151a, 0x841015],
+            [0x660c0f, 0x500a0d],
+            [0x831014, 0xa8141a],
+            0x9712_18ff,
+            None,
+        ),
+        (
+            0xbd5600,
+            [0xd55e00, 0xa54900],
+            [0x803900, 0x632c00],
+            [0xa34800, 0xd25d00],
+            0xbd53_00ff,
+            None,
+        ),
+        (
+            0x9c6b00,
+            [0xb37900, 0x8b5e00],
+            [0x6b4900, 0x533800],
+            [0x895d00, 0xb17800],
+            0x9f6b_00ff,
+            None,
+        ),
+        (
+            0x3a8524,
+            [0x3f9520, 0x31741a],
+            [0x265913, 0x1d4510],
+            [0x307219, 0x3e9321],
+            0x3884_1dff,
+            None,
+        ),
+        (
+            0x953d96,
+            [0x822d81, 0x652265],
+            [0x4e1b4d, 0x3d153c],
+            [0x642363, 0x802c80],
+            0x7428_73ff,
+            None,
+        ),
+        (
+            0xcf307a,
+            [0xb91d6e, 0x8f1656],
+            [0x6f1142, 0x560d34],
+            [0x8e1655, 0xb61c6d],
+            0xa41a_62ff,
+            None,
+        ),
+    ];
+    let dark: [Row; 7] = [
+        (
+            0x757575,
+            [0xffffff, 0xffffff],
+            [0xe6e6e6, 0xe6e6e6],
+            [0xffffff, 0xffffff],
+            0xffff_ffcc,
+            Some(0xffffff),
+        ),
+        (
+            0xdd363c,
+            [0xd03339, 0xb62c32],
+            [0xde4149, 0xce3a42],
+            [0xb52c31, 0xcf3239],
+            0xce32_38ff,
+            Some(0xee8185),
+        ),
+        (
+            0xb75e10,
+            [0xce6100, 0xb55400],
+            [0xdb6a0a, 0xcc6107],
+            [0xb45400, 0xcd5f00],
+            0xcc5f_00ff,
+            Some(0xeda15c),
+        ),
+        (
+            0x9b6d05,
+            [0xa47609, 0x906809],
+            [0xb18117, 0xa47613],
+            [0x8f6809, 0xa3750a],
+            0xa275_0aff,
+            Some(0xcfb065),
+        ),
+        (
+            0x3a8524,
+            [0x498b35, 0x3f7a30],
+            [0x589843, 0x508d3d],
+            [0x3f792e, 0x488a36],
+            0x4889_35ff,
+            Some(0x90be83),
+        ),
+        (
+            0xc131c3,
+            [0xa548a6, 0x913f93],
+            [0xaf55b3, 0xa34ca7],
+            [0x903f91, 0xa447a6],
+            0xa347_a5ff,
+            Some(0xd190d2),
+        ),
+        (
+            0xd4317d,
+            [0xd83481, 0xbd2d72],
+            [0xe54292, 0xd53b87],
+            [0xbc2d71, 0xd73481],
+            0xd534_80ff,
+            Some(0xf382b8),
+        ),
+    ];
+    for (scheme, rows) in [(Scheme::Light, light), (Scheme::Dark, dark)] {
+        for (accent, button, held, switch, filled, line) in rows {
+            let theme =
+                increased_with_system_accent(Preset::MacosMonterey, &increased(scheme), accent);
+            let graphite = scheme == Scheme::Dark && accent == 0x757575;
+            let (check, check_held, check_line) = if graphite {
+                let held = [0x25a2f5, 0x2093e4];
+                ([0x177ce8, 0x166ecc], held, Some(0x6eb1ff))
+            } else {
+                (button, held, line)
+            };
+            let primary = |state| theme.button.body(ButtonQuery::primary().state(state));
+            let toggle = |state| theme.button.body(ButtonQuery::new(checked | state));
+            let mark = |state| theme.checkbox.indicator(checked | state);
+            let circle = |state| theme.radio.indicator(checked | state);
+            let half = if graphite { 0x4d } else { 0x80 };
+            for (part, style, ends, alpha) in [
+                ("button", primary(none), button, 0xff),
+                ("button, held", primary(pressed), held, 0xff),
+                ("toggle", toggle(none), button, 0xff),
+                ("toggle, held", toggle(pressed), held, 0xff),
+                ("box", mark(none), check, 0xff),
+                ("box, held", mark(pressed), check_held, 0xff),
+                ("circle", circle(none), check, 0xff),
+                ("circle, held", circle(pressed), check_held, 0xff),
+                (
+                    "arrows' square",
+                    theme.combo_box.arrow_button(none),
+                    button,
+                    0xff,
+                ),
+                ("switch", theme.switch.track(checked), switch, 0xff),
+                (
+                    "switch, disabled",
+                    theme.switch.track(checked | disabled),
+                    switch,
+                    half,
+                ),
+            ] {
+                for (offset, want) in [0.0, 1.0].into_iter().zip(ends) {
+                    let want = (want << 8) | alpha;
+                    let got = color_at(&style.fill, offset);
+                    assert!(
+                        within(got, want, 0),
+                        "{scheme:?} {accent:06x} {part} at {offset}: {got:?} against {want:08x}"
+                    );
+                }
+            }
+            for (part, style, want) in [
+                ("button", primary(none), line),
+                ("button, held", primary(pressed), line),
+                ("box", mark(none), check_line),
+                ("circle", circle(none), check_line),
+            ] {
+                let [_, side, _] = line_colours(&style.stroke);
+                assert_eq!(side, want.map(hex), "{scheme:?} {accent:06x} {part}");
+            }
+            let slider = solid(&theme.slider.active_track(none).fill);
+            assert!(within(slider, filled, 0), "{accent:06x}: {slider:?}");
+            let bar = solid(&theme.progress_bar.fill(none).fill);
+            if graphite {
+                // #ffffffa8 with the groove under it
+                let groove = solid(&theme.progress_bar.track(none).fill);
+                let both = bar
+                    .zip(groove)
+                    .map(|(bar, groove)| 1.0 - (1.0 - bar.a) * (1.0 - groove.a));
+                let read = both.is_some_and(|both| (both * 255.0 - 168.0).abs() < 1.0);
+                assert!(read, "{bar:?} {groove:?}");
+                let label = theme.button.label(ButtonQuery::primary()).color;
+                assert_eq!(label, Color::BLACK);
+            } else {
+                assert!(within(bar, filled, 0), "{accent:06x}: {bar:?}");
+            }
+        }
+    }
+}
+
+/// A menu's highlighted row was read under each accent at the normal level
+/// alone, and purple's accent in light is the same at both levels (MAC-50.1,
+/// MAC-65.54): under Increase Contrast it is the accent, as it is for the
+/// others, and not the normal level's row.
+#[test]
+fn increase_contrast_takes_no_menu_row_of_the_normal_level() {
+    for (preset, accent) in PRESETS
+        .into_iter()
+        .flat_map(|preset| [0x953d96, 0xc4262b].map(|accent| (preset, accent)))
+    {
+        let ctx = increased(Scheme::Light);
+        let blurred = ctx.clone().with_backdrop_blur(true);
+        let both = blurred.clone().with_reduced_transparency(true);
+        for ctx in [ctx, blurred, both] {
+            let theme = increased_with_system_accent(preset, &ctx, accent);
+            let row = solid(&theme.menu.item(WidgetState::HOVER).fill);
+            assert_eq!(row, Some(hex(accent)), "{preset:?} {accent:06x}");
+        }
+    }
+}
+
 /// Under Increase Contrast the switch and the slider are filled as they were
 /// read, the knob of macOS 26 and 27 in dark over its track (MAC-60.26,
 /// MAC-60.28). Before, both had the normal level's grooves, a quarter as
@@ -7186,7 +7426,8 @@ fn a_palette_keeps_the_lines_of_increase_contrast() {
 /// RUNA-1.13, MAC-58.7, MAC-58.15). Before, macOS 15's dark alert had 0.67,
 /// whose pixels are #000000c8 and #000000b5 where #000000ce and #000000be were
 /// read, and macOS 27's dark popover 0.11, #0000003c where #0000006b was. With
-/// Reduce Transparency on it is the same (MAC-65.16, MAC-68.3).
+/// Reduce Transparency on it is the same (MAC-65.16, MAC-68.3) but round macOS
+/// 27's popover, where it is the menu's, 0.23 and 0.25 with the shadow.
 #[test]
 fn increase_contrast_darkens_the_line_outside_a_panel() {
     for ((preset, scheme), lines) in every_scheme().into_iter().zip([
@@ -7208,17 +7449,26 @@ fn increase_contrast_darkens_the_line_outside_a_panel() {
             ]
         };
         let normal = shadows(&ThemeContext::default().with_scheme(scheme));
-        let mut want = normal.clone();
-        for (layers, line) in want.iter_mut().zip(lines) {
-            if let Some([.., alpha]) = layers.first_mut() {
-                *alpha = line;
+        let with_lines = |lines: [f32; 3]| {
+            let mut want = normal.clone();
+            for (layers, line) in want.iter_mut().zip(lines) {
+                if let Some([.., alpha]) = layers.first_mut() {
+                    *alpha = line;
+                }
             }
-        }
+            want
+        };
         let ctx = increased(scheme);
-        assert_eq!(shadows(&ctx), want, "{at}");
         let blurred = ctx.clone().with_backdrop_blur(true);
-        assert_eq!(shadows(&blurred), want, "{at}");
-        let opaque = ctx.with_reduced_transparency(true);
+        assert_eq!(shadows(&blurred), with_lines(lines), "{at}");
+        let [menu, popover, dialog] = lines;
+        let popover = match preset {
+            Preset::MacosGoldenGate => menu,
+            _ => popover,
+        };
+        let want = with_lines([menu, popover, dialog]);
+        assert_eq!(shadows(&ctx), want, "{at}");
+        let opaque = blurred.with_reduced_transparency(true);
         assert_eq!(shadows(&opaque), want, "{at}");
     }
 }
@@ -7231,6 +7481,8 @@ fn increase_contrast_darkens_the_line_outside_a_panel() {
 fn show_borders_gives_every_control_of_macos_27_a_line() {
     const NONE: WidgetState = WidgetState::NONE;
     const ON: WidgetState = WidgetState::CHECKED;
+    const HELD: WidgetState = WidgetState::PRESSED;
+    const DISABLED: WidgetState = WidgetState::DISABLED;
     let parts = |theme: &ResolvedTheme| {
         [
             (
@@ -7238,26 +7490,33 @@ fn show_borders_gives_every_control_of_macos_27_a_line() {
                 theme.button.body(ButtonQuery::new(NONE)).clone(),
             ),
             ("pop-up button", theme.combo_box.field(NONE)),
-            (
-                "disabled",
-                theme.button.body(ButtonQuery::new(WidgetState::DISABLED)),
-            ),
+            ("disabled", theme.button.body(ButtonQuery::new(DISABLED))),
             ("segments", theme.segmented_control.track(NONE)),
             ("field", theme.input.field(NONE)),
             ("box", theme.checkbox.indicator(NONE)),
             ("switch", theme.switch.track(NONE)),
             ("groove", theme.slider.track(NONE)),
-            ("held", theme.radio.indicator(WidgetState::PRESSED)),
+            ("held", theme.button.body(ButtonQuery::new(HELD))),
             ("box on", theme.checkbox.indicator(ON)),
             ("switch on", theme.switch.track(ON)),
+            ("filled groove", theme.slider.active_track(NONE)),
             ("default button", theme.button.body(ButtonQuery::primary())),
+            (
+                "default button, held",
+                theme.button.body(ButtonQuery::primary().state(HELD)),
+            ),
             (
                 "segment",
                 theme.segmented_control.segment(WidgetState::SELECTED),
             ),
-            ("disabled box on", {
-                theme.checkbox.indicator(ON | WidgetState::DISABLED)
-            }),
+            ("disabled box on", theme.checkbox.indicator(ON | DISABLED)),
+            ("disabled switch on", theme.switch.track(ON | DISABLED)),
+            (
+                "disabled segment",
+                theme
+                    .segmented_control
+                    .segment(WidgetState::SELECTED | DISABLED),
+            ),
         ]
     };
     for (scheme, contrast, want) in [
@@ -7276,9 +7535,13 @@ fn show_borders_gives_every_control_of_macos_27_a_line() {
                 0x0000_004a,
                 0x0058_d9ff,
                 0x0059_d9ff,
+                0x0057_d9ff,
                 0x005a_dfff,
+                0x004e_c6ff,
                 0x003d_b6ff,
                 0x0000_0021,
+                0x005b_d7b3,
+                0x002b_97d1,
             ],
         ),
         (
@@ -7296,9 +7559,61 @@ fn show_borders_gives_every_control_of_macos_27_a_line() {
                 0xffff_ff4a,
                 0x269c_ffff,
                 0x2499_ffff,
+                0x269d_ffff,
                 0x209a_ffff,
+                0x39a7_ffff,
                 0x40ad_ffff,
                 0xffff_ff22,
+                0x2191_ffb3,
+                0x56b9_ffd1,
+            ],
+        ),
+        (
+            Scheme::Light,
+            Contrast::Increased,
+            [
+                0x0000_00d2,
+                0x0000_00d2,
+                0x0000_006a,
+                0x0000_00d2,
+                0x0000_00cc,
+                0x0000_00f9,
+                0x0000_00ee,
+                0x0000_00f0,
+                0x0000_00ff,
+                0x0000_28ff,
+                0x0000_2dff,
+                0x0000_24ff,
+                0x0000_37ff,
+                0x0000_00ff,
+                0x0000_00ff,
+                0x0000_008d,
+                0x0000_44dc,
+                0x0000_00ff,
+            ],
+        ),
+        (
+            Scheme::Dark,
+            Contrast::Increased,
+            [
+                0xffff_ffd3,
+                0xffff_ffd3,
+                0xffff_ff6a,
+                0xffff_ffd3,
+                0xffff_ffbf,
+                0xffff_ffec,
+                0xffff_ffe1,
+                0xffff_ffe4,
+                0xffff_ffff,
+                0xcaff_ffff,
+                0xc3ff_ffff,
+                0xceff_ffff,
+                0xbdff_ffff,
+                0xffff_ffff,
+                0xffff_ffff,
+                0xffff_ff87,
+                0x93da_ffc8,
+                0xffff_ffff,
             ],
         ),
     ] {
@@ -7312,22 +7627,25 @@ fn show_borders_gives_every_control_of_macos_27_a_line() {
         for (((name, plain), (_, shown)), want) in
             parts(&plain).into_iter().zip(parts(&shown)).zip(want)
         {
-            let at = format!("{name} {scheme:?}");
+            let at = format!("{name} {scheme:?} {contrast:?}");
             assert_eq!(plain.fill, shown.fill, "{at}");
             let [_, side, _] = line_colours(&shown.stroke);
             // the chosen segment's line moves the two channels read by 58 and 67, stated as 62; the
-            // dark switch's moves green by 28 where the rule has 32
-            let levels = match name {
-                "segment" => 6,
-                "switch on" => 4,
+            // dark switch's moves green by 28 where the rule has 32; the disabled chosen segment's
+            // moves its channels by others still, and so do the lines on the darker accent; the
+            // dark switch's that is off is macOS 26's reading there, #f3f3f3e2 (limits.md)
+            let levels = match (name, contrast) {
+                ("segment", Contrast::Normal) => 6,
+                ("disabled segment", Contrast::Normal) => 16,
+                ("switch on", Contrast::Normal) => 4,
+                ("switch on", _) => 13,
+                ("switch", Contrast::Increased) => 12,
+                ("box on" | "filled groove", Contrast::Increased) => 4,
                 _ => 2,
             };
             assert!(within(side, want, levels), "{at}: {side:?}");
         }
         assert_eq!(plain.typography, shown.typography, "{scheme:?}");
-        let [body, line] = [plain, shown].map(|theme| theme.tooltip.panel);
-        assert_eq!(body.fill, line.fill, "{scheme:?}");
-        assert_ne!(body.stroke, line.stroke, "{scheme:?}");
     }
     for (preset, scheme) in every_scheme() {
         let shown = [false, true].map(|on| {
@@ -7336,22 +7654,102 @@ fn show_borders_gives_every_control_of_macos_27_a_line() {
         });
         if preset != Preset::MacosGoldenGate {
             assert_eq!(shown[0], shown[1], "{preset:?} {scheme:?}");
-            continue;
         }
-        for (name, line) in [
-            ("push button", 0x0000_00d2),
-            ("switch", 0x0000_00ee),
-            ("field", 0x0000_00cc),
-        ] {
-            if scheme == Scheme::Dark {
+    }
+}
+
+/// "Show borders" gives a tool button of macOS 27 and its panels the lines
+/// read at their left edge, without and with Increase Contrast
+/// (measured/macos-rows.md MAC-65.6, MAC-65.8 to MAC-65.10), and with both the
+/// black outside a panel is macOS 26's: with what the shadow adds to it, which
+/// the black read with Increase Contrast alone gives (MAC-58.7, MAC-58.15).
+#[test]
+fn show_borders_gives_macos_27_s_tool_button_and_panels_their_lines() {
+    const ON: WidgetState = WidgetState::CHECKED;
+    let panels = |theme: &ResolvedTheme| {
+        [
+            theme.menu.panel(WidgetState::NONE),
+            theme.popover.panel.clone(),
+            theme.dialog.panel.clone(),
+            theme.tooltip.panel.clone(),
+        ]
+    };
+    for (scheme, contrast, buttons, lines) in [
+        (
+            Scheme::Light,
+            Contrast::Normal,
+            [0xcbca_cbff, 0xcecd_ceff, 0x006d_eaff],
+            [0xecec_ece3, 0xeeee_eee2, 0xecec_ece4, 0xf6f6_f6f7],
+        ),
+        (
+            Scheme::Dark,
+            Contrast::Normal,
+            [0x8484_84ff, 0x7a7a_7aff, 0x3aac_f8ff],
+            [0xc2c2_c2b8, 0xa8a8_a8d0, 0xacac_accf, 0x5858_58da],
+        ),
+        (
+            Scheme::Light,
+            Contrast::Increased,
+            [0x0d0d_0dff, 0x0000_00ff, 0x0007_9aff],
+            [0xb6b6_b6ff, 0xb9b9_b9ff, 0xb6b6_b6ff, 0xf6f6_f6f7],
+        ),
+        (
+            Scheme::Dark,
+            Contrast::Increased,
+            [0xe9e9_e9ff, 0xffff_ffff, 0xa1f8_feff],
+            [0xf9f9_f9ff, 0xf7f7_f7ff, 0xf9f9_f9ff, 0xc8c8_c8f1],
+        ),
+    ] {
+        let ctx = ThemeContext::default()
+            .with_scheme(scheme)
+            .with_contrast(contrast)
+            .with_backdrop_blur(true);
+        let [plain, shown] = [false, true].map(|on| {
+            Theme::preset(Preset::MacosGoldenGate).resolve(&ctx.clone().with_button_shapes(on))
+        });
+        let at = format!("{scheme:?} {contrast:?}");
+        for ((state, want), levels) in [WidgetState::NONE, WidgetState::PRESSED, ON]
+            .into_iter()
+            .zip(buttons)
+            .zip([0, 10, 8])
+        {
+            let [_, side, _] = line_colours(&shown.toolbar.button(state).stroke);
+            assert!(within(side, want, levels), "{at} {state:?}: {side:?}");
+        }
+        // The black outside at the left: with Increase Contrast alone, then with both.
+        let outside = match scheme {
+            Scheme::Light => [
+                (58.0 / 255.0, 0.72),
+                (75.0 / 255.0, 0.72),
+                (75.0 / 255.0, 0.72),
+                (0.20, 0.45),
+            ],
+            Scheme::Dark => [
+                (64.0 / 255.0, 0.72),
+                (107.0 / 255.0, 0.72),
+                (107.0 / 255.0, 0.72),
+                (0.22, 0.46),
+            ],
+        };
+        let parts = panels(&plain).into_iter().zip(panels(&shown));
+        for (part, (((plain, shown), line), (alone, both))) in
+            parts.zip(lines).zip(outside).enumerate()
+        {
+            assert_eq!(plain.fill, shown.fill, "{at}, part {part}");
+            let [_, side, _] = line_colours(&shown.stroke);
+            assert!(within(side, line, 0), "{at}, part {part}: {side:?}");
+            if contrast == Contrast::Normal {
                 continue;
             }
-            let theme = Theme::preset(preset).resolve(&increased(scheme).with_button_shapes(true));
-            let side = parts(&theme)
-                .into_iter()
-                .find(|(part, _)| *part == name)
-                .and_then(|(_, part)| line_colours(&part.stroke)[1]);
-            assert!(within(side, line, 0), "{name}: {side:?}");
+            let [before, after] =
+                [&plain, &shown].map(|panel| layers(panel).first().map(|[.., alpha]| *alpha));
+            let got = before
+                .zip(after)
+                .map(|(before, after)| 1.0 - (1.0 - after) * (1.0 - alone) / (1.0 - before));
+            assert!(
+                got.is_some_and(|got: f32| (got - both).abs() < 0.01),
+                "{at}, part {part}: {got:?}"
+            );
         }
     }
 }

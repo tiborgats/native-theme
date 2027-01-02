@@ -1503,8 +1503,8 @@ reason = "in dark, stated at rest by a rule that leaves out the chosen segment, 
 [[reason]]
 presets = ["macos-monterey"]
 properties = ["scrollbar.thumb.shadows.rest"]
-row = "measured/macos-rows.md MAC-60.45"
-reason = "the line round an overlay knob was read with the pointer on it, in a layer of its own; at rest it was not"
+row = "measured/macos-rows.md MAC-66.15; measured/macos-rows.md MAC-66.10"
+reason = "the line round an overlay knob, stated at rest by a rule that leaves out a disabled bar, which was not read"
 
 [[reason]]
 presets = ["macos-monterey"]

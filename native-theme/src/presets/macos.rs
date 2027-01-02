@@ -2686,7 +2686,8 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // window, round and with a shadow, is not stated: the application lays it out
     sidebar_line: Some(srgb8(0xffff_ffff)),
     sidebar_pressed: None,
-    // `switch.on_mark.fill`, `switch.off_mark.stroke` (measured, measured/macos-rows.md MAC-63.8)
+    // `switch.on_mark.fill`, `switch.off_mark.stroke`, macOS 27's too (measured,
+    // measured/macos-rows.md MAC-63.8, MAC-65.44)
     switch_on_mark: srgb8(0xffff_ffff),
     switch_off_mark: srgb8(0x0000_0042),
     // `segmented_control.label(DISABLED).color`: tertiaryLabelColor (measured,
@@ -3216,7 +3217,8 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // `sidebar.container.stroke`: #363636, as in light (measured, measured/macos-rows.md MAC-62.13)
     sidebar_line: Some(srgb8(0x3636_36ff)),
     sidebar_pressed: None,
-    // `switch.on_mark.fill`, `switch.off_mark.stroke` (measured, measured/macos-rows.md MAC-63.8)
+    // `switch.on_mark.fill`, `switch.off_mark.stroke`, macOS 27's too (measured,
+    // measured/macos-rows.md MAC-63.8, MAC-65.44)
     switch_on_mark: srgb8(0xfefe_feff),
     switch_off_mark: srgb8(0xffff_ff3f),
     // `segmented_control.label(DISABLED).color`: about #ffffff40, read from #ffffff3f to #ffffff42
@@ -3354,8 +3356,6 @@ const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
     // `sidebar.container.stroke`: the source list is flat and has no line (measured,
     // measured/macos-rows.md MAC-66.17)
     sidebar_line: None,
-    // `switch.on_mark.fill`: #fcfcfc (measured, measured/macos-rows.md MAC-53.2, MAC-56.3)
-    switch_on_mark: srgb8(0xfcfc_fcff),
     // `segmented_control.label(DISABLED).color`: black at 0.25 (measured, measured/macos-rows.md
     // MAC-65.12)
     segment_disabled_label: srgb8(0x0000_003f),
@@ -3498,8 +3498,6 @@ const GOLDEN_GATE_DARK: SchemeColors = SchemeColors {
     // `tooltip.panel.stroke`: #484848, within it another of #3b3b3b (measured,
     // measured/macos-rows.md MAC-66.2)
     tooltip_rim: PanelRim::Line(FieldEdge::all(srgb8(0x4848_48ff))),
-    // `switch.on_mark.fill`: #fcfcfc (measured, measured/macos-rows.md MAC-53.2, MAC-56.3)
-    switch_on_mark: srgb8(0xfcfc_fcff),
     // `segmented_control.label(DISABLED).color`: white at 0.25 (measured, measured/macos-rows.md
     // MAC-65.12)
     segment_disabled_label: srgb8(0xffff_ff3f),
@@ -3579,9 +3577,6 @@ struct Motions {
     scrollbar_hides: Transition,
     /// A legacy-style scroller's knob as the pointer comes onto it and leaves.
     scrollbar_legacy_thumb: Transition,
-    /// A toolbar button as the pointer comes onto it, where that is not at
-    /// once.
-    toolbar_button_hovered: Option<Transition>,
     /// The slider's filled part as its knob is held and let go.
     slider_fills: Transition,
     /// The slider's knob as it is held and let go; `None` where it turns into
@@ -4639,13 +4634,6 @@ const MONTEREY: Generation = Generation {
             delay_ms: 0,
             timing: Timing::Linear,
         },
-        // `toolbar.button.transition` as the pointer comes: linear, after 498 to 514; the press, the
-        // release and the pointer's leaving at once (measured, measured/macos-rows.md MAC-65.29)
-        toolbar_button_hovered: Some(Transition {
-            duration_ms: 250,
-            delay_ms: 500,
-            timing: Timing::Linear,
-        }),
         // (measured, measured/macos-rows.md MAC-65.26, MAC-65.36)
         slider_fills: AT_ONCE,
         slider_knob: Some(AT_ONCE),
@@ -5344,7 +5332,6 @@ const TAHOE: Generation = Generation {
         // `scrollbar.thumb.transition`, `toolbar.button.transition`: at once (measured,
         // measured/macos-rows.md MAC-64.11, MAC-64.5)
         scrollbar_legacy_thumb: AT_ONCE,
-        toolbar_button_hovered: None,
         // `slider.active_track.transition`, `window.caption_button.transition`: at once (measured,
         // measured/macos-rows.md MAC-64.3, MAC-64.13); the knob is a lens (MAC-64.1)
         slider_fills: AT_ONCE,
@@ -5406,7 +5393,6 @@ const GOLDEN_GATE: Generation = Generation {
         // (measured, measured/macos-rows.md MAC-67.13, MAC-67.5); as it is held,
         // `SchemeColors::toolbar_button_held`
         scrollbar_legacy_thumb: AT_ONCE,
-        toolbar_button_hovered: None,
         // `slider.active_track.transition`: 90, the middle of the 50 to 130 read both ways by film,
         // which no one curve fitted; the line is chosen (measured/macos-rows.md MAC-67.3)
         slider_fills: Transition {
@@ -6025,10 +6011,10 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         scheme_colors.toolbar_button_pressed = pressed;
     }
     let opaque = ctx.reduced_transparency || !ctx.backdrop_blur;
-    lay_outer_lines_over(&mut scheme_colors);
     if !opaque {
         lay_translucent_over(&mut scheme_colors);
     }
+    lay_outer_lines_over(&mut scheme_colors);
     if ctx.button_shapes {
         show_button_shapes(&mut scheme_colors);
     }
@@ -10043,7 +10029,6 @@ fn toolbar(
         Some(edges) => edges.map(|line| Some(PartProp::Stroke(Stroke::uniform(1.0, line)))),
         None => [filled.clone(), filled],
     };
-    let hover_comes = g.motions.toolbar_button_hovered;
     let button = RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::Corners(g.toolbar_button_corners),
@@ -10055,20 +10040,13 @@ fn toolbar(
             rest_fill.clone(),
         ])
         .base(c.toolbar_button_edge.map(|edge| edge.stroke(1.0)))
+        // On macOS 15 the pointer's look comes late, and a button let go shows it at once, which a
+        // transition towards the hovered look cannot tell apart (measured/macos-rows.md MAC-65.29,
+        // limits.md).
         .base(at_once())
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             std::iter::once(fill(c.toolbar_button_hover)).chain(hover_edge),
-        )
-        .rules(
-            hover_comes.map(|_| {
-                RuleSelector::on(WidgetState::HOVER).except(
-                    WidgetState::PRESSED
-                        .union(WidgetState::CHECKED)
-                        .union(WidgetState::DISABLED),
-                )
-            }),
-            hover_comes.map(|change| PartProp::Transition(Some(transition(change, motion)))),
         )
         .rule(
             RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),

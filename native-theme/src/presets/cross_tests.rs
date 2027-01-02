@@ -98,7 +98,6 @@ fn the_switch_marks_are_stated() {
         WidgetState::CHECKED | WidgetState::DISABLED,
     ];
     let white = Color::from_srgb8(0xff, 0xff, 0xff, 0xff);
-    let golden_gate = Color::from_srgb8(0xfc, 0xfc, 0xfc, 0xff);
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
         let text = match ctx.scheme {
             Scheme::Light => Color::from_srgb8(0x00, 0x00, 0x06, 0xcc),
@@ -125,16 +124,12 @@ fn the_switch_marks_are_stated() {
                     ]
                 }
                 Preset::MacosTahoe | Preset::MacosGoldenGate => {
-                    let (tahoe, ring) = match ctx.scheme {
+                    let (bar, ring) = match ctx.scheme {
                         Scheme::Light => (white, Color::from_srgb8(0x00, 0x00, 0x00, 0x42)),
                         Scheme::Dark => (
                             Color::from_srgb8(0xfe, 0xfe, 0xfe, 0xff),
                             Color::from_srgb8(0xff, 0xff, 0xff, 0x3f),
                         ),
-                    };
-                    let bar = match preset {
-                        Preset::MacosTahoe => tahoe,
-                        _ => golden_gate,
                     };
                     let right = Edges::new(0.0, 9.0, 0.0, 0.0);
                     [

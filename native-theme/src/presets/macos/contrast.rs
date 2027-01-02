@@ -865,10 +865,10 @@ pub(super) const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
         side: srgb8(0xc3c3_c3ff),
         bottom: srgb8(0xeaea_eaff),
     }),
-    // from the pixel outside the left edge, the only one read, #0000003a, and #0000004b for both
-    // the popover and the alert (derived, measured/macos-rows.md MAC-58.15, MAC-58.7), as with
-    // Reduce Transparency on (measured, MAC-68.3)
-    contrast_outer_lines: Some([0.12, 0.20, 0.12]),
+    // from the black outside the left edge with Reduce Transparency on, 0.23 by the menu and the
+    // popover, 0.29 by the alert (derived, measured/macos-rows.md MAC-68.3); off, the menu's and
+    // the alert's are the same, #0000003a and #0000004b (MAC-58.15, MAC-58.7)
+    contrast_outer_lines: Some([0.12, 0.12, 0.12]),
     // with Reduce Transparency on the panels' fills are not opaque, and the glass's line stays
     // (measured, measured/macos-rows.md MAC-68.2, MAC-68.3)
     menu_background: srgb8(0xffff_ffe5),
@@ -906,6 +906,8 @@ pub(super) const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
         // (measured, measured/macos-rows.md MAC-58.6, MAC-58.7)
         popover_background: srgb8(0xffff_ffbc),
         popover_rim: lit_ends(0xffff_fff3, 0xfdfd_fded),
+        // from #0000004b, as the alert's (derived, measured/macos-rows.md MAC-58.7)
+        popover_outer_line: Some(0.20),
         dialog_background: srgb8(0xffff_ffbf),
         dialog_rim: lit_ends(0xffff_fff3, 0xfdfd_fded),
         // `tooltip.panel.stroke` (measured, measured/macos-rows.md MAC-65.10)
@@ -954,8 +956,8 @@ pub(super) const GOLDEN_GATE_DARK: SchemeColors = SchemeColors {
     toolbar_button_hover: srgb8(0x3333_33ff),
     toolbar_button_pressed: srgb8(0x3333_33ff),
     toolbar_button_pressed_still: None,
-    // #00000040, and #0000006b for both the popover and the alert
-    contrast_outer_lines: Some([0.12, 0.32, 0.12]),
+    // 0.25 by the menu and the popover, 0.42 by the alert; off, #00000040 and #0000006b
+    contrast_outer_lines: Some([0.12, 0.12, 0.12]),
     menu_background: srgb8(0x1e1e_1eef),
     menu_rim: lit_ends(0x6f6f_6ff3, 0x4d4d_4df2),
     popover_background: srgb8(0x1d1d_1df5),
@@ -989,6 +991,8 @@ pub(super) const GOLDEN_GATE_DARK: SchemeColors = SchemeColors {
         popover_background: srgb8(0x2020_20e4),
         // (measured, measured/macos-rows.md MAC-65.11)
         popover_rim: lit_ends(0x7171_71ec, 0x5050_50e9),
+        // #0000006b
+        popover_outer_line: Some(0.32),
         dialog_background: srgb8(0x2424_24d3),
         dialog_rim: lit_ends(0x7b7b_7bdf, 0x5656_56dc),
         title_bar_line: srgb8(0xafaf_afff),

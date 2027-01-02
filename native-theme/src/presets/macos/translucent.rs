@@ -24,6 +24,9 @@ pub(super) struct TranslucentLook {
     pub(super) menu_row: Option<Color>,
     pub(super) popover_background: Color,
     pub(super) popover_rim: PanelRim,
+    /// The popover's of [`SchemeColors::contrast_outer_lines`], where it is
+    /// another than the opaque look's.
+    pub(super) popover_outer_line: Option<f32>,
     /// The alert's: a sheet's fill and line are others, and one field holds
     /// both (measured/macos-rows.md MAC-18.3, MAC-18.8, MAC-58.2).
     pub(super) dialog_background: Color,
@@ -70,6 +73,7 @@ pub(super) fn lay_translucent_over(c: &mut SchemeColors) {
         menu_row,
         popover_background,
         popover_rim,
+        popover_outer_line,
         dialog_background,
         dialog_rim,
         title_bar_background,
@@ -85,6 +89,9 @@ pub(super) fn lay_translucent_over(c: &mut SchemeColors) {
     c.popover_background = popover_background;
     c.popover_background_end = None;
     c.popover_rim = popover_rim;
+    c.contrast_outer_lines = c
+        .contrast_outer_lines
+        .map(|[menu, popover, dialog]| [menu, popover_outer_line.unwrap_or(popover), dialog]);
     c.dialog_background = dialog_background;
     c.dialog_rim = dialog_rim;
     c.title_bar_background = title_bar_background;
@@ -130,6 +137,7 @@ pub(super) const MONTEREY_LIGHT: TranslucentLook = TranslucentLook {
     tooltip: None,
     toolbar_button: None,
     window_rims: None,
+    popover_outer_line: None,
 };
 
 /// `macos-monterey`'s dark scheme, each value from [`MONTEREY_LIGHT`]'s row.
@@ -150,6 +158,7 @@ pub(super) const MONTEREY_DARK: TranslucentLook = TranslucentLook {
     tooltip: None,
     toolbar_button: None,
     window_rims: None,
+    popover_outer_line: None,
 };
 
 /// `macos-tahoe`'s light scheme.
@@ -178,6 +187,7 @@ pub(super) const TAHOE_LIGHT: TranslucentLook = TranslucentLook {
     tooltip: None,
     toolbar_button: None,
     window_rims: None,
+    popover_outer_line: None,
 };
 
 /// `macos-tahoe`'s dark scheme, each value from [`TAHOE_LIGHT`]'s row.
@@ -197,6 +207,7 @@ pub(super) const TAHOE_DARK: TranslucentLook = TranslucentLook {
     tooltip: None,
     toolbar_button: None,
     window_rims: None,
+    popover_outer_line: None,
 };
 
 /// `macos-golden-gate`'s light scheme. In dark a panel's top is lit over some
@@ -224,6 +235,7 @@ pub(super) const GOLDEN_GATE_LIGHT: TranslucentLook = TranslucentLook {
     tooltip: None,
     toolbar_button: None,
     window_rims: None,
+    popover_outer_line: None,
 };
 
 /// `macos-golden-gate`'s dark scheme, each value from [`GOLDEN_GATE_LIGHT`]'s
@@ -243,4 +255,5 @@ pub(super) const GOLDEN_GATE_DARK: TranslucentLook = TranslucentLook {
     tooltip: None,
     toolbar_button: None,
     window_rims: None,
+    popover_outer_line: None,
 };

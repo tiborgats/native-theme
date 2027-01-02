@@ -5338,23 +5338,6 @@
         },
         {
           "states": [
-            "hover"
-          ],
-          "not_states": [
-            "pressed",
-            "disabled",
-            "checked"
-          ],
-          "button": {
-            "transition": {
-              "duration_ms": 250,
-              "delay_ms": 500,
-              "timing": "linear"
-            }
-          }
-        },
-        {
-          "states": [
             "pressed"
           ],
           "not_states": [
