@@ -3280,11 +3280,15 @@ a picture shows it and the code was not read for it.
       family, so no reading can give a WinUI value. The preset's silence is right. Crate: native-theme; size S;
       checked: WinUI's controls; unit: none; sorted as "pending (310) Windows' status bar line"; release in the
       sorting: -.
-- [ ] [measure 0.8.4] Whether the focus ring shows again when the window comes back to the front: one question for the
+- [ ] [error 0.8.4] Whether the focus ring shows again when the window comes back to the front: one question for the
       Windows run. Android's part is 0.8.5's. Crate: gpui, egui, iced; size S; checked: the code at v0.8.3; unit: F3;
       sorted as "pending (349) the ring after a return to the window", "pending (349) focus ring after the window
       comes back"; release in the sorting: 0.8.4.
       *2027-01-01 (0.8.4's close-out):* waits for a Windows run.
+      *Class changed 2027-01-02 ([measure 0.8.4] before):* measured (windows-rows.md W-147, GitHub run 53225654546): on
+      Windows the ring of a control focused by Tab is there again when the window comes back, and a clicked one has none.
+      The three connectors take it away wherever the theme states `FocusTrigger::KeyboardOnly`, which windows-11 does:
+      KDE's rule (K949, K1009, K1010). No field tells the two apart.
 
 #### The egui connector and egui-widgets
 
@@ -3382,6 +3386,14 @@ docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the co
       *2027-01-01, asked besides:* "1,234", "1,5" and "1 234" typed in a `NumberBox` under a regional format with a
       decimal point and one with a decimal comma, and the value read after Enter (windows.md E148). A `TreeView` under a
       contrast theme: whether the row's outline of 1 makes it 2 higher (windows.md E152).
+      *2027-01-02, after GitHub run 53225654546* (windows-rows.md W-135 to W-149). Answered: of (a) the maximized title
+      bar and the four motions, measured and still to be stated; of (c) the held keys on the `CalendarDatePicker`; of (d)
+      the open combo box, a list and a navigation view with nothing selected, Enter and Escape in a dialog's field.
+      Left for one more run: of (a) a menu item's fill at rest and the least width of a progress bar's fill; (b); of (c)
+      the keys held on a day; of (d) the keys in an open menu; of (e) the title bar's scheme against the system's under
+      gpui and the raster of a glyph at 150 % and 200 %; the values of WinUI's xaml above, which need a contrast theme;
+      the `NumberBox`; the `TreeView`, its closed arrow from right to left too (E155) and that glyph's outline (E76C);
+      the accented letters of E149; a press on the empty page beside a context menu.
 - [ ] [unknown] What only GNOME's own window manager, compositor and portal backend can show: whether Left in a submenu
       of a submenu goes back one menu or closes them all, as it does without a window manager (GN-95.10); whether an
       editable drop-down's list takes the press beside it under GNOME's compositor as it does without one (GN-92.24);

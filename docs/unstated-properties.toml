@@ -1282,22 +1282,22 @@ reason = "the user's own setting in the fonts page, which fontconfig carries"
 [[open]]
 presets = ["windows-11"]
 properties = ["window.title_bar_maximized.{min_size,stroke}"]
-question = "a maximized window's title bar was never captured: how high is it, and is there a line under it? To measure: the table of the report A4-windows (winui-host, a maximized window, active and not, light and dark)"
+question = "measured (windows.md E142, W-135), not stated yet: 23 high at scale 1, no line under it"
 
 [[open]]
 presets = ["windows-11"]
 properties = ["progress_bar.fill.transition"]
-question = "the filled part moves to a new value by a RepositionThemeAnimation (windows.md E135), whose time and curve the system's theme holds: how long, on what curve? To measure: the table of the report A4-windows (winui-host, a bar set from 20 to 80, frame by frame)"
+question = "measured (windows.md E135, W-136, W-137), not stated yet: 367 ms, no delay, on the curve (0.1, 0.9, 0.2, 1)"
 
 [[open]]
 presets = ["windows-11"]
 properties = ["calendar.popup.transition", "popover.{entrance_scale,panel.transition,exit_transition}"]
-question = "a flyout comes in from 50 px away and goes by the system's theme (windows.md E77): how long, what fades, on what curve, and does its size change? To measure: the table of the report A4-windows (winui-host, a Flyout and a CalendarDatePicker's calendar, opened and closed, frame by frame)"
+question = "measured (windows.md E77, E88, W-136, W-138), not stated yet: both fade in over 83 ms after a delay of 83 ms, linear, at their full size; the popover fades out over 83 ms, linear; the calendar goes at once"
 
 [[open]]
 presets = ["windows-11"]
 properties = ["tooltip.{panel.transition,exit_transition}"]
-question = "a tooltip fades in and out by the system's theme (windows.md E76): how long, on what curve? To measure: the table of the report A4-windows (winui-host, a tooltip shown and hidden, frame by frame)"
+question = "measured (windows.md E76, W-136, W-139), not stated yet: 167 ms in and 167 ms out, linear, no delay"
 
 # ---------------------------------------------------------------------------
 # What a preset states in part: under a state alone, on one side, in one
