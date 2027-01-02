@@ -221,10 +221,11 @@ pub(crate) fn keep_clock(
     let (key, pass) = (clock_key_of(ctx.viewport_id()), ctx.cumulative_pass_nr());
     let range = egui::TextEdit::load_state(ctx, field).and_then(|s| s.cursor.char_range());
     let rect = ctx.viewport(|v| v.this_pass.widgets.get(field).map(|w| w.interact_rect));
-    let clicked = ctx
-        .read_response(field)
-        .is_some_and(|field| field.clicked());
-    let drawn_on = clicked || ctx.is_being_dragged(field);
+    // not by `Context::read_response`, which takes a focus away at a press beside the field
+    let clicked = ctx.input(|i| i.pointer.primary_clicked());
+    let drawn_on = ctx.interaction_snapshot(|at| {
+        at.dragged == Some(field) || (clicked && at.clicked == Some(field))
+    });
     let (now, modifiers, pressed, released, deleted, arrow, click) = ctx.input(|i| {
         let key = |down: bool| {
             i.events.iter().any(|event| {
