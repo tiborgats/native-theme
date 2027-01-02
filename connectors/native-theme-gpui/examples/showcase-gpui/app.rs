@@ -1020,7 +1020,8 @@ impl Showcase {
             std::mem::take(&mut self.loaded_icon_sources)
                 .into_iter()
                 .chain(std::mem::take(&mut self.gpui_icon_sources))
-                .flatten(),
+                .flatten()
+                .chain(crate::support::SizedImages::take(cx)),
             window,
             cx,
         );
@@ -3294,9 +3295,9 @@ impl Render for Showcase {
                 .debug_selector(|| CONTENT_ALERT.into())
             }))
             .child(
-                // The bar is drawn over the right edge of the scroll area, so
-                // while the page overflows it the page keeps that width free
-                // (`gutter_scroll`); the page roots' own padding is untouched.
+                // The bar is drawn over the edge of the scroll area a line ends
+                // at, so while the page overflows it the page keeps that width
+                // free (`gutter_scroll`); the page roots' padding is untouched.
                 crate::support::gutter_scroll(
                     "content-scroll-outer",
                     &self.content_scroll,

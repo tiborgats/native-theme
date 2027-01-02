@@ -14197,6 +14197,60 @@ fn a_drag_over_the_tables_cells_selects_and_copies_their_range(cx: &mut TestAppC
     );
 }
 
+/// The table of selectable cells is painted in one of gpui's layers
+/// (`widgets::TableLayer`), so a selected cell's text lies above the theme's
+/// opaque fill: every fill and line of its rows has one place in the drawing
+/// order, where outside the layer the fill would lie above the cell.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_table_of_cells_is_painted_in_one_layer(cx: &mut TestAppContext) {
+    use crate::demo::data_kit::CELL_TABLE;
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Data);
+    let cell = bounds_of(&mut cx, "data-cell-table-cell-1-1");
+    cx.simulate_click(cell.center(), Modifiers::default());
+    draw(&mut cx);
+    let table = bounds_of(&mut cx, CELL_TABLE);
+    let (fills, lines) = cx.update(|window, cx| {
+        let theme = Theme::global(cx);
+        let table = table.scale(window.scale_factor());
+        let orders = |colour: gpui::Hsla| -> Vec<u32> {
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| q.background.as_solid() == Some(colour))
+                .filter(|q| table.contains(&q.bounds.center()))
+                .map(|q| q.order)
+                .collect()
+        };
+        (orders(theme.table_active), orders(theme.table))
+    });
+    assert!(
+        !fills.is_empty() && !lines.is_empty(),
+        "no selected cell's fill {fills:?} and table's ground {lines:?} drawn"
+    );
+    assert!(
+        fills.iter().all(|fill| lines.contains(fill)),
+        "the fill at {fills:?} lies above the table's ground at {lines:?}"
+    );
+}
+
+/// A name too long for the Widget tab's title row breaks in it, and the Copy
+/// button beside it stays inside the panel.
+#[gpui::test]
+fn a_long_title_leaves_copy_in_the_panel(cx: &mut TestAppContext) {
+    use crate::demo::data_kit::CELL_TABLE;
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    let _ = settle_on(&mut cx, &showcase, CELL_TABLE);
+    let [info, title, copy] = [INSPECTOR_INFO, INSPECTOR_TITLE, INSPECTOR_COPY]
+        .map(|selector| bounds_of(&mut cx, selector));
+    assert!(
+        title.left() >= info.left() && title.right() <= copy.left() && copy.right() <= info.right(),
+        "the title at {title:?} and Copy at {copy:?} in {info:?}"
+    );
+}
+
 /// The last column of the Data page's table of selectable cells is as wide
 /// as the others leave: it ends at the table's edge, where a column of its
 /// least width would leave the rest of the row empty. Without
@@ -42675,6 +42729,57 @@ fn an_icon_of_its_own_colour_is_an_image_in_the_chrome() {
         matches!(drawn.clone().disabled(), ChromeIcon::Loaded("Delete", _)),
         "an icon of its own colour keeps it on a disabled button: {drawn:?}"
     );
+}
+
+/// An icon drawn as an image is rasterized at the size it is drawn at, once
+/// per size, until the icons are loaded anew. Shrunk from the Icons page's
+/// larger image, Breeze's trash can was two dots at 16 px.
+#[cfg(feature = "svg-rasterize")]
+#[gpui::test]
+fn an_image_icon_is_made_at_the_size_it_is_drawn(cx: &mut TestAppContext) {
+    use crate::support::SizedImages;
+    let (_showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    let svg = two_colour_svg("#ff0000", "#0000ff");
+    let entries = [(
+        "Search",
+        IconName::Search,
+        None,
+        Some(svg.clone()),
+        crate::support::IconSource::Bundled,
+    )];
+    let sources = [native_theme_gpui::icons::to_image_source(&svg, None, None)];
+    let masks = [crate::support::IconMask::of(&svg)];
+    let drawn = ChromeIcon::of(&entries, &sources, &masks, false, &IconName::Search);
+    assert!(
+        drawn.is_raster(),
+        "an SVG in several colours is not an image in the chrome: {drawn:?}"
+    );
+    let ChromeIcon::Raster(_, raster) = drawn else {
+        return;
+    };
+    cx.update(|window, cx| {
+        let mut made = |side: f32| match raster.at(px(side), window, cx) {
+            gpui::ImageSource::Render(image) => Some(image),
+            _ => None,
+        };
+        let wide = |side: f32| (side * window.scale_factor()).round() as i32;
+        for side in [16., 22.] {
+            let size = made(side).map(|image| image.size(0));
+            assert_eq!(
+                size.map(|size| [size.width.0, size.height.0]),
+                Some([wide(side); 2]),
+                "drawn {side} wide"
+            );
+        }
+        let twice = [made(16.), made(16.)];
+        assert!(
+            matches!(&twice, [Some(a), Some(b)] if std::sync::Arc::ptr_eq(a, b)),
+            "the icon is made again at each frame"
+        );
+    });
+    let kept = |cx: &mut VisualTestContext| cx.update(|_, cx| SizedImages::take(cx).count());
+    assert!(kept(&mut cx) >= 2);
+    assert_eq!(kept(&mut cx), 0);
 }
 
 /// A role's icon in several colours is drawn as an image, as pixels are:

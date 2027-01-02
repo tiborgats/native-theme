@@ -2,6 +2,7 @@
 
 use std::borrow::Cow;
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{
@@ -730,8 +731,11 @@ pub(crate) fn with_gap<W: Styled>(widget: W, gap: Option<Pixels>) -> W {
 /// content fits (gpui-base src/scrollbar.rs:1570-1575), and the platform's
 /// bar then takes no room either. The strip follows the last layout's
 /// overflow; a frame whose layout changes it calls `relayout`, which asks
-/// the view for another frame. Right to left too the strip is at the right:
-/// gpui-base lays its vertical bar there in either layout direction.
+/// the view for another frame. Right to left the bar and the strip are at
+/// the left, the bar gpui-base's own placed there
+/// (`gpui_base::Scrollbar::placement`), laid over the root as
+/// gpui-component's (`ScrollableElement::vertical_scrollbar`), which takes no
+/// placement.
 pub(crate) fn gutter_scroll(
     id: &'static str,
     handle: &gpui::ScrollHandle,
@@ -740,11 +744,19 @@ pub(crate) fn gutter_scroll(
     cx: &App,
 ) -> Stateful<Div> {
     use gpui::{InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _};
+    use gpui_base::{Scrollbar, ScrollbarAxis, ScrollbarPlacement};
     use gpui_component::{InteractiveElementExt as _, scroll::ScrollableElement as _};
     let overflows = |h: &gpui::ScrollHandle| h.max_offset().y > px(0.);
     let reserved = overflows(handle);
+    let rtl = LayoutDirection::global(cx).is_rtl();
     let content = if reserved {
-        content.native(cx, native_theme_gpui::geometry::scrollbar_gutter)
+        let mut gutter = geometry(cx, native_theme_gpui::geometry::scrollbar_gutter)
+            .and_then(Result::ok)
+            .unwrap_or_default();
+        if rtl {
+            gutter.padding.left = gutter.padding.right.take();
+        }
+        refined(content, Some(&gutter))
     } else {
         content
     };
@@ -752,34 +764,39 @@ pub(crate) fn gutter_scroll(
     // Clipped on the scrolled axis, as upstream's root (scrollable.rs:271-306):
     // a flex item that is not keeps its content's height as its minimum and
     // grows to it instead of scrolling.
-    gpui::div()
-        .id(id)
-        .relative()
-        .overflow_y_hidden()
-        .child(
-            gpui::div()
-                .id("scroll-area")
-                .size_full()
-                .flex()
-                .flex_col()
-                .track_scroll(handle)
-                .overflow_y_scroll()
-                .lock_scroll_axis()
-                .child(content.flex_none().h_auto().min_h_full()),
+    let area = gpui::div().id(id).relative().overflow_y_hidden().child(
+        gpui::div()
+            .id("scroll-area")
+            .size_full()
+            .flex()
+            .flex_col()
+            .track_scroll(handle)
+            .overflow_y_scroll()
+            .lock_scroll_axis()
+            .child(content.flex_none().h_auto().min_h_full()),
+    );
+    let area = if rtl {
+        let bar = Scrollbar::vertical(handle)
+            .id("scrollbar")
+            .placement(ScrollbarPlacement::BottomLeft)
+            .viewport_from_layout();
+        Scrollbar::bind_scroll_parent(area, Rc::new(handle.clone()), ScrollbarAxis::Vertical)
+            .child(gpui::div().absolute().inset_0().child(bar))
+    } else {
+        area.vertical_scrollbar(handle)
+    };
+    area.child(
+        gpui::canvas(
+            move |_, _, cx| {
+                if overflows(&watched) != reserved {
+                    relayout(cx);
+                }
+            },
+            |_, _, _, _| {},
         )
-        .vertical_scrollbar(handle)
-        .child(
-            gpui::canvas(
-                move |_, _, cx| {
-                    if overflows(&watched) != reserved {
-                        relayout(cx);
-                    }
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .size_0(),
-        )
+        .absolute()
+        .size_0(),
+    )
 }
 
 /// `widget` padded on every side by one of the layout accessors, and not at
@@ -1125,6 +1142,10 @@ pub(crate) struct IconMask {
     /// (`native_theme_gpui::icons::has_own_colour`), which a mask takes from
     /// it, so it is drawn as an image where an image is taken.
     pub(crate) own_colour: bool,
+    /// The SVG an icon drawn as an image is rasterized from, at the size it
+    /// is drawn at ([`RasterIcon::at`]); `None` for one a mask draws, and for
+    /// pixels, which have a size of their own.
+    pub(crate) image: Option<Cow<'static, [u8]>>,
 }
 
 impl IconMask {
@@ -1143,7 +1164,15 @@ impl IconMask {
         let own_colour = native_theme_gpui::icons::has_own_colour(data);
         #[cfg(not(feature = "svg-rasterize"))]
         let own_colour = false;
-        Self { svg, own_colour }
+        let image = match data {
+            IconData::Svg(image) if own_colour || svg.is_none() => Some(image.clone()),
+            _ => None,
+        };
+        Self {
+            svg,
+            own_colour,
+            image,
+        }
     }
 }
 
@@ -1294,9 +1323,53 @@ pub(crate) enum ChromeIcon {
 /// releases. A chrome icon is looked up again every frame, so it never
 /// holds an image past that rebuild. Beside it the SVG a mask carries the
 /// icon by, where its one colour is its own: what a widget that takes an
-/// `Icon` and nothing else draws it by (`ChromeIcon::svg_only`).
+/// `Icon` and nothing else draws it by (`ChromeIcon::svg_only`). Last the
+/// SVG it is rasterized from at the size it is drawn at (`IconMask::image`).
 #[derive(Clone)]
-pub(crate) struct RasterIcon(pub(crate) ImageSource, Option<Cow<'static, [u8]>>);
+pub(crate) struct RasterIcon(
+    ImageSource,
+    Option<Cow<'static, [u8]>>,
+    Option<Cow<'static, [u8]>>,
+);
+
+impl RasterIcon {
+    /// Its image drawn `side` wide and high in `window`: an SVG rasterized
+    /// at that many device pixels, kept in [`SizedImages`]. The Icons page's
+    /// image shrunk to a third of its side would lose the lines gpui takes
+    /// no sample of: all of Breeze's trash can at 16 px but two dots.
+    pub(crate) fn at(&self, side: Pixels, window: &Window, cx: &mut App) -> ImageSource {
+        let Some(svg) = self.2.as_ref().filter(|_| cfg!(feature = "svg-rasterize")) else {
+            return self.0.clone();
+        };
+        let device = (side.as_f32() * window.scale_factor()).round().max(1.) as u32;
+        let images = &mut cx.default_global::<SizedImages>().0;
+        images
+            .entry((svg.clone(), device))
+            .or_insert_with(|| {
+                let svg = IconData::Svg(svg.clone());
+                native_theme_gpui::icons::to_image_source(&svg, None, Some(device))
+            })
+            .clone()
+            .unwrap_or_else(|| self.0.clone())
+    }
+}
+
+/// The images [`RasterIcon::at`] made, by their SVG and their side in device
+/// pixels, until `Showcase::rebuild_icon_caches` releases them.
+#[derive(Default)]
+pub(crate) struct SizedImages(HashMap<(Cow<'static, [u8]>, u32), Option<ImageSource>>);
+
+impl gpui::Global for SizedImages {}
+
+impl SizedImages {
+    /// Every image kept so far, which are kept no longer.
+    pub(crate) fn take(cx: &mut App) -> impl Iterator<Item = ImageSource> + use<> {
+        std::mem::take(cx.default_global::<Self>())
+            .0
+            .into_values()
+            .flatten()
+    }
+}
 
 impl PartialEq for RasterIcon {
     /// The same decoded image: gpui's sources compare by nothing else.
@@ -1357,7 +1430,9 @@ impl ChromeIcon {
         let mask = masks.get(ix).cloned().unwrap_or_default();
         match (mask.svg, sources.get(ix)) {
             (Some(svg), _) if !mask.own_colour => Self::Loaded(name, svg),
-            (svg, Some(Some(source))) => Self::Raster(name, RasterIcon(source.clone(), svg)),
+            (svg, Some(Some(source))) => {
+                Self::Raster(name, RasterIcon(source.clone(), svg, mask.image))
+            }
             (Some(svg), _) => Self::Loaded(name, svg),
             (None, _) => Self::Missing(name),
         }
@@ -1379,7 +1454,7 @@ impl ChromeIcon {
     /// image would stay in its full colour; one in several colours stays one.
     pub(crate) fn disabled(self) -> Self {
         match self {
-            Self::Raster(name, RasterIcon(_, Some(svg))) => Self::Loaded(name, svg),
+            Self::Raster(name, RasterIcon(_, Some(svg), _)) => Self::Loaded(name, svg),
             other => other,
         }
     }
@@ -1394,7 +1469,7 @@ impl ChromeIcon {
     /// colour is its own is drawn there in the widget's.
     pub(crate) fn svg_only(self) -> Self {
         match self {
-            Self::Raster(name, RasterIcon(_, Some(svg))) => Self::Loaded(name, svg),
+            Self::Raster(name, RasterIcon(_, Some(svg), _)) => Self::Loaded(name, svg),
             Self::Raster(name, _) => Self::Missing(name),
             other => other,
         }

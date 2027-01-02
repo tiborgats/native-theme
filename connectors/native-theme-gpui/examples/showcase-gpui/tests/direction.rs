@@ -256,6 +256,128 @@ fn the_themes_sides_are_mirrored_once(cx: &mut TestAppContext) {
     }
 }
 
+/// Whether a scroll bar is painted at the left edge of `area` and at its
+/// right one: a quad no wider than `groove` and 20 or more tall, its handle
+/// or its track's line, inside the strip that and the area's frame take
+/// there.
+fn bars(cx: &mut VisualTestContext, area: Bounds<Pixels>, groove: Pixels) -> [bool; 2] {
+    let strip = f32::from(groove) + 4.;
+    cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let area = area.scale(scale);
+        let strip = strip * scale;
+        let narrow: Vec<_> = scene_quads(window)
+            .into_iter()
+            .filter(|q| !q.background.is_transparent())
+            .map(|q| q.bounds)
+            .filter(|b| {
+                b.size.width.0 <= f32::from(groove) * scale + 1.
+                    && b.size.height.0 >= 20. * scale
+                    && b.top() >= area.top()
+                    && b.bottom() <= area.bottom()
+            })
+            .collect();
+        [
+            narrow
+                .iter()
+                .any(|b| b.left() >= area.left() && b.right().0 <= area.left().0 + strip),
+            narrow
+                .iter()
+                .any(|b| b.right() <= area.right() && b.left().0 >= area.right().0 - strip),
+        ]
+    })
+}
+
+/// A page's scroll bar and the side panel's stand at the edge a line ends
+/// at, the left right to left, and the page is laid off the strip its bar
+/// takes. gpui-component's own scroll bar stays at the right in either
+/// direction, and so does a text area's, whose text, Latin here, begins at
+/// the left in both: right to left the bar lay over its start.
+#[gpui::test]
+fn the_scroll_bars_stand_where_a_line_ends(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    without_motion(&mut cx);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    let groove = match scrollbar_of(&mut cx, &showcase) {
+        Some((Some(groove), false)) => groove,
+        other => unreachable!("kde-breeze states no groove beside the content: {other:?}"),
+    };
+    cx.update(|window, cx| {
+        let area = showcase.read(cx).basic_textarea.clone();
+        // Two lines more than it shows.
+        let text = ["line"; 5].join("\n");
+        area.update(cx, |state, cx| state.set_value(text, window, cx));
+    });
+    for direction in [LayoutDirection::Rtl, LayoutDirection::Ltr] {
+        turn(&mut cx, &showcase, direction);
+        let expected = [direction.is_rtl(), !direction.is_rtl()];
+        show(&mut cx, &showcase, Page::Inputs);
+        let [content, page] = [CONTENT_SCROLL, PAGE_ROOT].map(|at| bounds_of(&mut cx, at));
+        let free = [page.left() - content.left(), content.right() - page.right()];
+        assert_eq!(
+            free,
+            expected.map(|bar| if bar { groove } else { px(0.) }),
+            "{direction:?}: the strips left and right of the page"
+        );
+        let view = bounds_of(&mut cx, CONTENT_PANEL);
+        assert_eq!(
+            bars(&mut cx, view, groove),
+            expected,
+            "{direction:?}: the page's"
+        );
+        show(&mut cx, &showcase, Page::Basic);
+        // A bar shows once a frame before has laid out what it scrolls.
+        draw(&mut cx);
+        let area = bounds_of(&mut cx, "basic-textarea");
+        assert_eq!(
+            bars(&mut cx, area, groove),
+            [false, true],
+            "{direction:?}: the text area's"
+        );
+        let _ = settle_on(&mut cx, &showcase, "basic-button-tooltip");
+        let panel = bounds_of(&mut cx, INSPECTOR_PANEL);
+        assert_eq!(
+            bars(&mut cx, panel, groove),
+            expected,
+            "{direction:?}: the side panel's"
+        );
+    }
+}
+
+/// A line of the side panel too long for it breaks right to left, its pieces
+/// at the right of its row, where left to right it is cut at the row's end.
+/// It was cut right to left too, its text at the left.
+#[gpui::test]
+fn a_long_line_of_the_side_panel_breaks_right_to_left(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    without_motion(&mut cx);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Basic);
+    let mut shown = |cx: &mut VisualTestContext, direction| {
+        turn(cx, &showcase, direction);
+        let _ = settle_on(cx, &showcase, "basic-button-tooltip");
+        let drawn = read(cx, &showcase, |this, cx| {
+            this.info_ui.read(cx).layout_drawn()
+        });
+        ["chrome.info.row_1.text", "chrome.info.row_1.how"].map(|id| drawn.get(id).copied())
+    };
+    let ([Some(value), Some(how)], [_, Some(cut)]) = (
+        shown(&mut cx, LayoutDirection::Rtl),
+        shown(&mut cx, LayoutDirection::Ltr),
+    ) else {
+        unreachable!("the side panel drew no first row")
+    };
+    assert!(
+        how.size.height >= cut.size.height * 2.,
+        "right to left the line is {how:?}, left to right {cut:?}"
+    );
+    let panel = bounds_of(&mut cx, INSPECTOR_PANEL);
+    assert!(
+        how.size.width <= panel.size.width && (how.right() - value.right()).abs() <= px(1.),
+        "the line at {how:?} does not end at the right as the value over it at {value:?}"
+    );
+}
+
 /// A box narrower than its page stands at the edge the page's texts start
 /// at: the Feedback page's column of progress bars, under its heading.
 /// Without `NativeStyled::narrow_dir` it stays at the left.

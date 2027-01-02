@@ -1064,8 +1064,12 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   round content whose handle the application holds
   (`widgets::ScrollBars`, `widgets::scroll_area`; an editor's through
   `set_scrollbar_renderer`, each bar told the editor's focus handle by
-  `ScrollBar::of_view`). A `MessageScroller` (its list's handle is
-  private), a `Tree`, a `Command` and `Settings` keep gpui-base's bar, which
+  `ScrollBar::of_view` and its side by `ScrollBar::placement`, the context's
+  `placement()`). Right to left an editor's bar stays at the right unless the
+  application places it at the left, where gpui-base keeps the text off the
+  bar's width while there is no bar too; and a text of several lines begins at
+  the left, as gpui-base aligns a single line alone. A `MessageScroller`
+  (its list's handle is private), a `Tree`, a `Command` and `Settings` keep gpui-base's bar, which
   `apply` themes. The roadmap's
   [Upstream receivers for the gpui connector](../../ROADMAP.md#upstream-receivers-for-the-gpui-connector)
   lists the changes proposed upstream.

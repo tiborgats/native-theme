@@ -161,6 +161,7 @@ impl Inspector {
                     .items_center()
                     .child(
                         div()
+                            .min_w_0()
                             .debug_selector(|| INSPECTOR_TITLE.into())
                             .child(Label::new(title).text_sm().font_semibold()),
                     )
@@ -956,22 +957,30 @@ fn listed_info(
 ) -> (gpui::Div, SharedString) {
     let parts = listed_parts(look, element, info);
     let title = SharedString::from(element.title());
+    // Left to right the panel cuts a line too long for it at its end. Right to
+    // left the cut would be at the line's start, the texts being English, so
+    // there a long line breaks instead, its pieces at the right.
+    let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
+    let long = |text: gpui::Div| match rtl {
+        true => text.max_w_full().whitespace_normal().text_right(),
+        false => text,
+    };
     let drawn_row = |first: bool, row: &InfoRow<native_theme::Color>| {
         let recorded = |id: &'static str| first.then(|| elements::record(ui, id));
-        // Each line its own width, clipped at the row's end.
+        // Each line its own width, clipped at the row's end left to right.
         let lines = v_flex()
             .flex_1()
             .min_w_0()
             .items_start_dir(cx)
             .child(
-                look.text(div().relative())
+                long(look.text(div().relative()))
                     .max_w_full()
                     .overflow_hidden()
                     .child(format!("{} {}", row.leaf, row.value))
                     .children(recorded("chrome.info.row_1.text")),
             )
             .child(
-                look.text(div().relative())
+                long(look.text(div().relative()))
                     .max_w_full()
                     .overflow_hidden()
                     .text_color(look.muted)
@@ -989,8 +998,7 @@ fn listed_info(
                 .border_color(frame)
                 .rounded(radius)
         });
-        // The row is the panel's text column; a line longer than it runs
-        // on under the panel's clip.
+        // The row is the panel's text column.
         h_row(cx)
             .relative()
             .w_full()
@@ -1014,14 +1022,10 @@ fn listed_info(
             .children(recorded("chrome.info.row_1"))
             .into_any_element()
     };
-    // Left to right the panel clips a note too long for it at its end; right
-    // to left it would run out over the panel's left, its start with it.
-    let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
     let drawn_note = |note: &String| {
-        look.text(div())
+        long(look.text(div()))
             .text_color(look.muted)
             .when_some(look.row_gap, |note, gap| note.mt(gap))
-            .when(rtl, |note| note.max_w_full().overflow_hidden())
             .child(note.clone())
             .into_any_element()
     };
@@ -1074,9 +1078,9 @@ fn listed_info(
     .custom(ghost_variant(cx))
     .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(copy_text.clone())))
     .listed(ui, "chrome.info.copy");
-    // Every text its own width, the title row the panel's. A line too long
-    // for the panel shows its left in either layout direction, where the
-    // theme's names start.
+    // Every text its own width, the title row the panel's: a title too long
+    // for it is cut short with an ellipsis, so Copy stays in the panel and
+    // the title one line, as `PanelLook::body_min_height` counts it.
     let panel = v_flex()
         .w_full()
         .items_start_dir(cx)
@@ -1089,6 +1093,8 @@ fn listed_info(
                 .items_center()
                 .child(
                     look.text(div().relative())
+                        .min_w_0()
+                        .truncate()
                         .font_weight(SEMIBOLD)
                         .debug_selector(|| INSPECTOR_TITLE.into())
                         .child(title.clone())
@@ -1199,8 +1205,8 @@ impl Render for Inspector {
                     .flex_basis(gpui::px(0.))
                     .min_h(body_min.unwrap_or_default())
                     .child(
-                        // The bar is drawn over the right edge of the scroll
-                        // area, as on the content panel (`gutter_scroll`).
+                        // The bar is drawn over the edge of the scroll area a
+                        // line ends at, as on the content panel (`gutter_scroll`).
                         crate::support::gutter_scroll(
                             "inspector-scroll",
                             &self.scroll,

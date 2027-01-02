@@ -101,7 +101,11 @@ pub fn cell_table(
             t.table_row_border,
             "gpui-component/table/state.rs:3401",
         ))
-        .config("selected cells' text", "the rows' own: the fill lies over the cell, translucent, and letters nothing (gpui-component/table/state.rs, render_cell_selection)")
+        .config("selected cells' text", if cfg!(feature = "widgets") {
+            "the rows' own, above the fill: the table is in a widgets::TableLayer; the fill itself letters nothing (gpui-component/table/state.rs, render_cell_selection)"
+        } else {
+            "the rows' own, under the fill, which lies over the cell and letters nothing: an opaque table_active hides it (gpui-component/table/state.rs, render_cell_selection)"
+        })
         .not_themeable("row header width", "w_3, a literal (gpui-component/table/state.rs, render_row_header_cell); TableState::row_header(false) leaves the column out")
         .instance("selection", "a drag over cells, a Shift+click and Shift with the arrow keys select a range, Ctrl+A (Cmd+A on macOS) every cell, Escape none; a click on a row's header, the narrow column at its start, selects the row (gpui-component/table/state.rs, TableState::multiple)")
         .instance("copy", "Ctrl+C (Cmd+C on macOS) puts the selected cells' text on the clipboard, a tab between the cells and a line for each row, as TableDelegate::cell_text gives it (gpui-component/table/state.rs, action_copy)")

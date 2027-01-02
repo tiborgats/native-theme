@@ -146,10 +146,10 @@ use crate::info::buttons::GhostChecked;
 use crate::info::{self, InfoExt, InfoRegistry, WidgetInfo, as_rgba, native_info};
 use crate::support::{
     CAROUSEL_SLIDES, ChatMessage, ChromeIcon, DIFF_DECORATED_LINE, DIFF_DECORATED_PATH,
-    DIFF_SPAN_LINE, DIFF_SPAN_RANGE, GRID_LAYOUT_ITEMS, NativeStyled as _, STEPPER_STEPS,
-    SampleIcon, SampleListDelegate, SampleTableState, contrast_held, drawn_fill, drawn_state_fill,
-    geometry, ghost_variant, h_row, inactive, metric, refined, requested_preferences, resolved,
-    toolbar_variant, value, with_gap, with_padding,
+    DIFF_SPAN_LINE, DIFF_SPAN_RANGE, GRID_LAYOUT_ITEMS, NativeStyled as _, RasterIcon,
+    STEPPER_STEPS, SampleIcon, SampleListDelegate, SampleTableState, contrast_held, drawn_fill,
+    drawn_state_fill, geometry, ghost_variant, h_row, inactive, metric, refined,
+    requested_preferences, resolved, toolbar_variant, value, with_gap, with_padding,
 };
 use crate::{
     CHROME_APP_MENU_BAR, CHROME_SIDE_PANEL, CHROME_SIDE_PANEL_CONTENT, CHROME_SIDE_PANEL_SCROLL,
@@ -193,7 +193,7 @@ fn chrome_icon(drawn: &ChromeIcon, icon: &IconName) -> Option<Icon> {
 /// image, as the Icons page draws it; `None` where the set has none.
 fn chrome_glyph(drawn: &ChromeIcon, icon: &IconName) -> Option<Glyph> {
     match drawn {
-        ChromeIcon::Raster(name, raster) => Some(Glyph::Raster(name, raster.0.clone(), None)),
+        ChromeIcon::Raster(name, raster) => Some(Glyph::Raster(name, raster.clone(), None)),
         other => chrome_icon(other, icon).map(Glyph::svg),
     }
 }
@@ -210,10 +210,10 @@ pub(crate) fn raster_selector(name: &str) -> String {
 #[derive(Clone, IntoElement)]
 pub(crate) enum Glyph {
     Svg(Box<Icon>),
-    /// The icon's name, its decoded image, and the size it is drawn at;
+    /// The icon's name, its image, and the size it is drawn at;
     /// `None` draws it at the text size, as an `Icon` given no size is drawn
     /// (icon.rs, `Icon::into_svg`).
-    Raster(&'static str, ImageSource, Option<Size>),
+    Raster(&'static str, RasterIcon, Option<Size>),
 }
 
 impl Glyph {
@@ -226,7 +226,7 @@ impl Glyph {
     fn with_size(self, size: Size) -> Self {
         match self {
             Self::Svg(icon) => Self::svg(icon.with_size(size)),
-            Self::Raster(name, source, _) => Self::Raster(name, source, Some(size)),
+            Self::Raster(name, raster, _) => Self::Raster(name, raster, Some(size)),
         }
     }
 
@@ -240,26 +240,23 @@ impl Glyph {
 }
 
 impl RenderOnce for Glyph {
-    fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         match self {
             Self::Svg(icon) => icon.into_any_element(),
             // Square, at the side an `Icon` of the same `Size` takes
             // (icon.rs, `Icon::into_svg`: `size_3`, `size_3p5`, `size_4`,
             // `size_6`, or the text size where it has none).
-            Self::Raster(name, source, size) => {
-                let side: Length = match size {
-                    Some(Size::Size(side)) => side.into(),
-                    Some(Size::XSmall) => rems(0.75).into(),
-                    Some(Size::Small) => rems(0.875).into(),
-                    Some(Size::Medium) => rems(1.).into(),
-                    Some(Size::Large) => rems(1.5).into(),
-                    None => window
-                        .text_style()
-                        .font_size
-                        .to_pixels(window.rem_size())
-                        .into(),
+            Self::Raster(name, raster, size) => {
+                let rem = window.rem_size();
+                let side = match size {
+                    Some(Size::Size(side)) => side,
+                    Some(Size::XSmall) => rems(0.75).to_pixels(rem),
+                    Some(Size::Small) => rems(0.875).to_pixels(rem),
+                    Some(Size::Medium) => rems(1.).to_pixels(rem),
+                    Some(Size::Large) => rems(1.5).to_pixels(rem),
+                    None => window.text_style().font_size.to_pixels(rem),
                 };
-                gpui::img(source)
+                gpui::img(raster.at(side, window, cx))
                     .flex_shrink_0()
                     .size(side)
                     .debug_selector(move || raster_selector(name))
@@ -3029,9 +3026,16 @@ pub(crate) fn sidebar(ui: &Entity<InfoRegistry>, cx: &App, sample: SidebarSample
                     .when(collapsed, |slot| slot.px_0())
                     .child(end(header).debug_selector(move || format!("{id}-header"))),
             )
+            // The footer lays its children from the left either way
+            // (sidebar/footer.rs, `SidebarFooter::new`), so the text's row
+            // is the showcase's own.
             .footer(
-                SidebarFooter::new()
-                    .child(end(shown_footer).debug_selector(move || format!("{id}-footer"))),
+                SidebarFooter::new().child(
+                    h_row(cx)
+                        .w_full()
+                        .min_w_0()
+                        .child(end(shown_footer).debug_selector(move || format!("{id}-footer"))),
+                ),
             )
             .children(items),
         cx,
@@ -8818,10 +8822,12 @@ fn framed_rows(
 }
 
 /// The connector's scroll bars for a text area or the code editor, lying
-/// over the editor's viewport as gpui-base's own do, through gpui-base's
-/// `set_scrollbar_renderer` (input/base/state.rs, InputBaseState), the bars
-/// of the view that takes the focus by `focus`; without the `widgets`
-/// feature none, which keeps gpui-base's.
+/// over the editor's viewport at the side it places them, as gpui-base's own
+/// do, through gpui-base's `set_scrollbar_renderer` (input/base/state.rs,
+/// InputBaseState), the bars of the view that takes the focus by `focus`;
+/// without the `widgets` feature none, which keeps gpui-base's. That side is
+/// the right in either direction: placed at the left, gpui-base moves the
+/// text off the bar's width while there is no bar too.
 #[cfg(feature = "widgets")]
 pub(crate) fn editor_scroll_bar(
     focus: gpui::FocusHandle,
@@ -8832,7 +8838,11 @@ pub(crate) fn editor_scroll_bar(
             context.axis(),
             gpui_base::ScrollbarAxis::Vertical | gpui_base::ScrollbarAxis::Both
         )
-        .then(|| ScrollBar::vertical(&context).of_view(&focus));
+        .then(|| {
+            ScrollBar::vertical(&context)
+                .placement(context.placement())
+                .of_view(&focus)
+        });
         let horizontal = matches!(
             context.axis(),
             gpui_base::ScrollbarAxis::Horizontal | gpui_base::ScrollbarAxis::Both
@@ -16219,7 +16229,7 @@ fn role_glyph_of(drawn: &(ChromeIcon, Option<IconName>)) -> Option<Glyph> {
     match drawn {
         (ChromeIcon::Builtin(_), Some(icon)) => Some(Glyph::svg(Icon::new(icon.clone()))),
         (ChromeIcon::Loaded(_, bytes), _) => Some(Glyph::svg(Icon::default().data(bytes))),
-        (ChromeIcon::Raster(name, raster), _) => Some(Glyph::Raster(name, raster.0.clone(), None)),
+        (ChromeIcon::Raster(name, raster), _) => Some(Glyph::Raster(name, raster.clone(), None)),
         _ => None,
     }
 }

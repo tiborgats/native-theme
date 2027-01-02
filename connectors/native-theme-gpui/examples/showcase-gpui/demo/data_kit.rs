@@ -424,6 +424,9 @@ pub(super) fn kit_table<D: TableDelegate>(
         let table = refined(table.info(ui, id, table_info), look.style.as_ref())
             .size_full()
             .debug_selector(move || id.into());
+        // In one layer a selected cell's text lies above its fill, which a
+        // theme states opaque.
+        let table = native_theme_gpui::widgets::TableLayer::new(table);
         framed_table(cx, id, state, TABLE_HEIGHT, table)
     }
     #[cfg(not(feature = "widgets"))]
