@@ -1,0 +1,25 @@
+name: gk1 probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  core:
+    name: Core ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "Windows", os: windows-latest, flags: "--features windows,watch,system-icons,toml", settings: windows }
+          - { name: "macOS 26", os: macos-latest, flags: "--features macos,watch,system-icons,toml", settings: macos }
+          - { name: "macOS 27", os: xcode-27, flags: "--features macos,watch,system-icons,toml", settings: macos }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Settings changed while a program watches
+        shell: bash
+        run: bash scripts/check_${{ matrix.settings }}_settings.sh ${{ matrix.flags }}
+      - if: ${{ !cancelled() }}
+        run: cargo test -p native-theme --no-fail-fast ${{ matrix.flags }}
