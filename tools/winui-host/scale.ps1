@@ -32,7 +32,8 @@
 # rw7): -BuiltHost names a host already built, -HostArguments are added to
 # its own, and -OnlyPercents are the steps measured in place of 150 and 200,
 # the display's largest step added where it is above them all, or alone
-# where it is below them all.
+# where it is below them all. -HostRuns 2 runs the host a second time at each
+# step, into host-run2/ (plan rw8).
 # The scale and the resolution are put back at the end. Writes scale.txt
 # with every step.
 param(
@@ -41,7 +42,8 @@ param(
     [switch] $NoHost,
     [string] $BuiltHost = '',
     [string[]] $HostArguments = @(),
-    [int[]] $OnlyPercents = @()
+    [int[]] $OnlyPercents = @(),
+    [int] $HostRuns = 1
 )
 
 $ErrorActionPreference = 'Continue'
@@ -505,17 +507,19 @@ function Measure-Scale([int] $percent, [bool] $withHost) {
         }
     }
     if ($withHost -and -not $NoHost -and $null -ne $hostExe) {
-        $hostDir = Join-Path $dir 'host'
-        New-Item -ItemType Directory -Force -Path $hostDir | Out-Null
-        Stop-Overlays
-        $process = Start-Process -FilePath $hostExe.FullName -ArgumentList (@('--out', "`"$hostDir`"", '--set', "SC-$percent") + $HostArguments) -PassThru `
-            -RedirectStandardOutput (Join-Path $hostDir 'stdout.txt') -RedirectStandardError (Join-Path $hostDir 'stderr.txt')
-        $null = $process.Handle
-        if ($process.WaitForExit(1200000)) {
-            Note "${percent}: host exit $($process.ExitCode)"
-        } else {
-            $process.Kill()
-            Note "${percent}: host timed out after 1200 s"
+        foreach ($run in 1..$HostRuns) {
+            $hostDir = Join-Path $dir $(if ($run -eq 1) { 'host' } else { "host-run$run" })
+            New-Item -ItemType Directory -Force -Path $hostDir | Out-Null
+            Stop-Overlays
+            $process = Start-Process -FilePath $hostExe.FullName -ArgumentList (@('--out', "`"$hostDir`"", '--set', "SC-$percent") + $HostArguments) -PassThru `
+                -RedirectStandardOutput (Join-Path $hostDir 'stdout.txt') -RedirectStandardError (Join-Path $hostDir 'stderr.txt')
+            $null = $process.Handle
+            if ($process.WaitForExit(1200000)) {
+                Note "${percent}: host exit $($process.ExitCode)"
+            } else {
+                $process.Kill()
+                Note "${percent}: host timed out after 1200 s"
+            }
         }
     }
 }

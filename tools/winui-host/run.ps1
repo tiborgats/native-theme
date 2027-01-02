@@ -74,6 +74,22 @@
 # and Rw7Motion.cs;
 # then scale.ps1 raises the resolution and runs the case glyphs once at 200 %
 # and at the display's largest scale where that is larger, into scale/.
+#
+# -Plan rw8 (Rw8.cs: what rw7 left open that needs no showcase, and rw7's keys
+# again with the host's window checked to be in front) builds the host with
+# Windows App SDK 2.7.2 as well and runs, each host run twice:
+#   L-RW8       the tree and its arrows, the dialog's dim, the five colours
+#               known from xaml alone, and the single cases
+#   L-KEYS      every case that types or presses
+#   D-RW8       dark: the tree, the dim, the five colours, the menu at rest,
+#               and rw7's motions
+#   LOC-<tag>   L with the user's regional format set to <tag> (Set-Culture,
+#               put back after the set), for en-US, de-DE, hu-HU and da-DK: a
+#               number's separators and the letters' search
+# then scale.ps1 at 150 and 200 % (and the largest scale where that is
+# larger), the host twice at each, into scale/: the tree and the maximized
+# title bar; and last set HC-W, high contrast with "High Contrast White": the
+# tree, the dim and the menu at rest.
 param(
     [Parameter(Mandatory = $true)] [string] $Out,
     [string] $Plan = 'all',
@@ -87,7 +103,7 @@ $log = Join-Path $Out 'run.txt'
 function Note([string] $text) { $text | Tee-Object -FilePath $log -Append | Out-Host }
 
 if ($Plan -eq 'rw' -and $Image -eq 'windows-2025') { $Plan = 'rw2c' }
-if ($Plan -notin @('all', 'rw', 'rw1d', 'rw2b', 'rw2c', 'rw5', 'rwo', 'rwo2', 'rw3', 'rw7')) { Note "unknown plan $Plan"; exit 1 }
+if ($Plan -notin @('all', 'rw', 'rw1d', 'rw2b', 'rw2c', 'rw5', 'rwo', 'rwo2', 'rw3', 'rw7', 'rw8')) { Note "unknown plan $Plan"; exit 1 }
 Note "plan: $Plan (image '$Image')"
 
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'ARM64' } else { 'x64' }
@@ -98,7 +114,7 @@ Note "dotnet: $(dotnet --version)"
 
 $project = Join-Path $PSScriptRoot 'WinUiHost.csproj'
 $sdk = @()
-if ($Plan -eq 'rw7') { $sdk = @('-p:HostWindowsAppSDKVersion=2.7.2') }
+if ($Plan -in @('rw7', 'rw8')) { $sdk = @('-p:HostWindowsAppSDKVersion=2.7.2') }
 dotnet build $project -c Release -p:Platform=$arch -r $rid @sdk *>&1 | Tee-Object -FilePath (Join-Path $Out 'build.txt')
 $build = $LASTEXITCODE
 Note "dotnet build ($arch, $rid$(if ($sdk.Count -gt 0) { ', ' + $sdk[0] })): exit $build"
@@ -386,7 +402,20 @@ foreach ($case in 'glyphs', 'combo_keys', 'list_keys', 'sidebar_keys', 'dialog_k
 $rw7Sets = @(
     @{ Name = 'L-RW7'; Writes = $lightKeys; Args = $rw7Args }
 )
-$sets = switch ($Plan) { 'rw' { $rwSets } 'rwo' { $rwoSets } 'rwo2' { $rwo2Sets } 'rw3' { $rw3Sets } 'rw7' { $rw7Sets } 'rw2b' { @($rwSets | Where-Object { $_.Name -eq 'HC-W' }) } 'rw5' { @($rwSets | Where-Object { $_.Name -eq 'TB-ACC' }) } 'rw1d' { $rw1dSets } 'rw2c' { $rw2cSets } default { $allSets } }
+# Plan rw8's sets (the header). A host run has to end within the host's own
+# 900 s, so the cases that wait on keys are a set of their own.
+function Case-Args([string[]] $cases) { foreach ($case in $cases) { '--rw-case'; $case } }
+$rw8Sets = @(
+    @{ Name = 'L-RW8'; Writes = $lightKeys; Args = @('--expect-theme', 'light') + @(Case-Args 'tree_glyphs', 'tree', 'dialog_dim', 'xaml_colours', 'menu_rest', 'progress_least', 'both_scroll_bars') },
+    @{ Name = 'L-KEYS'; Writes = $lightKeys; Args = @('--expect-theme', 'light') + @(Case-Args 'combo_keys_editable', 'list_keys', 'sidebar_keys', 'dialog_keys', 'ring_return_tab', 'calendar_day_keys', 'menu_keys', 'context_press_empty') },
+    @{ Name = 'D-RW8'; Writes = $darkKeys; Args = @('--expect-theme', 'dark') + @(Case-Args 'tree', 'dialog_dim', 'xaml_colours', 'menu_rest', 'motions'); Restart = $true }
+)
+foreach ($tag in 'en-US', 'de-DE', 'hu-HU', 'da-DK') {
+    $rw8Sets += @{ Name = "LOC-$tag"; Writes = $lightKeys; Args = @('--expect-theme', 'light', '--expect-locale', $tag) + @(Case-Args 'number_separators', 'letters'); Culture = $tag }
+}
+# After the scale step: no measurement follows the contrast theme (above).
+$rw8Contrast = @{ Name = 'HC-W'; Writes = @(); Args = @('--require-high-contrast', '--require-high-contrast-scheme', ('"' + $whiteScheme + '"')) + @(Case-Args 'tree', 'dialog_dim', 'menu_rest'); HighContrast = $true; Scheme = $whiteScheme }
+$sets = switch ($Plan) { 'rw' { $rwSets } 'rwo' { $rwoSets } 'rwo2' { $rwo2Sets } 'rw3' { $rw3Sets } 'rw7' { $rw7Sets } 'rw8' { $rw8Sets } 'rw2b' { @($rwSets | Where-Object { $_.Name -eq 'HC-W' }) } 'rw5' { @($rwSets | Where-Object { $_.Name -eq 'TB-ACC' }) } 'rw1d' { $rw1dSets } 'rw2c' { $rw2cSets } default { $allSets } }
 
 # The out-of-box page comes back a few seconds after explorer restarts (run
 # 51630994831: it covered the host from set D on): its processes are watched
@@ -485,6 +514,14 @@ function Effects-Read([string] $when) {
     Note "Windows PowerShell UISettings $when`: $text (exit $LASTEXITCODE)"
 }
 
+# The user's regional format, read and set each in a Windows PowerShell of its
+# own: Set-Culture reaches the processes started after it.
+function Read-Locale { return (& powershell.exe -NoProfile -NonInteractive -Command '(Get-Culture).Name' 2>&1 | Out-String).Trim() }
+function Set-Locale([string] $tag, [string] $settings) {
+    $said = (& powershell.exe -NoProfile -NonInteractive -Command "Set-Culture -CultureInfo $tag" 2>&1 | Out-String).Trim()
+    "Set-Culture ${tag}: exit $LASTEXITCODE $said; read back $(Read-Locale)" | Add-Content -Path $settings
+}
+
 $script:failed = $false
 $animationsBefore = [HostSettings]::ClientAreaAnimation()
 Note "client-area animation before the sets: $animationsBefore"
@@ -535,6 +572,13 @@ function Run-Set($set, [string] $hostExe, [string] $root) {
         "MenuShowDelay read back: $([HostSettings]::MenuShowDelay()) (registry $(Show-Value (Read-Value 'HKCU:\Control Panel\Desktop' 'MenuShowDelay')))" | Add-Content -Path $settings
     }
 
+    $localeBefore = $null
+    if ($null -ne $set.Culture) {
+        $localeBefore = Read-Locale
+        "regional format before: $localeBefore" | Add-Content -Path $settings
+        Set-Locale $set.Culture $settings
+    }
+
     $skip = $false
     $highContrastBefore = $null
     if ($set.HighContrast) {
@@ -579,6 +623,7 @@ function Run-Set($set, [string] $hostExe, [string] $root) {
     if ($null -ne $menuDelayBefore -and $menuDelayBefore -ge 0) {
         "SPI_SETMENUSHOWDELAY $menuDelayBefore (restore): $([HostSettings]::SetMenuShowDelay($menuDelayBefore)); read back $([HostSettings]::MenuShowDelay())" | Add-Content -Path $settings
     }
+    if ($null -ne $localeBefore) { Set-Locale $localeBefore $settings }
     foreach ($key in $saved) {
         if ($null -eq $key.Value) {
             Remove-ItemProperty -Path $key.Path -Name $key.Name -ErrorAction SilentlyContinue
@@ -640,6 +685,12 @@ if ($Plan -eq 'rw') {
 # Plan rw7: the glyphs at 200 % or more, with the host built above.
 if ($Plan -eq 'rw7') {
     & (Join-Path $PSScriptRoot 'scale.ps1') -Out (Join-Path $Out 'scale') -BuiltHost $exe.FullName -HostArguments @('--rw-case', 'glyphs') -OnlyPercents @(200)
+}
+# Plan rw8: the tree and the maximized title bar at 150 and 200 %, then the
+# contrast theme's set.
+if ($Plan -eq 'rw8') {
+    & (Join-Path $PSScriptRoot 'scale.ps1') -Out (Join-Path $Out 'scale') -BuiltHost $exe.FullName -HostArguments @(Case-Args 'tree', 'title_bar_maximized') -OnlyPercents @(150, 200) -HostRuns 2
+    $null = Run-Set $rw8Contrast $exe.FullName $Out
 }
 if ($Plan -ne 'all') { Effects-Read 'after the sets' }
 
