@@ -3399,6 +3399,16 @@ docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the co
       whose window did not open; the arrows among radio buttons; on 27 where an alert's text goes from centred to
       leading (M-14) and the distance that starts a drag, whose trials run into each other in two runs; what makes the
       chosen row of a table with a header square, as stripes and grid lines do not (MAC-63.6).
+      *2027-01-02, read by the passes `motion-more` and `show-borders`* (MAC-64.1 to MAC-64.30; the presets have to state
+      them). On macOS 26 alone: of (a) the transitions, `window.caption_icon`, a text view's focus, how a menu opens,
+      `row_reveal_extra_ms`, which has no value for what 26 does, and `tooltip_linger_ms`, whose one number cannot say
+      it all (MAC-64.7); (p), M-10, the overlay scroll bar's going. On 15 and 26: a tooltip's text, the destructive
+      button in a plain window, which is the plain button, disabled labels, menus and tool buttons under Increase
+      Contrast. On 15: of (b) the accented fills with the default accent; of (f) the font and the rooms of every size and a
+      disabled scroll bar.
+      *Left after it:* the passes `motion-more` and `show-borders` on the machines not named; "Show borders", which 27
+      alone has; (n), M-7: the trials went back to the same control; the slider's lens on 26 as numbers (MAC-64.1); the
+      stroke of a submenu's arrow and the focus of a path control; the accented fills of 15 with another accent.
 - [ ] [measure 0.8.4] **The Windows run**, the questions of windows-11 in one. (a) the `[[open]]` groups of
       docs/unstated-properties.toml that name windows-11: a maximized window's title bar
       (`window.title_bar_maximized`, its height and its lower line); the time and the curve of a progress bar's
