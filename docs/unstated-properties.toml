@@ -1307,7 +1307,7 @@ reason = "the user's own setting in the fonts page, which fontconfig carries"
 [[open]]
 presets = ["windows-11"]
 properties = ["window.title_bar_maximized.{min_size,stroke}"]
-question = "measured (windows.md E142, W-135), not stated yet: 23 high at scale 1, no line under it"
+question = "measured (windows.md E142, W-135, W-159), not stated yet: 23 high at scale 1, 34 and 45 device pixels at 150 and 200 %, no line under it"
 
 [[open]]
 presets = ["windows-11"]
@@ -1644,7 +1644,7 @@ question = "measured (kde-more.md K1302), not stated yet: centre_baseline 5.0468
 [[open]]
 presets = ["windows-11"]
 properties = ["menu.item.fill.rest", "progress_bar.fill.min_size.width"]
-question = "the macOS presets state these since 0.8.4, as none or as a length: has Windows none either, or a length of its own?"
+question = "measured (windows.md E135, W-157), not stated yet: a menu item at rest has no fill, and a progress bar's fill no least length"
 
 [[open]]
 presets = ["macos-*"]
