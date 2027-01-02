@@ -19,8 +19,9 @@ use std::time::{Duration, Instant};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::{MainThreadMarker, MainThreadOnly, Message};
 use objc2_app_kit::{
-    NSApplication, NSComboBox, NSControlSize, NSEvent, NSEventType, NSMenu, NSMenuItem,
-    NSOutlineView, NSPopUpButton, NSResponder, NSScrollView, NSTableCellView, NSTableColumn,
+    NSApplication, NSBezelStyle, NSButton, NSButtonType, NSComboBox, NSControl, NSControlSize,
+    NSEvent, NSEventType, NSMenu, NSMenuItem, NSOutlineView, NSPopUpButton, NSResponder,
+    NSScrollView, NSSegmentedControl, NSSlider, NSSwitch, NSTableCellView, NSTableColumn,
     NSTableView, NSTableViewStyle, NSTextField, NSUserInterfaceLayoutDirection, NSView, NSWindow,
 };
 use objc2_core_graphics::{
@@ -36,10 +37,11 @@ use super::{
     KEY_PAGE_DOWN, KEY_PAGE_UP, KEY_RIGHT, KEY_SPACE, KEY_UP, KEY_X, ROWS, click_rest, clip_y,
     first_responder, list_in, pump_for, pump_with, quartz_in, range_value, row_point, watchdog,
 };
+use crate::macos::buttons::controls::remaining::segmented;
 use crate::macos::buttons::{Parking, Pass, park_text};
 use crate::macos::layer::hex;
 use crate::macos::shots;
-use crate::macos::{SETTLE_STEPS, control_common, ffi, ns, rect_text};
+use crate::macos::{SETTLE_STEPS, control_common, ffi, ns, rect, rect_text};
 use crate::out;
 
 /// More virtual key codes (HIToolbox's Events.h).
@@ -86,6 +88,12 @@ const CHOSEN: &str = "beta";
 const COMBO_ITEMS: u32 = 8;
 const COMBO_CHOSEN: isize = 2;
 
+/// The slider's range, from 0, half of it its value before each trial, and
+/// how far along it its groove is pressed; the two-column table's headers.
+const SLIDER_MAX: f64 = 100.0;
+const GROOVE_AT: f64 = 0.8;
+const COLUMNS: [&str; 2] = ["Name", "Kind"];
+
 /// The timer's interval in seconds, the pause between two listings of the
 /// windows, how long a key's effect is watched where the trial names no
 /// other time, and how long what may close a menu is: single closes took up
@@ -119,13 +127,23 @@ const FULL: &str = "menu_windows_at_full_alpha";
 // ── The table of trials ─────────────────────────────────────────────────────
 
 /// Where a mouse event goes: a row's or a menu item's middle, the control's
-/// own, or the empty point beside it.
+/// own, the empty point beside it, or a part of the control.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Place {
     Row(usize),
     Item(&'static str),
     Control,
     Beside,
+    /// A column's header.
+    Header(usize),
+    /// The slider's groove, `GROOVE_AT` of its width along.
+    Groove,
+    /// A tree's first row: its arrow's middle, the pixel so many from the
+    /// row's leading end half-way down it, and the pixel so many below its
+    /// top at the arrow's middle.
+    Arrow,
+    Along(u16),
+    Below(u16),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -176,6 +194,7 @@ impl Mouse {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Arrival {
     Key(u16),
+    KeyUp(u16),
     Press(Mouse),
     Wheel,
 }
@@ -184,6 +203,7 @@ impl Arrival {
     fn of(event: &NSEvent) -> Option<Self> {
         match event.r#type() {
             NSEventType::KeyDown => Some(Arrival::Key(event.keyCode())),
+            NSEventType::KeyUp => Some(Arrival::KeyUp(event.keyCode())),
             NSEventType::LeftMouseDown => Some(Arrival::Press(Mouse::Down)),
             NSEventType::RightMouseDown => Some(Arrival::Press(Mouse::RightDown)),
             NSEventType::OtherMouseDown => Some(Arrival::Press(Mouse::MiddleDown)),
@@ -196,6 +216,8 @@ impl Arrival {
 #[derive(Clone, Copy, Debug)]
 enum Act {
     Key(&'static str, u16, CGEventFlags),
+    /// A key pressed (true) or let go alone.
+    Half(&'static str, u16, bool),
     Mouse(Mouse, Place, CGEventFlags),
     /// Lines of the wheel, over the control.
     Wheel(i32),
@@ -205,6 +227,8 @@ impl Act {
     fn text(self) -> String {
         match self {
             Act::Key(name, _, _) => name.to_owned(),
+            Act::Half(name, _, true) => format!("{name} down"),
+            Act::Half(name, _, false) => format!("{name} up"),
             Act::Mouse(mouse, place, NO) => format!("{mouse:?} {place:?}"),
             Act::Mouse(mouse, place, flags) => format!("{mouse:?} {place:?} flags {}", flags.0),
             Act::Wheel(lines) => format!("wheel {lines}"),
@@ -215,7 +239,9 @@ impl Act {
     /// is not looked for.
     fn arrival(self) -> Option<Arrival> {
         match self {
-            Act::Key(_, code, _) => Some(Arrival::Key(code)),
+            Act::Key(_, code, _) | Act::Half(_, code, true) => Some(Arrival::Key(code)),
+            // A control that tracks a key may take its key-up itself.
+            Act::Half(_, _, false) => None,
             Act::Mouse(mouse @ (Mouse::Down | Mouse::RightDown | Mouse::MiddleDown), _, _) => {
                 Some(Arrival::Press(mouse))
             }
@@ -757,6 +783,163 @@ const FIELD_KEYS: [(&str, u16, CGEventFlags); 13] = [
     ("tab", KEY_TAB, NO),
 ];
 
+/// The controls that Space and Return are pressed on, and the slider.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Push,
+    Check,
+    Radio,
+    Switch,
+    Segments,
+    Slider,
+}
+
+/// How long a key of a control is held, and watched once it is let go.
+const HALF_MS: u64 = 600;
+
+/// A control's trials: from each of its states Space and Return, pressed and
+/// let go apart; the segments' also after the focus has moved, and the
+/// slider its own.
+fn control_trials(kind: Kind) -> Vec<Trial> {
+    use Place::Groove;
+    let halves = |name, code| {
+        [true, false].map(|down| Step {
+            act: Act::Half(name, code, down),
+            wait: Duration::from_millis(HALF_MS),
+            want: Want::Any,
+        })
+    };
+    if kind == Kind::Slider {
+        let keys = [
+            ("up", KEY_UP),
+            ("down", KEY_DOWN),
+            ("home", KEY_HOME),
+            ("end", KEY_END),
+        ];
+        let mut all: Vec<Trial> = keys
+            .into_iter()
+            .map(|(name, code)| trial(name, &[], vec![key(name, code)]))
+            .collect();
+        all.push(trial(
+            "press_on_the_groove",
+            &[],
+            vec![
+                mouse(Mouse::Down, Groove, HALF_MS),
+                mouse(Mouse::Up, Groove, HALF_MS),
+            ],
+        ));
+        return all;
+    }
+    let states: &[(&str, usize)] = match kind {
+        Kind::Push => &[("", 0)],
+        Kind::Segments => &[("_first_chosen", 0), ("_second_chosen", 1)],
+        _ => &[("_off", 0), ("_on", 1)],
+    };
+    let mut all: Vec<Trial> = states
+        .iter()
+        .flat_map(|(state, start)| {
+            [("space", KEY_SPACE), ("return", KEY_RETURN)].map(|(name, code)| {
+                trial(
+                    &format!("{name}{state}"),
+                    &[*start],
+                    halves(name, code).to_vec(),
+                )
+            })
+        })
+        .collect();
+    if kind == Kind::Segments {
+        for (name, step) in [
+            ("right_then_space", key("right", KEY_RIGHT)),
+            ("left_then_space", key("left", KEY_LEFT)),
+        ] {
+            let start = usize::from(name.starts_with("left"));
+            let steps = after(&[step], &halves("space", KEY_SPACE));
+            all.push(trial(name, &[start], steps));
+        }
+    }
+    all
+}
+
+/// The keys case of the two-column table.
+fn column_trials() -> Vec<Trial> {
+    let press = |name, column| {
+        let at = Place::Header(column);
+        let steps = vec![mouse(Mouse::Down, at, 400), mouse(Mouse::Up, at, 600)];
+        trial(name, &[4], steps)
+    };
+    let mut all = vec![press("first_header", 0), press("second_header", 1)];
+    for (name, code) in [
+        ("page_up", KEY_PAGE_UP),
+        ("page_down", KEY_PAGE_DOWN),
+        ("left", KEY_LEFT),
+        ("right", KEY_RIGHT),
+    ] {
+        all.push(trial(name, &[4], vec![key(name, code)]));
+    }
+    all
+}
+
+/// The pixels pressed along a tree's first row: each of the first ones, and
+/// some of the rest; and how many down it.
+const ALONG: u16 = 36;
+const ALONG_MORE: [u16; 4] = [48, 64, 96, 160];
+const BELOW: u16 = 28;
+
+/// Where a press on a tree's first row, a closed folder, counts, and when:
+/// another row is selected before, so that a moved selection shows.
+fn arrow_trials() -> Vec<Trial> {
+    use Place::{Along, Arrow, Below, Beside};
+    let press = |at, flags| {
+        [
+            mouse_with(Mouse::Down, at, flags, 300),
+            mouse_with(Mouse::Up, at, flags, 700),
+        ]
+    };
+    let mut all: Vec<Trial> = (0..ALONG)
+        .chain(ALONG_MORE)
+        .map(|n| trial(&format!("along_{n}"), &[2], press(Along(n), NO).to_vec()))
+        .collect();
+    all.extend(
+        (0..BELOW).map(|n| trial(&format!("below_{n}"), &[2], press(Below(n), NO).to_vec())),
+    );
+    let (plain, option) = (press(Arrow, NO), press(Arrow, OPT));
+    all.extend([
+        trial("arrow_twice", &[2], after(&plain, &plain)),
+        trial("arrow_of_the_selected_row", &[0], plain.to_vec()),
+        trial("arrow_option", &[2], after(&option, &option)),
+        trial(
+            "arrow_option_then_twice",
+            &[2],
+            after(&option, &after(&plain, &plain)),
+        ),
+        trial(
+            "arrow_twice_then_option",
+            &[2],
+            after(&after(&plain, &plain), &option),
+        ),
+        trial(
+            "arrow_let_go_beside",
+            &[2],
+            vec![
+                mouse(Mouse::Down, Arrow, 300),
+                mouse(Mouse::Drag, Beside, 300),
+                mouse(Mouse::Up, Beside, 700),
+            ],
+        ),
+        trial(
+            "arrow_left_and_reached_again",
+            &[2],
+            vec![
+                mouse(Mouse::Down, Arrow, 300),
+                mouse(Mouse::Drag, Beside, 300),
+                mouse(Mouse::Drag, Arrow, 300),
+                mouse(Mouse::Up, Arrow, 700),
+            ],
+        ),
+    ]);
+    all
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Rows {
     Table,
@@ -780,6 +963,15 @@ enum Build {
     Field,
     /// The text field, a second one holding the focus.
     FieldBeside,
+    Control(Kind),
+    /// A table of two columns with headers, whether a column can be selected.
+    Columns {
+        selectable: bool,
+    },
+    /// A tree whose first folder holds another.
+    Arrow {
+        source_list: bool,
+    },
 }
 
 /// Letters to type: the steps that open the menu, and whether there is one.
@@ -864,7 +1056,37 @@ fn parts(case: &str) -> Vec<Part> {
             }]
         }
         "keys-fields" => text_parts(),
+        "keys-controls" => [
+            ("push", Kind::Push),
+            ("check", Kind::Check),
+            ("radio", Kind::Radio),
+            ("switch", Kind::Switch),
+            ("segments", Kind::Segments),
+            ("slider", Kind::Slider),
+        ]
+        .map(|(name, kind)| plain_part(name, Build::Control(kind), control_trials(kind)))
+        .into(),
+        "keys-columns" => [("columns", true), ("rows_only", false)]
+            .map(|(name, selectable)| {
+                plain_part(name, Build::Columns { selectable }, column_trials())
+            })
+            .into(),
+        "keys-arrow" => [("plain", false), ("source_list", true)]
+            .map(|(name, source_list)| {
+                plain_part(name, Build::Arrow { source_list }, arrow_trials())
+            })
+            .into(),
         _ => Vec::new(),
+    }
+}
+
+/// A part in which no letters are typed.
+fn plain_part(name: &'static str, build: Build, trials: Vec<Trial>) -> Part {
+    Part {
+        name,
+        build,
+        trials,
+        letters: None,
     }
 }
 
@@ -938,16 +1160,10 @@ fn text_parts() -> Vec<Part> {
             mouse(Mouse::Up, Control, 600),
         ],
     ));
-    let part = |name, build, trials| Part {
-        name,
-        build,
-        trials,
-        letters: None,
-    };
     vec![
-        part("combo", Build::Combo, combo),
-        part("field", Build::Field, field),
-        part(
+        plain_part("combo", Build::Combo, combo),
+        plain_part("field", Build::Field, field),
+        plain_part(
             "field_beside",
             Build::FieldBeside,
             one_key_trials(&[], &[("tab_into_it", KEY_TAB, NO)]),
@@ -973,6 +1189,121 @@ struct Subject {
     text: Option<Retained<NSTextField>>,
     /// The text field that holds the focus where it is not the control.
     other: Option<Retained<NSTextField>>,
+    live: Option<Live>,
+    /// The tree whose arrow is pressed.
+    outline: Option<Retained<NSOutlineView>>,
+}
+
+/// A control whose own value is read.
+#[derive(Clone)]
+enum Live {
+    Button(Retained<NSButton>),
+    Switch(Retained<NSSwitch>),
+    Segments(Retained<NSSegmentedControl>),
+    Slider(Retained<NSSlider>),
+}
+
+impl Live {
+    fn of(pass: &Pass<'_>, kind: Kind) -> Result<Self, String> {
+        let mtm = pass.mtm;
+        let button = |kind, title| {
+            let b = NSButton::new(mtm);
+            b.setButtonType(kind);
+            b.setTitle(&ns(title));
+            b
+        };
+        Ok(match kind {
+            Kind::Push => {
+                let b = button(NSButtonType::MomentaryPushIn, "Button");
+                b.setBezelStyle(NSBezelStyle::Push);
+                Live::Button(b)
+            }
+            Kind::Check => Live::Button(button(NSButtonType::Switch, "Check")),
+            Kind::Radio => Live::Button(button(NSButtonType::Radio, "Radio")),
+            Kind::Switch => Live::Switch(NSSwitch::new(mtm)),
+            Kind::Segments => Live::Segments(segmented(pass)?),
+            Kind::Slider => {
+                let s = NSSlider::new(mtm);
+                s.setMinValue(0.0);
+                s.setMaxValue(SLIDER_MAX);
+                Live::Slider(s)
+            }
+        })
+    }
+
+    fn control(&self) -> &NSControl {
+        match self {
+            Live::Button(c) => c,
+            Live::Switch(c) => c,
+            Live::Segments(c) => c,
+            Live::Slider(c) => c,
+        }
+    }
+
+    /// Set the value a trial starts from: on or off, or the chosen segment,
+    /// by `start`'s one number; the slider's is its middle.
+    fn reset(&self, start: &[usize]) -> Result<(), String> {
+        if let Live::Slider(s) = self {
+            s.setDoubleValue(SLIDER_MAX / 2.0);
+            return Ok(());
+        }
+        let [value] = start else {
+            return Err("the trial names no one value to start from".to_owned());
+        };
+        let value = isize::try_from(*value).map_err(|e| e.to_string())?;
+        match self {
+            Live::Button(b) => b.setState(value),
+            Live::Switch(s) => s.setState(value),
+            Live::Segments(s) => s.setSelectedSegment(value),
+            Live::Slider(_) => {}
+        }
+        Ok(())
+    }
+
+    fn reads(&self, t: &mut Table) {
+        match self {
+            Live::Button(b) => {
+                out::put(t, "state", out::int_isize(b.state()));
+                out::put(t, "highlighted", out::boolean(b.isHighlighted()));
+            }
+            Live::Switch(s) => {
+                out::put(t, "state", out::int_isize(s.state()));
+                out::put(t, "highlighted", out::boolean(s.isHighlighted()));
+            }
+            Live::Segments(s) => {
+                out::put(t, "selected_segment", out::int_isize(s.selectedSegment()));
+                out::put(t, "highlighted", out::boolean(s.isHighlighted()));
+            }
+            Live::Slider(s) => out::put(t, "doubleValue", out::float(s.doubleValue())),
+        }
+    }
+}
+
+/// Where the first row of `outline` is pressed for `place` (the view's own
+/// coordinates), `None` for another place.
+fn arrow_point(outline: &NSOutlineView, place: Place) -> Option<NSPoint> {
+    let row = outline.rectOfRow(0);
+    let arrow = outline.frameOfOutlineCellAtRow(0);
+    let middle = NSPoint::new(
+        (arrow.origin.x + arrow.size.width / 2.0).floor(),
+        (row.origin.y + row.size.height / 2.0).floor(),
+    );
+    match place {
+        Place::Arrow => Some(middle),
+        Place::Along(n) => {
+            let n = f64::from(n);
+            let mirrored = outline.userInterfaceLayoutDirection()
+                == NSUserInterfaceLayoutDirection::RightToLeft;
+            let x = if mirrored {
+                row.origin.x + row.size.width - 1.0 - n
+            } else {
+                row.origin.x + n
+            };
+            Some(NSPoint::new(x, middle.y))
+        }
+        Place::Below(n) => Some(NSPoint::new(middle.x, row.origin.y + f64::from(n))),
+        _ => None,
+    }
 }
 
 fn view(of: &NSView) -> Retained<NSView> {
@@ -1023,17 +1354,57 @@ fn fill(mtm: MainThreadMarker, menu: &NSMenu) -> Retained<NSMenu> {
     submenu
 }
 
+/// A table of `ROWS` in two columns with headers in a scroll view at
+/// `LIST_FRAME`. Its source is kept for the rest of the process.
+fn columns_in(pass: &Pass<'_>, content: &NSView) -> Retained<NSTableView> {
+    let mtm = pass.mtm;
+    let width = (LIST_FRAME.size.width - 20.0) / 2.0;
+    let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), LIST_FRAME);
+    scroll.setHasVerticalScroller(true);
+    let table = NSTableView::new(mtm);
+    let ids = COLUMNS.map(ns);
+    for (id, title) in ids.iter().zip(COLUMNS) {
+        let column = NSTableColumn::initWithIdentifier(NSTableColumn::alloc(mtm), id);
+        column.setTitle(&ns(title));
+        column.setWidth(width);
+        table.addTableColumn(&column);
+    }
+    let cell = |text: &str| {
+        let label = NSTextField::labelWithString(&ns(text), mtm);
+        label.sizeToFit();
+        Retained::into_super(Retained::into_super(label))
+    };
+    let rows = ROWS
+        .iter()
+        .map(|name| vec![cell(name), cell("Second")])
+        .collect();
+    let source = ffi::TableSource::new(mtm, ids.into(), rows);
+    ffi::set_table_source(&table, Some(&source));
+    let _ = Retained::into_raw(source);
+    scroll.setDocumentView(Some(&table));
+    content.addSubview(&scroll);
+    table.reloadData();
+    scroll.tile();
+    table
+}
+
 /// An outline view of `ROWS` in a scroll view at `LIST_FRAME`, the first
-/// with two children, closed. Its source is kept for the rest of the
-/// process, which ends after its one case.
-fn tree_in(pass: &Pass<'_>, content: &NSView, source_list: bool) -> Retained<NSTableView> {
+/// with two children, closed; the first child of a `deep` one holds another.
+/// Its source is kept for the rest of the process, which ends after its one
+/// case.
+fn tree_in(
+    pass: &Pass<'_>,
+    content: &NSView,
+    style: Option<NSTableViewStyle>,
+    deep: bool,
+) -> Retained<NSOutlineView> {
     let mtm = pass.mtm;
     let width = LIST_FRAME.size.width - 20.0;
     let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), LIST_FRAME);
     scroll.setHasVerticalScroller(true);
     let outline = NSOutlineView::new(mtm);
-    if source_list {
-        outline.setStyle(NSTableViewStyle::SourceList);
+    if let Some(style) = style {
+        outline.setStyle(style);
     }
     let column = NSTableColumn::initWithIdentifier(NSTableColumn::alloc(mtm), &ns("outline"));
     column.setWidth(width);
@@ -1065,7 +1436,15 @@ fn tree_in(pass: &Pass<'_>, content: &NSView, source_list: bool) -> Retained<NST
             node(title, children)
         })
         .collect();
-    nodes.extend([node("yankee", Vec::new()), node("zulu", Vec::new())]);
+    let nested = if deep {
+        vec![ROWS.len().saturating_add(2)]
+    } else {
+        Vec::new()
+    };
+    nodes.extend([node("yankee", nested), node("zulu", Vec::new())]);
+    if deep {
+        nodes.push(node("nested", Vec::new()));
+    }
     let source = ffi::OutlineSource::new(mtm, nodes, (0..ROWS.len()).collect());
     ffi::set_outline_source(&outline, Some(&source));
     let _ = Retained::into_raw(source);
@@ -1073,8 +1452,7 @@ fn tree_in(pass: &Pass<'_>, content: &NSView, source_list: bool) -> Retained<NST
     content.addSubview(&scroll);
     outline.reloadData();
     scroll.tile();
-    let table: &NSTableView = &outline;
-    table.retain()
+    outline
 }
 
 fn text_field(pass: &Pass<'_>, content: &NSView, frame: NSRect) -> Retained<NSTextField> {
@@ -1124,6 +1502,8 @@ impl Subject {
             combo: None,
             text: None,
             other: None,
+            live: None,
+            outline: None,
         };
         let content = &subject.content;
         match build {
@@ -1137,7 +1517,8 @@ impl Subject {
                     let _ = Retained::into_raw(source);
                     list
                 } else {
-                    tree_in(pass, content, rows == Rows::SourceList)
+                    let style = (rows == Rows::SourceList).then_some(NSTableViewStyle::SourceList);
+                    Retained::into_super(tree_in(pass, content, style, false))
                 };
                 list.setAllowsMultipleSelection(several);
                 if menu {
@@ -1200,15 +1581,52 @@ impl Subject {
                 subject.text = Some(field);
                 subject.other = (build == Build::FieldBeside).then_some(other);
             }
+            Build::Control(kind) => {
+                let live = Live::of(pass, kind)?;
+                let control = live.control();
+                control_common(control, NSControlSize::Regular);
+                control.sizeToFit();
+                let mut frame = control.frame();
+                frame.origin = BUTTON_FRAME.origin;
+                if kind == Kind::Slider {
+                    frame.size.width = BUTTON_FRAME.size.width;
+                }
+                control.setFrame(frame);
+                content.addSubview(control);
+                subject.control = view(control);
+                subject.live = Some(live);
+            }
+            Build::Columns { selectable } => {
+                let list = columns_in(pass, content);
+                list.setAllowsColumnSelection(selectable);
+                subject.control = view(&list);
+                subject.list = Some(list);
+                subject.beside = LIST_BESIDE;
+            }
+            Build::Arrow { source_list } => {
+                let style = if source_list {
+                    NSTableViewStyle::SourceList
+                } else {
+                    NSTableViewStyle::Plain
+                };
+                let outline = tree_in(pass, content, Some(style), true);
+                let list: &NSTableView = &outline;
+                subject.control = view(list);
+                subject.list = Some(list.retain());
+                subject.outline = Some(outline);
+                subject.beside = LIST_BESIDE;
+            }
         }
         Ok(subject)
     }
 
     /// Whether `trial` needs a window no other trial has touched: a list
-    /// with nothing selected may keep a row of its past, and a combo box's
-    /// list closes with its window.
+    /// with nothing selected may keep a row of its past, a tree pressed on its
+    /// arrow an opened folder, and a combo box's list closes with its window.
     fn spent_for(&self, trial: &Trial) -> bool {
-        self.combo.is_some() || (self.list.is_some() && trial.start.is_empty())
+        self.combo.is_some()
+            || self.outline.is_some()
+            || (self.list.is_some() && trial.start.is_empty())
     }
 
     /// The state a trial starts from: `start` selected and in view, the
@@ -1246,6 +1664,9 @@ impl Subject {
                 return Err(format!("the pop-up button's item is {chosen:?}"));
             }
         }
+        if let Some(live) = &self.live {
+            live.reset(start)?;
+        }
         if let Some(combo) = &self.combo {
             combo.selectItemAtIndex(COMBO_CHOSEN);
         } else if let Some(field) = &self.text {
@@ -1271,6 +1692,62 @@ impl Subject {
             editor.setSelectedRange(NSRange::new(CARET_AT, 0));
         }
         Ok(())
+    }
+
+    /// The Quartz point of the part `place` of the control, `None` where the
+    /// control has no such part or `place` is none.
+    fn part(&self, pass: &Pass<'_>, place: Place) -> Option<NSPoint> {
+        match place {
+            Place::Header(column) => {
+                let header = self.list.as_ref()?.headerView()?;
+                let r = header.headerRectOfColumn(isize::try_from(column).ok()?);
+                let middle = NSPoint::new(
+                    r.origin.x + r.size.width / 2.0,
+                    r.origin.y + r.size.height / 2.0,
+                );
+                Some(quartz_in(pass, &header, middle))
+            }
+            Place::Groove => {
+                let b = self.control.bounds();
+                let at = NSPoint::new(
+                    b.origin.x + b.size.width * GROOVE_AT,
+                    b.origin.y + b.size.height / 2.0,
+                );
+                Some(quartz_in(pass, &self.control, at))
+            }
+            Place::Arrow | Place::Along(_) | Place::Below(_) => {
+                let outline = self.outline.as_ref()?;
+                let at = arrow_point(outline, place)?;
+                Some(quartz_in(pass, outline, at))
+            }
+            Place::Row(_) | Place::Item(_) | Place::Control | Place::Beside => None,
+        }
+    }
+
+    /// What the first row's pressed pixels are counted in, for a tree whose
+    /// arrow is pressed.
+    fn arrow_reads(&self, read: &mut Table) {
+        let Some(outline) = &self.outline else {
+            return;
+        };
+        for (key, value) in [
+            ("indentationPerLevel", outline.indentationPerLevel()),
+            ("rowHeight", outline.rowHeight()),
+        ] {
+            out::put(read, key, out::float(value));
+        }
+        for (key, value) in [
+            ("row_0_xywh", outline.rectOfRow(0)),
+            ("outline_cell_0_xywh", outline.frameOfOutlineCellAtRow(0)),
+            ("cell_0_xywh", outline.frameOfCellAtColumn_row(0, 0)),
+        ] {
+            out::put(read, key, rect(value));
+        }
+        out::put(
+            read,
+            "layout_direction",
+            direction_text(outline.userInterfaceLayoutDirection()),
+        );
     }
 
     /// Whether what `focus` gave the focus still has it.
@@ -1308,6 +1785,13 @@ impl Subject {
             );
             out::put(&mut t, "rows", out::int_isize(list.numberOfRows()));
             out::put(&mut t, "clip_y", out::float(clip_y(&scroll)));
+            if list.numberOfColumns() > 1 {
+                let columns = list.numberOfSelectedColumns();
+                out::put(&mut t, "selected_columns", out::int_isize(columns));
+            }
+        }
+        if let Some(live) = &self.live {
+            live.reads(&mut t);
         }
         if let Some(menu) = &self.menu {
             out::put(&mut t, "item", highlighted(menu));
@@ -1481,6 +1965,16 @@ fn post_wheel(lines: i32) -> bool {
     let Some(event) = event else {
         return false;
     };
+    CGEvent::post(CGEventTapLocation::HIDEventTap, Some(&event));
+    true
+}
+
+/// Post a key's press or its release alone: whether it was made.
+fn post_half(code: u16, down: bool) -> bool {
+    let Some(event) = CGEvent::new_keyboard_event(None, code, down) else {
+        return false;
+    };
+    CGEvent::set_flags(Some(&event), NO);
     CGEvent::post(CGEventTapLocation::HIDEventTap, Some(&event));
     true
 }
@@ -1659,6 +2153,10 @@ struct Script {
     control: NSPoint,
     beside: NSPoint,
     rows: Vec<Option<NSPoint>>,
+    /// The points of a control's parts that the steps press.
+    places: Vec<(Place, NSPoint)>,
+    /// A key that is held down.
+    held: Option<u16>,
     pixel_at: Option<NSPoint>,
     /// The menu's window while it was the only one.
     menu_at: Option<[f64; 4]>,
@@ -1721,6 +2219,13 @@ impl Script {
                 quartz_in(pass, list, p)
             });
         }
+        let places = steps
+            .iter()
+            .filter_map(|step| match step.act {
+                Act::Mouse(_, place, _) => subject.part(pass, place).map(|at| (place, at)),
+                _ => None,
+            })
+            .collect();
         Ok(Script {
             mtm: pass.mtm,
             app: pass.app.retain(),
@@ -1731,6 +2236,8 @@ impl Script {
             control: middle(&subject.control),
             beside: quartz_in(pass, &subject.content, subject.beside),
             rows,
+            places,
+            held: None,
             pixel_at,
             menu_at: None,
             steps: steps.to_vec(),
@@ -1867,6 +2374,13 @@ impl Script {
                 self.refused(open, None)?;
                 shots::post_key(code, flags)
             }
+            Act::Half(_, code, down) => {
+                if down {
+                    self.refused(open, None)?;
+                }
+                self.held = down.then_some(code);
+                post_half(code, down)
+            }
             Act::Wheel(lines) => {
                 self.refused(open, Some((Place::Control, self.control)))?;
                 post_wheel(lines)
@@ -1997,6 +2511,11 @@ impl Script {
             }
             Place::Control => Ok(self.control),
             Place::Beside => Ok(self.beside),
+            part => self
+                .places
+                .iter()
+                .find_map(|(place, at)| (*place == part).then_some(*at))
+                .ok_or_else(|| format!("the control has no {part:?}")),
         }
     }
 
@@ -2038,8 +2557,11 @@ impl Script {
     }
 
     /// End the run: a press still running is waited for, which lets go of
-    /// its button, and an open menu cancelled.
+    /// its button, a key held is let go, and an open menu cancelled.
     fn stop(&mut self, error: Option<String>) {
+        if let Some(code) = self.held.take() {
+            let _ = post_half(code, false);
+        }
         if let Some(hand) = self.running.take().and_then(|running| running.hand) {
             let _ = hand.join();
         }
@@ -2178,7 +2700,7 @@ fn start(
     if trial
         .steps
         .iter()
-        .any(|step| matches!(step.act, Act::Key(..)))
+        .any(|step| matches!(step.act, Act::Key(..) | Act::Half(..)))
     {
         subject.focus()?;
     } else if !window.makeFirstResponder(None) {
@@ -2322,6 +2844,7 @@ pub(in crate::macos::buttons) fn keys_table(pass: &Pass<'_>, case: &str) -> Tabl
                 let direction = direction_text(menu.userInterfaceLayoutDirection());
                 out::put(&mut read, "menu_layout_direction", direction);
             }
+            subject.arrow_reads(&mut read);
             let parked = pass.park(&subject.window, Parking::Events);
             out::put_table(&mut read, "cursor_parked", parked);
             let file = format!("{}.png", part.name);
@@ -2393,7 +2916,7 @@ fn letters_table(mut type_after: impl FnMut(usize, u64) -> Option<Done>) -> Tabl
 
 fn method_text() -> String {
     format!(
-        "per part (parts: a picture <part>.png of its window) a titled window (content {} x {} pt) with one control: keys-list an NSTableView of {} rows at {}, keys-tree an NSOutlineView of the same rows there, the first with two children and closed, keys-source-list the same in NSTableViewStyleSourceList, each with allowsMultipleSelection NO (single), YES (several) and NO with a context menu (with_menu); keys-menu a view at {} whose context menu a right press opens (by_pointer) and a pull-down button at {} whose menu Space opens (by_key); keys-popup an NSPopUpButton there, {CHOSEN:?} chosen; keys-fields an NSComboBox (Item 1 to Item {COMBO_ITEMS}, index {COMBO_CHOSEN} chosen, its text selected) and a text field (caret at {CARET_AT}) at {}, a second text field at {}, which has the focus in field_beside. In a right-to-left process (application_layout_direction) the menus' controls are mirrored in the window. The menus' items are {MENU_ITEMS:?}, {DISABLED:?} disabled, {WITH_SUBMENU:?} with the submenu {SUBMENU_ITEMS:?}; no item has an action. Per trial (trials.<part>_<name>): the rows named selected through the API and scrolled to (a trial with none selected, a combo box's and one after a failed run has a new window), the control made first responder where the trial types a key and no view where it does not, {} ms (6 s before typed letters) since the last trial, the cursor parked {} before a menu's; then its events, posted at the HID event tap by a timer in the run loop's common modes, a press from its mouse-down to its mouse-up by a second thread. Every ms counts from one moment just before the first event. events: each event, when it was posted, whether the application took it out of its queue by the end of its time (seen_by_the_application; a list of all it took by the trial's end stands beside events), the pixel under a pointer pressed or dragged onto an item before the event and after its time, and after: the state at the step's or the press's end. changes: each read, every {} ms where AppKit lets the timer run, that differs from the one before, with the entries that changed and the time since the read before, by which it can be late. menu_windows_listed: the process's windows but those before the trial, as number@alpha, listed by a third thread until they are gone. The state: row (the one selected row's name; \"not one\" for none or several, and a tree's names hold only while it is closed), selected_rows, rows (numberOfRows), clip_y (the clip view's origin), item and submenu_item (highlightedItem), chosen (the pop-up button's selectedItem), chosen_index, text and selection (the combo box's or the field's, its editor's where it has one), menu_windows (those at an alpha above 0), {FULL}, first_responder, and, where a row is pressed, {PIXEL}: the screen's pixel {ROW_PIXEL_INSET} pt in from that row's right end, which shows when it is drawn selected. An item's point is the middle of its share of the menu window's height. No event is posted where the application is not active, the window not key or (for a key) the control not focused with no menu open, or another window lies at the point; the points of a menu not open yet are not checked. A run fails where an event with no menu open is not seen by the application, and where the last events to an open menu changed nothing and Escape after them (\"escape as the proof\") changes nothing either; a needed state not reached fails it too. A trial with a step that changed nothing is run until two runs end every step in the same state; at most {TRIES} runs in all (failed_runs). parts.<part>.letters: \"b\" then \"e\", the pauses {PAUSES_MS:?} ms, then up to {TYPE_BISECTIONS} halfway between the longest that held the word (\"be\" chose beta) and the shortest that began a new one (echo), by the measured time between the two posts; \"no selection by letters\" where both arrived and moved nothing",
+        "per part (parts: a picture <part>.png of its window) a titled window (content {} x {} pt) with one control: keys-list an NSTableView of {} rows at {}, keys-tree an NSOutlineView of the same rows there, the first with two children and closed, keys-source-list the same in NSTableViewStyleSourceList, each with allowsMultipleSelection NO (single), YES (several) and NO with a context menu (with_menu); keys-menu a view at {} whose context menu a right press opens (by_pointer) and a pull-down button at {} whose menu Space opens (by_key); keys-popup an NSPopUpButton there, {CHOSEN:?} chosen; keys-fields an NSComboBox (Item 1 to Item {COMBO_ITEMS}, index {COMBO_CHOSEN} chosen, its text selected) and a text field (caret at {CARET_AT}) at {}, a second text field at {}, which has the focus in field_beside; keys-controls, at the pull-down button's origin and sized to fit, a push button, a check box, a radio button (with no action, so in no group), a switch, a segmented control (_off and _on, _first_chosen and _second_chosen: its value before the trial) and a slider (as wide as that button, 0 to {SLIDER_MAX}, set to its middle), Space and Return pressed (\"space down\") and let go ({HALF_MS} ms later, \"space up\") as two events, and the slider's groove pressed {GROOVE_AT} of its width along; keys-columns an NSTableView of the rows in two columns with the headers {COLUMNS:?} there, allowsColumnSelection YES (columns) and NO (rows_only), Header(n) the middle of a column's header; keys-arrow an NSOutlineView of the rows in NSTableViewStylePlain (plain) and SourceList (source_list), the first a closed folder holding a folder of one row and a row (rows: 24 closed, 26 open, 27 with the inner one open too), a new window for each trial: pressed at the pixel n points from the first row's leading end half-way down it (Along(n)), n points below its top at the arrow's middle (Below(n)) and at the middle of frameOfOutlineCellAtRow: (Arrow); parts.<part> has the row's, the arrow's and the cell's rects in the view's coordinates. In a right-to-left process (application_layout_direction) the menus' controls are mirrored in the window. The menus' items are {MENU_ITEMS:?}, {DISABLED:?} disabled, {WITH_SUBMENU:?} with the submenu {SUBMENU_ITEMS:?}; no item has an action. Per trial (trials.<part>_<name>): the rows named selected through the API and scrolled to (a trial with none selected, a combo box's and one after a failed run has a new window), the control made first responder where the trial types a key and no view where it does not, {} ms (6 s before typed letters) since the last trial, the cursor parked {} before a menu's; then its events, posted at the HID event tap by a timer in the run loop's common modes, a press from its mouse-down to its mouse-up by a second thread. Every ms counts from one moment just before the first event. events: each event, when it was posted, whether the application took it out of its queue by the end of its time (seen_by_the_application; a list of all it took by the trial's end stands beside events), the pixel under a pointer pressed or dragged onto an item before the event and after its time, and after: the state at the step's or the press's end. changes: each read, every {} ms where AppKit lets the timer run, that differs from the one before, with the entries that changed and the time since the read before, by which it can be late. menu_windows_listed: the process's windows but those before the trial, as number@alpha, listed by a third thread until they are gone. The state: row (the one selected row's name; \"not one\" for none or several, and a tree's names hold only while it is closed), selected_rows, rows (numberOfRows), clip_y (the clip view's origin), item and submenu_item (highlightedItem), chosen (the pop-up button's selectedItem), chosen_index, text and selection (the combo box's or the field's, its editor's where it has one), selected_columns (numberOfSelectedColumns of a table of two), state, highlighted, selected_segment and doubleValue (the controls' own), menu_windows (those at an alpha above 0), {FULL}, first_responder, and, where a row is pressed, {PIXEL}: the screen's pixel {ROW_PIXEL_INSET} pt in from that row's right end, which shows when it is drawn selected. An item's point is the middle of its share of the menu window's height. No event is posted where the application is not active, the window not key or (for a key) the control not focused with no menu open, or another window lies at the point; the points of a menu not open yet are not checked. A run fails where an event with no menu open is not seen by the application, and where the last events to an open menu changed nothing and Escape after them (\"escape as the proof\") changes nothing either; a needed state not reached fails it too. A trial with a step that changed nothing is run until two runs end every step in the same state; at most {TRIES} runs in all (failed_runs). parts.<part>.letters: \"b\" then \"e\", the pauses {PAUSES_MS:?} ms, then up to {TYPE_BISECTIONS} halfway between the longest that held the word (\"be\" chose beta) and the shortest that began a new one (echo), by the measured time between the two posts; \"no selection by letters\" where both arrived and moved nothing",
         CONTENT.width,
         CONTENT.height,
         ROWS.len(),
@@ -2423,7 +2946,7 @@ mod tests {
     /// Without it a case of the command line could run no trial at all.
     #[test]
     fn every_keys_case_has_trials() {
-        assert_eq!(cases().len(), 6);
+        assert_eq!(cases().len(), 9);
         for case in cases() {
             assert!(!parts(case).is_empty(), "{case}");
             assert!(parts(case).iter().all(|p| !p.trials.is_empty()), "{case}");
@@ -2463,12 +2986,31 @@ mod tests {
                         .iter()
                         .filter_map(|s| match s.act {
                             Act::Mouse(mouse, _, _) => Some(mouse),
-                            Act::Key(..) | Act::Wheel(_) => None,
+                            Act::Key(..) | Act::Half(..) | Act::Wheel(_) => None,
                         })
                         .next_back()
                         .and_then(Mouse::release);
                     assert_eq!(held, None, "{at}");
                 }
+            }
+        }
+    }
+
+    /// A key left down would repeat into the next trial.
+    #[test]
+    fn a_key_pressed_alone_is_let_go_by_the_next_step() {
+        for part in parts("keys-controls") {
+            for trial in &part.trials {
+                let mut down = None;
+                for step in &trial.steps {
+                    if let Act::Half(_, code, pressed) = step.act {
+                        assert_eq!(down, (!pressed).then_some(code), "{}", trial.name);
+                        down = pressed.then_some(code);
+                    } else {
+                        assert_eq!(down, None, "{}", trial.name);
+                    }
+                }
+                assert_eq!(down, None, "{}", trial.name);
             }
         }
     }

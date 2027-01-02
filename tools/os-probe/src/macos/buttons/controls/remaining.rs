@@ -177,7 +177,9 @@ pub(super) fn toggle(
 }
 
 /// A segmented control of `SEGMENTS`, the first selected.
-pub(super) fn segmented(pass: &Pass<'_>) -> Result<Retained<NSSegmentedControl>, String> {
+pub(in crate::macos::buttons) fn segmented(
+    pass: &Pass<'_>,
+) -> Result<Retained<NSSegmentedControl>, String> {
     let s = NSSegmentedControl::new(pass.mtm);
     s.setSegmentCount(isize::try_from(SEGMENTS.len()).map_err(|e| e.to_string())?);
     for (i, label) in (0_isize..).zip(SEGMENTS) {
