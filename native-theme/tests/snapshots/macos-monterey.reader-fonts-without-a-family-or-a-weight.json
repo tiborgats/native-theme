@@ -3757,6 +3757,11 @@
             "outer": 10.7,
             "inner": 0.0
           }
+        },
+        "transition": {
+          "duration_ms": 0,
+          "delay_ms": 0,
+          "timing": "linear"
         }
       },
       "rules": [

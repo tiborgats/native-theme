@@ -3295,8 +3295,9 @@ const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
     toolbar_button_rest: Some(srgb8(0xf9f9_f9ff)),
     toolbar_button_hover: srgb8(0xefef_efff),
     toolbar_button_pressed: srgb8(0xe5e5_e5ff),
-    // `toolbar.button(PRESSED).transition`: 200, the middle of the 160 to 240 read; its curve was
-    // not read and is the one that fits in dark (measured/macos-rows.md MAC-67.5)
+    // `toolbar.button(PRESSED).transition`: 200, the middle of the 160 to 240 read, from the press
+    // on, a delay of 0; its curve was not read and is the one that fits in dark
+    // (measured/macos-rows.md MAC-67.5)
     toolbar_button_held: Some(Transition {
         duration_ms: 200,
         delay_ms: 0,
@@ -3436,7 +3437,8 @@ const GOLDEN_GATE_DARK: SchemeColors = SchemeColors {
     // (MAC-57.18)
     toolbar_button_pressed: srgb8(0x6565_65ff),
     toolbar_button_pressed_still: Some(srgb8(0x5454_54ff)),
-    // 307 on the default function fits both presses (measured, measured/macos-rows.md MAC-67.5)
+    // 307 on the default function with a delay of 0 fits both presses (measured,
+    // measured/macos-rows.md MAC-67.5)
     toolbar_button_held: Some(Transition {
         duration_ms: 307,
         delay_ms: 0,
@@ -3582,6 +3584,9 @@ struct Motions {
     toolbar_button_hovered: Option<Transition>,
     /// The slider's filled part as its knob is held and let go.
     slider_fills: Transition,
+    /// The slider's knob as it is held and let go; `None` where it turns into
+    /// a lens, which has no part in the model.
+    slider_knob: Option<Transition>,
     /// A window's button as it is held and let go.
     caption_button: Transition,
     /// The progress bar's fill on its way to a new value.
@@ -4601,15 +4606,17 @@ const MONTEREY: Generation = Generation {
     drag_rule: Some(DragRule::PerAxis),
     motions: Motions {
         // `timings.scrollbar_auto_hide_ms`, `scrollbar.hide_transition`: 490, read from 483 to 494
-        // after the last event, and 250 (measured, measured/macos-rows.md MAC-65.34)
+        // after the last event, and from then 250 with a delay of 0 (measured,
+        // measured/macos-rows.md MAC-65.34)
         scrollbar_auto_hide_ms: 490,
         scrollbar_hides: Transition {
             duration_ms: 250,
             delay_ms: 0,
             timing: EASE_IN_EASE_OUT,
         },
-        // `scrollbar.thumb.transition` of the legacy style: linear, read from 100 to 130 as the
-        // pointer comes and leaves (measured, measured/macos-rows.md MAC-65.35)
+        // `scrollbar.thumb.transition` of the legacy style: 115, linear, the middle of the 100 to
+        // 130 read as the pointer comes and leaves, with a delay of 0 (measured,
+        // measured/macos-rows.md MAC-65.35)
         scrollbar_legacy_thumb: Transition {
             duration_ms: 115,
             delay_ms: 0,
@@ -4641,6 +4648,7 @@ const MONTEREY: Generation = Generation {
         }),
         // (measured, measured/macos-rows.md MAC-65.26, MAC-65.36)
         slider_fills: AT_ONCE,
+        slider_knob: Some(AT_ONCE),
         caption_button: AT_ONCE,
     },
 };
@@ -5338,8 +5346,9 @@ const TAHOE: Generation = Generation {
         scrollbar_legacy_thumb: AT_ONCE,
         toolbar_button_hovered: None,
         // `slider.active_track.transition`, `window.caption_button.transition`: at once (measured,
-        // measured/macos-rows.md MAC-64.3, MAC-64.13)
+        // measured/macos-rows.md MAC-64.3, MAC-64.13); the knob is a lens (MAC-64.1)
         slider_fills: AT_ONCE,
+        slider_knob: None,
         caption_button: AT_ONCE,
         // `progress_bar.fill.transition` (measured, measured/macos-rows.md MAC-64.2)
         progress_advances: Transition {
@@ -5376,7 +5385,9 @@ const GOLDEN_GATE: Generation = Generation {
     // `tab.tab.focus`: round the chosen tab's raised shape and centred on its edge, 2 out and 2 in
     // (measured, measured/macos-rows.md MAC-65.48)
     tab_ring_offset: -2.0,
-    // how a drag is counted was not read on macOS 27 (MAC-66.5)
+    // `timings.drag_threshold_px`: 4, where a drag starts on macOS 15 and 26 along one axis
+    // (macos.md E16); on 27 neither that nor how a move along both counts was read
+    // (measured/macos-rows.md MAC-66.5)
     drag_threshold_px: 4.0,
     drag_rule: None,
     // `window.caption_icon.size`: a cross of 8 x 8, a bar of 9 x 3 and two triangles in a box of
@@ -5403,6 +5414,8 @@ const GOLDEN_GATE: Generation = Generation {
             delay_ms: 0,
             timing: Timing::Linear,
         },
+        // (measured, measured/macos-rows.md MAC-67.1)
+        slider_knob: None,
         // `window.caption_button.transition`: 130, the middle of the 100 to 160 read as it is held,
         // of which a part is there at once; it goes within 100 to 350. Its curve was not read, the
         // line is chosen (measured/macos-rows.md MAC-67.15)
@@ -9126,6 +9139,11 @@ fn slider(
             // `slider.thumb.focus` (measured, measured/macos-rows.md F2F-3.1, F2F-3.2)
             part_ring(g, roles, motion),
         ])
+        .base(
+            g.motions
+                .slider_knob
+                .map(|held| PartProp::Transition(Some(transition(held, motion)))),
+        )
         .base(exact(g.slider_thumb));
     // `slider.thumb.shadows` (measured, measured/macos-rows.md MAC-60.42, MAC-60.43), held too: the
     // press changes the knob and the filled part beside it, not the shadow (measured, MAC-60.53,
@@ -10139,10 +10157,9 @@ fn popover(
     let [comes, goes] = transitions;
     let mut panel = PartStyle::default();
     // `popover.background_color`: platform-facts.md (§2.16)
-    let background = roles.popover.background.unwrap_or(c.popover_background);
-    let end = c
-        .popover_background_end
-        .filter(|_| roles.popover.background.is_none());
+    let palette = roles.popover.background;
+    let background = palette.unwrap_or(c.popover_background);
+    let end = c.popover_background_end.filter(|_| palette.is_none());
     for prop in [
         PartProp::Fill(accents::top_to_bottom([
             background,

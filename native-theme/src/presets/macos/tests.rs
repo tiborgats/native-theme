@@ -966,8 +966,9 @@ fn the_looks_of_the_controls_change_in_the_times_read() {
         };
         let held = held.map(|transition| transition.duration_ms);
         assert_eq!(held, Some(want), "{preset:?}");
-        // The knob's own change, a lens, has no field (limits.md).
-        assert_eq!(theme.slider.thumb(none).transition, None, "{preset:?}");
+        // From macOS 26 on the held knob is a lens, which has no field (limits.md).
+        let want = (preset == Preset::MacosMonterey).then_some(AT_ONCE);
+        assert_eq!(theme.slider.thumb(none).transition, want, "{preset:?}");
         let timings = &theme.timings;
         let advances = theme.progress_bar.fill(none).transition;
         let (drag, rule) = match preset {
