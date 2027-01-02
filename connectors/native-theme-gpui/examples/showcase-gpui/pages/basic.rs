@@ -16,7 +16,7 @@ use gpui::{
     AnyElement, AvailableSpace, Axis, Context, IntoElement, ParentElement, Pixels, Styled, Window,
     div, prelude::*, px, size,
 };
-use gpui_component::{ActiveTheme as _, h_flex, v_flex};
+use gpui_component::{ActiveTheme as _, v_flex};
 
 use native_theme::icons::IconRole;
 
@@ -26,7 +26,7 @@ use crate::demo::{
     SpinnerKind, TypeRole,
 };
 use crate::elements;
-use crate::support::{metric, value, with_gap, with_padding};
+use crate::support::{NativeStyled as _, h_row, metric, value, with_gap, with_padding};
 
 /// The width, in logical pixels, of the Basic page's text fields, drop-down,
 /// number input, slider and progress bar, and of a switch whose label and
@@ -258,7 +258,8 @@ fn segmented_in_last_column(columns: usize) -> bool {
 /// (`native_theme_gpui::scrollbar_groove_width`). A width or a metric the theme leaves
 /// unstated takes no room: gpui-component's tabs and drop-down have no
 /// minimum width of their own, and the page sets no gap, margin or gutter
-/// the theme does not state (`support::with_gap`, `metric`). The
+/// the theme does not state (`support::with_gap`, `metric`), but between its
+/// columns and groups (`support::section_gap_of`). The
 /// column also holds `segmented`, the
 /// Segmented control's own width (`demo::segmented_width`, as gpui measures
 /// its labels), whose segments stay on one row: the control may reach into
@@ -281,7 +282,7 @@ pub(crate) fn basic_column_count(
             build(r).ok().flatten().map(f32::from).unwrap_or_default()
         };
     let margin = metric(native_theme_gpui::geometry::window_margin);
-    let gap = metric(native_theme_gpui::geometry::section_gap);
+    let gap = f32::from(crate::support::section_gap_of(r));
     let groove = native_theme_gpui::scrollbar_groove_width(r).unwrap_or_default();
     let overlay_mode = r.scrollbar.overlay_mode;
     let gutter = if overlay_mode { 0.0 } else { groove };
@@ -364,9 +365,9 @@ impl Showcase {
         let ui = &self.info_ui;
         let widget_gap = metric(cx, native_theme_gpui::geometry::widget_gap);
         // The space between the columns, between the groups, and round the
-        // page: the theme's section gap and window margin, as the iced and
-        // egui Basic pages lay them out.
-        let section_gap = metric(cx, native_theme_gpui::geometry::section_gap);
+        // page: the theme's section gap, else the showcases' own, and window
+        // margin, as the iced and egui Basic pages lay them out.
+        let section_gap = crate::support::section_gap(cx);
         let window_margin = metric(cx, native_theme_gpui::geometry::window_margin);
         let width = px(BASIC_WIDTH);
         let tool_gap = value(cx, |r| r.toolbar.item_gap).flatten().map(px);
@@ -395,14 +396,14 @@ impl Showcase {
         // A heading over its rows, `widget_gap` apart.
         let group = |(id, text): BasicGroup, rows: Vec<AnyElement>| {
             with_gap(v_flex(), widget_gap)
-                .items_start()
+                .items_start_dir(cx)
                 .child(demo::heading(ui, cx, id, text))
                 .children(rows)
         };
         // Controls side by side, `widget_gap` apart, wrapping onto the next
         // line where their column is too narrow for them, as the iced
         // (`Row::wrap`) and egui (`horizontal_wrapped`) pages wrap them.
-        let row = || with_gap(h_flex(), widget_gap).flex_wrap().items_center();
+        let row = || with_gap(h_row(cx), widget_gap).flex_wrap().items_center();
         let button = |(id, label, kind, state): BasicButton| {
             demo::button(
                 ui,
@@ -755,6 +756,7 @@ impl Showcase {
                     "basic-link",
                     "Link",
                     "https://github.com/tiborgats/native-theme",
+                    false,
                 )
                 .into_any_element()])
                 .chain(TYPE_LINES_BELOW_LINK.map(type_line))
@@ -766,7 +768,7 @@ impl Showcase {
                 vec![
                     // As the toolbar's buttons are spaced: `toolbar.item_gap`,
                     // `layout.widget_gap` where the theme states none.
-                    with_gap(h_flex(), tool_gap.or(widget_gap))
+                    with_gap(h_row(cx), tool_gap.or(widget_gap))
                         .flex_wrap()
                         .items_center()
                         .children(ICON_BUTTONS.map(|(id, role, name, listed)| {
@@ -958,7 +960,7 @@ impl Showcase {
                     .relative()
                     .flex_1()
                     .min_w_0()
-                    .items_start()
+                    .items_start_dir(cx)
                     .child(elements::record(ui, listed))
                     .children(
                         members
@@ -969,7 +971,7 @@ impl Showcase {
             .collect::<Vec<_>>();
         // The page is the columns' row, inside the window margin.
         with_padding(div(), window_margin).flex_1().child(
-            with_gap(h_flex(), section_gap)
+            with_gap(h_row(cx), section_gap)
                 .relative()
                 .w_full()
                 .items_start()

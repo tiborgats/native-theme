@@ -11,6 +11,11 @@ use super::overlay::{fill_on, fills, later, press, settle, shown};
 use super::*;
 use crate::widgets::{DateField, DateFieldEvent, DateFieldState, DateLocale};
 
+mod actions;
+mod days;
+mod low;
+mod refused;
+
 /// A Wednesday long past, so no day near it is ever today. 1 December 2020 is a Tuesday, so the grid goes from 30
 /// November to 10 January; 13 and 20 December are Sundays.
 const CHOSEN: Date = date(2020, 12, 16);
@@ -145,6 +150,24 @@ fn arrows_of_no_stated_room_are_gpui_components(base: &mut TestAppContext) {
     }
 }
 
+/// macOS' width of a toolbar's button of an image alone (MAC-60.59) is not
+/// the calendar's arrows': they are as wide as where the theme states none.
+#[gpui::test]
+fn the_arrows_are_not_as_wide_as_macos_tool_button(base: &mut TestAppContext) {
+    for preset in [Preset::MacosGoldenGate, Preset::MacosMonterey] {
+        let stated = preset_resolved(preset, &ThemeContext::light());
+        assert!(stated.toolbar.image_button_width.is_some(), "{preset:?}");
+        let mut unstated = stated.clone();
+        unstated.toolbar.image_button_width = None;
+        let [with, without] = [&stated, &unstated].map(|r| {
+            let mut app = base.clone();
+            let (cx, _) = opened(&mut app, Some(r), DateLocale::default());
+            ["native-month-back", "native-month-on"].map(|name| bounds(cx, name).size)
+        });
+        assert_eq!(with, without, "{preset:?}");
+    }
+}
+
 /// The highlight `list.highlight` states at `state`.
 fn highlight(r: &ResolvedTheme, state: WidgetState) -> Option<gpui::Hsla> {
     crate::fill_color(&r.list.highlight(ListQuery::new(state)))
@@ -187,12 +210,12 @@ fn the_calendar_is_in_the_menus_panel_and_fades_out(cx: &mut TestAppContext) {
 
 /// The calendar opens in `calendar.popup`'s panel, not `menu.panel`'s:
 /// with `calendar.popup` filled in the selection's colour, the panel takes
-/// it. Where `calendar.popup` states nothing the panel is gpui-component's
-/// popover, `popover`'s fill, not the menu's panel, and
-/// `DateField::unmapped` names it.
+/// it. Where `calendar.popup` states nothing, as macos-tahoe's, the panel is
+/// the menu's, not gpui-component's popover, padded 0.75 rem inside its line
+/// as gpui-component pads its own, and `DateField::unmapped` names neither.
 #[gpui::test]
 fn the_calendar_opens_in_calendar_popups_panel(cx: &mut TestAppContext) {
-    use native_theme::{Paint, PartStyle};
+    use native_theme::Paint;
     let menu = crate::fill_color(&kde().menu.panel(WidgetState::NONE));
     let mut r = kde();
     assert!(
@@ -212,22 +235,32 @@ fn the_calendar_opens_in_calendar_popups_panel(cx: &mut TestAppContext) {
     let panel = bounds(open, "date-calendar");
     assert_eq!(fill_on(open, panel), selection, "calendar.popup's fill");
 
-    let mut r = kde();
-    r.calendar.popup = PartStyle::default();
+    let mut r = preset_resolved(Preset::MacosTahoe, &ThemeContext::light());
+    assert!(r.calendar.popup.stated.is_empty(), "precondition");
+    // macOS 26 fills a menu and a popover alike.
+    r.popover.panel.fill = Paint::Solid(r.colors.accent.fill);
     let homes: Vec<_> = crate::widgets::DateField::unmapped(&r)
         .iter()
         .map(crate::Unmapped::home)
         .collect();
-    assert_eq!(homes, ["calendar.popup"]);
+    assert!(!homes.contains(&"calendar.popup") && !homes.contains(&"menu.panel"));
+    let own = r.menu.panel(WidgetState::NONE);
+    let menu = crate::fill_color(&own);
     let (open, _) = opened(cx, Some(&r), DateLocale::default());
     let popover = open.update(|_, cx| gpui_component::ActiveTheme::theme(cx).popover);
-    assert_ne!(Some(popover), menu, "precondition");
-    let panel = bounds(open, "date-calendar");
-    assert_eq!(
-        fill_on(open, panel),
-        Some(popover),
-        "gpui-component's popover"
+    assert!(
+        menu.is_some() && menu != Some(popover),
+        "precondition: {menu:?}"
     );
+    let panel = bounds(open, "date-calendar");
+    assert_eq!(fill_on(open, panel), menu, "menu.panel's fill");
+    let line = crate::stroke_width_of(&own)
+        .or_else(|| crate::stroke_width_of(&r.popover.panel))
+        .unwrap_or_default();
+    let room = open.update(|window, _| f32::from(window.rem_size()) * 0.75) + line;
+    let grid = bounds(open, "native-calendar-grid");
+    let got = f32::from(grid.left() - panel.left());
+    assert!((got - room).abs() <= 0.51, "{got} beside the days");
 }
 
 /// The review of gpui round 37j: a `calendar.popup` whose frame gpui cannot
@@ -310,7 +343,7 @@ fn every_undrawable_way_in_and_out_is_named(_: &mut TestAppContext) {
     fn fades(t: Transition) -> PartPatch {
         PartPatch::new().transition(Some(t))
     }
-    let cases: [(&str, Spoil); 8] = [
+    let cases: [(&str, Spoil); 15] = [
         ("menu.panel.transition", |r, t| {
             r.apply_patch(&ThemePatch::new().menu(MenuRule::new().panel(fades(t))));
         }),
@@ -326,14 +359,35 @@ fn every_undrawable_way_in_and_out_is_named(_: &mut TestAppContext) {
         ("popover.panel.transition", |r, t| {
             r.popover.panel.transition = Some(t);
         }),
+        ("popover.exit_transition", |r, t| {
+            r.popover.exit_transition = Some(t);
+        }),
         ("tooltip.panel.transition", |r, t| {
             r.tooltip.panel.transition = Some(t);
         }),
         ("tooltip.exit_transition", |r, t| {
             r.tooltip.exit_transition = Some(t);
         }),
+        ("dialog.entrance_fade_transition", |r, t| {
+            r.dialog.entrance_fade_transition = Some(t);
+        }),
+        ("scrollbar.reveal_transition", |r, t| {
+            r.scrollbar.reveal_transition = Some(t);
+        }),
+        ("scrollbar.hide_transition", |r, t| {
+            r.scrollbar.hide_transition = Some(t);
+        }),
+        ("dialog.scrim_transition", |r, t| {
+            r.dialog.scrim_transition = Some(t);
+        }),
         ("dialog.exit_transition", |r, t| {
             r.dialog.exit_transition = Some(t);
+        }),
+        ("focus_ring.transition", |r, t| {
+            r.focus_ring.transition = Some(t);
+        }),
+        ("focus_ring.exit_transition", |r, t| {
+            r.focus_ring.exit_transition = Some(t);
         }),
     ];
     let undrawable = Transition {
@@ -661,7 +715,7 @@ fn below_scale_one_the_names_row_ends_and_lies_where_kdes_does() {
     );
 }
 
-/// KQ-29.16: in KDE's popup the date table keeps its hint at every scale,
+/// K730: in KDE's popup the date table keeps its hint at every scale,
 /// seven rows of 24 (168 high) at 0.2 to 1, where the picker as a window
 /// follows its window's rounding (K488). gpui's calendar lays its rows of
 /// the stated 24, the names' row and each week's, on whole device pixels
@@ -675,7 +729,7 @@ fn in_the_popup_the_calendars_rows_are_24_on_whole_device_pixels(cx: &mut TestAp
         .calendar
         .cell_min_height
         .expect("kde-breeze states the row");
-    assert_eq!(row, 24.0, "KQ-29.16's rows");
+    assert_eq!(row, 24.0, "K730's rows");
     let (cx, _) = opened(cx, Some(&r), DateLocale::default());
     for scale in [0.2_f32, 0.25, 0.3, 0.4, 0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1.0] {
         cx.simulate_scale_factor_change(scale);
@@ -712,7 +766,7 @@ fn in_the_popup_the_calendars_rows_are_24_on_whole_device_pixels(cx: &mut TestAp
 /// host window of Wh 291 (kde-more.md K488, which gives every known reading:
 /// 167 at 0.2 to 0.4, 169 at 0.5 and 0.6, 168 at 0.7 to 0.9). The same
 /// picker in another window is another height, and in KDE's popup rows of
-/// 24 at every scale (KQ-29.16); gpui's calendar keeps its own rows.
+/// 24 at every scale (K730); gpui's calendar keeps its own rows.
 fn probe_row(scale: f64) -> f64 {
     const ROWS: f64 = 7.0 * 24.0;
     const WINDOW: f64 = 291.0;
@@ -2155,6 +2209,50 @@ fn the_grids_keys_are_the_kits_without_kdatepicker(cx: &mut TestAppContext) {
     assert_eq!(field.date(kcx), Some(CHOSEN), "kde-breeze's Delete");
 }
 
+/// Under GNOME's buttons the Enter that opened the calendar, still held,
+/// takes no date and leaves it open, and the Enter or Space that took one
+/// does not open it again; a theme that states no buttons keeps
+/// gpui-component's, whose repeats act.
+#[gpui::test]
+fn gnomes_held_key_opens_the_calendar_once(base: &mut TestAppContext) {
+    use super::button::{key_down, key_up};
+    for gnome in [true, false] {
+        for takes in ["enter", "space"] {
+            let mut base = base.clone();
+            let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+            r.button.interaction = gnome.then_some(native_theme::ButtonInteraction::GtkButton);
+            assert!(r.calendar.interaction.is_none(), "precondition");
+            let (cx, field) = closed(&mut base, Some(&r), DateLocale::default());
+            focus_next(cx);
+            settle(cx);
+            let down = |cx: &mut VisualTestContext, key: &'static str, is_held: bool| {
+                key_down(cx, key, is_held);
+                settle(cx);
+                field.is_open(cx)
+            };
+            assert!(down(cx, "enter", false), "{gnome}: the press");
+            assert_eq!(down(cx, "enter", true), gnome, "{gnome}: a repeat");
+            if !gnome {
+                continue;
+            }
+            assert!(down(cx, "enter", true), "the next");
+            key_up(cx, "enter");
+            settle(cx);
+            assert!(field.is_open(cx), "its release");
+            assert!(field.told.borrow().is_empty(), "no date taken");
+            press(cx, "right");
+            for is_held in [false, true, true] {
+                let open = down(cx, takes, is_held);
+                assert!(!open, "{takes}, a repeat: {is_held}");
+            }
+            key_up(cx, takes);
+            settle(cx);
+            assert!(!field.is_open(cx), "{takes}: its release");
+            assert_eq!(field.told.borrow().len(), 1, "{takes}: taken once");
+        }
+    }
+}
+
 /// Puts `field` at [`CHOSEN`], the dates `refused` says not to be chosen.
 fn refuse(cx: &mut VisualTestContext, field: &Field, refused: impl Into<gpui_base::Matcher>) {
     cx.update(|window, cx| {
@@ -2166,6 +2264,82 @@ fn refuse(cx: &mut VisualTestContext, field: &Field, refused: impl Into<gpui_bas
         });
     });
     redraw(cx);
+}
+
+/// windows.md E147: Windows' line over a day that may not be chosen, 1 wide,
+/// runs over a square of 1.25 font sizes in the day's box of 40 by 40, from
+/// its upper left at (11, 11) to (29, 29), right to left too; no other day
+/// has one. Without it the day is told by its colour alone.
+#[gpui::test]
+fn a_refused_day_is_struck_through(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    let strike = r.calendar.refused_day_strike.expect("windows-11 states it");
+    let refused = date(2020, 12, 23);
+    for rtl in [false, true] {
+        let mut app = base.clone();
+        let (cx, field) = closed(&mut app, Some(&r), DateLocale::default());
+        refuse(cx, &field, move |day: &Date| *day == refused);
+        if rtl {
+            cx.update(|_, cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+        }
+        click(cx, "date");
+        crate::widgets::frame::take_paths();
+        repaint(cx);
+        let day = bounds(cx, "native-day-2020-12-23").center();
+        let scale = cx.update(|window, _| window.scale_factor());
+        let lines: Vec<_> = crate::widgets::frame::take_paths()
+            .into_iter()
+            .filter(|(_, width, colour)| {
+                *width == Some(strike.width * scale) && *colour == crate::hsla(strike.color)
+            })
+            .map(|(line, _, _)| line)
+            .collect();
+        assert_eq!(lines.len(), 1, "right to left {rtl}: one day");
+        for line in lines {
+            let [x, y] = [day.x, day.y].map(f32::from);
+            let ends = [
+                line.left().0 / scale - x,
+                line.top().0 / scale - y,
+                line.right().0 / scale - x,
+                line.bottom().0 / scale - y,
+            ];
+            for (end, want) in ends.into_iter().zip([-9.0_f32, -9.0, 9.0, 9.0]) {
+                assert!((end - want).abs() < 0.01, "right to left {rtl}: {ends:?}");
+            }
+        }
+    }
+}
+
+/// windows.md E147: over today the line takes the colour of today's number.
+/// In the line's own it was the strong stroke on the accent's ground.
+#[gpui::test]
+fn a_refused_today_is_struck_in_its_numbers_colour(cx: &mut TestAppContext) {
+    use native_theme::{CalendarDay, CalendarQuery};
+    let r = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    let strike = r.calendar.refused_day_strike.expect("windows-11 states it");
+    let today = CalendarQuery::new(WidgetState::DISABLED).variant(CalendarDay::Today);
+    let number = crate::text_color_of(&r.calendar.day_label(today)).expect("stated");
+    assert_ne!(number, crate::hsla(strike.color), "precondition");
+    let (cx, field) = closed(cx, Some(&r), DateLocale::default());
+    cx.update(|_, cx| {
+        field
+            .state
+            .update(cx, |s, _| s.set_today(|| date(2020, 12, 23)));
+    });
+    let refused = [date(2020, 12, 22), date(2020, 12, 23)];
+    refuse(cx, &field, move |day: &Date| refused.contains(day));
+    click(cx, "date");
+    crate::widgets::frame::take_paths();
+    repaint(cx);
+    let paths = crate::widgets::frame::take_paths();
+    let wide = strike.width * cx.update(|window, _| window.scale_factor());
+    for colour in [number, crate::hsla(strike.color)] {
+        let lines = paths
+            .iter()
+            .filter(|(_, width, drawn)| *width == Some(wide) && *drawn == colour)
+            .count();
+        assert_eq!(lines, 1, "{colour:?}");
+    }
 }
 
 /// With every date but a few refused, the calendar's arrows, its keys, the
@@ -2385,7 +2559,7 @@ fn right_to_left_the_calendar_is_mirrored(cx: &mut TestAppContext) {
     assert_eq!(field.at(cx), Some(date(2020, 11, 16)));
 }
 
-/// K357 (KQ-2.3): right to left at 1, 1.25, 1.5 and 2 every part of the
+/// K357, K477: right to left at 1, 1.25, 1.5 and 2 every part of the
 /// calendar mirrors, at x' = W − x − w in the calendar W wide (logical),
 /// the arrows and the days among them; and the highlight of a day lies on
 /// the same device columns and rows in each physical cell both ways.
@@ -2706,6 +2880,30 @@ mod text {
     fn label(r: &ResolvedTheme, state: WidgetState) -> gpui::Hsla {
         crate::text_color_of(&r.list.item_label(ListQuery::new(state)))
             .expect("kde-breeze states a row's text")
+    }
+
+    /// The weekdays' names in `calendar.weekday_label`'s colour and weight,
+    /// where no table's placement holds; stating nothing they are
+    /// gpui-component's, in its muted colour.
+    #[gpui::test]
+    fn the_names_are_lettered_as_the_theme_states(base: &mut TestAppContext) {
+        let windows = preset_resolved(Preset::Windows11, &ThemeContext::light());
+        let mut heavy = windows.clone();
+        let accent = windows.colors.text_selection.background;
+        heavy.calendar.weekday_label.weight = 700;
+        heavy.calendar.weekday_label.color = accent;
+        heavy.calendar.weekday_label.stated |= native_theme::TextStated::COLOR;
+        let want = crate::hsla(accent);
+        let mut app = painted(base);
+        let (cx, _) = opened(&mut app, Some(&heavy), DateLocale::default());
+        all(cx, "native-calendar-name-0", want, true);
+
+        let mut bare = windows;
+        bare.calendar.weekday_label = native_theme::TextStyle::default();
+        let mut app = painted(base);
+        let (cx, _) = opened(&mut app, Some(&bare), DateLocale::default());
+        let muted = cx.update(|_, cx| gpui_component::ActiveTheme::theme(cx).muted_foreground);
+        all(cx, "native-calendar-name-0", muted, false);
     }
 
     /// Sundays of the month, the chosen one too, take the holiday colour,

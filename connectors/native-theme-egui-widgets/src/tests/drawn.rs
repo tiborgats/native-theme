@@ -223,25 +223,14 @@ fn a_stretching_switch_gap_puts_the_label_and_the_track_at_the_ends() -> TestRes
     Ok(())
 }
 
-/// `switch.show_state_glyphs` stated `true` is reported at its home and draws nothing: no
-/// bundled preset states it, and the model states no glyph to draw.
+/// `switch.show_state_glyphs` stated `true` under a theme that states neither mark, as
+/// kde-breeze, draws nothing and is no note: there is no mark to draw.
 #[test]
-fn a_switch_stating_state_glyphs_reports_them_unmapped() -> TestResult {
-    assert_eq!(
-        Switch::glyphs_unmapped(&patched(Preset::KdeBreeze, "")?),
-        None
-    );
+fn a_switch_with_no_marks_stated_draws_none() -> TestResult {
     let patch = "[widgets.switch]\nshow_state_glyphs = true\n";
     assert_eq!(
-        Switch::glyphs_unmapped(&patched(Preset::KdeBreeze, patch)?),
-        Some(native_theme_egui::Note::unmapped(
-            "switch.show_state_glyphs"
-        ))
-    );
-    let off = "[widgets.switch]\nshow_state_glyphs = false\n";
-    assert_eq!(
-        Switch::glyphs_unmapped(&patched(Preset::KdeBreeze, off)?),
-        None
+        crate::fills_unmapped(&patched(Preset::KdeBreeze, patch)?),
+        crate::fills_unmapped(&patched(Preset::KdeBreeze, "")?)
     );
     let (_, stock) = drawn_switch(&patched_installed(Preset::KdeBreeze, "")?);
     let (_, glyphs) = drawn_switch(&patched_installed(Preset::KdeBreeze, patch)?);
@@ -263,8 +252,9 @@ fn a_widgets_all_gradient_fill_is_reported_at_its_home() -> TestResult {
         Color, GradientStop, LinkRule, Paint, PaintLayer, PartPatch, RadioRule,
         SegmentedControlRule, SliderRule, SwitchRule, ThemePatch, WidgetState,
     };
-    let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
-        angle_deg: 90.0,
+    let gradient = Paint::layers(vec![PaintLayer::RadialGradient {
+        center: [0.5, 0.5],
+        radius: 0.5,
         stops: std::sync::Arc::from(vec![
             GradientStop {
                 offset: 0.0,
@@ -725,7 +715,8 @@ fn a_hovered_switch_track_is_its_stated_whole_fill() -> TestResult {
         ..at(1.0)
     };
     let _ = response(&ctx, hover, add);
-    let (out, r) = response(&ctx, at(1.0), add);
+    // past the 83 ms the track fades in (windows.md E132)
+    let (out, r) = response(&ctx, at(2.0), add);
     assert!(r.hovered(), "the switch is not hovered");
     let hovered = painted_rect(&flat(&out.shapes), track).ok_or("no hovered track painted")?;
     let stated = egui::Color32::from_rgba_unmultiplied(0x00, 0x67, 0xc0, 0xe6);
@@ -734,6 +725,61 @@ fn a_hovered_switch_track_is_its_stated_whole_fill() -> TestResult {
         "the rest fill is the hovered one: the test proves nothing"
     );
     assert_eq!(hovered.fill, stated);
+    Ok(())
+}
+
+/// A switch under a held press is drawn in its pressed look: an off track in
+/// `switch.track(PRESSED)`'s fill, an on one in `switch.track(PRESSED|CHECKED)`'s, the thumb in
+/// `switch.thumb(PRESSED)`'s. Without the pressed fills the track stays in its hovered one and the
+/// thumb in its resting one.
+#[test]
+fn a_pressed_switch_is_drawn_in_its_stated_pressed_fills() -> TestResult {
+    let (red, blue, green) = (
+        egui::Color32::from_rgb(255, 0, 0),
+        egui::Color32::from_rgb(0, 0, 255),
+        egui::Color32::from_rgb(0, 255, 0),
+    );
+    let patch = "[[widgets.switch.rules]]\nstates = [\"pressed\"]\n\
+                 track.fill = \"#ff0000\"\nthumb.fill = \"#00ff00\"\n\n\
+                 [[widgets.switch.rules]]\nstates = [\"pressed\", \"checked\"]\n\
+                 track.fill = \"#0000ff\"\n";
+    for (on, want) in [(false, red), (true, blue)] {
+        let ctx = patched_installed(Preset::Adwaita, patch)?;
+        let add = |ui: &mut egui::Ui| ui.add(Switch::new(&mut { on }));
+        let _ = response(&ctx, at(1.0), add);
+        let (_, r) = response(&ctx, at(1.0), add);
+        let track = Parts::of(&r)
+            .unwrap_or_default()
+            .get("track")
+            .ok_or("no track")?;
+        // egui lays the empty frame of its row at the same place first
+        let filled = |shape: &egui::epaint::RectShape| shape.rect == track && shape.fill.a() > 0;
+        let drawn = |out: &egui::FullOutput| {
+            (
+                rects(out).into_iter().find(filled).map(|r| r.fill),
+                circles(out).iter().any(|thumb| thumb.fill == green),
+            )
+        };
+        let hover = egui::RawInput {
+            events: vec![egui::Event::PointerMoved(track.center())],
+            ..at(1.0)
+        };
+        let _ = response(&ctx, hover, add);
+        let _ = response(&ctx, at(2.0), add);
+        let (out, r) = response(&ctx, at(3.0), add);
+        assert!(r.hovered(), "on {on}: the switch is not hovered");
+        let (fill, thumb) = drawn(&out);
+        assert!(fill.is_some() && fill != Some(want) && !thumb, "on {on}");
+        let press = egui::RawInput {
+            time: Some(3.0),
+            ..pointer(track.center(), true)
+        };
+        let _ = response(&ctx, press, add);
+        let _ = response(&ctx, at(4.0), add);
+        let (out, r) = response(&ctx, at(5.0), add);
+        assert!(r.is_pointer_button_down_on(), "on {on}: not pressed");
+        assert_eq!(drawn(&out), (Some(want), true), "on {on}");
+    }
     Ok(())
 }
 
@@ -827,7 +873,8 @@ fn a_radio_styled_unlike_the_check_box_is_drawn_as_stated() -> TestResult {
 }
 
 /// `radio.disabled_opacity` is the fade of a disabled radio as one widget over its backdrop:
-/// its circle, in the stated disabled fill, is faded over the backdrop by the stated opacity.
+/// its circle, in the fill stated for every state, is faded over the backdrop by the stated
+/// opacity. A fill stated for `DISABLED` alone is final and takes no fade (`fade::own_disabled`).
 #[test]
 fn a_disabled_radio_is_faded_by_its_stated_opacity() -> TestResult {
     let ground = egui::Color32::from_rgb(0, 0, 0);
@@ -835,7 +882,7 @@ fn a_disabled_radio_is_faded_by_its_stated_opacity() -> TestResult {
     let circle = |opacity: &str| -> Result<egui::Color32, Box<dyn std::error::Error>> {
         let patch = format!(
             "[widgets.radio]\ndisabled_opacity = {opacity}\n\n\
-             [[widgets.radio.rules]]\nstates = [\"disabled\"]\nindicator.fill = \"#00ff00\"\n"
+             [[widgets.radio.rules]]\nstates = []\nindicator.fill = \"#00ff00\"\n"
         );
         let ctx = patched_installed(Preset::KdeBreeze, &patch)?;
         let add = |ui: &mut egui::Ui| {
@@ -1054,7 +1101,8 @@ fn under_none_a_short_progress_fill_is_shown_whole() -> TestResult {
 }
 
 /// A progress bar's track stroked on one side alone, 1 and 2 px wide, is that line along that
-/// side inside the bar and no outline round it (0.8.3 spec, the egui part, E8).
+/// side inside the bar and no outline round it (0.8.3 spec, the egui part, E8); the bar's corners
+/// are square here, as a line on a round one runs out round it.
 #[test]
 fn a_progress_bar_track_lined_on_one_side_has_that_line_alone() -> TestResult {
     let magenta = egui::Color32::from_rgb(255, 0, 255);
@@ -1068,7 +1116,8 @@ fn a_progress_bar_track_lined_on_one_side_has_that_line_alone() -> TestResult {
                 }
             });
             let patch = format!(
-                "[[widgets.progress_bar.rules]]\nstates = []\ntrack.stroke = {{ {} }}\n",
+                "[[widgets.progress_bar.rules]]\nstates = []\ntrack.corners = 0.0\n\
+                 track.stroke = {{ {} }}\n",
                 sides.join(", ")
             );
             let ctx = patched_installed(Preset::KdeBreeze, &patch)?;
@@ -1187,6 +1236,73 @@ fn a_slider_thumb_stated_as_none_has_no_outline() -> TestResult {
     Ok(())
 }
 
+/// The rail and the trailing fill of a slider under the pointer are in `slider.track(HOVER)`'s
+/// and `slider.active_track(HOVER)`'s fills, and while it is dragged in the two `PRESSED` ones,
+/// a [`Slider`]'s and a `RangeSlider`'s: without them both stay in their resting fills.
+#[test]
+fn a_hovered_and_a_dragged_slider_groove_takes_its_stated_fills() -> TestResult {
+    use crate::slider::RangeSlider;
+    use egui::emath::GuiRounding as _;
+    let [hover, held] = [["#ff0000", "#00ff00"], ["#0000ff", "#ff00ff"]];
+    let rule = |state: &str, [track, active]: [&str; 2]| {
+        format!(
+            "[[widgets.slider.rules]]\nstates = [\"{state}\"]\n\
+             track.fill = \"{track}\"\nactive_track.fill = \"{active}\"\n\n"
+        )
+    };
+    let patch = rule("hover", hover) + &rule("pressed", held);
+    let under_pointer = [
+        Some(egui::Color32::from_rgb(255, 0, 0)),
+        Some(egui::Color32::from_rgb(0, 255, 0)),
+    ];
+    let dragged = [
+        Some(egui::Color32::from_rgb(0, 0, 255)),
+        Some(egui::Color32::from_rgb(255, 0, 255)),
+    ];
+    for range in [false, true] {
+        let ctx = patched_installed(Preset::Adwaita, &patch)?;
+        let add = |ui: &mut egui::Ui| {
+            if range {
+                ui.add(RangeSlider::new(&mut 0.25, &mut 0.75, 0.0..=1.0))
+            } else {
+                ui.add(Slider::new(&mut 0.5, 0.0..=1.0))
+            }
+        };
+        let _ = response(&ctx, at(1.0), add);
+        let groove = |(out, r): &(egui::FullOutput, egui::Response)| {
+            let parts = Parts::of(r).unwrap_or_default();
+            ["track", "fill"].map(|part| {
+                let rect = parts.get(part)?.round_to_pixels(1.0);
+                painted_rect(&flat(&out.shapes), rect).map(|r| r.fill)
+            })
+        };
+        let rest = response(&ctx, at(1.0), add);
+        let at_rest = groove(&rest);
+        assert!(
+            at_rest.iter().all(Option::is_some) && at_rest != under_pointer,
+            "range {range}: {at_rest:?}"
+        );
+        let centre = rest.1.rect.center();
+        let moved = egui::RawInput {
+            events: vec![egui::Event::PointerMoved(centre)],
+            ..at(1.0)
+        };
+        let _ = response(&ctx, moved, add);
+        let hovered = response(&ctx, at(2.0), add);
+        assert!(hovered.1.hovered(), "range {range}: not hovered");
+        assert_eq!(groove(&hovered), under_pointer, "range {range}: hovered");
+        let press = egui::RawInput {
+            time: Some(2.0),
+            ..pointer(centre, true)
+        };
+        let _ = response(&ctx, press, add);
+        let pressed = response(&ctx, at(3.0), add);
+        assert!(pressed.1.dragged(), "range {range}: not dragged");
+        assert_eq!(groove(&pressed), dragged, "range {range}: dragged");
+    }
+    Ok(())
+}
+
 /// A slider's rail, trailing and knob fills stated as a gradient, which egui cannot paint as one
 /// colour, are each egui's own: the rail and the resting knob in the scope's `inactive.bg_fill`,
 /// the trailing fill only where `slider_trailing_fill` is on; the stated sizes stay (spec §10,
@@ -1194,7 +1310,7 @@ fn a_slider_thumb_stated_as_none_has_no_outline() -> TestResult {
 #[test]
 fn a_slider_fill_egui_cannot_paint_is_egui_s_own() -> TestResult {
     use crate::slider::{Geometry, Look};
-    let gradient = "{ kind = \"linear_gradient\", angle_deg = 0.0, stops = [{ offset = 0.0, color = \"#ff0000\" }, { offset = 1.0, color = \"#0000ff\" }] }";
+    let gradient = "{ kind = \"radial_gradient\", center = [0.5, 0.5], radius = 0.5, stops = [{ offset = 0.0, color = \"#ff0000\" }, { offset = 1.0, color = \"#0000ff\" }] }";
     let patch = format!(
         "[[widgets.slider.rules]]\nstates = []\ntrack.fill = {gradient}\n\
          active_track.fill = {gradient}\nthumb.fill = {gradient}\n"
@@ -1280,12 +1396,12 @@ fn a_segmented_control_paints_its_dividers_in_the_separator_fill() -> TestResult
     use crate::segmented_control::Look;
     let magenta = egui::Color32::from_rgb(255, 0, 255);
     let patch = "[[widgets.segmented_control.rules]]\nstates = []\nseparator.fill = \"#ff00ff\"\n";
-    // adwaita: its dividers are a point wide (kde-breeze's are none).
+    // material-3: its dividers are a point wide (kde-breeze's are none), its control one frame
     assert_eq!(
-        Look::of(&patched(Preset::Adwaita, patch)?).separator,
+        Look::of(&patched(Preset::Material3, patch)?).separator,
         Some(magenta)
     );
-    let ctx = patched_installed(Preset::Adwaita, patch)?;
+    let ctx = patched_installed(Preset::Material3, patch)?;
     let add = |ui: &mut egui::Ui| ui.add(SegmentedControl::new(&mut 1, ["Day", "Week"]));
     let _ = response(&ctx, at(1.0), add);
     let (out, r) = response(&ctx, at(1.0), add);
@@ -1305,10 +1421,10 @@ fn a_segmented_control_paints_its_dividers_in_the_separator_fill() -> TestResult
 }
 
 /// Where the theme states the space between two segments (`segmented_control.segment_gap`;
-/// kde-breeze's -1, K19), they meet in their own lines: no divider is recorded and none painted,
-/// even one that would be wide and filled.
+/// kde-breeze's -1, K19), they meet in their own lines: no divider is recorded, and none painted,
+/// its `separator_width` being 0; a separator stated wide lies in the middle of the space.
 #[test]
-fn segments_with_a_stated_gap_have_no_divider() -> TestResult {
+fn segments_with_a_stated_gap_have_the_divider_stated_wide() -> TestResult {
     let magenta = egui::Color32::from_rgb(255, 0, 255);
     let wide = "[widgets.segmented_control]\nseparator_width = 2.0\n\
                 [[widgets.segmented_control.rules]]\nstates = []\nseparator.fill = \"#ff00ff\"\n";
@@ -1324,14 +1440,15 @@ fn segments_with_a_stated_gap_have_no_divider() -> TestResult {
             egui::Shape::Rect(s) => s.fill == magenta,
             _ => false,
         });
-        assert!(!painted, "{patch}: a divider painted");
+        assert_eq!(painted, !patch.is_empty(), "{patch}: the divider");
     }
     Ok(())
 }
 
 /// Segment corners the theme states as radii that differ corner by corner, which egui cannot
 /// draw as one radius, are reported at their home (spec §10, rule 4), and the segments are
-/// rounded as where the theme states none; adwaita's own 6 on every corner is drawn, unnoted.
+/// rounded as where the theme states none; adwaita's own 6 on every corner is drawn, unnoted. In
+/// one frame, material-3's: a box of its own draws each corner's radius, adwaita's.
 #[test]
 fn segment_corners_egui_cannot_draw_are_reported_at_their_home() -> TestResult {
     use crate::segmented_control::Look;
@@ -1343,7 +1460,9 @@ fn segment_corners_egui_cannot_draw_are_reported_at_their_home() -> TestResult {
     let patch = "[[widgets.segmented_control.rules]]\nstates = []\n\
                  segment.corners = { radius = { top_left = 1, top_right = 2, bottom_right = 3, \
                  bottom_left = 4 } }\n";
-    let r = patched(Preset::Adwaita, patch)?;
+    let boxed = patched(Preset::Adwaita, patch)?;
+    assert!(!crate::fills_unmapped(&boxed).contains(&home), "boxes");
+    let r = patched(Preset::Material3, patch)?;
     let mut notes = Vec::new();
     let look = Look::noted(&r, &mut notes);
     assert_eq!(look.segment_radius, None);
@@ -1655,6 +1774,59 @@ fn an_expander_arrow_takes_its_stated_colour_and_size() -> TestResult {
     Ok(())
 }
 
+/// The arrow of an open expander is in `expander.arrow(OPEN)`'s colour, and a closed one's is
+/// not, on the painted header and on egui's own, opened by default or by a click: without the
+/// state asked the open arrow stays in the resting colour.
+#[test]
+fn an_open_expanders_arrow_takes_its_stated_open_colour() -> TestResult {
+    let green = egui::Color32::from_rgb(0, 255, 0);
+    let patch = "[[widgets.expander.rules]]\nstates = [\"open\"]\narrow.color = \"#00ff00\"\n";
+    let painted = patched_theme(Preset::KdeBreeze, patch);
+    let own = patched_theme(Preset::KdeBreeze, patch).with_transform(|r| {
+        r.expander.arrow_side = None;
+        r.expander.arrow_gap = None;
+        r.expander.content_indent = None;
+        r.expander.frame_enabled = None;
+    });
+    for (theme, laid) in [(&painted, true), (&own, false)] {
+        assert_eq!(
+            crate::expander::Layout::of(&light(theme)).lays_out(),
+            laid,
+            "the header this case is for"
+        );
+        let arrow = |out: &egui::FullOutput| {
+            flat(&out.shapes).into_iter().find_map(|s| match s {
+                egui::Shape::Mesh(m) => m.vertices.iter().map(|v| v.color).max_by_key(|c| c.a()),
+                _ => None,
+            })
+        };
+        for open in [false, true] {
+            let ctx = installed(theme);
+            let mut add = |ui: &mut egui::Ui| {
+                let expander = Expander::new("Details").default_open(open);
+                expander.show(ui, |_| ()).header_response
+            };
+            let _ = response(&ctx, at(0.0), &mut add);
+            let (out, header) = response(&ctx, at(1.0), &mut add);
+            let case = format!("painted {laid}, open by default {open}");
+            assert!(arrow(&out).is_some(), "{case}: no arrow");
+            assert_eq!(arrow(&out) == Some(green), open, "{case}");
+            let centre = header.rect.center();
+            for (time, pressed) in [(2.0, true), (2.1, false)] {
+                let click = egui::RawInput {
+                    time: Some(time),
+                    ..pointer(centre, pressed)
+                };
+                let _ = response(&ctx, click, &mut add);
+            }
+            let _ = response(&ctx, at(3.0), &mut add);
+            let (out, _) = response(&ctx, at(4.0), &mut add);
+            assert_eq!(arrow(&out) == Some(green), !open, "{case}: clicked");
+        }
+    }
+    Ok(())
+}
+
 /// The expander's frame, header, title and arrow are drawn as the theme states them for the
 /// header's state: disabled, with the pointer on it and off, on the painted header and on egui's
 /// own, and the arrow under the pointer of an enabled one.
@@ -1749,12 +1921,19 @@ fn an_expander_takes_its_stated_frame_indent_gap_and_side() -> TestResult {
         let (_, header) = response(&ctx, at(1.0), &mut add);
         let body = body.ok_or("no body")?;
         let parts = Parts::of(&header).ok_or("no parts")?;
+        // the gap is the arrow's from the title, or its box's where it has one (windows-11)
+        let arrow = parts.get("arrow_button").or(parts.get("arrow"));
         let (arrow, title) = (
-            parts.get("arrow").ok_or("no arrow")?,
+            arrow.ok_or("no arrow")?,
             parts.get("title").ok_or("no title")?,
         );
         assert!(parts.get("frame").is_some(), "{preset:?}: no frame");
-        assert_eq!(body.left() - header.rect.left(), 31.0, "{preset:?}");
+        // the content's own padding, where stated, in the indent's place (windows-11)
+        let rest = native_theme_egui::native_theme::WidgetState::NONE;
+        let content = light(&NtTheme::preset(preset)).expander.content(rest);
+        let [.., left] = native_theme_egui::padding_of(&content);
+        let indent = left.unwrap_or(31.0);
+        assert_eq!(body.left() - header.rect.left(), indent, "{preset:?}");
         assert_eq!(title.left() - arrow.right(), 23.0, "{preset:?}");
         let (_, _, parts) = drawn_expander(&patched_installed(preset, trailing)?);
         let (arrow, title) = (

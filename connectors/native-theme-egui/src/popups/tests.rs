@@ -14,6 +14,10 @@ use native_theme::{MotionPreference, Preset, Theme, ThemeContext};
 
 use crate::{NativeThemeUiExt as _, Role, RoleVariant};
 
+mod at_once;
+mod grows;
+mod unrolls;
+
 type TestResult = Result<(), crate::Unmapped>;
 
 /// The colour of what a test's popup shows; no theme's.

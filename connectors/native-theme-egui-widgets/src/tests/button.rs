@@ -180,12 +180,13 @@ fn drawn_in(style: &egui::Style, state: S, answer: Answer, body: &PartStyle) -> 
 /// the state ([`drawn_in`]). A tool button that is off shows no frame at rest or disabled,
 /// egui's `Inactive` look of a frame hidden while inactive. Both a stated and an unstated value
 /// are compared on each kind, so neither branch is untested. The tool button is let take the
-/// focus (`toolbar.button_takes_focus = true`; kde-breeze's takes none), so a key reaches it.
+/// focus (`toolbar.button_focus = "tab_and_click"`; kde-breeze's takes none), so a key reaches
+/// it.
 #[test]
 fn a_button_that_is_on_takes_each_states_look() -> TestResult {
     let theme = patched_theme(
         Preset::KdeBreeze,
-        "[widgets.toolbar]\nbutton_takes_focus = true\n",
+        "[widgets.toolbar]\nbutton_focus = \"tab_and_click\"\n",
     );
     let r = light(&theme);
     assert_ne!(
@@ -410,15 +411,18 @@ fn an_egui_button_in_a_tool_margin_matches_a_tool_button() -> TestResult {
 }
 
 /// A tool button the theme states no padding for is padded as the push button, without the line
-/// it has not: under windows-11 (`button.body(NONE).padding` 5 above, 11 at the sides, its line 1)
-/// a 16 point icon stands in 38 x 26, as in 0.8.2, under macos-tahoe and material-3, whose push
-/// button has no line, in the padding round it, and an application's own button in
-/// `button::in_tool_margin` the same.
+/// it has not: under material-3, and there with a push button of windows-11's line and padding
+/// (`button.body(NONE).padding` 5 above, 11 at the sides, its line 1), where a 16 point icon
+/// stands in 38 x 26, as in 0.8.2; an application's own button in `button::in_tool_margin` the
+/// same.
 #[test]
 fn a_tool_button_without_a_padding_takes_the_push_buttons() -> TestResult {
     let mut wrong = Vec::new();
-    for preset in [Preset::Windows11, Preset::MacosTahoe, Preset::Material3] {
-        let theme = NtTheme::preset(preset);
+    let lined = "[[widgets.button.rules]]\nstates = []\n\
+        body.padding = { top = 5.0, right = 11.0, bottom = 5.0, left = 11.0 }\n\
+        body.stroke = { width = 1.0, color = \"#0000000f\", align = \"outside\" }\n";
+    for (preset, patch) in [(Preset::Material3, ""), (Preset::Material3, lined)] {
+        let theme = patched_theme(preset, patch);
         let r = light(&theme);
         assert!(
             native_theme_egui::padding_of(&r.toolbar.button(S::NONE))
@@ -450,7 +454,7 @@ fn a_tool_button_without_a_padding_takes_the_push_buttons() -> TestResult {
                 wrong.push(format!("{preset:?}: {size:?} in place of {want:?}"));
             }
         }
-        if preset == Preset::Windows11 {
+        if patch == lined {
             assert_eq!(want, egui::vec2(38.0, 26.0));
         }
     }
@@ -722,11 +726,13 @@ fn icon_tool(icon: egui::Image<'static>) -> Button<'static> {
     Button::new(icon).kind(ButtonKind::Tool)
 }
 
-/// Where the theme states no `toolbar.button(NONE).margin` (windows-11, material-3,
-/// macos-monterey), a tool button is its own height, its icon (`toolbar.button_icon(NONE).size`)
+/// Where the theme states no `toolbar.button(NONE).margin` (material-3, macos-monterey), a tool
+/// button is its own height, its icon (`toolbar.button_icon(NONE).size`)
 /// and the padding egui frames it in, not the row's: in a `Role::Toolbar` row that makes a button
 /// 48 tall, as a bar whose height the theme states can, it is the icon, the push button's stated
-/// padding above and the scope's resting border at each side (as `egui::Button` frames it,
+/// padding above (the scope's own, the mean of that button's above and below, where the theme
+/// states the tool button a padding at its sides alone, as macos-monterey does) and the scope's
+/// resting border at each side (as `egui::Button` frames it,
 /// `Frame::apply_stroke_and_expansion_without_layout_shift`), as tall as in a row that makes one
 /// no height, and centred in the row, the odd point below as under kde-breeze (K266), the rule
 /// gpui's tool bar centres by too, for every preset until 0.8.4 measures the other platforms. So
@@ -734,7 +740,7 @@ fn icon_tool(icon: egui::Image<'static>) -> Button<'static> {
 /// `egui::Button` in `button::in_tool_margin` beside it.
 #[test]
 fn a_tool_button_with_no_margin_is_its_own_height() -> TestResult {
-    for preset in [Preset::Windows11, Preset::Material3, Preset::MacosMonterey] {
+    for preset in [Preset::Material3, Preset::MacosMonterey] {
         let theme = NtTheme::preset(preset);
         let r = light(&theme);
         let m = crate::button::tool_margin(&r)
@@ -748,6 +754,8 @@ fn a_tool_button_with_no_margin_is_its_own_height() -> TestResult {
         let [Some(padding), ..] = native_theme_egui::padding_of(&r.button.body(S::NONE)) else {
             return Err(format!("{preset:?} states no push button padding above").into());
         };
+        let tool = native_theme_egui::padding_of(&r.toolbar.button(S::NONE));
+        let beside = tool.iter().any(Option::is_some);
         let sized = egui::load::SizedTexture::new(egui::TextureId::User(3), [size, size]);
         let icon = || egui::Image::from_texture(sized);
         let ctx = installed(&theme);
@@ -758,6 +766,11 @@ fn a_tool_button_with_no_margin_is_its_own_height() -> TestResult {
             let _ = pass(&ctx, idle(), |ui| {
                 ui.native_scope(Role::Toolbar, RoleVariant::Normal, |ui| {
                     let border = ui.visuals().widgets.inactive.bg_stroke.width;
+                    let padding = if beside {
+                        ui.spacing().button_padding.y
+                    } else {
+                        padding
+                    };
                     framed = size + 2.0 * (padding.round() + (-border).round() + border);
                     for row in [48.0, 0.0] {
                         ui.spacing_mut().interact_size.y = row;
@@ -776,13 +789,17 @@ fn a_tool_button_with_no_margin_is_its_own_height() -> TestResult {
         let [(_, bar, (tool, own)), (_, _, (alone, _))] = got.as_slice() else {
             return Err(format!("{preset:?}: two rows, got {got:?}").into());
         };
-        assert_eq!(tool.height(), framed, "{preset:?}: {tool:?}, icon {size}");
+        // no lower than the theme's least height (macos-monterey's 22 round an icon of 20), which
+        // an application gives its own button
+        let least = r.toolbar.button(S::NONE).min_size[1].unwrap_or_default();
+        let high = framed.max(least);
+        assert_eq!(tool.height(), high, "{preset:?}: {tool:?}, icon {size}");
         assert_eq!(
             tool.height(),
             alone.height(),
             "{preset:?}: {tool:?} {alone:?}"
         );
-        assert_eq!(own.height(), tool.height(), "{preset:?}: {own:?} {tool:?}");
+        assert_eq!(own.height(), framed, "{preset:?}: {own:?} {tool:?}");
         assert_eq!(bar.height(), 48.0, "{preset:?}: {bar:?}");
         assert!(
             (tool.center().y - bar.center().y).abs() <= 0.5,
@@ -1142,24 +1159,29 @@ fn a_rule_for_default_alone_states_no_passing_state() -> TestResult {
     Ok(())
 }
 
-/// Under a preset that states no fill and no label colour for a push button that is on (no rule
-/// for `CHECKED` states either), the button that is on is egui's own selected button at rest:
-/// filled and lettered in its scope's `selection`, which the connector themes, and so it differs
-/// from the button that is off by egui's selected look alone (spec §10, rule 0a).
+/// Under a theme that states no fill and no label colour for a push button that is on (ios-13,
+/// its `CHECKED` rules overruled by one for every state: spec §2, `from_state`, and its primary
+/// button's colours, which are that selected look's, stated after it), the button that is on is egui's own selected button at rest: filled and lettered in its scope's `selection`,
+/// which the connector themes, and so it differs from the button that is off by egui's selected
+/// look alone (spec §10, rule 0a).
 #[test]
 fn a_button_with_no_checked_rule_is_eguis_selected_button() -> TestResult {
     use native_theme_egui::native_theme::{PartStated, TextStated};
-    let unstated = Preset::ALL
-        .iter()
-        .copied()
-        .find(|&preset| {
-            let r = light(&NtTheme::preset(preset));
-            let on = ButtonQuery::new(S::CHECKED);
-            !r.button.body(on).from_state.contains(PartStated::FILL)
-                && !r.button.label(on).from_state.contains(TextStated::COLOR)
-        })
-        .ok_or("every bundled preset states a checked fill or label colour")?;
-    let theme = NtTheme::preset(unstated);
+    let unstated = Preset::Ios13;
+    let theme = patched_theme(
+        unstated,
+        "[[widgets.button.rules]]\nstates = []\nbody.fill = \"#ff8000\"\n\
+         label.color = \"#000080\"\n\n\
+         [[widgets.button.rules]]\nvariant = \"primary\"\nbody.fill = \"#0000ff\"\n\
+         label.color = \"#ffff00\"\n",
+    );
+    let r = light(&theme);
+    let on = ButtonQuery::new(S::CHECKED);
+    assert!(
+        !r.button.body(on).from_state.contains(PartStated::FILL)
+            && !r.button.label(on).from_state.contains(TextStated::COLOR),
+        "the case"
+    );
     let ctx = installed(&theme);
     let selection = scope_style(&ctx, Role::Button, RoleVariant::Selected)
         .visuals
@@ -1185,14 +1207,14 @@ fn a_button_with_no_checked_rule_is_eguis_selected_button() -> TestResult {
     Ok(())
 }
 
-/// A tool button with no stated margin is never the bar's height: under windows-11, which states
+/// A tool button with no stated margin is never the bar's height: under material-3, which states
 /// the toolbar's height (`toolbar.bar(NONE).min_size[1]`, the toolbar cell's `interact_size.y`)
 /// and no tool button margin, in a toolbar scope as the scope has it, it is its content and
 /// padding alone, as an `egui::Button` in `button::in_tool_margin` is in a row with no minimum
 /// height, and shorter than the one the scope's row makes.
 #[test]
 fn a_tool_button_is_never_the_bars_height() -> TestResult {
-    let theme = NtTheme::preset(Preset::Windows11);
+    let theme = NtTheme::preset(Preset::Material3);
     let ctx = installed(&theme);
     let mut heights = Vec::new();
     for row in [None, Some(0.0)] {
@@ -1513,6 +1535,139 @@ fn a_tool_button_takes_the_stated_least_size() -> TestResult {
     Ok(())
 }
 
+/// The rect of the tool button `build` gives round an image `side` square and of that image as
+/// painted, under `theme`, in a bar's row where `row`, else in a column.
+fn pictured(
+    theme: &NtTheme,
+    side: f32,
+    row: bool,
+    build: fn(egui::Image<'static>) -> Button<'static>,
+) -> Result<(egui::Rect, egui::Rect), Box<dyn std::error::Error>> {
+    let texture = egui::TextureId::User(3);
+    let sized = egui::load::SizedTexture::new(texture, [side, side]);
+    let ctx = installed(theme);
+    let mut frame = None;
+    let mut out = None;
+    for _ in 0..2 {
+        out = Some(pass(&ctx, idle(), |ui| {
+            let bar = ui.native_scope(Role::Toolbar, RoleVariant::Normal, |ui| {
+                let image = egui::Image::from_texture(sized);
+                if row {
+                    ui.horizontal(|ui| ui.add(build(image))).inner.rect
+                } else {
+                    ui.add(build(image)).rect
+                }
+            });
+            frame = Some(bar.inner);
+        }));
+    }
+    let shapes = out.ok_or("no pass")?.shapes;
+    let image = shapes
+        .iter()
+        .find_map(|clipped| match &clipped.shape {
+            egui::Shape::Rect(r) => {
+                let painted = r.brush.as_ref()?.fill_texture_id == texture;
+                painted.then_some(r.rect)
+            }
+            _ => None,
+        })
+        .ok_or("no image painted")?;
+    Ok((frame.ok_or("no button")?, image))
+}
+
+/// `toolbar.image_button_width` (macos-rows.md MAC-60.59): a tool button that shows an image
+/// alone, in the button itself or in a square of its own, is 36 square under macos-golden-gate
+/// and 40 wide under macos-monterey, the image in its middle, in a row and in a column; its 12 and
+/// 7 a side, which stand beside a title, made it 46 and 34. Under macos-tahoe and kde-breeze,
+/// which state no such width, the padding round the image holds: 20 and 8 a side, 36, and the
+/// frame of 32 K149 measured in its box of 34.
+#[test]
+fn a_tool_button_of_an_image_alone_has_its_stated_width() -> TestResult {
+    let builds: [fn(egui::Image<'static>) -> Button<'static>; 2] = [icon_tool, |image| {
+        Button::new(crate::button::in_icon_square(image, 20.0)).kind(ButtonKind::Tool)
+    }];
+    for (preset, stated, side, width, height) in [
+        (Preset::MacosGoldenGate, Some(36.0), 20.0, 36.0, Some(36.0)),
+        (Preset::MacosMonterey, Some(40.0), 20.0, 40.0, None),
+        (Preset::MacosTahoe, None, 20.0, 36.0, Some(36.0)),
+        (Preset::KdeBreeze, None, 22.0, 32.0, Some(32.0)),
+    ] {
+        let theme = NtTheme::preset(preset);
+        let r = light(&theme);
+        assert_eq!(r.toolbar.image_button_width, stated, "{preset:?}");
+        assert_eq!(r.toolbar.button_icon(S::NONE).size, side, "{preset:?}");
+        for build in builds {
+            for row in [true, false] {
+                let (frame, image) = pictured(&theme, side, row, build)?;
+                let at = format!("{preset:?}, row {row}: {image:?} in {frame:?}");
+                assert!((frame.width() - width).abs() < 0.01, "{at}");
+                if let Some(height) = height {
+                    assert!((frame.height() - height).abs() < 0.01, "{at}");
+                }
+                assert!((frame.center().x - image.center().x).abs() < 0.01, "{at}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A width stated for a tool button of an image alone never cuts the image: one 50 wide makes the
+/// button 52 under macos-golden-gate, its line 1 on either side of it, and 50 under
+/// macos-monterey, which draws no line.
+#[test]
+fn a_tool_button_is_as_wide_as_a_wide_image_asks() -> TestResult {
+    for (preset, width) in [
+        (Preset::MacosGoldenGate, 52.0),
+        (Preset::MacosMonterey, 50.0),
+    ] {
+        let (frame, image) = pictured(&NtTheme::preset(preset), 50.0, true, icon_tool)?;
+        let at = format!("{preset:?}: {image:?} in {frame:?}");
+        assert_eq!(image.width(), 50.0, "{at}");
+        assert!((frame.width() - width).abs() < 0.01, "{at}");
+    }
+    Ok(())
+}
+
+/// `toolbar.image_button_width` is the width of an image alone: a tool button with a text beside
+/// its image, and one of a text alone, is as wide as with none stated; and one the theme states as
+/// no length is none, noted at its home by [`crate::fills_unmapped`].
+#[test]
+fn a_tool_button_with_a_text_keeps_its_padding() -> TestResult {
+    let stated = light(&NtTheme::preset(Preset::MacosGoldenGate));
+    let mut r = stated.clone();
+    r.toolbar.image_button_width = None;
+    let note = native_theme_egui::Note::unmapped("toolbar.image_button_width");
+    assert!(!crate::fills_unmapped(&r).contains(&note));
+    let widths = |r: &Resolved| -> Result<[f32; 3], Box<dyn std::error::Error>> {
+        let ctx = installed_atlas(&ThemeAtlas::builder(r, r, r, r).build()?);
+        let sized = egui::load::SizedTexture::new(egui::TextureId::User(3), [20.0, 20.0]);
+        let image = || egui::Image::from_texture(sized);
+        let mut got = None;
+        for _ in 0..2 {
+            let _ = pass(&ctx, idle(), |ui| {
+                let bar = ui.native_scope(Role::Toolbar, RoleVariant::Normal, |ui| {
+                    let buttons = [
+                        Button::new(image()),
+                        Button::new((image(), "W")),
+                        Button::new("W"),
+                    ];
+                    buttons.map(|button| ui.add(button.kind(ButtonKind::Tool)).rect.width())
+                });
+                got = Some(bar.inner);
+            });
+        }
+        Ok(got.ok_or("no pass")?)
+    };
+    let [alone, beside, text] = widths(&stated)?;
+    let [alone_padded, beside_padded, text_padded] = widths(&r)?;
+    assert_ne!(alone, alone_padded, "the stated width shows");
+    assert_eq!((beside, text), (beside_padded, text_padded));
+    r.toolbar.image_button_width = Some(f32::NAN);
+    assert!(crate::fills_unmapped(&r).contains(&note));
+    assert_eq!(widths(&r)?, [alone_padded, beside_padded, text_padded]);
+    Ok(())
+}
+
 /// The label's whole box of a push button, all lines together, is even each way where the theme
 /// says so (`button.even_label_box`, K180): Breeze's heights of a `QPushButton` of one, two and
 /// three lines, also beside an icon; and the width at a text as wide as no whole number of
@@ -1592,15 +1747,16 @@ fn a_label_box_is_made_even_only_where_stated_and_in_its_room() -> TestResult {
 }
 
 /// Tab skips a tool button where the theme says it takes no focus
-/// (`toolbar.button_takes_focus = false`, kde-breeze's own), and stops on it where it says it
+/// (`toolbar.button_focus = "never"`, kde-breeze's own), and stops on it where it says it
 /// takes one.
 #[test]
 fn tab_skips_a_tool_button_where_the_theme_says_so() {
+    use native_theme_egui::native_theme::ToolbarButtonFocus;
     let kde = NtTheme::preset(Preset::KdeBreeze);
-    let kde_skips = light(&kde).toolbar.button_takes_focus == Some(false);
+    let kde_skips = light(&kde).toolbar.button_focus == Some(ToolbarButtonFocus::Never);
     let taking = patched_theme(
         Preset::KdeBreeze,
-        "[widgets.toolbar]\nbutton_takes_focus = true\n",
+        "[widgets.toolbar]\nbutton_focus = \"tab_and_click\"\n",
     );
     assert!(kde_skips, "kde-breeze's tool button takes no focus (N4)");
     for (theme, skips) in [(kde, kde_skips), (taking, false)] {

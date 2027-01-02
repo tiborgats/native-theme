@@ -267,7 +267,7 @@ const POLL_INTERVAL_CAP: std::time::Duration = std::time::Duration::from_millis(
 /// 50 ms.
 #[cfg(unix)]
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn poll_intervals() -> impl Iterator<Item = std::time::Duration> {
+pub(crate) fn poll_intervals() -> impl Iterator<Item = std::time::Duration> {
     std::iter::successors(Some(std::time::Duration::from_millis(1)), |pause| {
         Some(pause.saturating_mul(2).min(POLL_INTERVAL_CAP))
     })
@@ -281,7 +281,7 @@ fn poll_intervals() -> impl Iterator<Item = std::time::Duration> {
 /// each on a thread of its own, so a command that prints more than a pipe
 /// holds (65,536 bytes on Linux, pipe(7)) is not stalled until it is
 /// killed. The error is the spawn's, a reader thread's that cannot be
-/// started, or one of kind [`std::io::ErrorKind::TimedOut`] when the command
+/// started, that of an output longer than [`LONGEST_OUTPUT`], or one of kind [`std::io::ErrorKind::TimedOut`] when the command
 /// outlives `timeout` or a process it started still holds its output open
 /// at `timeout`. A command that has not exited is killed and reaped on
 /// every error; one the kill fails on is left unreaped rather than waited
@@ -349,7 +349,7 @@ pub(crate) fn run_with_timeout(
         }
     };
 
-    let received = |reader: Receiver<Vec<u8>>| {
+    let received = |reader: Receiver<std::io::Result<Vec<u8>>>| -> std::io::Result<Vec<u8>> {
         reader
             .recv_timeout(timeout.saturating_sub(start.elapsed()))
             .map_err(|e| match e {
@@ -357,7 +357,7 @@ pub(crate) fn run_with_timeout(
                 RecvTimeoutError::Disconnected => {
                     std::io::Error::other("the output reader stopped without a result")
                 }
-            })
+            })?
     };
     Ok(std::process::Output {
         status,
@@ -366,26 +366,46 @@ pub(crate) fn run_with_timeout(
     })
 }
 
-/// Read `pipe` to its end on a new thread, which sends what it read; an
-/// absent pipe is read as empty. The error is the thread's spawn error.
+/// The most bytes read of one output of a command, 1 MiB: the commands run
+/// print one setting or one property of a font, and one that prints without
+/// end would fill the memory until its timeout. A design value.
+#[cfg(unix)]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+const LONGEST_OUTPUT: u64 = 1024 * 1024;
+
+/// Read `pipe` to its end on a new thread, which sends what it read, or an
+/// error where that is more than [`LONGEST_OUTPUT`]: the pipe is then closed,
+/// which ends a command that prints on. An absent pipe is read as empty. The
+/// error returned is the thread's spawn error.
 #[cfg(unix)]
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn read_on_a_thread(
     pipe: Option<impl std::io::Read + Send + 'static>,
-) -> std::io::Result<std::sync::mpsc::Receiver<Vec<u8>>> {
+) -> std::io::Result<std::sync::mpsc::Receiver<std::io::Result<Vec<u8>>>> {
+    use std::io::Read;
+
     let (sender, receiver) = std::sync::mpsc::channel();
     match pipe {
-        Some(mut pipe) => {
+        Some(pipe) => {
             std::thread::Builder::new()
                 .name("native-theme-subprocess-output".to_string())
                 .spawn(move || {
+                    let mut pipe = pipe.take(LONGEST_OUTPUT.saturating_add(1));
                     let mut read = Vec::new();
                     let _ = pipe.read_to_end(&mut read);
-                    let _ = sender.send(read);
+                    drop(pipe);
+                    let too_long = u64::try_from(read.len()).is_ok_and(|len| len > LONGEST_OUTPUT);
+                    let _ = sender.send(if too_long {
+                        Err(std::io::Error::other(format!(
+                            "printed more than {LONGEST_OUTPUT} bytes"
+                        )))
+                    } else {
+                        Ok(read)
+                    });
                 })?;
         }
         None => {
-            let _ = sender.send(Vec::new());
+            let _ = sender.send(Ok(Vec::new()));
         }
     }
     Ok(receiver)
@@ -405,6 +425,28 @@ pub(crate) fn stdout_with_timeout(
         return None;
     }
     String::from_utf8(output.stdout).ok()
+}
+
+/// What a command printed, from `output`, its run's ([`run_with_timeout`]),
+/// or why there is nothing to read: it is not installed, could not run, did
+/// not end in time, exited unsuccessfully (with what it wrote to stderr) or
+/// printed something else than UTF-8.
+#[cfg(target_os = "linux")]
+pub(crate) fn printed(output: std::io::Result<std::process::Output>) -> Result<String, String> {
+    match output {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err("command not found".to_string()),
+        Err(e) if e.kind() == std::io::ErrorKind::TimedOut => Err(e.to_string()),
+        Err(e) => Err(format!("could not run ({e})")),
+        Ok(output) if !output.status.success() => {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            Err(match stderr.trim() {
+                "" => format!("unsuccessful ({})", output.status),
+                stderr => format!("unsuccessful ({}): {stderr}", output.status),
+            })
+        }
+        Ok(output) => String::from_utf8(output.stdout)
+            .map_err(|_| "printed output that is not UTF-8".to_string()),
+    }
 }
 
 /// The user's config directory: `$XDG_CONFIG_HOME`, else `$HOME/.config`;
@@ -530,17 +572,17 @@ pub(crate) fn gsettings_get(
 /// on Wayland and in the toolkit's `Xft.dpi` scale factor on X11
 /// (`docs/issues/0004_kde-hand-overrides-rationale.md` §4.1).
 #[cfg(target_os = "linux")]
-#[cfg_attr(
-    not(any(feature = "kde", feature = "portal")),
-    allow(dead_code, reason = "the KDE and GNOME readers state it")
-)]
 pub(crate) const LINUX_FONT_DPI: f32 = 96.0;
 
-/// The session type, `$XDG_SESSION_TYPE` (`x11`, `wayland`, …), as the GNOME
-/// reader takes it (the KDE reader reads it through its own lookup).
-#[cfg(all(target_os = "linux", feature = "portal"))]
+/// The session type, `$XDG_SESSION_TYPE` (`x11`, `wayland`, …), as the
+/// resolution of a text scale the X11 font size holds takes it (the KDE
+/// reader reads it through its own lookup); `None` but on Linux.
 pub(crate) fn session_type() -> Option<String> {
-    std::env::var("XDG_SESSION_TYPE").ok()
+    if cfg!(target_os = "linux") {
+        std::env::var("XDG_SESSION_TYPE").ok()
+    } else {
+        None
+    }
 }
 
 /// Whether the colour scheme is dark: the portal's answer when it gave one,
@@ -784,13 +826,13 @@ pub fn detect_reduced_motion() -> bool {
 ///
 /// For a preset switch, where the OS preferences apply under the preset and
 /// the reader has usually just run. The theme watcher
-/// (`watch::on_theme_change`) reports a change of every accessibility setting
-/// the reader reads but one, Windows' high contrast, which Windows announces
-/// only to top-level windows, as it does the non-client fonts; nothing clears
-/// the cache when it changes. That holds from Windows 10 2004: before it the
-/// watcher has no `AnimationsEnabledChanged`, so a reduced-motion change is
-/// not reported either (and before 1703, with no
-/// `AdvancedEffectsEnabledChanged`, a transparency change). Where the current
+/// (`watch::on_theme_change`) clears it at a change of every accessibility
+/// setting the reader reads but one, Windows' animation switch, whose change
+/// no event reports to an unpackaged process: an application compares
+/// `watch::UnwatchedSettings` when a window of its own is activated, and calls
+/// [`invalidate_caches()`] where it differs. Before Windows 10 1703, which has
+/// no `AdvancedEffectsEnabledChanged`, a transparency change is not reported
+/// either. Where the current
 /// setting matters more than the cost, read [`AccessibilityPreferences::from_system`](crate::AccessibilityPreferences::from_system),
 /// which runs the reader every time.
 #[must_use]
@@ -813,8 +855,10 @@ pub(crate) fn reader_accessibility() -> crate::AccessibilityPreferences {
     }
 }
 
-/// The accessibility preferences `context`, a reader's context, states: its
-/// text scale; reduced motion where its motion preference is not
+/// The accessibility preferences `context`, a reader's context, states: the
+/// text scale a theme applies for it, without what the X11 font size holds
+/// ([`ThemeContext::x11_font_text_scale`](crate::ThemeContext::x11_font_text_scale));
+/// reduced motion where its motion preference is not
 /// `Full`; high contrast where its contrast is not `Normal` (macOS'
 /// Increase contrast, which the reader reads as `Contrast::Increased`, is
 /// 0.7.2's `high_contrast`); its reduced transparency.
@@ -822,7 +866,7 @@ pub(crate) fn accessibility_from_context(
     context: &crate::ThemeContext,
 ) -> crate::AccessibilityPreferences {
     crate::AccessibilityPreferences {
-        text_scaling_factor: context.text_scale,
+        text_scaling_factor: context.applied_text_scale(session_type),
         reduce_motion: context.motion != crate::MotionPreference::Full,
         high_contrast: context.contrast != crate::Contrast::Normal,
         reduce_transparency: context.reduced_transparency,
@@ -2174,6 +2218,24 @@ mod subprocess_tests {
         }
         let out = stdout_with_timeout("sh", &["-c", "head -c 102400 /dev/zero"], GENEROUS);
         assert_eq!(out.map(|out| out.len()), Some(102_400));
+    }
+
+    /// A command that prints without end is cut off at [`LONGEST_OUTPUT`] and reported as that, on
+    /// either output: read to its end, it would be a time-out with the memory filled meanwhile.
+    #[test]
+    fn run_with_timeout_cuts_off_an_endless_output() {
+        if !on_path("sh") || !on_path("cat") {
+            eprintln!("skipped: sh or cat is not installed");
+            return;
+        }
+        for script in ["exec cat /dev/zero", "exec cat /dev/zero >&2"] {
+            let error = run_with_timeout("sh", &["-c", script], GENEROUS).unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                format!("printed more than {LONGEST_OUTPUT} bytes"),
+                "{script}"
+            );
+        }
     }
 
     /// A process the command leaves running with its stdout keeps the pipe

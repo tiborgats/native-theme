@@ -5,6 +5,8 @@ use crate::query::{ButtonKind, ButtonVariant, ListKind, ListVariant, Orientation
 use crate::rules::RuleSelector;
 
 mod controls_and_panels;
+mod focus_shown;
+mod indeterminate_motion;
 mod menus_tabs_bars;
 
 const RED: Color = Color::rgb(1.0, 0.0, 0.0);
@@ -296,6 +298,7 @@ fn list_getters_evaluate_their_rule_sets() {
                     item_focus: list.item_focus(query),
                     item_check: list.item_check(query),
                     drop_indicator: list.drop_indicator(query),
+                    selection_indicator: list.selection_indicator(query),
                 }
             );
         }
@@ -405,6 +408,7 @@ fn input_getters_evaluate_their_rule_sets() {
                     placeholder: input.placeholder(query),
                     helper_text: input.helper_text(query),
                     step_arrow: input.step_arrow(query),
+                    step_button: PartStyle::default(),
                 }
             );
         }
@@ -472,6 +476,8 @@ fn slider_getters_evaluate_their_rule_sets() {
                     active_track: slider.active_track(query),
                     thumb: slider.thumb(query),
                     tick: slider.tick(query),
+                    thumb_dot: slider.thumb_dot(query),
+                    container: slider.container(query),
                 }
             );
         }
@@ -511,6 +517,7 @@ fn progress_bar_and_splitter_getters_evaluate_their_rule_sets() {
             splitter.parts(query),
             SplitterParts {
                 handle: splitter.handle(query),
+                grip: splitter.grip(query),
             }
         );
     }
@@ -529,7 +536,7 @@ fn separator_and_spinner_hold_their_metrics() {
         ),
         (RED, 1.0, Some(2.0), Some(3.0))
     );
-    let spinner = SpinnerWidget::new(WidgetOrigin::Native, BLUE, 24.0, 16.0, 2.0, Some(1000));
+    let spinner = SpinnerWidget::new(WidgetOrigin::Native, BLUE, 24.0, 16.0, 2.0, Some(1000.0));
     assert!(spinner.is_native());
     assert_eq!(
         (
@@ -539,7 +546,7 @@ fn separator_and_spinner_hold_their_metrics() {
             spinner.stroke_width,
             spinner.period_ms
         ),
-        (BLUE, 24.0, 16.0, 2.0, Some(1000))
+        (BLUE, 24.0, 16.0, 2.0, Some(1000.0))
     );
     let theme = nothing_stated(Preset::KdeBreeze, ThemeContext::light());
     assert_eq!(

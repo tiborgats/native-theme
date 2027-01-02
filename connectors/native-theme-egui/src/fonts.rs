@@ -311,30 +311,39 @@ impl FontNames {
         &self,
         texts: &[(&'static str, Option<FaceKey>, Chain)],
     ) -> FontFamilies {
-        FontFamilies(
-            texts
-                .iter()
-                .filter_map(|(home, key, chain)| {
-                    let named = self.get(key.as_ref()?, *chain)?;
-                    Some((*home, named.clone()))
-                })
-                .collect(),
-        )
+        let mut families = FontFamilies::default();
+        for (home, key, chain) in texts {
+            let Some(key) = key else { continue };
+            families.chains.insert(*home, *chain);
+            if let Some(named) = self.get(key, *chain) {
+                families.named.insert(*home, named.clone());
+            }
+        }
+        families
     }
 }
 
-/// One theme's named families, by the home of the size of the text each is for
+/// One theme's families, by the home of the size of the text each is for
 /// (`"menu.item_label(NONE).size_px"`): what a cell writes beside the size it reads there.
 #[derive(Clone, Default)]
-pub(crate) struct FontFamilies(std::collections::HashMap<&'static str, Named>);
+pub(crate) struct FontFamilies {
+    /// The names.
+    named: std::collections::HashMap<&'static str, Named>,
+    /// The chain of every text whose family, weight and slant the theme states.
+    chains: std::collections::HashMap<&'static str, Chain>,
+}
 
 impl FontFamilies {
-    /// The family of the text whose size is read at `home`, `own` where the atlas named none.
+    /// The family of the text whose size is read at `home`: the one the atlas named for it; else
+    /// its chain, whatever face the slot it is written in holds for another text; `own` where the
+    /// theme leaves its face unstated.
     pub(crate) fn of(families: Option<&Self>, home: &str, own: &FontFamily) -> FontFamily {
         families
-            .and_then(|f| f.0.get(home))
-            .map_or(own, |named| &named.family)
-            .clone()
+            .and_then(|f| {
+                let named = f.named.get(home).map(|named| named.family.clone());
+                named.or_else(|| f.chains.get(home).map(|chain| chain.family()))
+            })
+            .unwrap_or_else(|| own.clone())
     }
 
     /// egui's row height for `font` ([`body_row_height`]): measured on the head face of its
@@ -374,7 +383,7 @@ impl FontFamilies {
         defs: &'a FontDefinitions,
         font: &egui::FontId,
     ) -> Option<&'a FontData> {
-        match families.and_then(|f| f.0.values().find(|n| n.family == font.family)) {
+        match families.and_then(|f| f.named.values().find(|n| n.family == font.family)) {
             Some(named) => Some(&named.head),
             None => proportional_head(defs),
         }

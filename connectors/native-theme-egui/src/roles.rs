@@ -81,8 +81,9 @@ pub enum Role {
     /// The open list of a combo box: `ResolvedTheme::combo_box`'s `list` and `item`, for
     /// `ComboBox::popup_style`. Its frame is `combo_box.list`'s, each property the menu's panel's,
     /// then the popover's, where the list states none; a row has no gap to the next, the padding
-    /// `combo_box.row_padding`, else `list.row`'s, the hovered and pressed look of
-    /// `combo_box.item`, and a chosen row the hovered row's fill and the colour of
+    /// `combo_box.row_padding`, else `combo_box.item`'s margin and padding, else `list.row`'s
+    /// padding, the hovered and pressed look of `combo_box.item`, and a chosen row the fill of
+    /// `combo_box.item(SELECTED)`, else the hovered row's, and the colour of
     /// `combo_box.item_label(SELECTED)`, each where stated. `native-theme-egui-widgets`'
     /// `ComboBox`, plain and editable, lays its open list in this role where the theme states
     /// `combo_box.list` or `combo_box.item`; where it states neither, in `Role::ComboBox`, the
@@ -118,7 +119,9 @@ pub enum RoleVariant {
     /// The platform's disabled appearance, written into `inactive` alongside
     /// the role's `disabled_opacity` as `Visuals::disabled_alpha`, which
     /// `Ui::disable` fades on top of those colours. Platforms dim by either
-    /// disabled colours or opacity (leaving the other an identity).
+    /// disabled colours or opacity (leaving the other an identity); a link or a
+    /// tool button the theme letters in a disabled colour of its own is not
+    /// faded.
     Disabled,
     /// The disabled appearance of a checked `Checkbox` or `RadioButton`:
     /// `checkbox.indicator(DISABLED | CHECKED)` and
@@ -127,7 +130,9 @@ pub enum RoleVariant {
     /// its mark faded by `disabled_alpha`; where it states one, it takes that
     /// fill and the mark the label's disabled colour (or a disabled mark colour
     /// the theme states). Every other role's `SelectedDisabled` cell is its
-    /// `Disabled` one.
+    /// `Disabled` one, a `Toolbar`'s always faded by the theme's opacity: use
+    /// it for egui's `Button` that is on and disabled in a tool bar, which egui
+    /// draws in the enabled one's colours.
     SelectedDisabled,
 }
 
@@ -464,7 +469,7 @@ mod tests {
 
     /// The widget fields of the 0.8.0 `ResolvedTheme` that are no role of their own, each with
     /// the cell that draws it.
-    const WIDGETS_WITHOUT_A_ROLE: [(&str, &str); 9] = [
+    const WIDGETS_WITHOUT_A_ROLE: [(&str, &str); 10] = [
         (
             "text_area",
             "a multi-line `TextEdit` is drawn in `Role::Input`; its own border reaches it \
@@ -506,6 +511,11 @@ mod tests {
             "egui has no calendar; the date picker's (the 0.8.3 spec, E19) is a popup in \
              `Role::Menu`'s cell, as KDE's date field opens a menu, reading `calendar` with the \
              public readers",
+        ),
+        (
+            "tree",
+            "egui has no tree and neither crate of ours draws one: an application's own reads \
+             `tree` with the public readers (`fill_of`, `padding_of`, …)",
         ),
         (
             "rich_text",

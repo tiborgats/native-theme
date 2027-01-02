@@ -88,7 +88,7 @@ fn the_check_mark_has_k36s_points_at_16_px() {
     for (p, w) in points.iter().zip(&want) {
         assert!(close(*p, *w), "{points:?} != {want:?}");
     }
-    let strips = marks::strokes(&points, 2.0, false, true);
+    let strips = marks::strokes(&points, 2.0, true);
     let [strip] = strips.as_slice() else {
         panic!("one stroke: {strips:?}");
     };
@@ -119,7 +119,7 @@ fn the_corner_is_mitred_at_every_turn() {
         for degrees in 0..360 {
             let turn = (degrees as f32).to_radians();
             let points = placed(mark, square(side), turn);
-            let strips = marks::strokes(&points, pen, false, true);
+            let strips = marks::strokes(&points, pen, true);
             let [strip] = strips.as_slice() else {
                 panic!("{name} at {degrees}°: one stroke: {strips:?}");
             };
@@ -207,7 +207,7 @@ fn a_sharp_turn_is_cut_at_twice_the_pen() {
     let stroke = egui::Stroke::new(pen, egui::Color32::WHITE);
     let mark = MarkShape::Lines {
         lines: Arc::from([Arc::from(&[[0.0, 0.0], [1.0, 0.05], [0.0, 0.1]][..])]),
-        round_ends: false,
+        round: false,
     };
     let shape = marks::shape(&ctx, square(100.0), &mark, 0.0, stroke).expect("a known mark");
     let bounds = mesh_bounds(shape);
@@ -231,7 +231,7 @@ fn a_sharp_turn_is_cut_at_twice_the_pen() {
         egui::pos2(10.0, 0.0),
         egui::pos2(10.0, 10.0),
     ];
-    let strips = marks::strokes(&points, pen, false, true);
+    let strips = marks::strokes(&points, pen, true);
     let [strip] = strips.as_slice() else {
         panic!("one stroke: {strips:?}");
     };
@@ -250,7 +250,7 @@ fn a_sharp_turn_is_cut_where_the_theme_states_the_raster_rule() {
     let stroke = egui::Stroke::new(pen, egui::Color32::WHITE);
     let mark = MarkShape::Lines {
         lines: Arc::from([Arc::from(&[[0.0, 0.0], [1.0, 0.05], [0.0, 0.1]][..])]),
-        round_ends: false,
+        round: false,
     };
     let corner = egui::pos2(110.0, 15.0);
     let mut reach = Vec::new();
@@ -273,6 +273,147 @@ fn a_sharp_turn_is_cut_where_the_theme_states_the_raster_rule() {
     assert!(cut < 2.5 * pen, "Qt's cut reaches {cut}");
 }
 
+/// The mesh `mark` is drawn as in the square of 16 at pen `pen`, feathered as egui does or not at
+/// all, and nothing beside it: a disc laid over a line would be a shape of its own.
+fn line_mesh(mark: &MarkShape, pen: f32, feathering: bool) -> Mesh {
+    let ctx = egui::Context::default();
+    ctx.tessellation_options_mut(|o| o.feathering = feathering);
+    let stroke = egui::Stroke::new(pen, egui::Color32::from_white_alpha(128));
+    let shape = marks::shape(&ctx, square(16.0), mark, 0.0, stroke).expect("a known mark");
+    let shapes = flat_shape(shape);
+    let [egui::Shape::Mesh(mesh)] = shapes.as_slice() else {
+        panic!("one mesh: {shapes:?}");
+    };
+    (**mesh).clone()
+}
+
+/// How many of `mesh`'s triangles lie over `at`.
+fn layers(mesh: &Mesh, at: egui::Pos2) -> usize {
+    let wide = |p: egui::Pos2| [f64::from(p.x), f64::from(p.y)];
+    let [x, y] = wide(at);
+    mesh.triangles()
+        .filter(|corners| {
+            let [a, b, c] = corners.map(|i| wide(mesh.vertices[i as usize].pos));
+            let sides = [(a, b), (b, c), (c, a)]
+                .map(|([ax, ay], [bx, by])| (bx - ax) * (y - ay) - (by - ay) * (x - ax));
+            sides.iter().all(|s| *s > 0.0) || sides.iter().all(|s| *s < 0.0)
+        })
+        .count()
+}
+
+/// The distance from `at` to the line through `points`.
+fn distance(points: &[egui::Pos2], at: egui::Pos2) -> f32 {
+    points
+        .windows(2)
+        .map(|pair| {
+            let way = pair[1] - pair[0];
+            let share = ((at - pair[0]).dot(way) / way.length_sq()).clamp(0.0, 1.0);
+            (at - (pair[0] + way * share)).length()
+        })
+        .fold(f32::INFINITY, f32::min)
+}
+
+/// Points a quarter apart over the square of 16 and 3 round it, off the whole and half places the
+/// marks' own points and edges lie on.
+fn places() -> impl Iterator<Item = egui::Pos2> {
+    let along = || (0..88).map(|i| 7.0 + 0.25 * i as f32);
+    along().flat_map(move |y| along().map(move |x| egui::pos2(x + 0.037, y + 0.072)))
+}
+
+/// A line that is `round` covers every place nearer to it than half its pen and none farther, at
+/// its ends, along it and at its corners, K36's right angle and a sharper one turning either way,
+/// and covers each once, so that a translucent colour is laid once: with a mitred corner places
+/// past the corner would be covered, with discs over the stroke some twice. Feathered, the
+/// stroke ends half a feather's width farther out, its opaque part as much farther in.
+#[test]
+fn a_round_line_is_laid_once_and_round_at_its_corners() {
+    let lines = [
+        ("K36", K36.map(|[x, y]| [x / 16.0, y / 16.0])),
+        ("down", [[0.25, 0.25], [0.5, 0.75], [0.75, 0.25]]),
+        ("up", [[0.25, 0.75], [0.5, 0.25], [0.75, 0.75]]),
+    ];
+    for (name, line) in lines {
+        let mark = MarkShape::Lines {
+            lines: Arc::from([Arc::from(&line[..])]),
+            round: true,
+        };
+        let points = placed(&mark, square(16.0), 0.0);
+        for feathering in [false, true] {
+            let mesh = line_mesh(&mark, 2.0, feathering);
+            let feather = if feathering { 1.0 } else { 0.0 };
+            let (inner, outer) = (0.5 * (2.0 - feather), 0.5 * (2.0 + feather));
+            let mut covered = 0;
+            for at in places() {
+                let (over, away) = (layers(&mesh, at), distance(&points, at));
+                let context = format!("{name}, feathering {feathering}: {at:?}, {away} away");
+                assert!(over <= 1, "{context}: laid {over} times");
+                if away > outer + 0.05 {
+                    assert_eq!(over, 0, "{context}: painted past half the pen");
+                } else if away < outer - 0.05 && (away - inner).abs() > 0.05 {
+                    assert_eq!(over, 1, "{context}: left out");
+                    covered += 1;
+                }
+            }
+            assert!(covered > 0, "{name}: no place lies in the line");
+        }
+    }
+}
+
+/// A `round` line whose corner has no room for its inner edge, one that turns back on itself or
+/// one with a leg shorter than its pen, covers what it should: every place nearer to it than half
+/// its pen and none farther.
+#[test]
+fn a_round_line_that_laps_over_itself_is_whole() {
+    for line in [
+        [[0.2, 0.5], [0.8, 0.5], [0.2, 0.5]],
+        [[0.2, 0.5], [0.8, 0.5], [0.77, 0.55]],
+    ] {
+        let mark = MarkShape::Lines {
+            lines: Arc::from([Arc::from(&line[..])]),
+            round: true,
+        };
+        let points = placed(&mark, square(16.0), 0.0);
+        let mesh = line_mesh(&mark, 4.0, false);
+        for at in places() {
+            let away = distance(&points, at);
+            if (away - 2.0).abs() > 0.05 {
+                assert_eq!(
+                    layers(&mesh, at) > 0,
+                    away < 2.0,
+                    "{line:?}: {at:?}, {away} away"
+                );
+            }
+        }
+    }
+}
+
+/// K36 as the preset states it, not `round`, at 16 px and pen 2: its stroke's edges are drawn
+/// through its square ends, half the pen past the points, and the tips of its corner's mitre, √2
+/// above and below the point.
+#[test]
+fn a_square_line_keeps_its_square_ends_and_its_mitre() {
+    let r = kde();
+    let check = r
+        .marks
+        .check
+        .as_ref()
+        .expect("kde-breeze states its check mark");
+    let mesh = line_mesh(check, 2.0, false);
+    let want = in_square(&[
+        [4.0, 8.0 - SQRT_2],
+        [4.0 - SQRT_2, 8.0],
+        [7.0, 11.0 - SQRT_2],
+        [7.0, 11.0 + SQRT_2],
+        [12.5, 5.5 - SQRT_2],
+        [12.5 + SQRT_2, 5.5],
+    ]);
+    let got: Vec<egui::Pos2> = mesh.vertices.iter().map(|v| v.pos).collect();
+    assert!(
+        got.len() == want.len() && got.iter().zip(&want).all(|(g, w)| close(*g, *w)),
+        "{got:?} != {want:?}"
+    );
+}
+
 /// A line of one point, of none, or with a point that is not finite draws nothing, and does
 /// not panic; `fills_unmapped` notes the mark at its home.
 #[test]
@@ -281,7 +422,7 @@ fn a_list_of_one_point_draws_nothing() {
     let stroke = egui::Stroke::new(2.0, egui::Color32::WHITE);
     let lines = |points: &[[f32; 2]]| MarkShape::Lines {
         lines: Arc::from([Arc::from(points)]),
-        round_ends: false,
+        round: false,
     };
     for (name, mark) in [
         ("one point", lines(&[[0.5, 0.5]])),
@@ -458,12 +599,12 @@ fn the_check_box_paints_the_themes_mark() {
     );
     assert_eq!(squares(&shapes, mark), 3, "{shapes:?}");
     // no mark stated: egui's own
-    let adwaita = NtTheme::preset(Preset::Adwaita);
+    let silent = NtTheme::preset(Preset::Material3);
     assert!(
-        light(&adwaita).marks.check.is_none(),
-        "adwaita states no check mark"
+        light(&silent).marks.check.is_none(),
+        "material-3 states no check mark"
     );
-    let (shapes, _) = drawn_check_box(&installed(&adwaita), true, false);
+    let (shapes, _) = drawn_check_box(&installed(&silent), true, false);
     assert!(visible_line(&shapes), "egui's own mark: {shapes:?}");
 }
 
@@ -948,7 +1089,7 @@ fn drop_down_arrow(theme: &NtTheme, dark: bool) -> Result<[egui::Color32; 3], St
 /// The drop-down's arrow is in the colour `combo_box.chevron` states for its state: kde-breeze's
 /// ButtonText mixed 15 % towards Button at rest, WindowText with the focus and no pointer on it,
 /// the Disabled group's mix disabled (kde-more.md K44); that last one takes no fade over it.
-/// Where the theme states no colour it is the label's (adwaita).
+/// Where the theme states no colour it is the label's (material-3).
 #[test]
 fn the_drop_down_arrow_is_in_the_stated_colour() -> TestResult {
     use egui::Color32;
@@ -975,7 +1116,7 @@ fn the_drop_down_arrow_is_in_the_stated_colour() -> TestResult {
             assert_eq!(drawn, [rest, focused, off], "{name}, dark {dark}");
         }
     }
-    let theme = NtTheme::preset(Preset::Adwaita);
+    let theme = NtTheme::preset(Preset::Material3);
     let r = light(&theme);
     assert_eq!(crate::reads::icon(&r.combo_box.chevron(S::NONE)), None);
     let label = crate::reads::text_color_of(&r.combo_box.label(S::NONE)).ok_or("a label")?;

@@ -2,12 +2,14 @@
 
 use std::borrow::Cow;
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{
     App, Context, Div, Entity, ImageSource, IntoElement, Pixels, SharedString, Stateful,
     StyleRefinement, Styled, Task, Window, px,
 };
+use gpui_base::{LayoutDirection, LogicalStyledExt as _};
 use gpui_component::{
     ActiveTheme, IconName, IconNamed as _, IndexPath, Selectable as _, StyledExt,
     attachment::AttachmentStatus,
@@ -177,7 +179,7 @@ pub(crate) fn frame_drawer(os: &str) -> &'static str {
 pub(crate) const DIFF_SAMPLE: &str = r#"diff --git a/src/install.rs b/src/install.rs
 --- a/src/install.rs
 +++ b/src/install.rs
-@@ -1,12 +1,19 @@
+@@ -1,12 +1,20 @@
  use gpui::App;
 -use native_theme::Theme;
 +use native_theme::{Scheme, Theme};
@@ -189,7 +191,8 @@ pub(crate) const DIFF_SAMPLE: &str = r#"diff --git a/src/install.rs b/src/instal
 -    let resolved = theme.resolve_current();
 -    println!("{} {}px", resolved.typography.body.family, resolved.typography.body.size_px);
 -    apply(&resolved, cx)?;
-+    let os = theme.context().clone();
++    let mut os = theme.context().clone();
++    os.display_backend = native_theme_gpui::display_backend(cx);
 +    let light = theme.resolve(&os.clone().with_scheme(Scheme::Light));
 +    let dark = theme.resolve(&os.clone().with_scheme(Scheme::Dark));
 +    let (other, shown) = if os.scheme == Scheme::Dark {
@@ -225,7 +228,10 @@ see the [project README](https://github.com/tiborgats/native-theme) for the
 full list.
 
 ```rust
-apply(&Theme::from_system_or_default().resolve_current(), cx)?;
+let theme = Theme::from_system_or_default();
+let mut os = theme.context().clone();
+os.display_backend = display_backend(cx);
+apply(&theme.resolve(&os), cx)?;
 ```
 
 > A preset is never mixed with another platform's: a Linux desktop gets a
@@ -243,6 +249,22 @@ The model's lengths are logical pixels (px<sub>logical</sub>), its areas px<sup>
 
 - [x] Resolve the desktop's theme
 - [ ] Apply it with `native_theme_gpui::apply`
+"#;
+
+/// The Markdown source of the HTML tags gpui-base reads in Markdown, under
+/// [`MARKDOWN_SAMPLE`]; its picture is not there, so its alt text shows.
+pub(crate) const MARKDOWN_HTML_SAMPLE: &str = r#"HTML in Markdown: <code>code</code>, <kbd>Ctrl+C</kbd>, <samp>sample output</samp>, <ins>inserted</ins>, a <var>variable</var> and <a href="https://github.com/tiborgats/native-theme">a link</a>.
+
+<p align="center">A centred paragraph</p>
+
+<dl>
+<dt>Preset</dt>
+<dd>The theme of one platform</dd>
+<dt>Connector</dt>
+<dd>The crate that applies a theme to a toolkit</dd>
+</dl>
+
+![A picture that is not there](no-such-picture.png)
 "#;
 
 // ---------------------------------------------------------------------------
@@ -461,6 +483,34 @@ pub(crate) fn metric(
     value(cx, build).and_then(Result::ok).flatten()
 }
 
+/// The space between two sections of a page under `r`: `layout.section_gap`,
+/// and where the theme states none (macos-tahoe) one line of its body text,
+/// the three showcases' own (`native_theme_showcase_support::section_gap`).
+pub(crate) fn section_gap_of(r: &native_theme::ResolvedTheme) -> Pixels {
+    let stated = native_theme_gpui::geometry::section_gap(r).ok().flatten();
+    let line = crate::demo::line_box(&r.typography, &r.typography.body);
+    gpui::px(native_theme_showcase_support::section_gap(
+        stated.map(f32::from),
+        line,
+    ))
+}
+
+/// [`section_gap_of`] the installed 0.8.0 theme; `None` before
+/// `native_theme_gpui::apply` ran.
+pub(crate) fn section_gap(cx: &App) -> Option<Pixels> {
+    value(cx, section_gap_of)
+}
+
+/// How the section gap reads in the showcase's own labels, one the theme
+/// does not state as the showcase's own.
+pub(crate) fn section_gap_text(cx: &App) -> String {
+    let drawn = layout_value(section_gap(cx));
+    match metric(cx, native_theme_gpui::geometry::section_gap) {
+        Some(_) => drawn,
+        None => format!("{drawn}, a line of the body's text, the showcase's own"),
+    }
+}
+
 /// The refinement a builder of
 /// `native_theme_gpui::geometry` produces for the installed 0.8.0
 /// theme, or the source it lacks (`Unmapped`); `None` before
@@ -546,6 +596,36 @@ pub(crate) trait NativeStyled: Styled + Sized {
         refined(self, geometry(cx, build).and_then(Result::ok).as_ref())
     }
 
+    /// In a column, at the edge a line starts from: `self_start`, which is
+    /// the left whatever the layout direction, or right to left `self_end`.
+    fn self_start_dir(self, cx: &App) -> Self {
+        if LayoutDirection::global(cx).is_rtl() {
+            self.self_end()
+        } else {
+            self.self_start()
+        }
+    }
+
+    /// The children of a column at the edge a line starts from, as
+    /// [`self_start_dir`](Self::self_start_dir) places one.
+    fn items_start_dir(self, cx: &App) -> Self {
+        if LayoutDirection::global(cx).is_rtl() {
+            self.items_end()
+        } else {
+            self.items_start()
+        }
+    }
+
+    /// A box narrower than the column or the block it stands in, which lays
+    /// it at the left: right to left at the right, by the room before it.
+    fn narrow_dir(self, cx: &App) -> Self {
+        if LayoutDirection::global(cx).is_rtl() {
+            self.ml_auto()
+        } else {
+            self
+        }
+    }
+
     /// `.demo_frame(cx)`: the one frame this showcase draws around a
     /// demonstration.
     ///
@@ -617,12 +697,21 @@ pub(crate) fn refined<W: Styled>(widget: W, style: Option<&StyleRefinement>) -> 
     }
 }
 
-/// `v_flex`/`h_flex` sized by one of the layout accessors, which are `None`
+/// A row of the showcase's own: gpui-component's `h_flex`, its first child at
+/// the edge a line starts from (`LayoutDirection::global`), so right to left
+/// its children run from the right.
+#[track_caller]
+pub(crate) fn h_row(cx: &App) -> Div {
+    gpui_component::h_flex().flex_row_dir(cx)
+}
+
+/// `v_flex`/[`h_row`] sized by one of the layout accessors, which are `None`
 /// wherever the platform specifies nothing (platform-facts §2.20). Where it
 /// is `None` no gap is set, so none is drawn: nothing native is known to
-/// set, and the showcase invents none. Every bundled preset states
-/// `widget_gap` and `window_margin`; macos-tahoe states no `section_gap` (nor
-/// `container_margin`), so its pages' sections touch.
+/// set, and the showcase invents none, but between sections
+/// ([`section_gap_of`]). Every bundled preset states
+/// `widget_gap` and `window_margin`; macos-tahoe and macos-golden-gate state no
+/// `section_gap` (nor `container_margin`).
 pub(crate) fn with_gap<W: Styled>(widget: W, gap: Option<Pixels>) -> W {
     match gap {
         Some(g) => widget.gap(g),
@@ -639,10 +728,14 @@ pub(crate) fn with_gap<W: Styled>(widget: W, gap: Option<Pixels>) -> W {
 /// strip of the installed 0.8.0 theme free only while it overflows the area;
 /// none where the theme states no scroll bar the builder can take, as
 /// upstream's `Scrollable` keeps none (0.8.0 spec §10, rule 0). gpui-base hides the bar while the
-/// content fits (gpui-base src/scrollbar.rs:1495-1498), and the platform's
+/// content fits (gpui-base src/scrollbar.rs:1570-1575), and the platform's
 /// bar then takes no room either. The strip follows the last layout's
 /// overflow; a frame whose layout changes it calls `relayout`, which asks
-/// the view for another frame.
+/// the view for another frame. Right to left the bar and the strip are at
+/// the left, the bar gpui-base's own placed there
+/// (`gpui_base::Scrollbar::placement`), laid over the root as
+/// gpui-component's (`ScrollableElement::vertical_scrollbar`), which takes no
+/// placement.
 pub(crate) fn gutter_scroll(
     id: &'static str,
     handle: &gpui::ScrollHandle,
@@ -651,11 +744,19 @@ pub(crate) fn gutter_scroll(
     cx: &App,
 ) -> Stateful<Div> {
     use gpui::{InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _};
+    use gpui_base::{Scrollbar, ScrollbarAxis, ScrollbarPlacement};
     use gpui_component::{InteractiveElementExt as _, scroll::ScrollableElement as _};
     let overflows = |h: &gpui::ScrollHandle| h.max_offset().y > px(0.);
     let reserved = overflows(handle);
+    let rtl = LayoutDirection::global(cx).is_rtl();
     let content = if reserved {
-        content.native(cx, native_theme_gpui::geometry::scrollbar_gutter)
+        let mut gutter = geometry(cx, native_theme_gpui::geometry::scrollbar_gutter)
+            .and_then(Result::ok)
+            .unwrap_or_default();
+        if rtl {
+            gutter.padding.left = gutter.padding.right.take();
+        }
+        refined(content, Some(&gutter))
     } else {
         content
     };
@@ -663,34 +764,39 @@ pub(crate) fn gutter_scroll(
     // Clipped on the scrolled axis, as upstream's root (scrollable.rs:271-306):
     // a flex item that is not keeps its content's height as its minimum and
     // grows to it instead of scrolling.
-    gpui::div()
-        .id(id)
-        .relative()
-        .overflow_y_hidden()
-        .child(
-            gpui::div()
-                .id("scroll-area")
-                .size_full()
-                .flex()
-                .flex_col()
-                .track_scroll(handle)
-                .overflow_y_scroll()
-                .lock_scroll_axis()
-                .child(content.flex_none().h_auto().min_h_full()),
+    let area = gpui::div().id(id).relative().overflow_y_hidden().child(
+        gpui::div()
+            .id("scroll-area")
+            .size_full()
+            .flex()
+            .flex_col()
+            .track_scroll(handle)
+            .overflow_y_scroll()
+            .lock_scroll_axis()
+            .child(content.flex_none().h_auto().min_h_full()),
+    );
+    let area = if rtl {
+        let bar = Scrollbar::vertical(handle)
+            .id("scrollbar")
+            .placement(ScrollbarPlacement::BottomLeft)
+            .viewport_from_layout();
+        Scrollbar::bind_scroll_parent(area, Rc::new(handle.clone()), ScrollbarAxis::Vertical)
+            .child(gpui::div().absolute().inset_0().child(bar))
+    } else {
+        area.vertical_scrollbar(handle)
+    };
+    area.child(
+        gpui::canvas(
+            move |_, _, cx| {
+                if overflows(&watched) != reserved {
+                    relayout(cx);
+                }
+            },
+            |_, _, _, _| {},
         )
-        .vertical_scrollbar(handle)
-        .child(
-            gpui::canvas(
-                move |_, _, cx| {
-                    if overflows(&watched) != reserved {
-                        relayout(cx);
-                    }
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .size_0(),
-        )
+        .absolute()
+        .size_0(),
+    )
 }
 
 /// `widget` padded on every side by one of the layout accessors, and not at
@@ -804,24 +910,7 @@ pub(crate) fn load_all_icons(
     IconRole::ALL
         .iter()
         .map(|role| {
-            let data = match icon_set {
-                IconSet::Freedesktop => {
-                    let mut loader = FreedesktopLoader::new(*role).color_opt(fg_color);
-                    if let Some(colors) = scheme_colors {
-                        loader = loader.scheme_colors(colors);
-                    }
-                    match theme {
-                        Some(theme) => loader.theme(theme).load(),
-                        None => loader.load(),
-                    }
-                }
-                IconSet::Material => MaterialLoader::new(*role).load(),
-                IconSet::Lucide => LucideLoader::new(*role).load(),
-                IconSet::SfSymbols => SfSymbolsLoader::new(*role).color_opt(fg_color).load(),
-                IconSet::SegoeFluent => SegoeFluentLoader::new(*role).color_opt(fg_color).load(),
-                _ => None,
-            };
-
+            let data = role_icon(*role, icon_set, theme, fg_color, scheme_colors);
             let source = match (&data, is_system_set) {
                 (None, _) => IconSource::NotFound,
                 (Some(_), false) => IconSource::Bundled,
@@ -830,6 +919,69 @@ pub(crate) fn load_all_icons(
             (*role, data, source)
         })
         .collect()
+}
+
+/// `role`'s icon of `icon_set`, as [`load_all_icons`] loads it.
+fn role_icon(
+    role: IconRole,
+    icon_set: IconSet,
+    theme: Option<&str>,
+    fg_color: Option<native_theme::Color>,
+    scheme_colors: Option<native_theme::icons::IconColors>,
+) -> Option<IconData> {
+    match icon_set {
+        IconSet::Freedesktop => {
+            let mut loader = FreedesktopLoader::new(role).color_opt(fg_color);
+            if let Some(colors) = scheme_colors {
+                loader = loader.scheme_colors(colors);
+            }
+            match theme {
+                Some(theme) => loader.theme(theme).load(),
+                None => loader.load(),
+            }
+        }
+        IconSet::Material => MaterialLoader::new(role).load(),
+        IconSet::Lucide => LucideLoader::new(role).load(),
+        IconSet::SfSymbols => SfSymbolsLoader::new(role).color_opt(fg_color).load(),
+        IconSet::SegoeFluent => SegoeFluentLoader::new(role).color_opt(fg_color).load(),
+        _ => None,
+    }
+}
+
+/// What a mask makes of each of `icons`, [`load_all_icons`]' for the same
+/// set, theme and colours, in their order: judged as loaded in `fg_color`
+/// made opaque ([`for_a_mask`]), so loaded once more where it is translucent.
+pub(crate) fn role_icon_masks(
+    icons: &[(IconRole, Option<IconData>, IconSource)],
+    icon_set: IconSet,
+    theme: Option<&str>,
+    fg_color: Option<native_theme::Color>,
+    scheme_colors: Option<native_theme::icons::IconColors>,
+) -> Vec<IconMask> {
+    let opaque = for_a_mask(icon_set, fg_color);
+    icons
+        .iter()
+        .map(|(role, data, _)| match opaque {
+            Some(_) => role_icon(*role, icon_set, theme, opaque, scheme_colors)
+                .as_ref()
+                .map(IconMask::of),
+            None => data.as_ref().map(IconMask::of),
+        })
+        .map(Option::unwrap_or_default)
+        .collect()
+}
+
+/// `fg_color` made opaque, where a system set's loaders would lay its alpha
+/// in the icon: the text colour a mask is drawn in lays it, so an icon loaded
+/// for a mask holds none. `None` where the icon drawn as an image serves a
+/// mask too.
+pub(crate) fn for_a_mask(
+    icon_set: IconSet,
+    fg_color: Option<native_theme::Color>,
+) -> Option<native_theme::Color> {
+    fg_color
+        .filter(|color| is_system_set(icon_set) && color.a < 1.0)
+        .map(|color| color.with_alpha(1.0))
 }
 
 /// Check if the given icon set name matches the current platform.
@@ -856,7 +1008,7 @@ pub(crate) fn role_for_gpui_icon(icon: &IconName) -> Option<IconRole> {
     })
 }
 
-/// The 107 gpui-component 1.0.0 IconName variants shown in the gallery.
+/// The 108 gpui-component 1.2.0 IconName variants shown in the gallery.
 pub(crate) const GPUI_ICONS: &[(&str, IconName)] = &[
     ("ALargeSmall", IconName::ALargeSmall),
     ("ArrowDown", IconName::ArrowDown),
@@ -940,6 +1092,7 @@ pub(crate) const GPUI_ICONS: &[(&str, IconName)] = &[
     ("Redo", IconName::Redo),
     ("Redo2", IconName::Redo2),
     ("RefreshCw", IconName::RefreshCw),
+    ("Regex", IconName::Regex),
     ("Replace", IconName::Replace),
     ("ResizeCorner", IconName::ResizeCorner),
     ("RotateCw", IconName::RotateCw),
@@ -977,11 +1130,63 @@ pub(crate) type IconEntry = (
     IconSource,
 );
 
+/// What a mask of one colour, which an `Icon` is drawn as, makes of a loaded
+/// icon, judged once, where the icon is loaded. The default is an icon no
+/// mask carries.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct IconMask {
+    /// The SVG a mask carries the icon by: its own, or one with its pixels
+    /// in it (`native_theme_gpui::icons::mask_svg`).
+    pub(crate) svg: Option<Cow<'static, [u8]>>,
+    /// Whether the icon's one colour is its own
+    /// (`native_theme_gpui::icons::has_own_colour`), which a mask takes from
+    /// it, so it is drawn as an image where an image is taken.
+    pub(crate) own_colour: bool,
+    /// The SVG an icon drawn as an image is rasterized from, at the size it
+    /// is drawn at ([`RasterIcon::at`]); `None` for one a mask draws, and for
+    /// pixels, which have a size of their own.
+    pub(crate) image: Option<Cow<'static, [u8]>>,
+}
+
+impl IconMask {
+    /// The judgement of `data`. An SVG not judged, in a build without
+    /// `svg-rasterize`, counts as one a mask carries.
+    pub(crate) fn of(data: &IconData) -> Self {
+        let svg = match data {
+            IconData::Svg(svg) if mask_drawable(data) != Some(false) => Some(svg.clone()),
+            #[cfg(feature = "svg-rasterize")]
+            IconData::Rgba(_) => {
+                native_theme_gpui::icons::mask_svg(data).map(|svg| Cow::Owned(svg.into_owned()))
+            }
+            _ => None,
+        };
+        #[cfg(feature = "svg-rasterize")]
+        let own_colour = native_theme_gpui::icons::has_own_colour(data);
+        #[cfg(not(feature = "svg-rasterize"))]
+        let own_colour = false;
+        let image = match data {
+            IconData::Svg(image) if own_colour || svg.is_none() => Some(image.clone()),
+            _ => None,
+        };
+        Self {
+            svg,
+            own_colour,
+            image,
+        }
+    }
+}
+
 /// The gallery's entries as `load_gpui_icons` loads them, and, in the same
-/// order, whether a mask of one colour carries each one's icon
-/// (`native_theme_gpui::icons::mask_drawable`; `None` where nothing was
-/// loaded or judged).
-pub(crate) type GpuiIconsLoad = (Vec<IconEntry>, Vec<Option<bool>>);
+/// order, what a mask makes of each.
+pub(crate) type GpuiIconsLoad = (Vec<IconEntry>, Vec<IconMask>);
+
+/// The size an SF Symbol, in points, and a Segoe Fluent glyph, in pixels for
+/// a display of two to one, are loaded at for a mask, which gpui draws at
+/// twice the device pixels it is shown at (gpui svg_renderer.rs,
+/// `SMOOTH_SVG_SCALE_FACTOR`): that of an icon of 24 px; a smaller one is
+/// scaled down from it, a larger one up.
+const SYMBOL_MASK_SIZE: u32 = 48;
+const GLYPH_MASK_SIZE: u32 = 96;
 
 /// Pre-load native-theme icons for gpui-component IconName variants, and
 /// judge each.
@@ -989,8 +1194,9 @@ pub(crate) type GpuiIconsLoad = (Vec<IconEntry>, Vec<Option<bool>>);
 /// The lookup is the connector's
 /// (`native_theme_gpui::icons::load_gpui_icon_with_scheme`): each name by the
 /// connector's table, at the page's size (the loader's own), any icon the
-/// set has; under SF Symbols and Segoe Fluent, which the connector has no
-/// table for, by the role the showcase maps the name to.
+/// set has. An SF Symbol and a Segoe Fluent glyph, which are pixels, are
+/// looked up once more as a mask draws them, and a system set's icon in a
+/// translucent `fg_color` in that colour made opaque ([`for_a_mask`]).
 /// `theme`: the freedesktop theme a freedesktop set loads from
 /// (`Showcase::freedesktop_theme`), the system's own where `None`, and
 /// `scheme_colors` the installed theme's colours for a freedesktop icon's
@@ -1012,7 +1218,7 @@ pub(crate) fn load_gpui_icons(
                 (*name, icon.clone(), role, None, IconSource::Bundled)
             })
             .collect();
-        return (entries, vec![None; GPUI_ICONS.len()]);
+        return (entries, vec![IconMask::default(); GPUI_ICONS.len()]);
     };
 
     let is_system_set = is_system_set(icon_set);
@@ -1039,34 +1245,39 @@ pub(crate) fn load_gpui_icons(
         None
     };
     let no_theme = icon_set == IconSet::Freedesktop && fd_theme.is_none();
+    let opaque = for_a_mask(icon_set, fg_color);
 
     GPUI_ICONS
         .iter()
         .map(|(name, icon)| {
             let role = role_for_gpui_icon(icon);
-            let (data, mask) = match icon_set {
-                // Known by role only: the connector has no table from a
-                // name to an SF Symbol or a Segoe glyph.
-                IconSet::SfSymbols | IconSet::SegoeFluent => {
-                    let data = role.and_then(|r| match icon_set {
-                        IconSet::SfSymbols => SfSymbolsLoader::new(r).color_opt(fg_color).load(),
-                        _ => SegoeFluentLoader::new(r).color_opt(fg_color).load(),
-                    });
-                    let mask = data.as_ref().and_then(mask_drawable);
-                    (data, mask)
+            let look = |size: Option<u32>, color, usage| {
+                if no_theme {
+                    return None;
                 }
-                _ if no_theme => (None, None),
-                _ => load_gpui_icon_with_scheme(
+                load_gpui_icon_with_scheme(
                     icon.clone(),
                     icon_set,
                     fd_theme.as_deref(),
-                    None,
-                    fg_color,
+                    size,
+                    color,
                     scheme_colors,
-                    IconUse::Any,
+                    usage,
                 )
-                .map_or((None, None), |found| (Some(found.data), found.mask)),
+                .map(|found| found.data)
             };
+            let data = look(None, fg_color, IconUse::Any);
+            let mask_size = match icon_set {
+                IconSet::SfSymbols => Some(SYMBOL_MASK_SIZE),
+                IconSet::SegoeFluent => Some(GLYPH_MASK_SIZE),
+                _ => None,
+            };
+            let for_mask = match mask_size {
+                Some(_) => look(mask_size, opaque.or(fg_color), IconUse::Mask),
+                None if opaque.is_some() => look(None, opaque, IconUse::Any),
+                None => data.clone(),
+            };
+            let mask = for_mask.as_ref().map(IconMask::of).unwrap_or_default();
             let source = source_of(&data);
             ((*name, icon.clone(), role, data, source), mask)
         })
@@ -1083,14 +1294,17 @@ pub(crate) enum ChromeIcon {
     /// one chosen: its IconName's name, or its asset path where the gallery
     /// does not list it.
     Builtin(SharedString),
-    /// The chosen set's SVG for the IconName of this name, as the Icons
-    /// page loads it (`load_gpui_icons`).
+    /// The chosen set's icon for the IconName of this name as an SVG a mask
+    /// of one colour carries (`IconMask::svg`): the SVG the Icons page loads
+    /// (`load_gpui_icons`), or one with the pixels of an SF Symbol, a Segoe
+    /// Fluent glyph or a raster icon of one colour in it.
     Loaded(&'static str, Cow<'static, [u8]>),
-    /// The chosen set's pixels for the IconName of this name: an SF Symbol
-    /// or a Segoe Fluent glyph, which the system loaders give as pixels
-    /// only (`IconData::Rgba`), or a freedesktop theme's raster icon; or an
-    /// SVG in several colours, which a mask would show as a silhouette
-    /// (native_theme_gpui::icons::mask_drawable). It is
+    /// The chosen set's icon for the IconName of this name that keeps its own
+    /// colours: in several, as pixels (a stock icon of Windows, a freedesktop
+    /// theme's raster icon) or as an SVG, which a mask would show as a
+    /// silhouette
+    /// (native_theme_gpui::icons::mask_drawable), or in one that is not the
+    /// text's (native_theme_gpui::icons::has_own_colour). It is
     /// the Icons page's decoded image of it (`Showcase::gpui_icon_sources`,
     /// `loaded_icon_sources`), drawn as that page draws one, with
     /// `gpui::img`: an `Icon` takes a path or SVG bytes alone (icon.rs,
@@ -1107,9 +1321,55 @@ pub(crate) enum ChromeIcon {
 /// A raster icon as gpui draws it: the decoded image the Icons page keeps
 /// for it (`Showcase::rebuild_icon_caches`), which a rebuild of that cache
 /// releases. A chrome icon is looked up again every frame, so it never
-/// holds an image past that rebuild.
+/// holds an image past that rebuild. Beside it the SVG a mask carries the
+/// icon by, where its one colour is its own: what a widget that takes an
+/// `Icon` and nothing else draws it by (`ChromeIcon::svg_only`). Last the
+/// SVG it is rasterized from at the size it is drawn at (`IconMask::image`).
 #[derive(Clone)]
-pub(crate) struct RasterIcon(pub(crate) ImageSource);
+pub(crate) struct RasterIcon(
+    ImageSource,
+    Option<Cow<'static, [u8]>>,
+    Option<Cow<'static, [u8]>>,
+);
+
+impl RasterIcon {
+    /// Its image drawn `side` wide and high in `window`: an SVG rasterized
+    /// at that many device pixels, kept in [`SizedImages`]. The Icons page's
+    /// image shrunk to a third of its side would lose the lines gpui takes
+    /// no sample of: all of Breeze's trash can at 16 px but two dots.
+    pub(crate) fn at(&self, side: Pixels, window: &Window, cx: &mut App) -> ImageSource {
+        let Some(svg) = self.2.as_ref().filter(|_| cfg!(feature = "svg-rasterize")) else {
+            return self.0.clone();
+        };
+        let device = (side.as_f32() * window.scale_factor()).round().max(1.) as u32;
+        let images = &mut cx.default_global::<SizedImages>().0;
+        images
+            .entry((svg.clone(), device))
+            .or_insert_with(|| {
+                let svg = IconData::Svg(svg.clone());
+                native_theme_gpui::icons::to_image_source(&svg, None, Some(device))
+            })
+            .clone()
+            .unwrap_or_else(|| self.0.clone())
+    }
+}
+
+/// The images [`RasterIcon::at`] made, by their SVG and their side in device
+/// pixels, until `Showcase::rebuild_icon_caches` releases them.
+#[derive(Default)]
+pub(crate) struct SizedImages(HashMap<(Cow<'static, [u8]>, u32), Option<ImageSource>>);
+
+impl gpui::Global for SizedImages {}
+
+impl SizedImages {
+    /// Every image kept so far, which are kept no longer.
+    pub(crate) fn take(cx: &mut App) -> impl Iterator<Item = ImageSource> + use<> {
+        std::mem::take(cx.default_global::<Self>())
+            .0
+            .into_values()
+            .flatten()
+    }
+}
 
 impl PartialEq for RasterIcon {
     /// The same decoded image: gpui's sources compare by nothing else.
@@ -1133,14 +1393,13 @@ impl ChromeIcon {
     /// `load_gpui_icons` loaded them, `sources` their decoded images and
     /// `masks` their judgements in the same order
     /// (`Showcase::gpui_icon_sources`, `Showcase::gpui_icon_masks`), and
-    /// `builtin` is whether that set is gpui-component's own. An SVG judged
-    /// not to be one colour is drawn as an image, as pixels are; a judgement
-    /// missing counts as a mask. With another set chosen, an IconName the
+    /// `builtin` is whether that set is gpui-component's own. With another
+    /// set chosen, an IconName the
     /// gallery does not list is `Unlisted`: nothing was loaded for it.
     pub(crate) fn of(
         icons: &[IconEntry],
         sources: &[Option<ImageSource>],
-        masks: &[Option<bool>],
+        masks: &[IconMask],
         builtin: bool,
         icon: &IconName,
     ) -> Self {
@@ -1152,26 +1411,30 @@ impl ChromeIcon {
         match listed {
             Some((_, (name, ..))) if builtin => Self::Builtin((*name).into()),
             None if builtin => Self::Builtin(path),
-            Some((ix, (name, _, _, Some(IconData::Svg(_)), _)))
-                if masks.get(ix).copied().flatten() == Some(false) =>
-            {
-                Self::raster(name, sources, ix)
-            }
-            Some((_, (name, _, _, Some(IconData::Svg(bytes)), _))) => {
-                Self::Loaded(name, bytes.clone())
-            }
-            Some((ix, (name, _, _, Some(IconData::Rgba(_)), _))) => Self::raster(name, sources, ix),
+            Some((ix, (name, _, _, Some(_), _))) => Self::loaded(name, sources, masks, ix),
             Some((_, (name, ..))) => Self::Missing(name),
             None => Self::Unlisted(path),
         }
     }
 
-    /// The raster icon `name` at `ix` of the decoded images `sources`, or
-    /// `Missing` where it did not decode.
-    pub(crate) fn raster(name: &'static str, sources: &[Option<ImageSource>], ix: usize) -> Self {
-        match sources.get(ix) {
-            Some(Some(source)) => Self::Raster(name, RasterIcon(source.clone())),
-            _ => Self::Missing(name),
+    /// The loaded icon `name` at `ix` of the decoded images `sources` and
+    /// their judgements `masks`: as a mask draws it, or, where none carries
+    /// it or its one colour is its own, its image; `Missing` where that did
+    /// not decode.
+    pub(crate) fn loaded(
+        name: &'static str,
+        sources: &[Option<ImageSource>],
+        masks: &[IconMask],
+        ix: usize,
+    ) -> Self {
+        let mask = masks.get(ix).cloned().unwrap_or_default();
+        match (mask.svg, sources.get(ix)) {
+            (Some(svg), _) if !mask.own_colour => Self::Loaded(name, svg),
+            (svg, Some(Some(source))) => {
+                Self::Raster(name, RasterIcon(source.clone(), svg, mask.image))
+            }
+            (Some(svg), _) => Self::Loaded(name, svg),
+            (None, _) => Self::Missing(name),
         }
     }
 
@@ -1186,16 +1449,27 @@ impl ChromeIcon {
         matches!(self, Self::Raster(..))
     }
 
+    /// This icon on a disabled button: one whose one colour is its own as a
+    /// mask, in the button's disabled colour as its other icons are, since an
+    /// image would stay in its full colour; one in several colours stays one.
+    pub(crate) fn disabled(self) -> Self {
+        match self {
+            Self::Raster(name, RasterIcon(_, Some(svg), _)) => Self::Loaded(name, svg),
+            other => other,
+        }
+    }
+
     /// This icon for a widget that takes an `Icon` and nothing else -- a
     /// `Toggle`'s, a `CommandItem`'s, an `Alert`'s, a `StepperItem`'s, a
     /// `SidebarMenuItem`'s, a `Button`'s icon beside its label
-    /// (`ButtonIcon`): a raster icon is `Missing` there, since an `Icon`
-    /// draws a path or SVG bytes alone (icon.rs, `IconSource`), and the
-    /// widget shows what it shows where the set has none. An SVG in several
-    /// colours is `Missing` there too: an `Icon` would draw it as a mask of
-    /// one colour.
+    /// (`ButtonIcon`): an icon in several colours is `Missing` there, since an
+    /// `Icon` draws a path or SVG bytes alone (icon.rs, `IconSource`), as a
+    /// mask of one colour, and the
+    /// widget shows what it shows where the set has none. An icon whose one
+    /// colour is its own is drawn there in the widget's.
     pub(crate) fn svg_only(self) -> Self {
         match self {
+            Self::Raster(name, RasterIcon(_, Some(svg), _)) => Self::Loaded(name, svg),
             Self::Raster(name, _) => Self::Missing(name),
             other => other,
         }
@@ -1266,9 +1540,9 @@ impl SharedDialogIcons {
 // ---------------------------------------------------------------------------
 
 /// The Data page's table state: with the `widgets` feature over
-/// `widgets::TableMirror`, which lays the columns from the right right to
-/// left; the showcase is always left to right, so the mirror lays them as
-/// the delegate gives them.
+/// `widgets::TableMirror`, which lays the columns from the right while the
+/// showcase is laid out from right to left
+/// (`demo::set_layout_direction`), else as the delegate gives them.
 #[cfg(feature = "widgets")]
 pub(crate) type SampleTableState =
     TableState<native_theme_gpui::widgets::TableMirror<SampleTableDelegate>>;
@@ -1506,7 +1780,7 @@ impl SampleTableDelegate {
             }
             TableEvent::RightClickedRow(row) => self.right_clicked_row = *row,
             // A right-clicked cell clears the right-clicked row (table/
-            // state.rs:1205). Only a `cell_selectable` table emits it.
+            // state.rs:2021). Only a `cell_selectable` table emits it.
             TableEvent::RightClickedCell(..) => self.right_clicked_row = None,
             _ => {}
         }
@@ -1703,6 +1977,7 @@ sample_table_delegate! {
             .and_then(|row| row.get(col_ix))
             .cloned()
             .unwrap_or_default();
+        let text = cell_middle(format!("data-table-cell-{row_ix}-{col_ix}"), text);
         // Plain text, not a Label: `Label::render` paints foreground and
         // this showcase's text_sm on its own element (label.rs:244), over what
         // the table gives the row. With the `widgets` feature, in a cell of
@@ -1715,6 +1990,29 @@ sample_table_delegate! {
         );
         text
     }
+}
+
+/// `content` in the middle of its table cell's height: gpui-component's cell
+/// lays what a delegate gives it at the top, under the padding of the
+/// table's Size, whatever the row's height (table/state.rs,
+/// `TableState::render_cell`), so a row taller than its line and paddings
+/// would show its text high. `id` is its place's debug selector, its
+/// content's that with `-text` after it.
+pub(crate) fn cell_middle(id: String, content: impl IntoElement) -> Div {
+    use gpui::{InteractiveElement as _, ParentElement as _};
+    let text = format!("{id}-text");
+    gpui::div()
+        .size_full()
+        .flex()
+        .items_center()
+        .debug_selector(move || id)
+        .child(
+            gpui::div()
+                .w_full()
+                .min_w_0()
+                .debug_selector(move || text)
+                .child(content),
+        )
 }
 
 /// The Layout page's disabled `DataTable`: two columns of two rows, every
@@ -1808,13 +2106,267 @@ impl native_theme_gpui::widgets::TableSource for DisabledTableDelegate {
             .and_then(|row| row.get(col_ix))
             .copied()
             .unwrap_or_default();
+        let text = cell_middle(format!("disabled-table-cell-{row_ix}-{col_ix}"), text);
         self.parts.cell(text, row_ix == 0)
+    }
+}
+
+/// The Data page's small tables that select as a Qt item view under a
+/// selection mode (`demo::selection_tables`): the connector's crates and the
+/// toolkit each draws, kept selected by the mirror itself under
+/// `list.interaction` `QtItemView` (`widgets::TableSource::selection_mode`;
+/// kde-more.md K1172, K1173, K1182 to K1184).
+#[cfg(feature = "widgets")]
+pub(crate) struct ModeTableDelegate {
+    /// The parts of the theme installed when the header was last drawn.
+    parts: native_theme_gpui::widgets::TableParts,
+    /// The selection mode and what it selects.
+    mode: (
+        native_theme_gpui::widgets::SelectionMode,
+        native_theme_gpui::widgets::SelectionUnit,
+    ),
+    /// Where the Menu key opens the context menu round the table's place.
+    slot: native_theme_gpui::widgets::KeyMenuSlot,
+}
+
+#[cfg(feature = "widgets")]
+impl ModeTableDelegate {
+    const COLUMNS: [&'static str; 2] = ["Crate", "Toolkit"];
+    const ROWS: [[&'static str; 2]; 5] = [
+        ["native-theme", "none"],
+        ["native-theme-gpui", "gpui"],
+        ["native-theme-iced", "iced"],
+        ["native-theme-egui", "egui"],
+        ["native-theme-egui-widgets", "egui"],
+    ];
+
+    pub(crate) fn new(
+        mode: (
+            native_theme_gpui::widgets::SelectionMode,
+            native_theme_gpui::widgets::SelectionUnit,
+        ),
+        cx: &App,
+    ) -> Self {
+        let parts = native_theme_gpui::widgets::TableParts::of(cx, data_table_size(cx));
+        Self {
+            parts,
+            mode,
+            slot: native_theme_gpui::widgets::KeyMenuSlot::new(),
+        }
+    }
+
+    /// Where the Menu key opens the context menu round the table's place
+    /// (`widgets::NativeContextMenu::key_menu`).
+    pub(crate) fn slot(&self) -> &native_theme_gpui::widgets::KeyMenuSlot {
+        &self.slot
+    }
+}
+
+#[cfg(feature = "widgets")]
+impl native_theme_gpui::widgets::TableSource for ModeTableDelegate {
+    fn columns_count(&self, _cx: &App) -> usize {
+        Self::COLUMNS.len()
+    }
+
+    fn size(&self, cx: &App) -> gpui_component::Size {
+        data_table_size(cx)
+    }
+
+    fn rows_count(&self, _cx: &App) -> usize {
+        Self::ROWS.len()
+    }
+
+    /// Each column component's default width, 100, as
+    /// [`DisabledTableDelegate`]'s.
+    fn column(&self, col_ix: usize, _cx: &App) -> Column {
+        Self::COLUMNS
+            .get(col_ix)
+            .map(|name| Column::new(*name, *name))
+            .unwrap_or_default()
+    }
+
+    fn selection_mode(
+        &self,
+        _cx: &App,
+    ) -> Option<(
+        native_theme_gpui::widgets::SelectionMode,
+        native_theme_gpui::widgets::SelectionUnit,
+    )> {
+        Some(self.mode)
+    }
+
+    /// The context menu round the table's place, at the point the mirror
+    /// computes (kde-more.md K1185, K1186, K1218 to K1223).
+    fn menu_key(
+        &mut self,
+        menu: native_theme_gpui::widgets::KeyMenuPlace,
+        window: &mut Window,
+        cx: &mut native_theme_gpui::widgets::TableCx<'_, Self>,
+    ) -> bool {
+        self.slot.open(menu, window, cx)
+    }
+
+    fn render_header(
+        &mut self,
+        _window: &mut Window,
+        cx: &mut native_theme_gpui::widgets::TableCx<'_, Self>,
+    ) -> Stateful<Div> {
+        use gpui::InteractiveElement as _;
+        self.parts = native_theme_gpui::widgets::TableParts::of(cx, data_table_size(cx))
+            .striped(data_table_stripes(cx));
+        self.parts.header(gpui::div().id("header"))
+    }
+
+    fn render_th(
+        &mut self,
+        col_ix: usize,
+        _window: &mut Window,
+        _cx: &mut native_theme_gpui::widgets::TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        let name = Self::COLUMNS.get(col_ix).copied().unwrap_or_default();
+        self.parts
+            .head_cell(col_ix, name)
+            .last(col_ix.saturating_add(1) == Self::COLUMNS.len())
+    }
+
+    /// The mirror tells the row whether it is selected
+    /// (`widgets::TableParts::row`).
+    fn render_tr(
+        &mut self,
+        row_ix: usize,
+        _window: &mut Window,
+        _cx: &mut native_theme_gpui::widgets::TableCx<'_, Self>,
+    ) -> Stateful<Div> {
+        use gpui::InteractiveElement as _;
+        self.parts
+            .row(row_ix, gpui::div().id(("row", row_ix)), false)
+    }
+
+    /// The mirror tells the cell whether it is selected
+    /// (`widgets::TableParts::cell`).
+    fn render_td(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        _window: &mut Window,
+        _cx: &mut native_theme_gpui::widgets::TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        let text = Self::ROWS
+            .get(row_ix)
+            .and_then(|row| row.get(col_ix))
+            .copied()
+            .unwrap_or_default();
+        let text = cell_middle(format!("mode-table-cell-{row_ix}-{col_ix}"), text);
+        self.parts.cell(text, false)
+    }
+}
+
+/// The Data page's list that selects several rows as a Qt list view under
+/// `ExtendedSelection` (`demo::selection_tables`; kde-more.md K1172,
+/// K1173, K1258 to K1279): gpui-component's `List` over this delegate,
+/// drawn through `widgets::SelectingList`, which keeps the current row and
+/// the selection in the delegate's `widgets::RowSelection`: a click selects
+/// a row alone, Control and a click turn one over, Shift and a click select
+/// the range from the anchor; Up, Down, Home, End and the page keys move
+/// the current row and select it alone, with Shift the range, with Control
+/// the current row alone; Space adds the current row, Control and Space
+/// turn it over; Ctrl+A selects every row; the Menu key opens the context
+/// menu round the list. Its rows are `widgets::ListRow`s
+/// (`widgets::SelectRow`), each selected one inset by its own margin
+/// (KQ-63.2). Under another theme the `List` selects one row, as its own.
+#[cfg(feature = "widgets")]
+pub(crate) struct SelectListDelegate {
+    rows: native_theme_gpui::widgets::RowSelection,
+    /// Where the Menu key opens the context menu round the list.
+    slot: native_theme_gpui::widgets::KeyMenuSlot,
+}
+
+#[cfg(feature = "widgets")]
+impl SelectListDelegate {
+    const LABELS: [&'static str; 6] = [
+        "Home",
+        "Documents",
+        "Downloads",
+        "Pictures",
+        "Music",
+        "Videos",
+    ];
+
+    pub(crate) fn new() -> Self {
+        Self {
+            rows: native_theme_gpui::widgets::RowSelection::new(
+                native_theme_gpui::widgets::SelectionMode::Extended,
+            ),
+            slot: native_theme_gpui::widgets::KeyMenuSlot::new(),
+        }
+    }
+
+    /// Where the Menu key opens the context menu round the list
+    /// (`widgets::NativeContextMenu::key_menu`).
+    pub(crate) fn slot(&self) -> &native_theme_gpui::widgets::KeyMenuSlot {
+        &self.slot
+    }
+}
+
+#[cfg(feature = "widgets")]
+impl ListDelegate for SelectListDelegate {
+    type Item = native_theme_gpui::widgets::SelectRow;
+
+    fn items_count(&self, _section: usize, _cx: &App) -> usize {
+        Self::LABELS.len()
+    }
+
+    fn render_item(
+        &mut self,
+        ix: IndexPath,
+        _window: &mut Window,
+        cx: &mut Context<ListState<Self>>,
+    ) -> Option<Self::Item> {
+        use gpui::ParentElement as _;
+        let label = Self::LABELS.get(ix.row)?;
+        let row = native_theme_gpui::widgets::ListRow::new(("data-select-list-row", ix.row))
+            .child(*label);
+        Some(native_theme_gpui::widgets::SelectRow::new(
+            self, ix, row, cx,
+        ))
+    }
+
+    /// The selection is the delegate's `widgets::RowSelection`; the List's
+    /// own selected row follows its current row.
+    fn set_selected_index(
+        &mut self,
+        _ix: Option<IndexPath>,
+        _window: &mut Window,
+        _cx: &mut Context<ListState<Self>>,
+    ) {
+    }
+}
+
+#[cfg(feature = "widgets")]
+impl native_theme_gpui::widgets::SelectingListDelegate for SelectListDelegate {
+    fn row_selection(&self) -> &native_theme_gpui::widgets::RowSelection {
+        &self.rows
+    }
+
+    fn row_selection_mut(&mut self) -> &mut native_theme_gpui::widgets::RowSelection {
+        &mut self.rows
+    }
+
+    /// The context menu round the list, at the current row's centre
+    /// (kde-more.md K1218 to K1223).
+    fn menu_key(
+        &mut self,
+        menu: native_theme_gpui::widgets::KeyMenuPlace,
+        window: &mut Window,
+        cx: &mut Context<ListState<Self>>,
+    ) -> bool {
+        self.slot.open(menu, window, cx)
     }
 }
 
 /// Move the item at `from` to `to`, the items between shifting over by one;
 /// nothing where either index is past `items`.
-fn move_item<T>(items: &mut [T], from: usize, to: usize) {
+pub(crate) fn move_item<T>(items: &mut [T], from: usize, to: usize) {
     if from < to {
         if let Some(span) = items.get_mut(from..=to) {
             span.rotate_left(1);
@@ -1835,6 +2387,11 @@ pub(crate) struct SampleListDelegate {
     pub(crate) id_prefix: &'static str,
     pub(crate) items: Vec<SharedString>,
     pub(crate) selected: Option<usize>,
+    /// The List's scroll, which says whether its rows are more than it
+    /// shows: only then does its last row end at the frame
+    /// (`demo::ListRow::at_edges`), and above empty room it is as the
+    /// others.
+    pub(crate) scroll: Option<gpui::ScrollHandle>,
     /// The List's focus, whose absence draws its rows as a view without
     /// the focus does (`demo::ListRow::view_focused`).
     #[cfg(feature = "widgets")]
@@ -1895,7 +2452,7 @@ pub(crate) fn list_key(
         columns: 1,
         table: false,
         page: list_page(list, rows),
-        right_to_left: false,
+        right_to_left: LayoutDirection::global(cx).is_rtl(),
         selected,
         whole_rows: false,
     };
@@ -2099,8 +2656,13 @@ impl ListDelegate for SampleListDelegate {
     ) -> Option<Self::Item> {
         let label = self.items.get(ix.row)?.clone();
         let disabled = self.disabled == Some(ix.row);
+        let filled = self
+            .scroll
+            .as_ref()
+            .is_some_and(|scroll| scroll.max_offset().y > px(0.));
+        let last = filled && Some(ix.row) == self.items.len().checked_sub(1);
         let row = demo::ListRow::new(&self.ui, self.id_prefix, ix.row, label)
-            .at_edges(ix.row == 0, Some(ix.row) == self.items.len().checked_sub(1))
+            .at_edges(ix.row == 0, last)
             .selected(!disabled && self.selected == Some(ix.row))
             .disabled(disabled);
         // The current row is framed while the List has the focus; with none
@@ -2345,7 +2907,7 @@ impl SearchableListItem for PresetItem {
     }
 }
 
-/// `Combobox` is generic over a `SearchableListDelegate` (`combobox.rs:785`),
+/// `Combobox` is generic over a `SearchableListDelegate` (`combobox.rs:831`),
 /// so the theme settings' preset switch takes a delegate: [`preset_items`],
 /// filtered as the user types.
 pub(crate) struct PresetDelegate {

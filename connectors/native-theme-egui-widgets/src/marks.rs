@@ -19,7 +19,10 @@ use native_theme_egui::native_theme::{
 };
 use native_theme_egui::{FlagFades, Motion, Note, ThemeAtlas, convert};
 
+use crate::vectors::{between, moved, scaled};
 use crate::{reads, scope};
+
+mod round;
 
 /// egui's default combo-box arrow is a downward triangle `0.7` of its box wide and `0.45` of it
 /// tall, centred in it (`egui/src/containers/combo_box.rs:472-486`, `paint_default_icon`); the
@@ -54,22 +57,6 @@ fn turned(p: egui::Pos2, centre: egui::Pos2, turn: f32) -> egui::Pos2 {
     egui::pos2(centre.x + x * cos - y * sin, centre.y + x * sin + y * cos)
 }
 
-/// `a` scaled by `k`, componentwise in `f32`: emath's `Vec2 * f32` is an operator the strict
-/// panic lints (`scripts/check_strict_panic.sh`, `clippy::arithmetic_side_effects`) refuse.
-fn scaled(a: egui::Vec2, k: f32) -> egui::Vec2 {
-    egui::vec2(a.x * k, a.y * k)
-}
-
-/// The vector from `a` to `b`, componentwise as [`scaled`].
-fn between(a: egui::Pos2, b: egui::Pos2) -> egui::Vec2 {
-    egui::vec2(b.x - a.x, b.y - a.y)
-}
-
-/// `p` moved by `by`, componentwise as [`scaled`].
-fn moved(p: egui::Pos2, by: egui::Vec2) -> egui::Pos2 {
-    egui::pos2(p.x + by.x, p.y + by.y)
-}
-
 /// An arrow of a part (`combo_box.chevron`, `expander.arrow`): the theme's `marks.arrow` where it
 /// states one this version draws, else the crate's [`chevron`], in a square of the part's size,
 /// with its pen.
@@ -100,6 +87,18 @@ impl Arrow {
                 .then_some(icon.stroke_width)
                 .flatten()
                 .and_then(scope::length),
+        }
+    }
+
+    /// This arrow in `own`, the widget's own shape of it, where the theme states one this version
+    /// knows, in place of `marks.arrow`.
+    pub(crate) fn shaped(self, own: Option<&MarkShape>) -> Self {
+        match own.filter(|own| known(own)) {
+            Some(own) => Self {
+                mark: Some(own.clone()),
+                ..self
+            },
+            None => self,
         }
     }
 
@@ -185,17 +184,19 @@ pub(crate) fn noted_fades(
 /// [`MarkShape`] this version does not know: the toolkit's own mark is drawn there, as where
 /// the theme states none.
 ///
-/// A line (`MarkShape::Lines`) is stroked through its points with every corner mitred, as the
-/// model states, a sharp one cut short past a mitre limit of twice the pen (`MITRE_LIMIT`, not
-/// measured) where the installed theme states `layout.raster_rule` `QtRaster`, Qt's pen join,
-/// elsewhere mitred as epaint mitres (`strokes`): each point's offset is the mitre of its two segments, handed to epaint's own
-/// stroker (`epaint::tessellator::Path`), since `Shape::line` cuts a right angle at some turns
-/// (the 0.8.3 spec's O7). A square end reaches half the pen beyond its last point, a round one
-/// is a disc of the pen's width. A line of fewer than two points, or with a point that is not
-/// finite, is left out, a corner where the line turns back on itself ends one stroke and starts
-/// the next, and a box (`MarkShape::Boxes`) that is not finite is left out; `noted` reports
-/// each such mark. The edge is feathered as egui feathers its own shapes
-/// (`TessellationOptions::feathering`), read from `ctx`.
+/// A line (`MarkShape::Lines`) is stroked through its points. Where the mark states it `round`,
+/// its ends and its corners are round, each a circle of the pen's width about its point
+/// (`round::paint`). Else every corner is mitred, a sharp one cut short past a mitre limit of
+/// twice the pen (`MITRE_LIMIT`, not measured) where the installed theme states
+/// `layout.raster_rule` `QtRaster`, Qt's pen join, elsewhere mitred as epaint mitres (`strokes`):
+/// each point's offset is the mitre of its two segments, handed to epaint's own stroker
+/// (`epaint::tessellator::Path`), since `Shape::line` cuts a right angle at some turns (the 0.8.3
+/// spec's O7); its square ends reach half the pen beyond the last point, and a corner where the
+/// line turns back on itself ends one stroke and starts the next. A line of fewer than two
+/// points, or with a point that is not finite, is left out, and so is a box
+/// (`MarkShape::Boxes`) that is not finite; `noted` reports each such mark. The edge is
+/// feathered as egui feathers its own shapes (`TessellationOptions::feathering`), read from
+/// `ctx`.
 #[must_use]
 pub fn shape(
     ctx: &egui::Context,
@@ -206,7 +207,7 @@ pub fn shape(
 ) -> Option<egui::Shape> {
     let mut shapes = Vec::new();
     match mark {
-        MarkShape::Lines { lines, round_ends } => {
+        MarkShape::Lines { lines, round } => {
             let pixels_per_point = ctx.pixels_per_point();
             let feathering = ctx.tessellation_options(|o| {
                 if o.feathering {
@@ -227,26 +228,20 @@ pub fn shape(
                 let Some(points) = placed(rect, unit, turn) else {
                     continue;
                 };
-                for strip in strokes(&points, stroke.width, *round_ends, qt_join) {
+                if *round {
+                    round::paint(&points, stroke, feathering, pixels_per_point, &mut mesh);
+                    continue;
+                }
+                for strip in strokes(&points, stroke.width, qt_join) {
                     let mut path = Path::default();
                     for (pos, normal) in strip {
                         path.add_point(pos, normal);
                     }
                     path.stroke_open(feathering, &pen, &mut mesh);
                 }
-                if *round_ends && let (Some(&first), Some(&last)) = (points.first(), points.last())
-                {
-                    for end in [first, last] {
-                        shapes.push(egui::Shape::circle_filled(
-                            end,
-                            0.5 * stroke.width,
-                            stroke.color,
-                        ));
-                    }
-                }
             }
             if !mesh.is_empty() {
-                shapes.insert(0, egui::Shape::mesh(mesh));
+                shapes.push(egui::Shape::mesh(mesh));
             }
         }
         MarkShape::Boxes {
@@ -286,7 +281,7 @@ pub fn shape(
 /// point that is not finite stays, for [`shape`] to leave its line out. `None` for a mark of
 /// boxes, which has no such way.
 pub(crate) fn along(mark: &MarkShape, share: f32) -> Option<MarkShape> {
-    let MarkShape::Lines { lines, round_ends } = mark else {
+    let MarkShape::Lines { lines, round } = mark else {
         return None;
     };
     if share >= 1.0 {
@@ -316,7 +311,7 @@ pub(crate) fn along(mark: &MarkShape, share: f32) -> Option<MarkShape> {
             .map(|line| cut(line.iter().map(|&at| at.into()).collect()))
             .map(|line| line.into_iter().map(Into::into).collect())
             .collect(),
-        round_ends: *round_ends,
+        round: *round,
     })
 }
 
@@ -325,15 +320,21 @@ pub(crate) fn known(mark: &MarkShape) -> bool {
     matches!(mark, MarkShape::Lines { .. } | MarkShape::Boxes { .. })
 }
 
-/// A [`Note::Unmapped`] in `unmapped` at `marks.check`, `marks.mixed` or `marks.arrow` where the
-/// theme `r` states a mark [`shape`] does not draw as stated: a [`MarkShape`] this version does
-/// not know (the toolkit's own is drawn), a line of fewer than two points or with a point that is
-/// not finite, a box or a corner radius that is not finite (left out).
+/// A [`Note::Unmapped`] in `unmapped` at `marks.check`, `marks.mixed`, `marks.arrow`,
+/// `menu.check_shape`, `menu.submenu_arrow_shape`, `combo_box.chevron_shape` or
+/// `expander.arrow_shape` where the theme `r` states a mark [`shape`] does not draw as stated: a
+/// [`MarkShape`] this version does not know (the toolkit's own is drawn), a line of fewer than
+/// two points or with a point that is not finite, a box or a corner radius that is not finite
+/// (left out).
 pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
     for (home, mark) in [
         ("marks.check", &r.marks.check),
         ("marks.mixed", &r.marks.mixed),
         ("marks.arrow", &r.marks.arrow),
+        ("menu.check_shape", &r.menu.check_shape),
+        ("menu.submenu_arrow_shape", &r.menu.submenu_arrow_shape),
+        ("combo_box.chevron_shape", &r.combo_box.chevron_shape),
+        ("expander.arrow_shape", &r.expander.arrow_shape),
     ] {
         let Some(mark) = mark else { continue };
         let whole = match mark {
@@ -387,20 +388,18 @@ pub(crate) fn placed(
     (!rest.is_empty()).then_some(points)
 }
 
-/// The strokes of one line through `points` (at least two, each unlike the one before) at pen
-/// `width`: each a list of points with the offset epaint's stroker moves a point by, for a pen
-/// of one, to each side (`epaint::tessellator::Path::add_point`'s `normal`). An end takes its
-/// segment's unit normal; a corner the mitre of its two, the mean of their normals over its
-/// squared length, as epaint's own "miter join" (`Path::add_open_points`); where `qt_join` (the
-/// theme states `layout.raster_rule` `QtRaster`, Qt's pen join), one whose mitre reaches past
-/// the limit is cut short ([`clipped`], [`MITRE_LIMIT`]). A square end
-/// (`round_ends` false) is moved half the pen beyond its point along its segment. Where the line
-/// turns back on itself the mitre has no finite length: the stroke ends at that point and the
-/// next starts there.
+/// The strokes of one line that is not `round`, through `points` (at least two, each unlike the
+/// one before) at pen `width`: each a list of points with the offset epaint's stroker moves a
+/// point by, for a pen of one, to each side (`epaint::tessellator::Path::add_point`'s `normal`).
+/// An end takes its segment's unit normal; a corner the mitre of its two, the mean of their
+/// normals over its squared length, as epaint's own "miter join" (`Path::add_open_points`); where
+/// `qt_join` (the theme states `layout.raster_rule` `QtRaster`, Qt's pen join), one whose mitre
+/// reaches past the limit is cut short ([`clipped`], [`MITRE_LIMIT`]). An end is square, moved
+/// half the pen beyond its point along its segment. Where the line turns back on itself the
+/// mitre has no finite length: the stroke ends at that point and the next starts there.
 pub(crate) fn strokes(
     points: &[egui::Pos2],
     width: f32,
-    round_ends: bool,
     qt_join: bool,
 ) -> Vec<Vec<(egui::Pos2, egui::Vec2)>> {
     let Some((&first, after_first)) = points.split_first() else {
@@ -417,7 +416,7 @@ pub(crate) fn strokes(
     else {
         return Vec::new();
     };
-    let reach = if round_ends { 0.0 } else { 0.5 * width };
+    let reach = 0.5 * width;
     // a segment's normal turned a quarter more (`Vec2::rot90`) points back along the segment
     let start = moved(first, scaled(n_first.rot90(), reach));
     let end = moved(last, scaled(n_last.rot90(), -reach));

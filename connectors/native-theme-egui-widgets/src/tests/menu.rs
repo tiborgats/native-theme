@@ -48,7 +48,7 @@ fn fill_over(out: &egui::FullOutput, rect: egui::Rect) -> Option<egui::epaint::R
 }
 
 /// The fill `part` states, `None` where it states none.
-fn stated_fill(part: &PartStyle) -> Option<egui::Color32> {
+pub(super) fn stated_fill(part: &PartStyle) -> Option<egui::Color32> {
     native_theme_egui::fill_of(part, "menu.item.fill").unwrap()
 }
 
@@ -379,7 +379,7 @@ fn bar(
 
 /// The menu bar of [`bar`] opened by a click on its title, at `clock` on and after; the last
 /// pass's output.
-fn opened(
+pub(super) fn opened(
     ctx: &egui::Context,
     clock: &Cell<f64>,
     content: &mut dyn FnMut(&mut egui::Ui),
@@ -1287,13 +1287,13 @@ fn right_and_left_from_an_open_menu_stop_on_a_title_with_no_entries() -> TestRes
     Ok(())
 }
 
-/// Review AH, M2: under adwaita, which states no `menu.interaction`, the bar is egui's own in
+/// Review AH, M2: under ios-13, which states no `menu.interaction`, the bar is egui's own in
 /// its focus: a text field focused, a click on File and one on its row leave no widget focused,
 /// where QMenuBar's rule (K568) gives the field its focus back.
 #[test]
-fn under_adwaita_a_chosen_row_gives_the_field_no_focus_back() -> TestResult {
+fn without_an_interaction_a_chosen_row_gives_the_field_no_focus_back() -> TestResult {
     use std::rc::Rc;
-    let theme = NtTheme::preset(Preset::Adwaita);
+    let theme = NtTheme::preset(Preset::Ios13);
     let ctx = installed(&theme);
     let click = |at: egui::Pos2| [button(at, true), button(at, false)];
     let row = Rc::new(Cell::new(None));
@@ -1541,12 +1541,12 @@ fn a_submenu_lies_where_each_session_places_kdes() {
     }
 }
 
-/// Where the theme states no `menu.submenu_offset` (adwaita), the submenu stands where egui lays
+/// Where the theme states no `menu.submenu_offset` (ios-13), the submenu stands where egui lays
 /// its own: its frame 2 points right of its menu's (`MenuConfig::submenu_gap`'s default,
 /// egui-0.38.0 `src/containers/menu.rs`), K775's overlap not borrowed.
 #[test]
 fn an_unstated_submenu_offset_is_eguis_gap() {
-    let theme = NtTheme::preset(Preset::Adwaita);
+    let theme = NtTheme::preset(Preset::Ios13);
     assert_eq!(light(&theme).menu.submenu_offset, None, "the premise");
     let (_, menu_rect, sub_rect, _, _) = submenu_shown(&theme);
     let gap = egui::containers::menu::MenuConfig::default().submenu_gap;
@@ -1560,8 +1560,7 @@ fn an_unstated_submenu_offset_is_eguis_gap() {
 /// edge by `submenu_offset`'s first number, as a `QMenu`'s: 4 px under KWin Wayland (kde-more.md
 /// K913, kde-breeze with no session read, `[-4, 0]`, its top level with the item) and on X11
 /// (K775, `[-4, -4]`, its first item level with the item). Where the theme states no offset
-/// (adwaita) it stays where egui lays it, on the right, 2 points from its menu: K775 and K913
-/// state the offset for KDE only.
+/// (ios-13) it stays where egui lays it, on the right, 2 points from its menu.
 #[test]
 fn from_right_to_left_a_submenu_opens_on_its_menus_left() {
     let rtl = ThemeContext::light().with_direction(Direction::Rtl);
@@ -1591,13 +1590,13 @@ fn from_right_to_left_a_submenu_opens_on_its_menus_left() {
             "{session}: {first:?} {row:?}"
         );
     }
-    let adwaita = NtTheme::preset(Preset::Adwaita);
+    let silent = NtTheme::preset(Preset::Ios13);
     assert_eq!(
-        adwaita.resolve(&rtl).menu.submenu_offset,
+        silent.resolve(&rtl).menu.submenu_offset,
         None,
         "the premise"
     );
-    let (menu_rect, sub_rect, _, _) = submenu_shown_from_right(&adwaita);
+    let (menu_rect, sub_rect, _, _) = submenu_shown_from_right(&silent);
     // egui's own place, its gap from the menu: on the right, or where the screen's edge leaves
     // no room there (the bar's title stands at the right edge here) on the left, as egui flips it
     let gap = egui::containers::menu::MenuConfig::default().submenu_gap;
@@ -2245,7 +2244,7 @@ fn a_click_ends_the_wait_of_an_open_submenu() {
 /// another row and does not move towards it, its row highlighted to the end.
 #[test]
 fn without_a_stated_time_a_submenu_closes_as_eguis() {
-    let theme = NtTheme::preset(Preset::Adwaita);
+    let theme = NtTheme::preset(Preset::Ios13);
     assert_eq!(light(&theme).timings.menu_hover_close_ms, None);
     let subs = Subs::left_for(&theme, 0);
     let out = subs.step(0.0, vec![]);
@@ -2391,7 +2390,7 @@ fn three_items_the_last_checkable_share_one_text_column() {
 }
 
 /// egui's own check mark of a pass, relative to the middle of the smallest box drawn round its
-/// middle, and that box, relative too.
+/// middle, a rectangle or the mesh of a gradient (macOS' checked box), and that box, relative too.
 fn own_tick(out: &egui::FullOutput) -> Option<(egui::Rect, egui::Rect)> {
     let tick = flat(&out.shapes).into_iter().find_map(|s| match s {
         egui::Shape::Path(p) if p.points.len() == 3 && !p.closed => {
@@ -2400,10 +2399,17 @@ fn own_tick(out: &egui::FullOutput) -> Option<(egui::Rect, egui::Rect)> {
         _ => None,
     })?;
     let area = |rect: &egui::Rect| rect.area();
+    // a mesh's soft edge reaches half a pixel past its box
+    let meshes = flat(&out.shapes).into_iter().filter_map(|s| match s {
+        egui::Shape::Mesh(m) => Some(m.calc_bounds().shrink(0.5)),
+        _ => None,
+    });
+    let square = |rect: &egui::Rect| (rect.width() - rect.height()).abs() < 0.01;
     let around = boxes(out)
         .into_iter()
         .map(|s| s.rect)
-        .filter(|rect| rect.contains(tick.center()) && rect.width() == rect.height())
+        .chain(meshes)
+        .filter(|rect| rect.contains(tick.center()) && square(rect))
         .min_by(|a, b| area(a).total_cmp(&area(b)))?;
     let by = -around.center().to_vec2();
     Some((tick.translate(by), around.translate(by)))
@@ -2413,6 +2419,8 @@ fn own_tick(out: &egui::FullOutput) -> Option<(egui::Rect, egui::Rect)> {
 /// in a checked item's box and in a [`CheckRow`](crate::list::CheckRow)'s the one of the
 /// [`CheckBox`](crate::check_box::CheckBox): as large, as far from the box's middle, and inside
 /// the box; and a chosen item's dot is a [`RadioButton`](crate::radio_button::RadioButton)'s.
+/// Without the themes' `menu.check_style`, whose marks alone have no box, and their
+/// `menu.check_shape`, a menu's own mark.
 #[test]
 fn an_items_own_mark_is_its_check_boxs() -> TestResult {
     type Add<'a> = &'a dyn Fn(&mut egui::Ui) -> egui::Response;
@@ -2424,7 +2432,11 @@ fn an_items_own_mark_is_its_check_boxs() -> TestResult {
         ui.add(item)
     };
     for &preset in Preset::ALL {
-        let theme = NtTheme::preset(preset).with_transform(|r| r.marks.check = None);
+        let theme = NtTheme::preset(preset).with_transform(|r| {
+            r.marks.check = None;
+            r.menu.check_style = None;
+            r.menu.check_shape = None;
+        });
         let shown = |add: Add<'_>| {
             let ctx = installed_still(&theme);
             let _ = response(&ctx, at(0.0), add);
@@ -2468,11 +2480,14 @@ fn an_items_own_mark_is_its_check_boxs() -> TestResult {
 
 /// Over every preset and in both directions the labels of a check box item and of a radio item
 /// start in one column, each indicator in the middle of one room, where the theme states no
-/// `menu.check_column`.
+/// `menu.check_column`; the indicators drawn, whatever its `menu.check_style`.
 #[test]
 fn a_check_box_and_a_radio_item_share_one_text_column() -> TestResult {
     for &preset in Preset::ALL {
-        let theme = NtTheme::preset(preset).with_transform(|r| r.menu.check_column = None);
+        let theme = NtTheme::preset(preset).with_transform(|r| {
+            r.menu.check_column = None;
+            r.menu.check_style = None;
+        });
         for direction in [Direction::Ltr, Direction::Rtl] {
             let at = format!("{preset:?} {direction:?}");
             let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
@@ -2571,13 +2586,13 @@ fn the_separator_is_the_themes_line() {
     assert!((drawn.rect.top() - (line.rect.top() + m.top)).abs() < 0.01);
 }
 
-/// A separator whose line the theme states but not its margin (adwaita's fill, its height
+/// A separator whose line the theme states but not its margin (ios-13's fill, its height
 /// patched in) keeps the stated line and takes egui's own `Separator` room for each side it
 /// leaves unstated: as high as egui's, the line in its middle, from end to end.
 #[test]
 fn an_unstated_separator_margin_is_egui_s_own() {
     let theme = patched_theme(
-        Preset::Adwaita,
+        Preset::Ios13,
         "[[widgets.menu.rules]]\nstates = []\nseparator.min_size = [\"none\", 1.0]\n",
     );
     let r = light(&theme);
@@ -2589,7 +2604,7 @@ fn an_unstated_separator_margin_is_egui_s_own() {
                 | PartStated::MARGIN_BOTTOM
                 | PartStated::MARGIN_LEFT
         ),
-        "adwaita states no side of the separator's margin"
+        "ios-13 states no side of the separator's margin"
     );
     let colour = native_theme_egui::fill_of(&part, "menu.separator")
         .unwrap()
@@ -3098,7 +3113,7 @@ fn the_check_column_and_the_arrow_mirror_from_right_to_left() {
 
 /// A menu none of whose items has a shortcut ends its widest item's text
 /// `menu.trailing_padding_without_shortcuts` before its edge (K897, K899: 14), the item's trailing
-/// padding where the theme states none (K874: 27), and that padding where an item has one.
+/// padding where the theme states none (K874: 27), and an item with a shortcut that padding.
 #[test]
 fn a_menu_without_shortcuts_ends_its_items_in_their_own_room() {
     let kde = NtTheme::preset(Preset::KdeBreeze);
@@ -3130,6 +3145,12 @@ fn a_menu_without_shortcuts_ends_its_items_in_their_own_room() {
             "A much longer first item"
         };
         let end = text_right(&out, last).unwrap();
+        // under the theme's width rule the room starts at the label's box as Qt lays it, up to a
+        // few pixels past the text's end (K938)
+        let end = match menu_width::natural(&ctx, &out, last) {
+            Some(natural) if what == "no shortcut" => text_left(&out, last).unwrap() + natural,
+            _ => end,
+        };
         let gap = first.get().right() - end;
         assert!((gap - want).abs() < 0.5, "{what}: {gap}, want {want}");
     }
@@ -3208,7 +3229,10 @@ fn a_heading_stands_in_its_stated_room() {
 }
 
 /// The frame a pass drew filled `fill` with a line, the largest.
-fn framed(out: &egui::FullOutput, fill: egui::Color32) -> Option<egui::epaint::RectShape> {
+pub(super) fn framed(
+    out: &egui::FullOutput,
+    fill: egui::Color32,
+) -> Option<egui::epaint::RectShape> {
     rects(out)
         .into_iter()
         .filter(|s| s.fill == fill && s.stroke.width > 0.0)
@@ -3221,7 +3245,7 @@ fn framed(out: &egui::FullOutput, fill: egui::Color32) -> Option<egui::epaint::R
 /// covered by the scale's fraction (0.245, 0.504, 0.748 light; 0.246, 0.500, 0.754 dark at
 /// 1.25, 1.5 and 1.75), the third is the fill. kde-breeze's menu, opened from a bar, and its
 /// drop-down's list, each in a window on X11 at a whole device pixel, are drawn so, within 0.02.
-/// The bottom and right edges are not asserted (K1201, KQ-68.3): KWin shows Qt's last pixel
+/// The bottom and right edges are not asserted (K1201): KWin shows Qt's last pixel
 /// there translucent over its shadow, by where the window's device end falls, which no egui
 /// popup lays (Qt's window is whole device pixels; egui's frame ends at its logical edge), and
 /// neither popup laid here ends on a whole device pixel, where they would mirror the near ones.

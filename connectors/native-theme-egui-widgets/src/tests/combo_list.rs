@@ -299,19 +299,19 @@ fn a_list_shows_its_max_rows() -> TestResult {
 
 /// Where the theme states the list or its row, the list's frame is `combo_box.list(NONE)`'s
 /// line; where the list states no line it is framed as the theme's menus are, `menu.panel(NONE)`'s
-/// line, else `popover.panel`'s (kde-breeze; adwaita with its list's padding stated). Where the
-/// theme states neither (adwaita), the list is framed as before 0.8.3, in the drop-down's own
+/// line, else `popover.panel`'s (kde-breeze; ios-13 with its list's padding stated). Where the
+/// theme states neither (ios-13), the list is framed as before 0.8.3, in the drop-down's own
 /// popup line, `Role::ComboBox`'s `window_stroke`: the 0.8.3 spec's E3 keeps such a list as it
 /// was, where 0.8.3 at first framed every theme's list as its menus.
 #[test]
 fn the_list_is_framed_as_stated() -> TestResult {
     use native_theme_egui::native_theme::{ComboBoxRule, Edges, PartPatch, ThemePatch};
     let padded = ComboBoxRule::new().list(PartPatch::new().padding(Edges::all(2.0)));
-    let padded = NtTheme::preset(Preset::Adwaita).with_patch(ThemePatch::new().combo_box(padded));
+    let padded = NtTheme::preset(Preset::Ios13).with_patch(ThemePatch::new().combo_box(padded));
     for (name, theme, stated) in [
         ("kde-breeze", NtTheme::preset(Preset::KdeBreeze), true),
-        ("adwaita, its list's padding stated", padded, true),
-        ("adwaita", NtTheme::preset(Preset::Adwaita), false),
+        ("ios-13, its list's padding stated", padded, true),
+        ("ios-13", NtTheme::preset(Preset::Ios13), false),
     ] {
         let r = light(&theme);
         let list = r.combo_box.list(WidgetState::NONE);
@@ -354,7 +354,7 @@ fn the_list_is_framed_as_stated() -> TestResult {
 
 /// The 0.8.3 spec's E3, the drop-down's list: where the theme states `combo_box.list` or
 /// `combo_box.item` (kde-breeze), the open list is laid in `Role::ComboBoxList`, its rows with
-/// no gap between them; where it states neither (windows-11, adwaita), in the drop-down's own
+/// no gap between them; where it states neither (material-3, ios-13), in the drop-down's own
 /// `Role::ComboBox`, as before 0.8.3: each row at least as tall as the field
 /// (`combo_box.field(NONE).min_size[1]`), padded as the field, the base style's gap between rows
 /// and its popup frame.
@@ -362,8 +362,8 @@ fn the_list_is_framed_as_stated() -> TestResult {
 fn the_list_is_the_drop_downs_own_where_the_theme_states_no_list() -> TestResult {
     for (preset, stated) in [
         (Preset::KdeBreeze, true),
-        (Preset::Windows11, false),
-        (Preset::Adwaita, false),
+        (Preset::Material3, false),
+        (Preset::Ios13, false),
     ] {
         let theme = NtTheme::preset(preset);
         let r = light(&theme);
@@ -529,7 +529,8 @@ fn the_editable_drop_downs_list_lands_where_kdes_qt_puts_a_popup() -> TestResult
             "{scale}: the list opened"
         );
         let drawn = drawn_at(&ctx, list, scale).ok_or("no list")?;
-        let o = field.interact_rect.left_bottom();
+        // K909: its top 1 over the widget's bottom
+        let o = field.interact_rect.left_bottom() - egui::vec2(0.0, 1.0);
         let want = kde_place(scale, window, o);
         assert_eq!(drawn, want, "{scale} {window:?}: o {o:?}");
         apart += u32::from(want != egui::pos2((scale * o.x).round(), (scale * o.y).round()));
@@ -581,7 +582,9 @@ fn the_open_list_lands_where_kdes_qt_puts_a_popup() -> TestResult {
                 .map_or(egui::Vec2::ZERO, |t| t.translation);
             let device = |v: f32| (v * scale).round();
             let at = egui::pos2(device(drawn.min.x + by.x), device(drawn.min.y + by.y));
-            let o = combo.rect.left_bottom();
+            // K909: the crate's at the widget's side, 1 beside the frame's
+            let side = if stock { 0.0 } else { 1.0 };
+            let o = combo.rect.left_bottom() - egui::vec2(side, 0.0);
             let kde = egui::pos2(
                 r(scale * (r(window.x / scale) + o.x)) - window.x,
                 r(scale * (r(window.y / scale) + o.y)) - window.y,
@@ -646,11 +649,65 @@ fn a_rows_text_is_the_drop_downs_own() -> TestResult {
     Ok(())
 }
 
+/// The chosen row is drawn in the fill the theme states for it, at rest and under the pointer
+/// (windows-11's `combo_box.item(SELECTED)` and `(HOVER|SELECTED)`). Asked without `SELECTED` it
+/// was the hovered row's fill at rest and under the pointer.
+#[test]
+fn the_chosen_row_has_its_own_fill_at_rest_and_under_the_pointer() -> TestResult {
+    let theme = NtTheme::preset(Preset::Windows11);
+    let r = light(&theme);
+    let fill = |state: WidgetState| {
+        crate::reads::fill_of(&r.combo_box.item(state), "combo_box.item.fill")
+            .ok()
+            .flatten()
+    };
+    let (chosen, hover) = (WidgetState::SELECTED, WidgetState::HOVER);
+    assert_ne!(fill(hover | chosen), fill(hover), "the case");
+    let ctx = installed_still(&theme);
+    let show = |input| response(&ctx, input, |ui| combo_box::row(ui, true, "Row"));
+    let (_, row) = show(idle());
+    for (input, state) in [(idle(), chosen), (moved(row.rect.center()), hover | chosen)] {
+        let _ = show(input.clone());
+        let (out, _) = show(input);
+        let want = fill(state).ok_or(format!("no fill at {state:?}"))?;
+        let drawn: Vec<_> = rects(&out).into_iter().map(|rect| rect.fill).collect();
+        assert!(drawn.contains(&want), "{state:?}: {want:?} in {drawn:?}");
+    }
+    Ok(())
+}
+
+/// The chosen row at rest where the theme states the list and no fill of its rows (ios-13 with a
+/// stated padding of its rows) is in egui's own fill of what is chosen (spec §10, rule 0), and where it
+/// states that they have none (adwaita, GN-83.6) in no fill. Without the first half the list would
+/// not show which row is chosen.
+#[test]
+fn a_chosen_row_without_a_stated_fill_has_eguis_own_at_rest() -> TestResult {
+    let patch = "[[widgets.combo_box.rules]]\nstates = []\n\
+                 item.padding = { top = 4.0, right = 4.0, bottom = 4.0, left = 4.0 }\n";
+    for (theme, filled) in [
+        (patched_theme(Preset::Ios13, patch), true),
+        (NtTheme::preset(Preset::Adwaita), false),
+    ] {
+        let r = light(&theme);
+        let item = r.combo_box.item(WidgetState::SELECTED);
+        assert!(!item.stated.is_empty(), "the case");
+        let fill = crate::reads::fill_of(&item, "combo_box.item.fill").map_err(|_| "a fill")?;
+        let none = (!filled).then_some(egui::Color32::TRANSPARENT);
+        assert_eq!(fill, none, "the case");
+        let ctx = installed_still(&theme);
+        let own = ctx.style_of(egui::Theme::Light).visuals.selection.bg_fill;
+        let (out, _) = response(&ctx, idle(), |ui| combo_box::row(ui, true, "Row"));
+        let drawn = rects(&out).into_iter().any(|rect| rect.fill == own);
+        assert_eq!(drawn, filled, "{own:?}");
+    }
+    Ok(())
+}
+
 /// The open list's rows are `combo_box.item` and their text `combo_box.item_label` alone, no
 /// list view's row, highlight or label under them (kde-more.md K862: the popup's rows are no
 /// list view's): kde-breeze's rows hold nothing its item leaves unstated, and where a theme
-/// states the drop-down's list alone (adwaita, whose list view states its rows and their
-/// text) every row is egui's own.
+/// states the drop-down's list alone (ios-13 with that list's padding, whose list view states
+/// its rows and their text) every row is egui's own.
 #[test]
 fn the_lists_rows_are_the_drop_downs_items_alone() -> TestResult {
     use native_theme_egui::native_theme::PartStated;
@@ -683,17 +740,17 @@ fn the_lists_rows_are_the_drop_downs_items_alone() -> TestResult {
     }
     use native_theme_egui::native_theme::{ComboBoxRule, Edges, PartPatch, ThemePatch};
     let list = ComboBoxRule::new().list(PartPatch::new().padding(Edges::all(2.0)));
-    let r = light(&NtTheme::preset(Preset::Adwaita).with_patch(ThemePatch::new().combo_box(list)));
+    let r = light(&NtTheme::preset(Preset::Ios13).with_patch(ThemePatch::new().combo_box(list)));
     for state in states {
         assert!(
             r.combo_box.item(state).stated.is_empty()
                 && r.combo_box.item_label(state).stated.is_empty(),
-            "adwaita states no drop-down row at {state:?}"
+            "ios-13 states no drop-down row at {state:?}"
         );
         let list = (!r.list.row(state).stated.is_empty()
             || !r.list.highlight(state).stated.is_empty())
             || !r.list.item_label(state).stated.is_empty();
-        assert!(list, "adwaita's list view states its rows at {state:?}");
+        assert!(list, "ios-13's list view states its rows at {state:?}");
         let look = combo_box::RowLook::of(&r, state, &mut Vec::new());
         assert_eq!(
             look,
@@ -839,7 +896,7 @@ fn below_one_a_list_reopened_with_shorter_rows_narrows_to_them() -> TestResult {
 /// kde-more.md K408, K410: below scale 1, under kde-breeze, which states
 /// `layout.popup_placement` `GlobalRounded`, the open list of the crate's drop-down, the plain
 /// one and the editable one, is laid `r(s × L)` device pixels on each axis
-/// (`PopupPlacement::device_size`), `L` what it asks: the drop-down's width, and its frame's
+/// (`PopupPlacement::device_size`), `L` what it asks: the widget's width, and its frame's
 /// margin and its rows' height up to `combo_box.max_rows` rows. It is never grown to fit its
 /// rows, so it is a device pixel narrower or lower than asked where `s × L` rounds down, and a
 /// list cut by less than a point shows no scroll bar. At 1 the list keeps egui's own size,
@@ -868,19 +925,21 @@ fn below_one_a_lists_size_is_qts_rounding_of_what_it_asks() -> TestResult {
     let mut cut = [0_u32; 2];
     for scale in [0.5_f32, 0.6, 0.7, 0.75, 1.0] {
         for width in [99.0_f32, 150.0, 151.0] {
-            let mut row = None;
+            let mut height = None;
             for n in [2_usize, 3, 40] {
                 for editable in [false, true] {
                     let (out, [field, area], rows, margin) =
                         qt_list(&theme, scale, (width, n), editable);
                     let field = field.ok_or("no drop-down")?;
                     let area = area.ok_or("the list is not open")?;
-                    if let (Some(first), Some(last)) = (rows.first(), rows.last()) {
-                        row = Some((last.bottom() - first.top()) / rows.len() as f32);
+                    // the first row is higher than the others (K982)
+                    if let (Some(first), Some(last)) = (rows.first(), rows.get(n.min(max) - 1)) {
+                        height = Some(last.bottom() - first.top());
                     }
-                    let row = row.ok_or("the plain list's rows were not drawn")?;
-                    let shown = n.min(max) as f32 * row;
-                    let asked = egui::vec2(field.width(), margin.y + shown);
+                    let shown = height.ok_or("the plain list's rows were not drawn")?;
+                    // as wide as the widget, the plain one's frame 1 inside it (K909)
+                    let sides = if editable { 0.0 } else { 2.0 };
+                    let asked = egui::vec2(field.width() + sides, margin.y + shown);
                     let want = if scale < 1.0 {
                         let device = |v| PopupPlacement::GlobalRounded.device_size(scale, v);
                         let x = device(asked.x).ok_or("no device width")?;
@@ -892,7 +951,7 @@ fn below_one_a_lists_size_is_qts_rounding_of_what_it_asks() -> TestResult {
                     let case = format!("{scale} {width} {n} editable {editable}: asked {asked:?}");
                     let frame = rects(&out)
                         .into_iter()
-                        .filter(|s| s.fill == fill && s.rect.top() >= field.bottom() - 1.0)
+                        .filter(|s| s.fill == fill && s.rect.top() >= field.bottom() - 2.5)
                         .filter(|s| s.rect.width() > 0.5 * field.width())
                         .max_by(|a, b| a.rect.area().total_cmp(&b.rect.area()))
                         .ok_or(format!("{case}: no frame filled {fill:?}"))?;
@@ -960,7 +1019,7 @@ fn list_frame(
 ) -> Result<egui::Rect, String> {
     rects(out)
         .into_iter()
-        .filter(|s| s.fill == fill && s.rect.top() >= field.bottom() - 1.0)
+        .filter(|s| s.fill == fill && s.rect.top() >= field.bottom() - 2.5)
         .filter(|s| s.rect.width() > 0.5 * field.width())
         .max_by(|a, b| a.rect.area().total_cmp(&b.rect.area()))
         .map(|s| s.rect)

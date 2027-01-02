@@ -4,22 +4,23 @@
 //! `Button`, which brings the activation, the focus and the role and draws
 //! nothing.
 
+mod pens;
 mod variant;
 
 use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, FocusHandle, Hsla, InteractiveElement as _,
-    IntoElement, KeyDownEvent, KeyUpEvent, KeyboardButton, ParentElement, Pixels, Rems, RenderOnce,
-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, accesskit, div,
-    prelude::FluentBuilder as _, px, rems,
+    IntoElement, KeyDownEvent, KeyUpEvent, KeyboardButton, KeyboardClickEvent, ParentElement,
+    Pixels, Rems, RenderOnce, SharedString, StatefulInteractiveElement as _, StyleRefinement,
+    Styled, Window, accesskit, div, prelude::FluentBuilder as _, px, rems,
 };
 use gpui_component::{Disableable as _, IconName, Selectable as _, Sizable as _, StyledExt as _};
 use native_theme::fonts::{MnemonicControl, MnemonicControlKind, MnemonicEffect};
 use native_theme::icons::{IconData, IconSet};
 use native_theme::{
-    ButtonQuery, ButtonVariant, IconStated, PartStated, PartStyle, ResolvedTheme, TextStated,
-    WidgetState,
+    ButtonKind, ButtonQuery, ButtonVariant, IconStated, PartStated, PartStyle, ResolvedTheme,
+    TextStated, WidgetState,
 };
 
 use super::dim::Dim;
@@ -65,10 +66,12 @@ pub(super) const GROUP: &str = "native-button";
 /// What a button shows before its label: a named icon, drawn as the theme's
 /// icons draw it (`WidgetIcons::icon`), a mask in
 /// `button.icon(state)`'s colour or, where the theme draws the name in
-/// several colours, in its own; gpui-component's `Icon`, sized and tinted
-/// the same way; a picture of the application's ([`IconData`]), in its own
-/// colours; or any element, in a square of the icon's size, taken as a
-/// picture in its own colours.
+/// several colours or in one that is not the text's (Breeze's red trash
+/// can), in its own, the second but on a fill of the widget's own (a primary
+/// or destructive button's, a badge's), where it takes the label's;
+/// gpui-component's `Icon`, sized and tinted the same way; a picture of the
+/// application's ([`IconData`]), in its own colours; or any element, in a
+/// square of the icon's size, taken as a picture in its own colours.
 /// What keeps its own follows the part's icon too: its opacity, its greys
 /// under `Grayscale` (kde-breeze's disabled control), lightened under
 /// `Lightened` (kde-breeze's hovered or pressed tool button); an element,
@@ -119,9 +122,14 @@ impl From<AnyElement> for ButtonIcon {
 }
 
 impl ButtonIcon {
-    /// The icon at `size`.
+    /// The icon at `size` on a fill of its parent's own or in the one colour
+    /// its parent names for it ([`OwnColours::on_fill`]).
     pub(super) fn drawn(self, size: Pixels) -> AnyElement {
-        self.drawn_as(size, OwnColours::default(), false)
+        let own = OwnColours {
+            on_fill: true,
+            ..OwnColours::default()
+        };
+        self.drawn_as(size, own, false)
     }
 
     /// The icon at `size`, what keeps colours of its own drawn as `own`
@@ -284,6 +292,7 @@ impl ButtonLook {
             r.typography.line_height_multiplier,
             homes.label,
         )?;
+        let on_fill = on_its_own_fill(r, query, kind);
         Ok(Self {
             body,
             label: label_colors,
@@ -299,9 +308,34 @@ impl ButtonLook {
                 .disabled_opacity
                 .filter(|opacity| opacity.is_finite()),
             font,
-            own: POINTED.map(|extra| dim.own_colours(query.state | extra, stated_icon)),
+            own: POINTED.map(|extra| OwnColours {
+                on_fill,
+                ..dim.own_colours(query.state | extra, stated_icon)
+            }),
         })
     }
+}
+
+/// Whether the variant at `query` has a fill of its own, the theme's rule's
+/// or gpui-component's, as a primary and a destructive button have: one that
+/// can be seen and is not the standard button's. A toolbar's button and a
+/// flat one have none, whose fills are their states'.
+fn on_its_own_fill(r: &ResolvedTheme, query: ButtonQuery, kind: Kind) -> bool {
+    let ButtonKind { variant, shape } = query.variant;
+    if kind.toolbar || matches!(variant, ButtonVariant::Standard | ButtonVariant::Flat) {
+        return false;
+    }
+    let own = body_at(r, query, kind);
+    let standard = ButtonKind {
+        variant: ButtonVariant::Standard,
+        shape,
+    };
+    let plain = Kind { kit: None, ..kind };
+    let seen = match crate::fill_of(&own, "button.body") {
+        Ok(fill) => fill.is_some_and(|fill| fill.a > 0.0),
+        Err(_) => true,
+    };
+    seen && own.fill != body_at(r, query.variant(standard), plain).fill
 }
 
 /// The body the theme gives at `query`: `toolbar.button` at its state for a
@@ -356,6 +390,11 @@ fn icon_at(r: &ResolvedTheme, query: ButtonQuery, kind: Kind) -> native_theme::I
 struct Kind {
     /// The toolbar's, `toolbar.*`, not `button.*`.
     toolbar: bool,
+    /// One that shows a text, whose line in a toolbar is
+    /// `toolbar.text_button_stroke` where `toolbar.button` states none.
+    titled: bool,
+    /// One of a dialog's button row, `dialog.button` over `button.body`.
+    dialog: bool,
     /// gpui-component's colours, of a variant the theme has no rule for.
     kit: Option<Kit>,
 }
@@ -364,27 +403,47 @@ impl Kind {
     /// Of a button of `variant` under `r`, a toolbar's where `toolbar`.
     fn of(r: &ResolvedTheme, variant: ButtonVariant, toolbar: bool) -> Self {
         let kit = if toolbar { None } else { Kit::of(r, variant) };
-        Self { toolbar, kit }
+        Self {
+            toolbar,
+            titled: false,
+            dialog: false,
+            kit,
+        }
     }
 }
 
 /// The body at `query` as it is drawn, the theme's ([`stated_body_at`]) with
 /// what stands where it states none: a toolbar's button has the push
-/// button's padding and corners, `button.body(NONE)`'s, side by side; one
+/// button's padding and corners, `button.body(NONE)`'s, side by side, and
+/// where it shows a text `toolbar.text_button_stroke`'s line; one
 /// that is on, in a look no rule fills for `CHECKED`, has gpui-component's
 /// own selected fill ([`crate::mapping::selected_fill`]), under the pointer
 /// and pressed too, as a selected Button answers neither there
 /// (gpui-component 1.1.0 `button/button.rs`, `RenderOnce for Button`); one
 /// of a variant the theme has no rule for is in gpui-component's colours; a
 /// primary one and a toolbar's answer the pointer as gpui-component's where
-/// no rule does ([`pointed_fill`]).
-fn body_at(r: &ResolvedTheme, query: ButtonQuery, Kind { toolbar, kit }: Kind) -> PartStyle {
+/// no rule does ([`pointed_fill`]). What `dialog.button` states replaces all
+/// of it on a button of a dialog's row, in every state.
+fn body_at(r: &ResolvedTheme, query: ButtonQuery, kind: Kind) -> PartStyle {
+    let Kind {
+        toolbar,
+        titled,
+        dialog,
+        kit,
+    } = kind;
     let mut part = stated_body_at(r, query, toolbar);
     if let Some(kit) = kit {
         kit.body(r, query, &mut part);
     }
     if toolbar {
         padded_and_rounded_as(&mut part, &r.button.body(WidgetState::NONE));
+        if titled
+            && !part.stated.contains(PartStated::STROKE)
+            && let Some(line) = &r.toolbar.text_button_stroke
+        {
+            part.stroke = line.clone();
+            part.stated |= PartStated::STROKE;
+        }
     }
     let variant = query.variant.variant;
     let flat = toolbar || variant == ButtonVariant::Flat;
@@ -405,6 +464,9 @@ fn body_at(r: &ResolvedTheme, query: ButtonQuery, Kind { toolbar, kit }: Kind) -
         part.fill = fill;
         part.stated |= PartStated::FILL;
         part.from_state |= PartStated::FILL;
+    }
+    if dialog && !toolbar {
+        part = super::laid_over::part(part, &r.dialog.button);
     }
     part
 }
@@ -522,6 +584,26 @@ fn picture_ink(
         crate::at_icon_opacity(&icon, label)
     };
     dim.inside(own.opacity, ink)
+}
+
+/// `parts` in a row, `gap` apart, in the middle of `element` inside its
+/// padding (top, right, bottom, left).
+fn in_row<E: Styled + ParentElement + IntoElement>(
+    element: E,
+    parts: [Option<AnyElement>; 2],
+    gap: Pixels,
+    [top, right, bottom, left]: [Option<gpui::DefiniteLength>; 4],
+    cx: &App,
+) -> E {
+    gpui_base::LogicalStyledExt::flex_row_dir(element, cx)
+        .items_center()
+        .justify_center()
+        .gap(gap)
+        .when_some(top, |row, v| row.pt(v))
+        .when_some(right, |row, v| row.pr(v))
+        .when_some(bottom, |row, v| row.pb(v))
+        .when_some(left, |row, v| row.pl(v))
+        .children(parts.into_iter().flatten())
 }
 
 /// Drawings `size` square of a [`Button`]'s icon at rest, under the pointer
@@ -658,7 +740,13 @@ pub(super) fn icon_button_height(
     icon: f32,
 ) -> Option<f32> {
     let query = ButtonQuery::default();
-    let rest = body_at(r, query, Kind { toolbar, kit: None });
+    let plain = Kind {
+        toolbar,
+        titled: false,
+        dialog: false,
+        kit: None,
+    };
+    let rest = body_at(r, query, plain);
     let [margin_top, _, margin_bottom, _] = match (toolbar, bare) {
         (true, false) => crate::mapping::margin_of(&rest, TOOL_MARGIN_HOMES).ok()?,
         (true, true) => [0.0; 4],
@@ -705,13 +793,19 @@ type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// gpui-base's headless `Button`: a click, Enter and Space press it, and a
 /// disabled or loading one is inert. While Space is held it is drawn
 /// pressed and it acts at the release; Escape while held lifts it without
-/// acting, as does the focus leaving (`QAbstractButton`). A toggled button is drawn in the
+/// acting, as does the focus leaving (`QAbstractButton`); where the theme
+/// states `button.interaction` `GtkButton`, Enter and Space act at their
+/// press instead (gnome-rows.md GN-89.26); under `WinUiButton` both hold it
+/// down and act at their release, any other key between the two lifting it;
+/// under `NsButton` a press of the pointer gives it no focus. Where
+/// `button.takes_tab` is false it is no Tab stop. A toggled button is drawn in the
 /// CHECKED state and still answers the pointer, hovered and pressed over its
 /// checked look, and tells a screen reader its toggled state. A toolbar's
 /// button reads `toolbar.button*`, one showing its label alone keeping
 /// `toolbar.button_label_spaces` advances of the space beside it (K258), and, where the theme says a toolbar's
-/// button takes no focus (`toolbar.button_takes_focus`), is no Tab stop and
-/// takes no focus at a press. While it has the focus it draws the theme's
+/// button takes no focus (`toolbar.button_focus`), is no Tab stop and
+/// takes no focus at a press; where it says the Tab key alone gives it, it
+/// is a Tab stop and takes none at a press. While it has the focus it draws the theme's
 /// focus ring (`button.body(FOCUSED).focus`, else `focus_ring`), from the
 /// focus's start until it moves, for a focus that followed a key only where
 /// the theme says keyboard only. A loading button shows the theme's spinner
@@ -751,6 +845,9 @@ pub struct Button {
     icon_last: bool,
     takes_focus: bool,
     bare: bool,
+    off_bar: bool,
+    narrows: bool,
+    dialog: bool,
     square: Option<Pixels>,
     menu: Option<super::menu::Build>,
     /// Whether it reads its label with mnemonics ([`Button::mnemonics`]).
@@ -788,6 +885,9 @@ impl Button {
             icon_last: false,
             takes_focus: false,
             bare: false,
+            off_bar: false,
+            narrows: false,
+            dialog: false,
             square: None,
             menu: None,
             mnemonics: false,
@@ -801,6 +901,30 @@ impl Button {
     /// button.
     pub(super) fn bare(mut self) -> Self {
         self.bare = true;
+        self
+    }
+
+    /// A button in a tool button's look that stands in no toolbar, a close
+    /// button or a calendar's arrow: `toolbar.image_button_width`, read in a
+    /// window's toolbar (macos-rows.md MAC-60.59), says nothing of its width.
+    pub(super) fn off_bar(mut self) -> Self {
+        self.off_bar = true;
+        self
+    }
+
+    /// A push button that is as wide as it is in itself where its container
+    /// leaves it that room, and else as narrow as the container makes it, its
+    /// label cut: a dialog's, whose theme states that they share a row
+    /// (kde-more.md K1070, no least width then).
+    pub(super) fn narrows(mut self, narrows: bool) -> Self {
+        self.narrows = narrows;
+        self
+    }
+
+    /// One of a dialog's button row: what `dialog.button` states is its
+    /// body's in every state, in place of `button.body`'s.
+    pub(super) fn in_dialog(mut self) -> Self {
+        self.dialog = true;
         self
     }
 
@@ -879,7 +1003,10 @@ impl Button {
 
     /// A toolbar's button: `toolbar.button*` in place of `button.*`. Where
     /// the theme states it no padding, it has the push button's,
-    /// `button.body`'s, with an icon alone too.
+    /// `button.body`'s, with an icon alone too. Where the theme states
+    /// `toolbar.image_button_width`, one showing its icon alone is that wide,
+    /// the icon in its middle, and wider only where the icon asks for more
+    /// inside its line (macos-rows.md MAC-60.59).
     #[must_use]
     pub fn toolbar(mut self) -> Self {
         self.toolbar = true;
@@ -1140,30 +1267,35 @@ impl Button {
     /// gpui-component's own in its place as the error where it draws that
     /// one.
     pub(super) fn built(
-        self,
+        mut self,
         menu: Option<&ButtonMenu>,
         window: &mut Window,
         cx: &mut App,
     ) -> Result<gpui_base::Button, AnyElement> {
         keys::claim(cx);
         let toolbar = self.toolbar;
+        // A toolbar's are `toolbar.button_focus`'s.
+        self.tab_stop &= toolbar || super::interaction::takes_tab(cx);
         let refuses = toolbar && !self.takes_focus;
-        let Some(no_focus) = ThemeSource::of(cx)
-            .map(|ThemeSource::Next(r)| refuses && r.toolbar.button_takes_focus == Some(false))
-        else {
+        // Whether it takes no focus, and whether the Tab key alone gives it.
+        let Some([no_focus, by_tab]) = ThemeSource::of(cx).map(|ThemeSource::Next(r)| {
+            use native_theme::ToolbarButtonFocus::{Never, Tab};
+            [Never, Tab].map(|by| refuses && r.toolbar.button_focus == Some(by))
+        }) else {
             return Err(self.fallback(menu));
         };
+        let by_tab = by_tab || no_press_focus(cx);
         let focus = window
             .use_keyed_state((self.id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
             .read(cx)
             .clone();
+        let (id, enabled) = (
+            (self.id.clone(), "mnemonic"),
+            !(self.disabled || self.loading),
+        );
         if self.mark.is_some() && !toolbar && menu.is_none() {
-            let control = MnemonicControl::new(
-                self.mark,
-                !(self.disabled || self.loading),
-                true,
-                MnemonicControlKind::Button,
-            );
+            let control =
+                MnemonicControl::new(self.mark, enabled, true, MnemonicControlKind::Button);
             let (click, own) = (self.on_click.clone(), focus.clone());
             let act: super::mnemonic::Act = Rc::new(move |effect, window, cx| match effect {
                 MnemonicEffect::Click => {
@@ -1174,13 +1306,15 @@ impl Button {
                 MnemonicEffect::Focus => own.focus(window, cx),
                 _ => {}
             });
-            let id = (self.id.clone(), "mnemonic");
             super::mnemonic::offer(id, control, Some(&focus), act, window, cx);
+        } else if !toolbar {
+            super::mnemonic::offer_in_box(id, enabled, &focus, window, cx);
         }
         let open = menu.is_some_and(ButtonMenu::is_open);
         let focused = !no_focus
             && (focus.is_focused(window) || menu.is_some_and(|menu| menu.returns_to(&focus, cx)));
         let seen = focus_seen((self.id.clone(), "focus-visible"), focused, window, cx);
+        let fade = super::ring_fade::RingFade::of((self.id.clone(), "focus-ring"), window, cx);
         let hold =
             window.use_keyed_state((self.id.clone(), "space"), cx, |_, _| SpaceHold::default());
         if !focused && hold.read(cx).held {
@@ -1203,7 +1337,11 @@ impl Button {
         } else {
             RingHomes::BUTTON
         };
-        let kind = Kind::of(r, self.variant, toolbar);
+        let kind = Kind {
+            titled: self.label.is_some(),
+            dialog: self.dialog,
+            ..Kind::of(r, self.variant, toolbar)
+        };
         let resting = self.query(WidgetState::NONE);
         let shown = seen.map_or(WidgetState::NONE, |by_key| {
             super::shown_focus(
@@ -1237,8 +1375,23 @@ impl Button {
             }
             count => count,
         };
+        // `toolbar.image_button_width`, a width of 0 or more, of a toolbar's
+        // button showing its icon, or its spinner, alone.
+        let image_alone = toolbar
+            && !self.off_bar
+            && self.label.is_none()
+            && self.square.is_none()
+            && (self.icon.is_some() || self.loading);
+        let image_width = match r.toolbar.image_button_width.filter(|_| image_alone) {
+            Some(width) if !(width.is_finite() && width >= 0.0) => {
+                return Err(self.fallback(menu));
+            }
+            width => width,
+        };
         let inert = self.disabled || self.loading;
-        let qt = qbutton(cx);
+        let (qt, gtk) = (qbutton(cx), gtk_button(cx));
+        // The keys that hold it down until their release.
+        let holder = Holder::of(true, cx).filter(|_| !inert && menu.is_none());
         // Down while its menu is open (K1080).
         let held = !inert && (open || focused && held_now);
         let home = if toolbar {
@@ -1246,7 +1399,25 @@ impl Button {
         } else {
             "button.body"
         };
-        let frame = if inert {
+        let shown = if held {
+            query.state | WidgetState::PRESSED
+        } else {
+            query.state
+        };
+        let part = move |r: &ResolvedTheme, s| dim.part(s, |s| body_at(r, query.state(s), kind));
+        let fading = Fading::of(r, shown, part);
+        let fading = if inert {
+            fading.and_then(Fading::inert).filter(|_| self.disabled)
+        } else {
+            fading
+        };
+        let frame = if inert && fading.is_some() {
+            PartFrame::answering(
+                (self.id.clone(), "body"),
+                &FrameParts::inert(query.state, false, |s| part(r, s)),
+                home,
+            )
+        } else if inert {
             PartFrame::new(&look.body.rest, home)
         } else if held {
             PartFrame::answering(
@@ -1260,13 +1431,12 @@ impl Button {
         let Ok(frame) = frame else {
             return Err(self.fallback(menu));
         };
-        let shown = if held {
-            query.state | WidgetState::PRESSED
+        // A square one is a circle there (macos-rows.md MAC-57.16).
+        let frame = if toolbar {
+            frame.circle_in_a_square()
         } else {
-            query.state
+            frame
         };
-        let part = move |r: &ResolvedTheme, s| body_at(r, query.state(s), kind);
-        let fading = (!inert).then(|| Fading::of(r, shown, part)).flatten();
         let frame = frame.fading(fading);
         let at = resting.state;
         let variant = self.variant;
@@ -1279,6 +1449,7 @@ impl Button {
                 homes,
             )
         });
+        let ring = fade.drawn(ring, window, cx);
         let icon_size = self
             .icon_size
             .or(look.icon_size)
@@ -1308,10 +1479,9 @@ impl Button {
             .written
             .clone()
             .filter(|_| !self.toolbar && menu.is_none());
-        // The button's rect, its margin in it, which cuts the line (K708).
-        let rect = written
-            .as_ref()
-            .map(|_| Rc::new(std::cell::Cell::new(None)));
+        // The button's rect, its margin in it, which cuts the line (K708) and
+        // places the icon and the label (`pens::Places`).
+        let rect = pens::ButtonBox::default();
         let base = self.base(&focus, no_focus);
         let Self {
             id,
@@ -1327,6 +1497,7 @@ impl Button {
             lettering,
             icon_last,
             square,
+            narrows,
             ..
         } = self;
         let (font, room) = match lettering {
@@ -1336,6 +1507,36 @@ impl Button {
             }
             None => (look.font.clone(), None),
         };
+        // A push button's label of one line, alone or after an icon, and a
+        // toolbar's button's after its icon stand where KDE's Qt puts them,
+        // in the button's box, its margin in it (kde-more.md K325, K350;
+        // not measured: an icon after the label, one from right to left, a
+        // spinner, a toolbar's label alone); in the room the application's
+        // own padding leaves, gpui centres them.
+        let padded = style.padding.left.is_some() || style.padding.right.is_some();
+        let content = match (&icon, toolbar) {
+            _ if loading || room.is_some() || padded => None,
+            (None, false) => Some(pens::Content::Label),
+            (None, true) => None,
+            (Some(_), toolbar) => (!icon_last && !gpui_base::LayoutDirection::global(cx).is_rtl())
+                .then(|| pens::Content::Beside {
+                    icon: f32::from(icon_size),
+                    gap: f32::from(look.gap),
+                    toolbar,
+                }),
+        };
+        let places = label
+            .as_ref()
+            .filter(|text| {
+                !text.contains('\n')
+                    && r.typography.text_metrics == Some(native_theme::TextMetrics::QtFontMetrics)
+            })
+            .zip(content)
+            .and_then(|(text, content)| {
+                let style = label_at(r, query, kind);
+                let scale = window.scale_factor();
+                pens::Places::of(content, (&font, &style, text), scale, rect.clone())
+            });
         let colours = |colours: ButtonColors, element: gpui::Stateful<gpui::Div>| {
             let rest = if held { colours.pressed } else { colours.rest };
             element.text_color(rest).when(!inert && !held, |element| {
@@ -1412,6 +1613,10 @@ impl Button {
             )
             .child(icon)
         });
+        let icon = icon.map(|icon| match &places {
+            Some(places) => places.icon(icon.into_any_element()),
+            None => icon.into_any_element(),
+        });
         // A toolbar's button showing its label alone keeps
         // `toolbar.button_label_spaces` advances of the space beside it
         // (kde-more.md K258).
@@ -1421,6 +1626,8 @@ impl Button {
                 look.label,
                 font.text()
                     .when(room.is_some(), |text| text.text_center())
+                    // From its pen, whatever the button stands in aligns.
+                    .when(places.is_some(), |text| text.text_left())
                     .when_some(spaced, |text, (room, width)| {
                         text.text_center()
                             .px(px(room / 2.0))
@@ -1446,14 +1653,17 @@ impl Button {
             // the label's bounds are then its text's, inside that box.
             .child({
                 let text_box = observer.clone().filter(|_| even).map(|o| (o, Part::Label));
-                match (&written, &rect) {
-                    (Some(written), Some(rect)) => super::mnemonic::lined(
+                let pen = places.as_ref().map(pens::Places::pen);
+                match &written {
+                    Some(written) => super::mnemonic::lined(
                         written,
-                        super::paragraph::laid(label, font.line_gap, even, text_box),
+                        super::paragraph::laid(label, font.line_gap, even, text_box, pen),
                         super::mnemonic::line_mode(cx),
                         super::mnemonic::LabelOwner::PushButton(rect.clone()),
                     ),
-                    _ if even => super::paragraph::even_paragraph(label, font.line_gap, text_box),
+                    _ if even || pen.is_some() => {
+                        super::paragraph::laid(label, font.line_gap, even, text_box, pen).0
+                    }
                     _ => super::paragraph::paragraph(label, font.line_gap),
                 }
             })
@@ -1465,13 +1675,17 @@ impl Button {
                     .map(|o| super::part_bounds(Part::Label, o, px(0.))),
             )
         });
+        let label = label.map(|label| match &places {
+            Some(places) => places.label(label.into_any_element()),
+            None => label.into_any_element(),
+        });
         // The padding is the space inside the stroke (0.8.0 spec §2), so a
         // side's band is added to it. The band is the resting framed button's
         // (a push button's, or a toolbar button's at rest): a state's own
         // line or a flat look never changes the box (the 0.8.3 spec, S §2,
         // "Sizes and states"; K180).
         let bands = bands_inside(
-            &body_at(r, ButtonQuery::default(), Kind { toolbar, kit: None }),
+            &body_at(r, ButtonQuery::default(), Kind { kit: None, ..kind }),
             if toolbar {
                 "toolbar.button"
             } else {
@@ -1486,6 +1700,12 @@ impl Button {
             }
         };
         let [top, right, bottom, left] = crate::padding_of(&rest);
+        // `toolbar.image_button_width` counts no padding beside the icon: the
+        // button is at least as wide as the icon inside its line.
+        let [right, left] = match image_width {
+            Some(_) => [Some(0.0); 2],
+            None => [right, left],
+        };
         let [top, right, bottom, left] = [
             inside(top, 0),
             inside(right, 1),
@@ -1509,35 +1729,66 @@ impl Button {
             }
             _ => None,
         };
-        let frame = frame
-            .flex_grow(1.)
-            .self_stretch()
-            .map(|row| gpui_base::LogicalStyledExt::flex_row_dir(row, cx))
-            .items_center()
-            .justify_center()
-            .gap(look.gap)
-            .when_some(top, |frame, v| frame.pt(px(v)))
-            .when_some(bottom, |frame, v| frame.pb(px(v)))
-            .pr(side(right))
-            .pl(side(left))
-            .map(|frame| {
-                if icon_last {
-                    frame.children(label).children(icon)
-                } else {
-                    frame.children(icon).children(label)
-                }
-            })
-            .children(
-                observer
-                    .as_ref()
-                    .map(|o| super::part_bounds(Part::Frame, o, px(0.))),
-            );
+        let parts = if icon_last {
+            [label, icon]
+        } else {
+            [icon, label]
+        };
+        let padding: [Option<gpui::DefiniteLength>; 4] = [
+            top.map(|v| px(v).into()),
+            Some(side(right)),
+            bottom.map(|v| px(v).into()),
+            Some(side(left)),
+        ];
+        let frame = frame.flex_grow(1.).self_stretch();
+        let frame = if narrows {
+            // The icon and the label are cut at the frame; the focus ring,
+            // the frame's own child, lies outside it.
+            let cut = div().flex_grow(1.).self_stretch().min_w_0();
+            frame
+                .flex()
+                .min_w_0()
+                .child(in_row(cut, parts, look.gap, padding, cx).overflow_hidden())
+        } else {
+            in_row(frame, parts, look.gap, padding, cx)
+        };
+        let frame = frame.children(
+            observer
+                .as_ref()
+                .map(|o| super::part_bounds(Part::Frame, o, px(0.))),
+        );
         let frame = match ring {
             Some(ring) => ring.draw(frame, window),
             None => frame,
         };
+        let least = rest.min_size[0].filter(|_| labelled || toolbar);
+        let least = match (least, image_width) {
+            (Some(least), Some(width)) => Some(least.max(width)),
+            (least, width) => least.or(width),
+        };
+        let frame = if narrows {
+            div()
+                .flex()
+                .flex_col()
+                .flex_grow(1.)
+                .self_stretch()
+                .min_w_0()
+                .child(frame)
+                // The least width, as what it is in itself alone.
+                .children(least.map(|w| div().flex_none().h_0().w(px(w))))
+                .into_any_element()
+        } else {
+            frame.into_any_element()
+        };
         let height_stated = rest.min_size[1].is_some() || top.is_some() || bottom.is_some();
         let opacity = (loading && !disabled).then_some(LOADING_OPACITY);
+        // What Enter and Space do at their press under GNOME's rules.
+        let at_key: Option<ClickHandler> = match menu {
+            _ if !gtk || inert => None,
+            Some(menu) => Some(Rc::new(menu.clicked((!no_focus).then(|| focus.clone())))),
+            None => on_click.clone(),
+        };
+        let clicked_at = rect.clone();
         Ok(base
             .group(GROUP)
             .items_stretch()
@@ -1574,11 +1825,11 @@ impl Button {
             // An icon alone takes no least width, as Breeze gives one to a
             // push button with text only; a toolbar's button takes its stated
             // one with an icon alone too (gnome-black-box.md GN-51: an image
-            // button 34 x 34).
-            .when_some(
-                rest.min_size[0].filter(|_| labelled || toolbar),
-                |base, w| base.min_w(px(w + margin_left + margin_right)),
-            )
+            // button 34 x 34), and so `toolbar.image_button_width`.
+            .when_some(least.filter(|_| !narrows), |base, w| {
+                base.min_w(px(w + margin_left + margin_right))
+            })
+            .when(narrows, |base| base.min_w_0())
             // A label measured as Qt measures it gives the whole width, which
             // gpui would otherwise lay as the sum of its parts each put on
             // the device pixels.
@@ -1601,21 +1852,37 @@ impl Button {
                     return base;
                 }
                 let focus = (!no_focus).then(|| focus.clone());
-                menu.pressed(base, focus.clone())
+                menu.pressed(base, focus.clone().filter(|_| !by_tab))
                     .on_click(menu.clicked(focus))
             })
-            .when(!inert, |base| base.key_context(keys::button(qt)))
-            .when(!inert && menu.is_none() && qt, |base| {
-                space_held(base, &hold, &focus)
+            // gpui gives the focus at a press after these listeners, where
+            // none of them took the default.
+            .when(by_tab, |base| {
+                base.on_any_mouse_down(|_, window, _| window.prevent_default())
             })
+            .when(!inert, |base| {
+                base.key_context(keys::button(qt || gtk || holder.is_some()))
+            })
+            .when_some(at_key, |base, click| {
+                acts_at_press(base, &focus, move |button, window, cx| {
+                    let bounds = clicked_at.get().unwrap_or_default();
+                    let event = ClickEvent::Keyboard(KeyboardClickEvent { button, bounds });
+                    click(&event, window, cx);
+                })
+            })
+            .when_some(holder, |base, holder| key_held(base, holder, &hold, &focus))
             .when_some(on_click.filter(|_| !inert && menu.is_none()), |base, f| {
                 base.on_click(move |event, window, cx| {
                     if keys::enter_pressed_in_kirigami(event, window) {
                         return;
                     }
                     if let ClickEvent::Keyboard(key) = event
-                        && matches!(key.button, KeyboardButton::Space)
-                        && qt
+                        && holder.is_some_and(|holder| {
+                            holder.takes(match key.button {
+                                KeyboardButton::Space => "space",
+                                KeyboardButton::Enter => "enter",
+                            })
+                        })
                     {
                         let armed = hold.read(cx).armed;
                         hold.update(cx, |hold, _| hold.armed = false);
@@ -1630,50 +1897,148 @@ impl Button {
                 let id = id.clone();
                 move || format!("{id}")
             })
-            .child(frame)
-            .when_some(rect, |base, rect| {
+            // Before the frame, whose label and icon read it as they are laid.
+            .when(written.is_some() || places.is_some() || gtk, |base| {
                 base.child(
                     gpui::canvas(move |bounds, _, _| rect.set(Some(bounds)), |_, (), _, _| {})
                         .absolute()
                         .inset_0(),
                 )
             })
+            .child(frame)
             .refine_style(&style))
     }
 }
 
-/// A Space press on a focused button, as `QAbstractButton` takes it (K177:
-/// Space presses it; K166: a check box drawn down while Space is held; K1059,
-/// K1060, K1071): down while Space is held, acting at its release;
-/// Escape while it is held lifts it without acting, and so does the focus
-/// leaving, which gpui's keyboard click already refuses
-/// (`ClickEvent::Keyboard` needs the press and the release under one
-/// focus).
+/// A press of a key on a focused button that is held down by it
+/// ([`Holder`]): down while the key is held, acting at its release; what
+/// lifts it does so without acting, and so does the focus leaving, which
+/// gpui's keyboard click already refuses (`ClickEvent::Keyboard` needs the
+/// press and the release under one focus).
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct SpaceHold {
-    /// Space is held: the button is drawn pressed.
+    /// The key is held: the button is drawn pressed.
     held: bool,
-    /// A Space press began and was not lifted by Escape: its release acts.
+    /// A press of the key began and was not lifted: its release acts.
     armed: bool,
 }
 
-/// Whether the installed theme states `button.interaction` (kde-breeze's
+/// Whose keys hold a button-like control down ([`SpaceHold`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Holder {
+    /// `QAbstractButton`'s: Space (kde-more.md K177: Space presses it; K166:
+    /// a check box drawn down while Space is held; K1059, K1060, K1071),
+    /// lifted by Escape, which goes no further.
+    Qt,
+    /// WinUI 3's: Space, and Enter where `enter`, a push button's and a
+    /// toggle button's, lifted by the press of any other key (native-theme
+    /// `ButtonInteraction::WinUiButton`).
+    WinUi {
+        /// Whether Enter holds it too.
+        enter: bool,
+    },
+}
+
+impl Holder {
+    /// What holds a control down under the installed theme's
+    /// `button.interaction`, `enter` whether Enter presses it in WinUI;
+    /// `None` where no key does.
+    pub(super) fn of(enter: bool, cx: &App) -> Option<Self> {
+        use super::interaction::Toolkit;
+        match Toolkit::installed(cx, Toolkit::button)? {
+            Toolkit::Qt => Some(Self::Qt),
+            Toolkit::WinUi => Some(Self::WinUi { enter }),
+            Toolkit::Gtk | Toolkit::AppKit => None,
+        }
+    }
+
+    /// Whether the key named `key` holds the control down.
+    fn takes(self, key: &str) -> bool {
+        key == "space" || key == "enter" && self == Self::WinUi { enter: true }
+    }
+
+    /// Whether the press of `key`, which does not hold the control down,
+    /// lifts it.
+    fn lifted_by(self, key: &str) -> bool {
+        self != Self::Qt || key == "escape"
+    }
+}
+
+/// Whether the installed theme states Qt's buttons (`button.interaction`
 /// `QAbstractButton`, kde-more.md K177, K166, K234): a button-like control
 /// held down by Space and acting at its release ([`SpaceHold`]), a check
 /// box, a radio, a switch and a segment leaving Enter to the dialog
 /// (`super::checkbox::space_only`), and a push button or a link pressed by
-/// Enter in a dialog. Where it does not, gpui's own: the click at the
+/// Enter in a dialog. Where it states GNOME's, [`gtk_button`], WinUI's,
+/// [`winui_button`], AppKit's, [`no_press_focus`]; where it
+/// states none, gpui's own: the click at the
 /// release of Enter or Space with no pressed look from a key (gpui 0.3.0
 /// `elements/div.rs`), gpui-base's `Checkbox`, `Radio`, `Switch` and
 /// `Toggle` acting on both keys, and a dialog's Enter its focused control's.
 pub(super) fn qbutton(cx: &App) -> bool {
-    ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
-        r.button.interaction == Some(native_theme::ButtonInteraction::QAbstractButton)
+    use super::interaction::Toolkit;
+    Toolkit::installed(cx, Toolkit::button) == Some(Toolkit::Qt)
+}
+
+/// Whether the installed theme states GNOME's buttons (`button.interaction`
+/// `GtkButton`): Enter and Space act at their press ([`acts_at_press`]), and
+/// a press of the pointer gives a check box and a radio the focus too, a
+/// switch none (gnome-rows.md GN-89.25, GN-89.26).
+pub(super) fn gtk_button(cx: &App) -> bool {
+    use super::interaction::Toolkit;
+    Toolkit::installed(cx, Toolkit::button) == Some(Toolkit::Gtk)
+}
+
+/// Whether the installed theme states WinUI 3's buttons
+/// (`button.interaction` `WinUiButton`): held down by Space, a push and a
+/// toggle button by Enter too ([`Holder::WinUi`]), a check box, a radio and a
+/// switch leaving Enter alone (`super::checkbox::space_only`), and a left
+/// press giving any of them the focus.
+pub(super) fn winui_button(cx: &App) -> bool {
+    use super::interaction::Toolkit;
+    Toolkit::installed(cx, Toolkit::button) == Some(Toolkit::WinUi)
+}
+
+/// Whether the installed theme states AppKit's buttons (`button.interaction`
+/// `NsButton`), to which a press of the pointer gives no focus (macos-rows.md
+/// F2F-2.1). Which keys work a focused one is not measured: gpui's own.
+pub(super) fn no_press_focus(cx: &App) -> bool {
+    use super::interaction::Toolkit;
+    Toolkit::installed(cx, Toolkit::button) == Some(Toolkit::AppKit)
+}
+
+/// `row`, a control whose click gpui fires at the release of Enter or Space,
+/// acting at the key's press in its place, as GTK's do (gnome-rows.md
+/// GN-89.26): the press is used up before gpui hears it, so that its release
+/// clicks nothing, and a repeat of the held key acts no more. Only while
+/// `focus`, the control's own handle, has the focus: a key on a control
+/// inside it is that control's.
+pub(super) fn acts_at_press<E: gpui::InteractiveElement>(
+    row: E,
+    focus: &FocusHandle,
+    act: impl Fn(KeyboardButton, &mut Window, &mut App) + 'static,
+) -> E {
+    let own = focus.clone();
+    row.capture_key_down(move |event: &KeyDownEvent, window, cx| {
+        let stroke = &event.keystroke;
+        let button = match stroke.key.as_str() {
+            "enter" => KeyboardButton::Enter,
+            "space" => KeyboardButton::Space,
+            _ => return,
+        };
+        if stroke.modifiers.modified() || !own.is_focused(window) {
+            return;
+        }
+        window.prevent_default();
+        cx.stop_propagation();
+        if !event.is_held {
+            act(button, window, cx);
+        }
     })
 }
 
-/// The Space hold of the control keyed `id` and whether it is drawn
-/// pressed: held while it has the focus (`focused`) and takes Space
+/// The key's hold of the control keyed `id` and whether it is drawn
+/// pressed: held while it has the focus (`focused`) and takes the key
 /// (`live`); a hold the focus left is let go ([`SpaceHold`]).
 pub(super) fn space_hold(
     id: impl Into<ElementId>,
@@ -1690,23 +2055,24 @@ pub(super) fn space_hold(
     (hold, held)
 }
 
-/// `row`, a control whose click gpui fires at the release of Space, held
-/// down by Space as [`space_held`] holds a button; a release that Escape
-/// lifted, or that no press of Space on it began, has its default
-/// prevented in the capture phase, so no click follows (gpui
+/// `row`, a control whose click gpui fires at the release of Enter or Space,
+/// held down by `holder`'s keys as [`key_held`] holds a button; a release
+/// whose press was lifted, or that no press of the key on it began, has its
+/// default prevented in the capture phase, so no click follows (gpui
 /// `elements/div.rs`, `Interactivity::paint`, clicks only where the
 /// event's default is not prevented). Only while `focus`, the control's own
-/// handle, has the focus: Space on a button inside it is that button's.
-pub(super) fn space_held_row<E: gpui::InteractiveElement>(
+/// handle, has the focus: a key on a button inside it is that button's.
+pub(super) fn held_row<E: gpui::InteractiveElement>(
     row: E,
+    holder: Holder,
     hold: &gpui::Entity<SpaceHold>,
     focus: &FocusHandle,
 ) -> E {
     let gate = hold.clone();
     let own = focus.clone();
-    space_held(row, hold, focus).capture_key_up(move |event: &KeyUpEvent, window, cx| {
+    key_held(row, holder, hold, focus).capture_key_up(move |event: &KeyUpEvent, window, cx| {
         let stroke = &event.keystroke;
-        if stroke.key == "space" && !stroke.modifiers.modified() && own.is_focused(window) {
+        if holder.takes(&stroke.key) && !stroke.modifiers.modified() && own.is_focused(window) {
             let armed = gate.read(cx).armed;
             gate.update(cx, |hold, _| hold.armed = false);
             if !armed {
@@ -1716,10 +2082,13 @@ pub(super) fn space_held_row<E: gpui::InteractiveElement>(
     })
 }
 
-/// `base` held down by Space and lifted by its release or by Escape
-/// ([`SpaceHold`]) while `focus`, its own handle, has the focus.
-fn space_held<E: gpui::InteractiveElement>(
+/// `base` held down by `holder`'s keys and lifted by their release or by the
+/// key that lifts it ([`SpaceHold`]) while `focus`, its own handle, has the
+/// focus. A modifier key pressed alone is no `KeyDownEvent` in gpui, so it
+/// lifts nothing.
+fn key_held<E: gpui::InteractiveElement>(
     base: E,
+    holder: Holder,
     hold: &gpui::Entity<SpaceHold>,
     focus: &FocusHandle,
 ) -> E {
@@ -1727,29 +2096,29 @@ fn space_held<E: gpui::InteractiveElement>(
     let own = focus.clone();
     base.on_key_down(move |event: &KeyDownEvent, window, cx| {
         let key = &event.keystroke;
-        if key.modifiers.modified() || !own.is_focused(window) {
+        let plain = !key.modifiers.modified();
+        // A key held down repeats its press; the first alone counts
+        // (kde-more.md K177: down at the key's press, not auto-repeated).
+        if event.is_held || !own.is_focused(window) || !plain && holder == Holder::Qt {
             return;
         }
-        match key.key.as_str() {
-            // A key held down repeats its press; Qt takes the first alone
-            // (kde-more.md K177: down at the key's press, not auto-repeated).
-            "space" if !event.is_held => {
-                down.update(cx, |hold, _| {
-                    hold.held = true;
-                    hold.armed = true;
-                });
-                window.refresh();
-            }
-            "escape" if down.read(cx).held => {
-                down.update(cx, |hold, _| *hold = SpaceHold::default());
-                window.refresh();
+        let held = down.read(cx).held;
+        if plain && holder.takes(&key.key) && (!held || holder == Holder::Qt) {
+            down.update(cx, |hold, _| {
+                hold.held = true;
+                hold.armed = true;
+            });
+            window.refresh();
+        } else if held && holder.lifted_by(&key.key) {
+            down.update(cx, |hold, _| *hold = SpaceHold::default());
+            window.refresh();
+            if holder == Holder::Qt {
                 cx.stop_propagation();
             }
-            _ => {}
         }
     })
     .on_key_up(move |event: &KeyUpEvent, window, cx| {
-        if event.keystroke.key == "space" && up.read(cx).held {
+        if holder.takes(&event.keystroke.key) && up.read(cx).held {
             up.update(cx, |hold, _| hold.held = false);
             window.refresh();
         }

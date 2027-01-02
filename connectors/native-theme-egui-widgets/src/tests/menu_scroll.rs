@@ -646,6 +646,93 @@ fn without_qmenu_a_tall_menus_rows_are_whole() -> TestResult {
     Ok(())
 }
 
+/// GN-89.15: Page Down, End, Page Up and Home scroll GTK's menu longer than its window, a page by
+/// 0.9 of what shows, and leave its current row. Without them the rows would stay; read as a
+/// `QMenu`'s, they would move the focus.
+#[test]
+fn the_page_keys_scroll_a_tall_gtk_menu() -> TestResult {
+    use native_theme_egui::egui::Key;
+    let theme = patched_theme(
+        Preset::Adwaita,
+        "[widgets.menu]\ninteraction = \"gtk_popover_menu\"\n",
+    );
+    let mut menu = Menu::open(&theme)?;
+    assert_eq!(menu.focused(), Some(0), "as it opens");
+    let first = menu.top()?;
+    let last = menu.rows().last().ok_or("no rows")?.bottom();
+    menu.key(Key::End)?;
+    let end = first - menu.top()?;
+    assert!(end > 0.0, "End: {end}");
+    let page = 0.9 * (last - first - end);
+    assert!(3.0 * page < end, "the case: {page} of {end}");
+    for (key, scrolled) in [
+        (Key::Home, 0.0),
+        (Key::PageDown, page),
+        (Key::PageDown, 2.0 * page),
+        (Key::PageUp, page),
+        (Key::PageUp, 0.0),
+        (Key::End, end),
+        (Key::PageDown, end),
+        (Key::PageUp, end - page),
+    ] {
+        menu.key(key)?;
+        let by = first - menu.top()?;
+        assert!((by - scrolled).abs() < 2.0, "{key:?}: {by}, not {scrolled}");
+        assert_eq!(menu.focused(), Some(0), "{key:?}");
+    }
+    assert!(menu.clicked.borrow().is_empty());
+    Ok(())
+}
+
+/// A page key scrolls GTK's menu by the theme's `menu.page_scroll` of what shows, half here, and
+/// by none where the theme states none. Without the field it goes by nine tenths in both.
+#[test]
+fn a_page_of_a_gtk_menu_is_the_theme_s() -> TestResult {
+    use native_theme_egui::egui::Key;
+    for part in [Some(0.5), None] {
+        let theme = patched_theme(
+            Preset::Adwaita,
+            "[widgets.menu]\ninteraction = \"gtk_popover_menu\"\n",
+        )
+        .with_transform(move |r| r.menu.page_scroll = part);
+        let mut menu = Menu::open(&theme)?;
+        let first = menu.top()?;
+        let last = menu.rows().last().ok_or("no rows")?.bottom();
+        menu.key(Key::End)?;
+        let end = first - menu.top()?;
+        menu.key(Key::Home)?;
+        menu.key(Key::PageDown)?;
+        let by = first - menu.top()?;
+        let page = part.unwrap_or_default() * (last - first - end);
+        assert!((by - page).abs() < 2.0, "{part:?}: {by}, not {page}");
+    }
+    Ok(())
+}
+
+/// A scroller under the pointer scrolls its first step the theme's `menu.scroll_step_ms` on, 200
+/// here, and none where the theme states none. Without the field it does 50 ms on in both.
+#[test]
+fn a_scrollers_steps_come_as_the_theme_says() -> TestResult {
+    for every in [Some(200), None] {
+        let theme = NtTheme::preset(Preset::KdeBreeze)
+            .with_transform(move |r| r.menu.scroll_step_ms = every);
+        let (fill, _) = kde_menu(&theme)?;
+        let mut menu = Menu::open(&theme)?;
+        let (out, _) = menu.pass(vec![])?;
+        let frame = frame_of(&out, fill).ok_or("no menu frame")?;
+        let first = menu.top()?;
+        let on_bottom = egui::pos2(frame.center().x, frame.bottom() - 6.0);
+        let _ = menu.after(0.01, vec![egui::Event::PointerMoved(on_bottom)])?;
+        for (wait, scrolls) in [(0.15, false), (0.06, every.is_some())] {
+            let _ = menu.after(wait, vec![])?;
+            let _ = menu.after(0.001, vec![])?;
+            let by = first - menu.top()?;
+            assert_eq!(by > 0.0, scrolls, "{every:?}, {wait} on: {by}");
+        }
+    }
+    Ok(())
+}
+
 /// Whether the text `words` is painted within its clip.
 fn flat_shapes_seen(out: &egui::FullOutput, words: &str) -> bool {
     out.shapes.iter().any(|clipped| {

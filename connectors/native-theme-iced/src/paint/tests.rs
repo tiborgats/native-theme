@@ -6,7 +6,9 @@ use iced_core::{Widget, image};
 use native_theme::{Color as ModelColor, Corners, RasterRule, StrokeAlign, StrokeSide};
 
 use super::*;
-use crate::shadow::tests::{Case, kde_cases, margin, physical, reference_of, sampled};
+use crate::shadow::tests::{
+    Case, kde_cases, margin, physical, platform_cases, reference_of, sampled,
+};
 use crate::widgets::{window_scale, window_scale_ruled};
 
 type El = Element<'static, (), Theme, iced::Renderer>;
@@ -230,6 +232,26 @@ fn shadows_meet_s4_at_each_scale() {
             }
         }
     }
+}
+
+/// The shadows of GNOME, Windows and macOS (fits.md S1 to S23) through a
+/// part's box at 1, 1.5 and 2, on each renderer: within one step of the
+/// formula outside the box, the inside untouched. No theme states them yet;
+/// a layer dropped on the way from the part to the renderer would miss.
+#[test]
+fn the_platforms_shadows_are_drawn_by_both_renderers() -> Result<(), String> {
+    for backend in both_renderers() {
+        let mut renderer = renderer_of(backend).ok_or_else(|| format!("no {backend} renderer"))?;
+        for case in platform_cases() {
+            for scale in [1.0_f32, 1.5, 2.0] {
+                let mut element = window_scale(Some(scale), boxed(&case));
+                let rgba = shot(&mut renderer, &mut element, canvas(&case), scale);
+                let found = check(&case, &rgba, f64::from(scale));
+                meets(&found, &format!("{} at {scale}, {backend}", case.name));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The most an unwrapped tree's shadow misses S §4 by at 1.25 and 2, in
@@ -774,8 +796,9 @@ fn one_side_draws_one_quad() {
     assert_eq!(*background, Background::Color(to_color(line)));
 }
 
-/// A per-side stroke on a rounded corner it meets draws no line, and no
-/// error: the fill and its stated corners stay (prep Settled 1; C10).
+/// Where no scale is stated, a per-side stroke on a rounded corner it meets
+/// draws no line, and no error: the fill and its stated corners stay (prep
+/// Settled 1; C10). Where one is, [`super::form`]'s tests draw it.
 #[test]
 fn a_side_meeting_a_rounded_corner_draws_no_line() -> Result<(), Unmapped> {
     let fill = ModelColor::new(0.9, 0.9, 0.9, 1.0);
@@ -3408,7 +3431,7 @@ fn a_line_narrower_than_a_pixel_is_one_pixel_at_its_share() {
 
 /// A theme that states no raster rule (adwaita, every preset but
 /// kde-breeze) gets iced's own pixels at 0.75: a part's fill and its line 1
-/// wide are quads, the line's border 1 logical pixel wide at its own alpha,
+/// wide are quads, the line's border 1 device pixel wide at its own alpha,
 /// and nothing is laid by Qt's raster engine or its thin pen; the same part
 /// under kde-breeze's rule is laid by Qt's pen (K388, K389). A tree wrapped
 /// by [`window_scale`], which states no rule, draws no Qt pixel at 0.75, 1
@@ -3434,7 +3457,7 @@ fn a_theme_with_no_raster_rule_gets_iceds_own_pixels() {
         .filter(|(quad, _)| quad.border.width > 0.0)
         .map(|(quad, _)| (quad.border.width, quad.border.color.a))
         .collect();
-    assert_eq!(borders, vec![(1.0, 0.8)], "{quads:?}");
+    assert_eq!(borders, vec![(1.0 / 0.75, 0.8)], "{quads:?}");
     let ruled = passes_laid(|| {
         let _ = quads_ruled(&part, Some(0.75), kde.layout.raster_rule);
     });
@@ -3747,6 +3770,68 @@ fn part_with_a_sharp_inner_shadow() -> Mapped<Look> {
     }]));
     part.stated = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS | PartStated::SHADOWS;
     Look::of(&part, "test", None)
+}
+
+/// An inner shadow lies in the part's line and counts from its inner edge:
+/// one 1 up and not blurred colours the row above a line 1 wide at the foot
+/// (MAC-57.31, MAC-58.52: the two rows under macOS 27's table header), one 2
+/// down the two rows under a line all round. Counted from the outline the
+/// line would hide the first, and the second would show one row.
+#[test]
+fn an_inner_shadow_counts_from_inside_the_line() -> Mapped<()> {
+    let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(40.0, 20.0));
+    let canvas = Rectangle::with_size(Size::new(60.0, 40.0));
+    let rows = |look: &Look, ruled: bool, rows: std::ops::Range<usize>| -> Vec<Vec<u8>> {
+        let mut renderer = renderer();
+        renderer.reset(canvas);
+        let mut draw = || paint_part(&mut renderer, bounds, look);
+        if ruled {
+            crate::scale::with_qt_scale(Some(1.0), &mut draw);
+        } else {
+            crate::scale::with_scale(Some(1.0), &mut draw);
+        }
+        let rgba = renderer.screenshot(Size::new(60, 40), 1.0, Color::WHITE);
+        rows.filter_map(|y| rgba.get((y * 60 + 30) * 4..(y * 60 + 30) * 4 + 3))
+            .map(<[u8]>::to_vec)
+            .collect()
+    };
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(rgb(0xf0f0f0));
+    let none = StrokeSide::default();
+    part.stroke = Stroke::sides(
+        none.clone(),
+        none.clone(),
+        StrokeSide {
+            width: 1.0,
+            paint: Paint::Solid(rgb(0xff0000)),
+        },
+        none,
+        StrokeAlign::Inside,
+    );
+    part.shadows = Some(Arc::from([ShadowLayer {
+        offset_y: -1.0,
+        color: rgb(0x0000ff),
+        inset: true,
+        ..ShadowLayer::default()
+    }]));
+    part.stated = PartStated::FILL | PartStated::STROKE | PartStated::SHADOWS;
+    let foot = Look::of(&part, "test", None)?;
+    for ruled in [false, true] {
+        assert_eq!(
+            rows(&foot, ruled, 27..30),
+            [[0xf0, 0xf0, 0xf0], [0, 0, 0xff], [0xff, 0, 0]],
+            "{ruled}"
+        );
+    }
+    let round = rows(&part_with_a_sharp_inner_shadow()?, true, 10..14);
+    let [line, first, second, fill] = round.as_slice() else {
+        panic!("four rows: {round:?}")
+    };
+    assert_eq!(line, &[0xda, 0x44, 0x53], "the line");
+    assert_eq!(first, second, "the shadow's two rows");
+    assert_eq!(fill, &[0x1b, 0x41, 0x55], "the fill alone");
+    assert_ne!(first, fill, "the shadow");
+    Ok(())
 }
 
 /// A part with an inner shadow over the ground its painter states
@@ -4593,6 +4678,7 @@ fn an_opaque_fill_under_an_inside_line_takes_the_whole_shadow() -> Result<(), St
         right: 110.0 * s,
         bottom: 50.0 * s,
         radii: [r; 4],
+        continuous: false,
     };
     let base = part_of(case);
     let qt = Some(RasterRule::QtRaster);
@@ -5062,12 +5148,12 @@ fn with_no_scale_stated_a_cells_pen_is_cut_by_its_clip() -> Result<(), &'static 
     Ok(())
 }
 
-/// At 1.25 and 1.5 the fill ends inside a device pixel: the line's first
-/// pixel holds it by its share, 1 less half the line at `Center`, all of it
+/// At 1.25 the fill ends inside a device pixel, the line 1 device pixel
+/// wide, and at 1.5 between two, the line 2 wide: the line's first pixel
+/// holds the fill by its share, 1 less half the line at `Center`, all of it
 /// at `Inside`, none at `Outside`, under the translucent line. tiny-skia
 /// covers a pixel in quarters (0.11.4 `src/scan/path_aa.rs`,
-/// `SUPERSAMPLE_SHIFT`), so the share is met within half of one: 0.375 at
-/// 1.25 is drawn as 0.25.
+/// `SUPERSAMPLE_SHIFT`), so the share is met within half of one.
 #[test]
 fn a_fill_that_ends_inside_a_pixel_covers_its_share() {
     let alpha = 0.4;
@@ -5075,7 +5161,7 @@ fn a_fill_that_ends_inside_a_pixel_covers_its_share() {
     for scale in [1.25_f32, 1.5] {
         for (align, share) in [
             (StrokeAlign::Inside, 1.0),
-            (StrokeAlign::Center, 1.0 - scale / 2.0),
+            (StrokeAlign::Center, 1.0 - scale.round() / 2.0),
             (StrokeAlign::Outside, 0.0),
         ] {
             let mut part = PartStyle::default();
@@ -5600,15 +5686,13 @@ fn no_preset_states_a_line_its_corners_cut() {
             return false;
         };
         match Look::of(part, "sweep", None) {
-            Ok(look) => match look.line {
-                None => true,
-                Some(_) => {
-                    if look.radii.iter().any(|radius| *radius > 0.0) {
-                        rounded.set(rounded.get() + 1);
-                    }
-                    false
+            Ok(look) if !look.draws_line() => true,
+            Ok(look) => {
+                if look.radii.iter().any(|radius| *radius > 0.0) {
+                    rounded.set(rounded.get() + 1);
                 }
-            },
+                false
+            }
             Err(_) => false,
         }
     };
@@ -5867,8 +5951,14 @@ fn the_crates_grounds_lie_on_their_span() -> Result<(), String> {
     use native_theme::{Preset, ThemeContext};
     let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
     let mapped = |e: Unmapped| format!("{e:?}");
-    // kde-breeze states a gap between segments, which draw no track.
-    let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    // Segments with a gap between them draw no track, and a chosen one's
+    // shadow reaches past it.
+    let flat = native_theme::SegmentedControlRule::new()
+        .segment(native_theme::PartPatch::new().shadows(None));
+    let mut adwaita = native_theme::Theme::preset(Preset::Adwaita)
+        .with_patch(native_theme::ThemePatch::new().segmented_control(flat))
+        .resolve(&ThemeContext::light());
+    adwaita.segmented_control.segment_gap = None;
     let track = crate::styles::segmented_control(&adwaita, false).map_err(mapped)?(&Theme::Light);
     if track.background.is_none() {
         return Err("adwaita's track states no fill".to_owned());

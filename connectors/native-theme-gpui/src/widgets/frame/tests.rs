@@ -12,6 +12,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
+mod curved;
+mod desktops;
 mod measured;
 
 use std::sync::Arc;
@@ -364,6 +366,12 @@ fn trial(case: &Case, scale: f32, setting: Setting) -> Steps {
 /// prints each case's worst step (`--no-capture`).
 #[test]
 fn kde_shadows_within_one_step_of_the_formula() {
+    assert_within_one_step(cases());
+}
+
+/// Each of `cases` within one step of 255 of the formula, as
+/// [`kde_shadows_within_one_step_of_the_formula`] says.
+fn assert_within_one_step(cases: Vec<Case>) {
     if std::env::var_os("NT_NO_GPU").is_some_and(|v| v == "1") {
         eprintln!("skipped: NT_NO_GPU=1, this machine has no GPU adapter");
         return;
@@ -381,16 +389,36 @@ fn kde_shadows_within_one_step_of_the_formula() {
         .map(|scale| (scale, PLAIN))
         .into_iter()
         .chain([(OFF_GRID_SCALE, off_grid)]);
+    // One case after the other took minutes, the formula being summed for
+    // every pixel of every layer's reach.
+    let trials: Vec<_> = cases
+        .into_iter()
+        .map(|case| {
+            let runs = runs.clone();
+            let name = case.name;
+            let trials = std::thread::spawn(move || {
+                runs.map(|(scale, setting)| {
+                    let what = format!("{name} at {scale}, {setting:?}");
+                    (what, trial(&case, scale, setting))
+                })
+                .collect::<Vec<_>>()
+            });
+            (name, trials)
+        })
+        .collect();
     let mut failed = Vec::new();
-    for case in cases() {
-        for (scale, setting) in runs.clone() {
-            let steps = trial(&case, scale, setting);
+    for (name, trials) in trials {
+        let Ok(trials) = trials.join() else {
+            failed.push(format!("{name}: its trial stopped"));
+            continue;
+        };
+        for (what, steps) in trials {
             eprintln!(
-                "{engine}: {} at {scale}, {setting:?}: outside worst {:.2} at {:?}, {} over one; inside worst {:.2}",
-                case.name, steps.outside, steps.outside_at, steps.over_one, steps.inside
+                "{engine}: {what}: outside worst {:.2} at {:?}, {} over one; inside worst {:.2}",
+                steps.outside, steps.outside_at, steps.over_one, steps.inside
             );
             if steps.outside > BOUND || steps.inside > BOUND {
-                failed.push(format!("{} at {scale}, {setting:?}", case.name));
+                failed.push(what);
             }
         }
     }
@@ -514,6 +542,7 @@ fn device_box(x: f64, y: f64, width: f64, height: f64, radius: f64) -> DeviceBox
         right: x + width,
         bottom: y + height,
         radii: [[radius; 2]; 4],
+        continuous: false,
     }
 }
 
@@ -713,6 +742,45 @@ fn the_shadow_is_cut_by_all_that_lies_over_the_edge() {
     }
 }
 
+/// A look's fill on its way from one to the next is mixed premultiplied in
+/// sRGB: a translucent black and a white go to a blue through blues, and a
+/// colour goes to none, and comes from none, in its own colour. By the hue
+/// the black and the white passed green half way. At either end, and where a
+/// curve passes it, the fill is the stated one itself.
+#[test]
+fn a_fill_goes_to_the_next_past_no_other_hue() {
+    let bare = Look::of(&PartStyle::default(), "test").expect("a look");
+    let filled = |fill: Option<[f32; 4]>| Look {
+        fill: fill.map(|[r, g, b, a]| crate::hsla(Color::new(r, g, b, a))),
+        ..bare.clone()
+    };
+    let (black, white) = ([0.0, 0.0, 0.0, 0.1], [1.0; 4]);
+    let blue = [0.0, 0.5, 1.0, 1.0];
+    for (from, to, t, want) in [
+        // (0.1 x 0 + 1 x 0.5) / (0.1 + 1) and (0.1 x 0 + 1 x 1) / (0.1 + 1).
+        (Some(black), Some(blue), 0.5, [0.0, 0.4545, 0.9091, 0.55]),
+        (Some(white), Some(blue), 0.5, [0.5, 0.75, 1.0, 1.0]),
+        (Some(blue), None, 0.25, [0.0, 0.5, 1.0, 0.75]),
+        (None, Some(blue), 0.25, [0.0, 0.5, 1.0, 0.25]),
+    ] {
+        let (from, to) = (filled(from), filled(to));
+        let drawn = from.interpolate(&to, t).fill.map(Hsla::to_rgb);
+        assert!(
+            drawn.is_some_and(|c| {
+                [c.r, c.g, c.b, c.a]
+                    .iter()
+                    .zip(want)
+                    .all(|(got, want)| (got - want).abs() < 0.001)
+            }),
+            "{t}: {drawn:?}, not {want:?}"
+        );
+    }
+    let (from, to) = (filled(Some(black)), filled(Some(blue)));
+    for (t, stated) in [(-0.1, &from), (0.0, &from), (1.0, &to), (1.1, &to)] {
+        assert_eq!(from.interpolate(&to, t).fill, stated.fill, "at {t}");
+    }
+}
+
 /// K199's gate (core round 63, item 5): an over-long radius is cut per
 /// axis, a quarter ellipse, only where the theme states Qt's painter; under
 /// adwaita, which states none, it is cut to half the shorter side on both
@@ -781,7 +849,7 @@ fn the_scroll_bar_thumbs_corners_are_qts_quarter_ellipses() {
                     "kde-breeze states Qt's painter"
                 );
                 look.qt_corners = true;
-                let Some((_, width)) = border_colour(&look.sides) else {
+                let Some(Ring { width, .. }) = look.ring() else {
                     panic!("{what}: one line round the thumb");
                 };
                 let bounds = Bounds::new(point(px(0.0), px(0.0)), size(px(w), px(h)));

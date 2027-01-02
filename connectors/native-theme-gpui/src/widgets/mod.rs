@@ -4,10 +4,10 @@
 //! gpui-component builds its checkbox, radio, switch, slider, progress bar and
 //! spinner from sizes and alpha blends of its own, which no `ThemeColor` field
 //! or `StyleRefinement` reaches: the indicator in rems per `Size`
-//! (`checkbox.rs:279-287`), the switch's track and thumb in pixels
-//! (`switch.rs:207-216`), the slider's rail as its fill at 0.2
-//! (`slider.rs:358`), the progress bar's track likewise
-//! (`progress/progress.rs:142`), and the spinner as a turning icon
+//! (`checkbox.rs:283-291`), the switch's track and thumb likewise
+//! (`switch.rs:220-225`), the slider's rail as its fill at 0.2
+//! (`slider.rs:237`), the progress bar's track likewise
+//! (`progress/progress.rs:151`), and the spinner as a turning icon
 //! (`spinner.rs:25`). The controls here are built the way gpui-component
 //! builds its own -- on gpui-base's headless primitives, which own
 //! activation, focus, keyboard, dragging and the AccessKit role -- and paint
@@ -18,10 +18,10 @@
 //!
 //! The tab bar joins them because no gpui-component `TabBar` variant draws
 //! what `tab.*` states: each paints an idle tab transparent
-//! (`tab/tab.rs:179`) and marks the selected one its own way, with a primary
+//! (`tab/tab.rs:192`) and marks the selected one its own way, with a primary
 //! underline or a frame in `border` (`tab/tab.rs`, `TabVariant`). The
 //! separator joins them because gpui-component's draws its line a literal
-//! `px(1.)` thick (`separator.rs:78-82`).
+//! `px(1.)` thick (`separator.rs:114-119`).
 //!
 //! Each widget reads the [`native_theme::ResolvedTheme`]
 //! [`apply`](crate::apply) installed for the current colour mode as it
@@ -31,7 +31,7 @@
 //! gpui cannot draw, it renders gpui-component's own control instead, so
 //! nothing here ever paints a value no source gives.
 //!
-//! Rules (first set out in `docs/archive/todo_gpui-widgets-spec.md`):
+//! Rules:
 //!
 //! * a hover fill is the fill the theme states for the hovered state, as
 //!   it is; an unstated hover leaves the part at rest. A tab's hover takes
@@ -48,8 +48,8 @@
 //! * a size the theme does not state keeps gpui-component's own value, named
 //!   as a constant with its upstream line.
 //!
-//! Upstream citations are verified against gpui-component 1.0.0, gpui-base
-//! 1.0.0 and gpui 0.3.0, unless a citation names another version.
+//! Upstream citations are verified against gpui-component 1.2.0, gpui-base
+//! 1.2.0 and gpui 0.3.0, unless a citation names another version.
 
 /// `IntoElement` for a `RenderOnce` widget, as gpui's `#[derive(IntoElement)]`
 /// writes it (gpui-macros `derive_into_element.rs`). Written out, so the
@@ -89,7 +89,7 @@ pub use separator::{Separator, SeparatorLook};
 pub use slider::{Slider, SliderLook, ThumbOutline};
 pub use spinner::{Spinner, SpinnerLook};
 pub use switch::{Switch, SwitchLabelFont, SwitchLabelHome, SwitchLook};
-pub use tab_bar::{Tab, TabBar, TabIndicator, TabLook, TabPages};
+pub use tab_bar::{Tab, TabBar, TabIndicator, TabLook, TabPage, TabPages};
 
 into_element!(
     Checkbox,
@@ -100,6 +100,7 @@ into_element!(
     ProgressBar,
     Spinner,
     TabBar,
+    TabPage,
     Separator
 );
 
@@ -120,15 +121,15 @@ use crate::colors::over;
 pub enum Part {
     /// A checkbox's box or a radio button's circle.
     Indicator,
-    /// A checkbox's check mark or a radio button's dot, laid out whether it shows or not.
+    /// A checkbox's check mark or a radio button's dot, laid out whether it shows or not; a [`DropDown`]'s arrow.
     Mark,
-    /// The text beside a checkbox, a radio button or a switch.
+    /// The text beside a checkbox, a radio button or a switch; a [`DropDown`]'s text in its field.
     Label,
-    /// A switch's track, or the rail a slider's thumb travels along.
+    /// A switch's track, the rail a slider's thumb travels along, or the groove of [`ScrollBars`]' vertical bar.
     Track,
     /// The filled stretch of a slider's rail or a progress bar's track.
     Fill,
-    /// A switch's or a slider's thumb; a range slider's end thumb.
+    /// A switch's or a slider's thumb; a range slider's end thumb; the handle of [`ScrollBars`]' vertical bar.
     Thumb,
     /// A range slider's start thumb.
     StartThumb,
@@ -328,22 +329,22 @@ fn color(rgba: Rgba) -> Hsla {
 ///
 /// The ring is placed as the model places one (0.8.0 spec §2, `FocusIndicator`, CSS's
 /// `outline` and `outline-offset`): its base line is the element's edge moved
-/// out by `focus_ring.offset` (inward where negative), its corners
+/// out by `focus_ring.offset` (inward where negative), at the left and the
+/// right by `focus_ring.offset_sides` where the theme states it, its corners
 /// `focus_ring.corners` where the theme states them, else the element's grown
-/// by the offset, floored at 0. The ring is a band `focus_ring.stroke`'s width
-/// wide outward from that line in its colour, alpha included, and the second
-/// ring `focus_ring.inner_stroke` states a band of its
-/// width inward from it; each band's far edge is concentric. Each band is an
-/// absolute child laid out against the element's padding box, so it moves
-/// nothing (as upstream's `focus_ring`), which puts its edges at the border
-/// widths the element states, plus the offset, outside; an unstated border
+/// by `focus_ring.offset`, floored at 0. The ring is a band `focus_ring.stroke`'s
+/// width wide outward from that line in its colour, alpha included, and the second ring
+/// `focus_ring.inner_stroke` states a band of its width inward from it; each band's far
+/// edge is concentric. Each band is an absolute child laid out against the element's
+/// padding box, so it moves nothing (as upstream's `focus_ring`), which puts its edges at the
+/// border widths the element states, plus the offset, outside; an unstated border
 /// width or radius is none, as gpui lays it out (upstream reads them the same
-/// way, `src/styled.rs:199-223`). The same geometry as the iced connector's
+/// way, `src/styled.rs:331-355`). The same geometry as the iced connector's
 /// `focus_ring::RingLook::quad` and the egui connector's `paint_focus_ring`
 /// (`connectors/native-theme-iced/src/focus_ring.rs`,
 /// `connectors/native-theme-egui/src/plugin.rs`).
 ///
-/// No ring where the width is not positive or the width or the offset is not
+/// No ring where the width is not positive or the width or an offset is not
 /// finite. The ring is painted over the element, inside its edge too, where an
 /// inset ring (libadwaita's, `offset` minus `width`) lies: the caller adds it
 /// after the element's other children and after its own refinement, which it
@@ -360,6 +361,8 @@ struct FocusRing {
     width: f32,
     /// `focus_ring.offset`: finite.
     offset: f32,
+    /// `focus_ring.offset_sides`, the offset where unstated: finite.
+    sides: f32,
     /// The second ring, inward from the base line: `focus_ring.inner_stroke`'s
     /// colour and its positive, finite width; `None` where the theme states
     /// none.
@@ -368,13 +371,24 @@ struct FocusRing {
     /// bottom right, bottom left; `None` where the theme states none, and the
     /// element's grown by the offset are drawn.
     corners: Option<[f32; 4]>,
+    /// How long it stays after the last key press, `focus_ring.timeout_ms`, as
+    /// [`ThemeSource::ring`] reads it; `None` where it stays.
+    stay: Option<ring_stay::Stay>,
+    /// How it comes, `focus_ring.transition`, and how it goes, its
+    /// `exit_transition` ([`ring_fade::RingFade`]); `None`: at once.
+    motion: [Option<frame::Motion>; 2],
+    /// How far outside its place its outer and its inner edge begin to come,
+    /// `focus_ring.travel`: finite; none where the theme states none.
+    travel: [f32; 2],
+    /// How far outside its place they stand now.
+    out: [f32; 2],
 }
 
 impl FocusRing {
     /// The ring a 0.8.0 theme states, read from the homes of its fields:
-    /// `focus_ring.stroke`'s colour and width, its offset
-    /// (`focus_ring.offset`), the second ring inside it
-    /// (`focus_ring.inner_stroke`) and the corners of its base line
+    /// `focus_ring.stroke`'s colour and width, its offsets
+    /// (`focus_ring.offset`, `focus_ring.offset_sides`), the second ring
+    /// inside it (`focus_ring.inner_stroke`) and the corners of its base line
     /// (`focus_ring.corners`); `Ok(None)` where the ring has no stroke, or one
     /// of a width that is not positive, or a width or an offset that is not
     /// finite.
@@ -390,11 +404,7 @@ impl FocusRing {
     }
 
     /// The ring the indicator `f` states, as [`FocusRing::of`] reads the
-    /// global one, the homes of its fields `homes`.
-    ///
-    /// # Errors
-    ///
-    /// As [`FocusRing::of`], at `homes`.
+    /// global one, the homes of its fields, and of its errors, `homes`.
     fn indicator(f: &FocusIndicator, homes: &RingHomes) -> Mapped<Option<Self>> {
         use native_theme::{FocusKind, Stroke};
         if f.kind != FocusKind::Ring {
@@ -416,16 +426,66 @@ impl FocusRing {
             Some(corners) => Some(ring_corners(corners, homes.corners)?),
             None => None,
         };
-        let offset = f.offset;
-        Ok(
-            (width.is_finite() && offset.is_finite() && width > 0.0).then(|| Self {
-                color: crate::hsla(stroke_color),
-                width,
-                offset,
-                inner,
-                corners,
-            }),
-        )
+        let (offset, sides) = (f.offset, f.offset_sides.unwrap_or(f.offset));
+        let drawn = [width, offset, sides].iter().all(|v| v.is_finite()) && width > 0.0;
+        let travel = f.travel.map(|travel| [travel.outer, travel.inner]);
+        Ok(drawn.then(|| Self {
+            color: crate::hsla(stroke_color),
+            width,
+            offset,
+            sides,
+            inner,
+            corners,
+            stay: None,
+            motion: [f.transition, f.exit_transition].map(frame::Motion::drawn),
+            travel: travel
+                .filter(|travel| travel.iter().all(|v| v.is_finite()))
+                .unwrap_or_default(),
+            out: [0.0; 2],
+        }))
+    }
+
+    /// Its bands round an element whose border widths are `edges` and whose
+    /// corners are `radii`: the ring, and the second one inside it where the
+    /// theme states one, their edges where they stand now ([`placed`](Self::placed)).
+    fn bands(self, edges: [f32; 4], radii: [f32; 4]) -> impl Iterator<Item = gpui::Div> {
+        let ([offset, sides], width) = self.placed();
+        let base = self.base_corners(radii);
+        let look = ring_band(base.map(|r| r + width), width, self.color);
+        let grown = [offset + width, sides + width];
+        let ring = band(edges, grown, Some(FOCUS_RING_SELECTOR), &look);
+        let inner = self.inner.map(|(color, width)| {
+            let look = ring_band(base, width, color);
+            band(
+                edges,
+                [offset, sides],
+                Some(FOCUS_RING_INNER_SELECTOR),
+                &look,
+            )
+        });
+        [Some(ring), inner].into_iter().flatten()
+    }
+
+    /// Where its base line lies now out from the element's edge, above and
+    /// below and at the sides, and how wide the ring is from it outward: its
+    /// place and its width, each edge moved as far as it still has to come,
+    /// the outer one never inside the inner.
+    fn placed(&self) -> ([f32; 2], f32) {
+        let [outer, inner] = self.out;
+        let width = (self.width + outer - inner).max(0.0);
+        ([self.offset, self.sides].map(|out| out + inner), width)
+    }
+
+    /// The corners of its base line round an element whose corners are
+    /// `radii`, where it lies now: a stated round one grows as the line moves
+    /// out, and a stated square one stays square.
+    fn base_corners(&self, radii: [f32; 4]) -> [f32; 4] {
+        let [_, inner] = self.out;
+        match self.corners {
+            Some(corners) => corners.map(|r| if r > 0.0 { r + inner } else { 0.0 }),
+            None => radii.map(|r| r + self.offset + inner),
+        }
+        .map(|r| r.max(0.0))
     }
 
     /// `element` with the ring over it, and the second ring inside the first
@@ -448,14 +508,11 @@ impl FocusRing {
             length(style.corner_radii.bottom_right),
             length(style.corner_radii.bottom_left),
         ];
-        let base = self
-            .corners
-            .unwrap_or_else(|| radii.map(|r| r + self.offset))
-            .map(|r| r.max(0.0));
-        // How far out from the element's edge the ring's inner edge lies.
+        // The least the ring's inner edge lies out from the element's edge.
+        let least = self.offset.min(self.sides);
         let reach = match self.inner {
-            Some((_, width)) => self.offset - width,
-            None => self.offset,
+            Some((_, width)) => least - width,
+            None => least,
         };
         let border_shows = style.border_color.is_some_and(|c| !c.is_transparent())
             && edges.iter().any(|w| *w > 0.0);
@@ -468,25 +525,11 @@ impl FocusRing {
                 ..Default::default()
             };
             style.border_color = Some(gpui::transparent_black());
-            element = element.child(band(edges, 0.0, None, &own));
+            element = element.child(band(edges, [0.0; 2], None, &own));
         }
-        let mut look = ring_band(base.map(|r| r + self.width), self.width, self.color);
-        element = element.child(band(
-            edges,
-            self.offset + self.width,
-            Some(FOCUS_RING_SELECTOR),
-            &look,
-        ));
-        if let Some((color, width)) = self.inner {
-            look = ring_band(base, width, color);
-            element = element.child(band(
-                edges,
-                self.offset,
-                Some(FOCUS_RING_INNER_SELECTOR),
-                &look,
-            ));
-        }
-        element
+        element.children(ring_stay::staying(self, move |ring| {
+            ring.bands(edges, radii)
+        }))
     }
 }
 
@@ -515,7 +558,7 @@ pub struct RingHomes {
     pub inner_stroke: &'static str,
     /// Its `corners`, concentric.
     pub corners: &'static str,
-    /// Its `offset`, where a control cannot place it.
+    /// Its `offset` or `offset_sides`, where a control cannot place it.
     pub offset: &'static str,
 }
 
@@ -545,7 +588,7 @@ impl RingHomes {
         offset: "radio.indicator(FOCUSED).focus.offset",
     };
     /// The theme-drawn check box's own, `checkbox.container`: a line under
-    /// its label.
+    /// its label, or a ring round its indicator and its label.
     pub const CHECKBOX_CONTAINER: Self = Self {
         kind: "checkbox.container(FOCUSED).focus.kind",
         stroke: "checkbox.container(FOCUSED).focus.stroke.color",
@@ -554,7 +597,7 @@ impl RingHomes {
         offset: "checkbox.container(FOCUSED).focus.offset",
     };
     /// The theme-drawn radio's own, `radio.container`: a line under its
-    /// label.
+    /// label, or a ring round its indicator and its label.
     pub const RADIO_CONTAINER: Self = Self {
         kind: "radio.container(FOCUSED).focus.kind",
         stroke: "radio.container(FOCUSED).focus.stroke.color",
@@ -743,11 +786,12 @@ fn ring_band(radii: [f32; 4], width: f32, color: Hsla) -> gpui::StyleRefinement 
 }
 
 /// An absolute box over an element whose border widths are `edges` (top,
-/// right, bottom, left), its edge the element's grown by `grow`, styled by
+/// right, bottom, left), its edge the element's grown by `grow`, above and
+/// below by the first and at the left and the right by the second, styled by
 /// `look`, under the debug selector `selector` where one is given.
 fn band(
     edges: [f32; 4],
-    grow: f32,
+    [grow, sides]: [f32; 2],
     selector: Option<&'static str>,
     look: &gpui::StyleRefinement,
 ) -> gpui::Div {
@@ -761,9 +805,9 @@ fn band(
         .flex_none()
         .absolute()
         .top(px(-(grow + top)))
-        .right(px(-(grow + right)))
+        .right(px(-(sides + right)))
         .bottom(px(-(grow + bottom)))
-        .left(px(-(grow + left)))
+        .left(px(-(sides + left)))
         .refine_style(look)
 }
 
@@ -800,6 +844,32 @@ fn focus_seen(
     window: &mut Window,
     cx: &mut App,
 ) -> Option<bool> {
+    let (_, seen) = focus_kept(key, focused, false, window, cx);
+    seen
+}
+
+/// [`focus_seen`] for a control whose press gives it the focus: one that was
+/// pressed since its last render with a key as the input before
+/// (`after_key`) has the focus as by that key.
+fn focus_seen_pressed(
+    key: impl Into<ElementId>,
+    focused: bool,
+    after_key: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<bool> {
+    let (_, seen) = focus_kept(key, focused, after_key, window, cx);
+    seen
+}
+
+/// [`focus_seen_pressed`], with the state that keeps the answer.
+fn focus_kept(
+    key: impl Into<ElementId>,
+    focused: bool,
+    after_key: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> (gpui::Entity<FocusVisible>, Option<bool>) {
     let state = window.use_keyed_state(key, cx, |window, cx| {
         regained_focus_by_no_key(window, cx, |seen: &mut FocusVisible| {
             seen.keyboard = false;
@@ -808,7 +878,9 @@ fn focus_seen(
     });
     let last = *state.read(cx);
     let mut seen = last;
-    if focused && !last.focused {
+    if focused && after_key {
+        seen.keyboard = true;
+    } else if focused && !last.focused {
         seen.keyboard = window.last_input_was_keyboard();
     } else if !focused {
         seen.keyboard = false;
@@ -817,7 +889,7 @@ fn focus_seen(
     if seen != last {
         state.update(cx, |stored, _| *stored = seen);
     }
-    focused.then_some(seen.keyboard)
+    (state, focused.then_some(seen.keyboard))
 }
 
 /// The state flag of a focus that followed a key press (`by_key`):
@@ -889,15 +961,21 @@ fn regained_focus_by_no_key<T: 'static>(
     no_key: fn(&mut T),
 ) {
     cx.observe_window_activation(window, move |state, window, cx| {
-        let keyboard_only = ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
-            r.focus_ring.trigger == Some(FocusTrigger::KeyboardOnly)
-        });
-        if window.is_window_active() && keyboard_only {
+        if gives_back_by_no_key(window, cx) {
             no_key(state);
             cx.notify();
         }
     })
     .detach();
+}
+
+/// Whether the window, whose activation changed, gives the focus back as no
+/// key's ([`regained_focus_by_no_key`]).
+fn gives_back_by_no_key(window: &Window, cx: &App) -> bool {
+    window.is_window_active()
+        && ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
+            r.focus_ring.trigger == Some(FocusTrigger::KeyboardOnly)
+        })
 }
 
 /// One colour of a control faded as one widget over `ground`, the colour
@@ -931,6 +1009,94 @@ fn disabled_opacity_of(disabled: bool, opacity: Option<f32>) -> f32 {
     match opacity {
         Some(opacity) => disabled_opacity(disabled, opacity),
         None => 1.,
+    }
+}
+
+/// How strong gpui-component leaves a disabled control: its enabled look at
+/// this opacity, once (gpui-component 1.2.0 styled.rs, `DISABLED_OPACITY`).
+const KIT_DISABLED: f32 = 0.5;
+
+/// gpui-component's disabled look ([`KIT_DISABLED`]), which a control gives
+/// the parts its theme states no look of for `DISABLED` (0.8.0 spec §10, rule
+/// 0). Where the theme fades the control by an opacity of its own below 1
+/// such a part stays as it is enabled, as that opacity dims it: a part is
+/// dimmed once (docs/platform-facts.md §2.1.6).
+#[derive(Clone, Copy)]
+struct KitDisabled {
+    halves: bool,
+    /// The window's background without its transparency, as gpui-component
+    /// takes it (styled.rs, `opaque_background`); `None` where the theme
+    /// states none gpui can draw.
+    ground: Option<Hsla>,
+}
+
+impl KitDisabled {
+    /// Of a control of the theme `r` whose `disabled_opacity` is `own`.
+    fn of(r: &native_theme::ResolvedTheme, own: Option<f32>) -> Self {
+        let frame = r.window.frame(native_theme::WindowState::default());
+        let ground = crate::fill(&frame, "window.frame(normal).fill").ok();
+        Self {
+            halves: !own.is_some_and(|opacity| opacity < 1.0),
+            ground: ground.map(|ground| {
+                if ground.a > 0.0 {
+                    ground.alpha(1.)
+                } else if r.is_dark() {
+                    gpui::black()
+                } else {
+                    gpui::white()
+                }
+            }),
+        }
+    }
+
+    /// `colour` of a fill, of a line round an empty box or of a label.
+    fn part(self, colour: Hsla) -> Hsla {
+        if self.halves {
+            colour.opacity(KIT_DISABLED)
+        } else {
+            colour
+        }
+    }
+
+    /// What [`part`](Self::part) makes of a fill, for the gradients over it.
+    fn layers(self) -> frame::LayerFade {
+        if self.halves {
+            frame::LayerFade::dimmed(KIT_DISABLED)
+        } else {
+            frame::LayerFade::NONE
+        }
+    }
+
+    /// What [`on_fill`](Self::on_fill) makes of one, for the gradients over
+    /// it.
+    fn layers_on_fill(self) -> frame::LayerFade {
+        match self.ground {
+            Some(ground) if self.halves => frame::LayerFade::NONE.over(ground, KIT_DISABLED),
+            _ => self.layers(),
+        }
+    }
+
+    /// `colour` of a mark or a thumb on the control's enabled fill `under`:
+    /// opaque, as it shows over the window's background, so that the faded
+    /// fill does not show through it (styled.rs, `disabled_on_fill`).
+    fn on_fill(self, under: Hsla, colour: Hsla) -> Hsla {
+        match self.ground {
+            Some(ground) if self.halves && colour.a > 0.0 => {
+                faded(ground, over(ground, under), colour, KIT_DISABLED)
+            }
+            _ => self.part(colour),
+        }
+    }
+
+    /// `colour` of the line round the enabled fill `under`: none where it is
+    /// the fill's own colour, which two translucent layers of it would show
+    /// (styled.rs, `DISABLED_OPACITY`).
+    fn line(self, under: Hsla, colour: Hsla) -> Hsla {
+        if self.halves && colour == under {
+            gpui::transparent_black()
+        } else {
+            self.on_fill(under, colour)
+        }
     }
 }
 
@@ -1252,7 +1418,9 @@ impl<'a> ThemeSource<'a> {
     /// `FOCUSED` for another ([`FocusRing::indicator`]), the part's own
     /// fields' homes `homes`. `None` where the theme states none the control
     /// can draw, or one shown for keyboard focus only and the focus followed
-    /// no key (0.8.0 spec §2, `FocusIndicator`'s trigger contract). Where a ring's
+    /// no key (0.8.0 spec §2, `FocusIndicator`'s trigger contract). One whose
+    /// `timeout_ms` is stated goes that long after the last key press
+    /// ([`ring_stay::Stay`]). Where a ring's
     /// trigger is unstated, the toolkit's default trigger is `own`, the one
     /// gpui-component's own control rings by ([`OwnTrigger`]).
     fn ring(
@@ -1265,7 +1433,10 @@ impl<'a> ThemeSource<'a> {
         let Self::Next(r) = self;
         let part = part(r, focus_state(by_key));
         let (f, homes) = part_focus(r, &part, homes)?;
-        let ring = FocusRing::indicator(f, &homes).ok().flatten()?;
+        let ring = FocusRing {
+            stay: ring_stay::Stay::of(f, Some(by_key)),
+            ..FocusRing::indicator(f, &homes).ok().flatten()?
+        };
         let keyboard_only = match f.trigger {
             Some(trigger) => trigger == FocusTrigger::KeyboardOnly,
             None => own == OwnTrigger::KeyboardOnly,
@@ -1329,7 +1500,9 @@ mod dock;
 mod splitter;
 
 pub use dock::DockSkin;
-pub use splitter::{HANDLE_SIZE, h_resizable, splitter_handle, splitter_reserve, v_resizable};
+pub use splitter::{
+    HANDLE_SIZE, h_resizable, splitter_handle, splitter_reserve, splitter_unmapped, v_resizable,
+};
 
 // The scroll bar, its room and the wheel (0.8.3 spec, the gpui part, G6).
 mod scroll_bar;
@@ -1422,19 +1595,34 @@ pub use diff::diff_sized;
 
 // List rows and tables (0.8.3 spec, the gpui part, G7).
 mod current_item;
+mod item_selection;
+mod list_keys;
 mod list_row;
+mod list_select;
+mod reveal_wait;
 mod table;
 mod table_mirror;
 mod table_parts;
+mod tree_place;
 mod view_frame;
 
 pub use current_item::{CurrentAct, CurrentItem, CurrentKey, CurrentView, PressSeen, ScrollSeen};
+pub use item_selection::{
+    HeaderSection, ItemSelection, KeyMenuPlace, SelectMove, SelectPress, SelectionMode,
+    SelectionUnit,
+};
+use item_selection::{cell_centre, pointer_near, qt_centre, view_middle};
 pub use list_row::ListRow;
 #[cfg(test)]
 pub(crate) use list_row::ListRowLook;
+pub use list_select::{
+    RowKeyAct, RowSelection, SelectRow, SelectingList, SelectingListDelegate, SelectingTree,
+    TreeArrow, TreeSelection,
+};
 pub use table::{TableLayer, TablePlace};
 pub use table_mirror::{TableCx, TableMirror, TableSource};
 pub use table_parts::{HeadCell, TableCell, TableParts};
+pub use tree_place::TreePlace;
 pub use view_frame::ViewFrame;
 
 into_element!(ListRow, HeadCell, TableCell, TablePlace, ViewFrame);
@@ -1445,8 +1633,8 @@ mod menu;
 mod mnemonic;
 
 pub use menu::{
-    ContextMenuExt, Menu, MenuBar, MenuBuilder, MenuEvent, MenuItem, MenuLook, MenuPart,
-    MenuPartBounds, NativeContextMenu, RowIconPaint, menu_bar_title_unmapped,
+    ContextMenuExt, KeyMenuSlot, Menu, MenuBar, MenuBuilder, MenuEvent, MenuItem, MenuLook,
+    MenuPart, MenuPartBounds, NativeContextMenu, RowIconPaint, menu_bar_title_unmapped,
 };
 
 // Drop-down lists (0.8.3 spec, the gpui part, G8).
@@ -1454,7 +1642,7 @@ mod drop_down;
 
 pub use drop_down::{
     ColorChoice, ColorField, ColorFieldState, DropDown, DropDownEvent, DropDownLook, DropDownState,
-    EditableDropDown, match_highlighted,
+    EditableDropDown, drop_down_rows_unmapped, match_highlighted,
 };
 
 // The focus underline (design run 9 ruling 5): a tab's, an expander's.
@@ -1481,6 +1669,7 @@ pub use overlay::{
 mod date_field;
 mod pagination;
 mod popup;
+mod unroll;
 
 pub use date_field::{DateField, DateFieldEvent, DateFieldState, DateLocale, DateWords};
 pub use pagination::Pagination;
@@ -1494,8 +1683,17 @@ pub use code_editor::{CodeEditor, SearchWords};
 
 into_element!(CodeEditor);
 
+// The group box whose title is read with mnemonics.
+mod group_box;
+
+pub use group_box::group_box_mnemonic;
+
+into_element!(group_box::Titled);
+
 // The keys of the controls above, kept from what lies round them.
 mod keys;
+// Whose widget each control answers as.
+mod interaction;
 
 // The parts of a page that tell or sort (G17).
 mod badge;
@@ -1511,6 +1709,13 @@ pub use sidebar::{SIDEBAR_WIDTH, Sidebar, SidebarItem};
 pub use tag::Tag;
 
 into_element!(Badge, Breadcrumb, Message, Sidebar, Tag);
+
+// The popover with its arrow (0.8.4 spec, K2).
+mod popover;
+
+pub use popover::Popover;
+
+into_element!(Popover);
 
 /// Every variant a button is drawn in.
 const BUTTON_VARIANTS: [native_theme::ButtonVariant; 8] = {
@@ -1530,11 +1735,12 @@ const BUTTON_VARIANTS: [native_theme::ButtonVariant; 8] = {
 /// The transitions of `r` whose parameters draw no curve (a Bézier that is
 /// no function of time, a spring without a stiffness, no steps), by their
 /// homes, of those the widgets play themselves: how a menu, a drop-down's
-/// list, a date field's calendar, a tooltip and a dialog come and go, and the fade of every part a widget draws between its
-/// looks, asked at rest, focused, selected, checked, partly checked, open
-/// and disabled, each alone, under the pointer and pressed (a button in
-/// every variant, the rest in their standard one). Such a part keeps its
-/// look and changes at once; empty where every one is played.
+/// list, a date field's calendar, a popover, a tooltip, a dialog and the
+/// theme's focus ring come and go, and the fade of every part a widget draws
+/// between its looks, asked at rest, focused, selected, checked, partly
+/// checked, open and disabled, each alone, under the pointer and pressed (a
+/// button in every variant, the rest in their standard one). Such a part keeps
+/// its look and changes at once; empty where every one is played.
 #[must_use]
 pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
     use native_theme::{ButtonQuery, PartStyle, ResolvedTheme, Transition};
@@ -1548,7 +1754,7 @@ pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
         WidgetState::OPEN,
         WidgetState::DISABLED,
     ];
-    const PARTS: [(&str, Part); 19] = [
+    const PARTS: [(&str, Part); 20] = [
         ("toolbar.button.transition", |r, s| r.toolbar.button(s)),
         ("input.field.transition", |r, s| r.input.field(s)),
         ("text_area.field.transition", |r, s| r.text_area.field(s)),
@@ -1561,6 +1767,7 @@ pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
         }),
         ("radio.indicator.transition", |r, s| r.radio.indicator(s)),
         ("radio.dot.transition", |r, s| r.radio.dot(s)),
+        ("switch.track.transition", |r, s| r.switch.track(s)),
         ("switch.thumb.transition", |r, s| r.switch.thumb(s)),
         ("segmented_control.segment.transition", |r, s| {
             r.segmented_control.segment(s)
@@ -1583,18 +1790,47 @@ pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
                 .any(|pointer| undrawn(part(state | pointer).transition))
         })
     };
+    let unrolls =
+        |unroll: &Option<native_theme::PanelUnroll>| unroll.as_ref().map(|u| u.transition);
     let own = [
         ("menu.exit_transition", r.menu.exit_transition),
         (
             "combo_box.list_exit_transition",
             r.combo_box.list_exit_transition,
         ),
+        ("menu.unroll.transition", unrolls(&r.menu.unroll)),
+        (
+            "menu.submenu_unroll.transition",
+            unrolls(&r.menu.submenu_unroll),
+        ),
+        (
+            "combo_box.list_unroll.transition",
+            unrolls(&r.combo_box.list_unroll),
+        ),
+        (
+            "combo_box.list_exit_unroll.transition",
+            unrolls(&r.combo_box.list_exit_unroll),
+        ),
+        (
+            "checkbox.check_reveal_transition",
+            r.checkbox.check_reveal_transition,
+        ),
+        ("scrollbar.reveal_transition", r.scrollbar.reveal_transition),
+        ("scrollbar.hide_transition", r.scrollbar.hide_transition),
         ("popover.panel.transition", r.popover.panel.transition),
+        ("popover.exit_transition", r.popover.exit_transition),
         ("calendar.popup.transition", r.calendar.popup.transition),
         ("tooltip.panel.transition", r.tooltip.panel.transition),
         ("tooltip.exit_transition", r.tooltip.exit_transition),
         ("dialog.entrance_transition", r.dialog.entrance_transition),
+        (
+            "dialog.entrance_fade_transition",
+            r.dialog.entrance_fade_transition,
+        ),
+        ("dialog.scrim_transition", r.dialog.scrim_transition),
         ("dialog.exit_transition", r.dialog.exit_transition),
+        ("focus_ring.transition", r.focus_ring.transition),
+        ("focus_ring.exit_transition", r.focus_ring.exit_transition),
     ];
     let button = BUTTON_VARIANTS
         .into_iter()
@@ -1613,6 +1849,30 @@ pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
         .collect()
 }
 
+/// The sizes `r` states an overlay grows from as it opens, and shrinks to as
+/// it closes, which gpui cannot draw as stated, by their homes: a popover's
+/// (`popover.entrance_scale`) and, where its entrance is a `ScaleFade`, a
+/// dialog's (`dialog.entrance_scale`), other than its full one. gpui scales
+/// no element: `Window::paint_glyph` paints every glyph at its own size. So
+/// the popover keeps its size and fades over the transition the growth has,
+/// and the dialog's box alone grows, its content at its full size and cut off
+/// at the box; empty where the theme states none.
+#[must_use]
+pub fn entrance_scales_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
+    let grows = r.dialog.entrance == Some(native_theme::DialogEntranceStyle::ScaleFade);
+    [
+        ("popover.entrance_scale", r.popover.entrance_scale),
+        (
+            "dialog.entrance_scale",
+            r.dialog.entrance_scale.filter(|_| grows),
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, scale)| scale.is_some_and(|scale| scale != 1.0))
+    .map(|(home, _)| Unmapped(home))
+    .collect()
+}
+
 /// The fades of `r` a widget does not draw as stated (`PartStyle::fades`,
 /// `IconStyle::fades`; native-theme's shared specification §2.5, R13), by
 /// their homes, of the parts the widgets draw (a button in every variant):
@@ -1621,8 +1881,8 @@ pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
 /// part drawn by its `transition` alone, such as a menu title. Where a theme
 /// states fades for a part its `transition` is not read, so what is named
 /// changes at once, and so does all of a part that states an empty list,
-/// which is drawn as stated and not named. Of the presets only `kde-breeze`
-/// states fades, and every one is drawn: empty under each of them.
+/// which is drawn as stated and not named. Of the presets `kde-breeze` and
+/// `windows-11` state fades, and every one is drawn: empty under each of them.
 #[must_use]
 pub fn fades_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
     use native_theme::{ButtonQuery, FlagFade, IconStated, PartStated};
@@ -1672,11 +1932,12 @@ pub fn fades_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
         ("radio.container.fades", r.radio.container(REST), focus),
         ("radio.dot.fades", r.radio.dot(REST), none),
         ("slider.thumb.fades", r.slider.thumb(REST), look),
+        ("switch.track.fades", r.switch.track(REST), none),
         ("switch.thumb.fades", r.switch.thumb(REST), none),
         (
             "segmented_control.segment.fades",
             r.segmented_control.segment(REST),
-            none,
+            look,
         ),
         (
             "tab.tab.fades",
@@ -1753,8 +2014,38 @@ impl LabelFont {
 // declared at the end: Widget Info's claims cite the lines above by number.
 mod caption_bar;
 
-pub use caption_bar::{CaptionLabels, TitleBar, caption_unmapped};
+pub use caption_bar::{CaptionLabels, TitleBar, caption_unmapped, tiled_line_unmapped};
 
 into_element!(TitleBar);
 
+// How long a focus ring or line stays after a key press (`FocusIndicator::timeout_ms`).
+mod ring_stay;
+
+// How a focus ring comes and goes (`FocusIndicator::transition` and `exit_transition`).
+mod ring_fade;
+
+// A focus ring round a part of its control (`combo_box.edit_arrow_focus`).
+mod ring_part;
+
+pub(crate) use ring_stay::hear_presses;
+
+// The caret a text field draws where gpui-base's cannot be the theme's.
+mod caret;
+
+// A part's style over another's (`dialog.button`, `calendar.day`, a row's mark).
+mod laid_over;
+
+// Lengths added and taken from each other.
+mod lengths;
+
 pub use mnemonic::mnemonic_line_unmapped;
+
+// When the line under a label's mark shows, and the line gpui itself draws.
+mod mnemonic_line;
+
+pub use mnemonic_line::mnemonic_line_root;
+
+// The focus rings round a whole slider, a view's row and a side bar's item.
+mod part_rings;
+
+pub use part_rings::part_rings_unmapped;

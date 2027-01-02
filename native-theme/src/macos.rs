@@ -1,7 +1,8 @@
-//! macOS theme reader: reads semantic NSColor values with P3-to-sRGB conversion,
+//! macOS theme reader: reads semantic NSColor values in extended sRGB,
 //! resolves both light and dark appearance variants via NSAppearance, reads
 //! system/monospace/per-widget fonts via NSFont, the scroll bar style and its
-//! width, and accessibility flags.
+//! width, accessibility flags, and the settings no event reports
+//! ([`UnwatchedMacosSettings`]).
 //!
 //! # Sources
 //!
@@ -14,12 +15,17 @@
 //! - `NSScroller.preferredScrollerStyle`: overlay scroll bars, and the groove
 //!   width AppKit gives that style.
 //! - `NSWorkspace.accessibilityDisplayOptions`: reduce motion, increase
-//!   contrast and reduce transparency.
+//!   contrast, reduce transparency and differentiate without colour.
 //!
 //! # Sources not watched
 //!
 //! - `NSFont`: the system, monospaced, menu, tool-tip and title-bar fonts,
 //!   which System Settings has no setting for.
+//! - The user defaults of full keyboard access, of font smoothing and of the
+//!   shapes of toolbar buttons, whose change no notification is known to
+//!   report: the fields of [`UnwatchedMacosSettings`]. An application compares
+//!   them when a window of its own is activated
+//!   (`watch::UnwatchedSettings`).
 
 // Objective-C FFI via objc2 -- no safe alternative
 #![allow(unsafe_code)]
@@ -32,23 +38,43 @@ use objc2_app_kit::{
     NSFontWeightRegular, NSFontWeightTrait, NSScroller, NSScrollerStyle, NSWorkspace,
 };
 #[cfg(all(target_os = "macos", feature = "macos"))]
-use objc2_foundation::{NSDictionary, NSNumber, NSProcessInfo, NSString};
+use objc2_foundation::{NSDictionary, NSNumber, NSString, NSUserDefaults};
 
-/// Convert an NSColor to sRGB and extract RGBA components.
+/// Convert an NSColor to extended sRGB and extract RGBA components.
 ///
-/// Converts the color to the sRGB color space via `colorUsingColorSpace`,
-/// handling P3-to-sRGB conversion automatically. Returns `None` if the
-/// color cannot be converted (e.g., pattern colors).
+/// Converts the color via `colorUsingColorSpace` to `extended_srgb`, in which
+/// a color outside sRGB (a Display P3 one) keeps its components below 0.0 or
+/// above 1.0, as [`Color`](crate::Color) holds them; the components are kept
+/// as AppKit gives them. Returns `None` if the color cannot be converted
+/// (e.g., pattern colors).
 #[cfg(all(target_os = "macos", feature = "macos"))]
-fn nscolor_to_rgba(color: &NSColor, srgb: &NSColorSpace) -> Option<crate::Color> {
-    let srgb_color = color.colorUsingColorSpace(srgb)?;
-    let r = srgb_color.redComponent() as f32;
-    let g = srgb_color.greenComponent() as f32;
-    let b = srgb_color.blueComponent() as f32;
-    let a = srgb_color.alphaComponent() as f32;
-    // Each channel rounded to 8 bits, as 0.7.2's `Rgba::from_f32` read it.
-    let [r, g, b, a] = crate::Color::new(r, g, b, a).to_srgb8();
-    Some(crate::Color::from_srgb8(r, g, b, a))
+fn nscolor_to_rgba(color: &NSColor, extended_srgb: &NSColorSpace) -> Option<crate::Color> {
+    let color = color.colorUsingColorSpace(extended_srgb)?;
+    Some(crate::Color::new(
+        color.redComponent() as f32,
+        color.greenComponent() as f32,
+        color.blueComponent() as f32,
+        color.alphaComponent() as f32,
+    ))
+}
+
+/// The first macOS major version the crate reads: `NSAppearance`'s
+/// `performAsCurrentDrawingAppearance(_:)` and `NSImage`'s
+/// `init(systemSymbolName:accessibilityDescription:)` are both introduced in
+/// macOS 11.0 (Apple's documentation, `introducedAt`), and below it sending
+/// them raises an Objective-C exception.
+const OLDEST_MAJOR: u32 = 11;
+
+/// Whether `version` has the calls the reader and the SF Symbols loader make.
+/// 10.16 counts as macOS 11, and the generation table and the insertion point's
+/// colour take it as they take 11: no macOS 10 had that number, 10.15 being
+/// its last, so a system that reports it is a later one.
+#[cfg_attr(
+    not(all(target_os = "macos", any(feature = "macos", feature = "system-icons"))),
+    allow(dead_code)
+)]
+pub(crate) fn is_supported(version: crate::detect::OsVersion) -> bool {
+    version.major >= OLDEST_MAJOR || (version.major == 10 && version.minor >= 16)
 }
 
 /// The first macOS major version with `NSColor.textInsertionPointColor`
@@ -117,8 +143,6 @@ pub(crate) struct AppearanceColors {
     pub(crate) alternate_row: Option<crate::Color>,
     /// `headerTextColor`.
     pub(crate) header_text: Option<crate::Color>,
-    /// `gridColor`.
-    pub(crate) grid: Option<crate::Color>,
     /// `windowFrameTextColor`.
     pub(crate) window_frame_text: Option<crate::Color>,
 }
@@ -129,7 +153,7 @@ pub(crate) struct AppearanceColors {
 /// block so that dynamic colors resolve to the correct appearance.
 #[cfg(all(target_os = "macos", feature = "macos"))]
 fn read_appearance_colors() -> AppearanceColors {
-    let srgb = NSColorSpace::sRGBColorSpace();
+    let srgb = NSColorSpace::extendedSRGBColorSpace();
 
     // Bind all NSColor temporaries before borrowing them.
     let label_c = NSColor::labelColor();
@@ -159,7 +183,6 @@ fn read_appearance_colors() -> AppearanceColors {
     let unemph_sel_bg = NSColor::unemphasizedSelectedContentBackgroundColor();
     let alt_bg_colors = NSColor::alternatingContentBackgroundColors();
     let header_text_c = NSColor::headerTextColor();
-    let grid_c = NSColor::gridColor();
     let frame_text_c = NSColor::windowFrameTextColor();
 
     // Alternate row: index 1 of alternatingContentBackgroundColors (index 0 is normal).
@@ -194,7 +217,6 @@ fn read_appearance_colors() -> AppearanceColors {
             .and_then(|c| nscolor_to_rgba(c, &srgb)),
         alternate_row,
         header_text: nscolor_to_rgba(&header_text_c, &srgb),
-        grid: nscolor_to_rgba(&grid_c, &srgb),
         window_frame_text: nscolor_to_rgba(&frame_text_c, &srgb),
     }
 }
@@ -253,12 +275,12 @@ fn read_scrollbar(mtm: objc2::MainThreadMarker) -> Scrollbar {
 /// The running macOS version, from `NSProcessInfo.operatingSystemVersion`
 /// (a safe binding in objc2-foundation 0.3.2), for the generation table.
 /// AppKit's components are never negative; one that were would read as 0, and
-/// a version of 0.0.0 gets `macos-monterey` with `VersionMatch::PresetNewer`.
+/// a version of 0.0.0 is not supported ([`is_supported`]).
 /// Early macOS 26 betas reported 16 here to a binary built against the macOS
 /// 15 SDK; `detect::generation::MACOS_GENERATIONS` gives the sources and the mapping.
-#[cfg(all(target_os = "macos", feature = "macos"))]
+#[cfg(all(target_os = "macos", any(feature = "macos", feature = "system-icons")))]
 pub(crate) fn os_version() -> crate::detect::OsVersion {
-    let v = NSProcessInfo::processInfo().operatingSystemVersion();
+    let v = objc2_foundation::NSProcessInfo::processInfo().operatingSystemVersion();
     let part = |n: isize| u32::try_from(n).unwrap_or_default();
     crate::detect::OsVersion::new(
         part(v.majorVersion),
@@ -275,21 +297,112 @@ pub(crate) fn reduce_motion() -> bool {
     NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
 }
 
-/// Read accessibility flags from NSWorkspace.
-///
-/// Returns (reduce_motion, high_contrast, reduce_transparency). No text-scaling
-/// factor: macOS's accessibility text size affects only a few Apple apps, and
-/// `preferredFont(forTextStyle:)` still returns fixed sizes
-/// (docs/platform-facts.md:1127), so the fonts the reader reads already carry
-/// whatever size the system gives them.
+/// The accessibility display options of `NSWorkspace`, each `None` where not
+/// read. No text-scaling factor: macOS's accessibility text size affects only
+/// a few Apple apps, and `preferredFont(forTextStyle:)` still returns fixed
+/// sizes (docs/platform-facts.md:1127), so the fonts the reader reads already
+/// carry whatever size the system gives them. No bold text either: macOS has
+/// no such setting (measured/macos-rows.md MAC-55.1, MAC-56.5).
+#[cfg_attr(not(all(target_os = "macos", feature = "macos")), allow(dead_code))]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct AccessibilityOptions {
+    /// `accessibilityDisplayShouldReduceMotion`.
+    pub(crate) reduce_motion: Option<bool>,
+    /// `accessibilityDisplayShouldIncreaseContrast`.
+    pub(crate) increase_contrast: Option<bool>,
+    /// `accessibilityDisplayShouldReduceTransparency`.
+    pub(crate) reduce_transparency: Option<bool>,
+    /// `accessibilityDisplayShouldDifferentiateWithoutColor`.
+    pub(crate) differentiate_without_color: Option<bool>,
+}
+
+/// Read the accessibility display options from NSWorkspace.
 #[cfg(all(target_os = "macos", feature = "macos"))]
-fn read_accessibility() -> (Option<bool>, Option<bool>, Option<bool>) {
+fn read_accessibility() -> AccessibilityOptions {
     let workspace = NSWorkspace::sharedWorkspace();
-    (
-        Some(reduce_motion()),
-        Some(workspace.accessibilityDisplayShouldIncreaseContrast()),
-        Some(workspace.accessibilityDisplayShouldReduceTransparency()),
-    )
+    AccessibilityOptions {
+        reduce_motion: Some(reduce_motion()),
+        increase_contrast: Some(workspace.accessibilityDisplayShouldIncreaseContrast()),
+        reduce_transparency: Some(workspace.accessibilityDisplayShouldReduceTransparency()),
+        differentiate_without_color: Some(
+            workspace.accessibilityDisplayShouldDifferentiateWithoutColor(),
+        ),
+    }
+}
+
+/// What a user default that holds a number holds: macOS writes a number or a
+/// Boolean, which is a number too, and anything else has no reading, where
+/// `integerForKey` and `boolForKey` would give 0 for most of it.
+#[cfg_attr(not(all(target_os = "macos", feature = "macos")), allow(dead_code))]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum NumberDefault {
+    /// The user default is not set.
+    #[default]
+    Absent,
+    /// The number; 1 for a Boolean that is on, 0 for one that is off.
+    Number(isize),
+    /// Another object, a text that spells a number among them.
+    NotANumber,
+}
+
+/// The settings the reader reads whose change no notification is known to
+/// report: `watch`'s `UnwatchedSettings` on macOS, and a part of
+/// [`MacosSettings`].
+#[cfg_attr(not(all(target_os = "macos", feature = "macos")), allow(dead_code))]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct UnwatchedMacosSettings {
+    /// The global user default `AppleKeyboardUIMode`, full keyboard access:
+    /// 2 while it is on (measured/macos-rows.md MAC-21.1, MAC-30.1). The
+    /// reader does not ask `NSApplication` for it: the call creates the
+    /// process's application object, and a toolkit that makes one of its own
+    /// class later finds the wrong one.
+    pub(crate) keyboard_ui_mode: NumberDefault,
+    /// The global user default `AppleFontSmoothing`: 0 while it is off.
+    pub(crate) font_smoothing: NumberDefault,
+    /// The user default `showToolbarButtonShapes` of
+    /// `com.apple.universalaccess`, 1 while the shapes of toolbar buttons are
+    /// shown, on macOS 15 and 26 (measured/macos-rows.md MAC-54.1, MAC-56.4).
+    /// That macOS lets an application read it is not verified; where it does
+    /// not, the default reads as absent.
+    pub(crate) toolbar_button_shapes: NumberDefault,
+}
+
+/// What the object `value` of a user default holds.
+#[cfg(all(target_os = "macos", feature = "macos"))]
+fn number_default(value: &objc2::runtime::AnyObject) -> NumberDefault {
+    value
+        .downcast_ref::<NSNumber>()
+        .map_or(NumberDefault::NotANumber, |number| {
+            NumberDefault::Number(number.integerValue())
+        })
+}
+
+/// Read [`UnwatchedMacosSettings`] from the user defaults.
+#[cfg(all(target_os = "macos", feature = "macos"))]
+pub(crate) fn read_unwatched_settings() -> UnwatchedMacosSettings {
+    use objc2::AnyThread as _;
+
+    /// The default `key` of `defaults`.
+    fn number(defaults: &NSUserDefaults, key: &str) -> NumberDefault {
+        defaults
+            .objectForKey(&NSString::from_str(key))
+            .map_or(NumberDefault::Absent, |value| number_default(&value))
+    }
+
+    let defaults = NSUserDefaults::standardUserDefaults();
+    let accessibility = NSUserDefaults::initWithSuiteName(
+        NSUserDefaults::alloc(),
+        Some(&NSString::from_str("com.apple.universalaccess")),
+    );
+    UnwatchedMacosSettings {
+        keyboard_ui_mode: number(&defaults, "AppleKeyboardUIMode"),
+        font_smoothing: number(&defaults, "AppleFontSmoothing"),
+        toolbar_button_shapes: accessibility
+            .as_deref()
+            .map_or(NumberDefault::Absent, |defaults| {
+                number(defaults, "showToolbarButtonShapes")
+            }),
+    }
 }
 
 /// Map an AppKit font weight (-1.0..1.0) to the nearest CSS weight (100..900).
@@ -366,8 +479,8 @@ fn read_fonts() -> (crate::OsFont, crate::OsFont) {
     )
 }
 
-/// The macOS system UI font as Core Text resolves it: its family name and
-/// the file it lives in (egui connector spec §8.2).
+/// A macOS system font as Core Text resolves it: its family name and the
+/// file it lives in (egui connector spec §8.2).
 #[cfg(all(target_os = "macos", feature = "system-fonts"))]
 pub(crate) struct SystemUiFont {
     /// Core Text's family name for the font (`kCTFontFamilyNameAttribute`).
@@ -377,14 +490,16 @@ pub(crate) struct SystemUiFont {
 }
 
 /// Ask Core Text which font is the system UI font — `CTFontUIFontType::System`
-/// at the type's default size, no language — and, for `italic`, its italic
-/// variant (the upright font where Core Text has none). `None` where Core
-/// Text returns none, an attribute is missing or is not the type the
-/// attribute documents, or the URL is not a file path. `CTFont::family_name`
-/// is not used: its binding `expect`s a non-null result (objc2-core-text
-/// 0.3.2 `src/generated/CTFont.rs` lines 977–983).
+/// at the type's default size, no language — for `monospaced`, its
+/// monospaced variant, and, for `italic`, that font's italic one (the
+/// upright font where Core Text has none). `None` where Core Text returns
+/// none, has no monospaced variant where that is asked for, an attribute is
+/// missing or is not the type the attribute documents, or the URL is not a
+/// file path. `CTFont::family_name` is not used: its binding `expect`s a
+/// non-null result (objc2-core-text 0.3.2 `src/generated/CTFont.rs` lines
+/// 977–983).
 #[cfg(all(target_os = "macos", feature = "system-fonts"))]
-pub(crate) fn system_ui_font(italic: bool) -> Option<SystemUiFont> {
+pub(crate) fn system_ui_font(monospaced: bool, italic: bool) -> Option<SystemUiFont> {
     use objc2_core_foundation::{CFString, CFURL};
     use objc2_core_text::{
         CTFont, CTFontSymbolicTraits, CTFontUIFontType, kCTFontFamilyNameAttribute,
@@ -394,18 +509,18 @@ pub(crate) fn system_ui_font(italic: bool) -> Option<SystemUiFont> {
     // (0.0 = the type's default) and an optional language; a null language
     // is documented as allowed, and the binding maps a NULL result to None.
     let upright = unsafe { CTFont::new_ui_font_for_language(CTFontUIFontType::System, 0.0, None) }?;
-    let font = if italic {
+    let variant = |font: &CTFont, wanted: CTFontSymbolicTraits| {
         // SAFETY: a null matrix is documented as allowed by the binding's
-        // safety note; the value and mask both name the italic trait.
-        let slanted = unsafe {
-            upright.copy_with_symbolic_traits(
-                0.0,
-                std::ptr::null(),
-                CTFontSymbolicTraits::ItalicTrait,
-                CTFontSymbolicTraits::ItalicTrait,
-            )
-        };
-        slanted.unwrap_or(upright)
+        // safety note; the value and mask both name the wanted trait.
+        unsafe { font.copy_with_symbolic_traits(0.0, std::ptr::null(), wanted, wanted) }
+    };
+    let upright = if monospaced {
+        variant(&upright, CTFontSymbolicTraits::MonoSpaceTrait)?
+    } else {
+        upright
+    };
+    let font = if italic {
+        variant(&upright, CTFontSymbolicTraits::ItalicTrait).unwrap_or(upright)
     } else {
         upright
     };
@@ -481,12 +596,10 @@ pub(crate) struct MacosSettings {
     /// The scroll bar of the user's scroller style
     /// ([`scrollbar_for_style`]), `None` where not read on the main thread.
     pub(crate) scrollbar: Option<Scrollbar>,
-    /// `accessibilityDisplayShouldReduceMotion`.
-    pub(crate) reduce_motion: Option<bool>,
-    /// `accessibilityDisplayShouldIncreaseContrast`.
-    pub(crate) increase_contrast: Option<bool>,
-    /// `accessibilityDisplayShouldReduceTransparency`.
-    pub(crate) reduce_transparency: Option<bool>,
+    /// The accessibility display options (`read_accessibility`).
+    pub(crate) accessibility: AccessibilityOptions,
+    /// The settings no event reports (`read_unwatched_settings`).
+    pub(crate) unwatched: UnwatchedMacosSettings,
     /// `AppleInterfaceStyle` is dark (`detect::detect_is_dark`).
     pub(crate) is_dark: bool,
     /// The running macOS version (`os_version`).
@@ -496,10 +609,18 @@ pub(crate) struct MacosSettings {
 /// Read every setting the reader reads ([`MacosSettings`]): what the 0.8.0
 /// reader builds its snapshot from (`reader::macos::read`).
 ///
-/// Returns `Error::ReaderFailed` if neither light nor dark appearance can be
-/// created.
+/// Returns `Error::PlatformUnsupported` below macOS 11, before it asks for
+/// anything ([`is_supported`]), and `Error::ReaderFailed` if neither light nor
+/// dark appearance can be created.
 #[cfg(all(target_os = "macos", feature = "macos"))]
 pub(crate) fn read_macos_settings() -> crate::Result<MacosSettings> {
+    let version = os_version();
+    if !is_supported(version) {
+        return Err(crate::Error::PlatformUnsupported {
+            platform: std::env::consts::OS,
+        });
+    }
+
     let light_name = NSString::from_str("NSAppearanceNameAqua");
     let dark_name = NSString::from_str("NSAppearanceNameDarkAqua");
 
@@ -528,9 +649,6 @@ pub(crate) fn read_macos_settings() -> crate::Result<MacosSettings> {
     // The scroll bar is appearance-independent and requires the main thread.
     let scrollbar = objc2::MainThreadMarker::new().map(read_scrollbar);
 
-    // Accessibility flags (appearance-independent).
-    let (reduce_motion, increase_contrast, reduce_transparency) = read_accessibility();
-
     Ok(MacosSettings {
         light,
         dark,
@@ -538,11 +656,10 @@ pub(crate) fn read_macos_settings() -> crate::Result<MacosSettings> {
         mono_font,
         widget_fonts,
         scrollbar,
-        reduce_motion,
-        increase_contrast,
-        reduce_transparency,
+        accessibility: read_accessibility(),
+        unwatched: read_unwatched_settings(),
         is_dark: crate::detect::detect_is_dark(),
-        version: os_version(),
+        version,
     })
 }
 
@@ -565,6 +682,22 @@ mod tests {
         assert!(has_text_insertion_point_color(OsVersion::new(26, 6, 2)));
     }
 
+    /// Backlog 1025: macOS 10.15 and older lack two of the calls the crate
+    /// makes, so they are not read; macOS 11 is. Without the gate an
+    /// Objective-C exception would unwind through the reader there.
+    #[test]
+    fn macos_is_read_from_version_11() {
+        use crate::detect::OsVersion;
+        assert!(!is_supported(OsVersion::new(0, 0, 0)));
+        assert!(!is_supported(OsVersion::new(10, 15, 7)));
+        // A number no macOS 10 had: read, and on the path of macOS 11.
+        let compatible = OsVersion::new(10, 16, 0);
+        assert!(is_supported(compatible));
+        assert!(!has_text_insertion_point_color(compatible));
+        assert!(is_supported(OsVersion::new(11, 0, 0)));
+        assert!(is_supported(OsVersion::new(27, 0, 1)));
+    }
+
     /// The groove width is the one AppKit gives the user's scroller style,
     /// not the overlay style's always (docs/platform-facts.md:1307: legacy 15,
     /// overlay 16 on macOS 14.8.9).
@@ -580,6 +713,57 @@ mod tests {
     }
 
     // === The NSColors read (platform-facts.md:1055, :1060, :1062-1063, :1210) ===
+
+    /// The user defaults are read on a live system, absent ones too, and two
+    /// reads of unchanged defaults are equal, as an application compares them.
+    #[cfg(all(target_os = "macos", feature = "macos"))]
+    #[test]
+    fn two_reads_of_the_user_defaults_are_equal() {
+        assert_eq!(read_unwatched_settings(), read_unwatched_settings());
+    }
+
+    /// A user default is read as the number it holds, a Boolean too; a text,
+    /// which `defaults write` makes where no type is given, is none, where
+    /// `boolForKey` reads "2" as off and `integerForKey` "on" as 0.
+    #[cfg(all(target_os = "macos", feature = "macos"))]
+    #[test]
+    fn a_user_default_is_a_number_or_none() {
+        for (value, want) in [
+            (NSNumber::new_isize(2), 2),
+            (NSNumber::new_isize(0), 0),
+            (NSNumber::new_bool(true), 1),
+            (NSNumber::new_bool(false), 0),
+        ] {
+            assert_eq!(number_default(&value), NumberDefault::Number(want));
+        }
+        for text in ["2", "on"] {
+            let text = NSString::from_str(text);
+            assert_eq!(number_default(&text), NumberDefault::NotANumber);
+        }
+    }
+
+    /// A colour outside sRGB keeps its numbers: Display P3's red is above 1.0
+    /// in red and below 0.0 in green, as `Color::from_display_p3` gives it. Converted
+    /// to sRGB proper, both would be cut to the range. AppKit's conversion and
+    /// the crate's agree to half an 8-bit level, the precision the constants
+    /// are stated at.
+    #[cfg(all(target_os = "macos", feature = "macos"))]
+    #[test]
+    fn a_colour_outside_srgb_keeps_its_numbers() {
+        let srgb = NSColorSpace::extendedSRGBColorSpace();
+        let red = NSColor::colorWithDisplayP3Red_green_blue_alpha(1.0, 0.0, 0.0, 1.0);
+        let read = nscolor_to_rgba(&red, &srgb).unwrap();
+        assert!(read.r > 1.0 && read.g < 0.0, "{read:?}");
+        let want = crate::Color::from_display_p3(1.0, 0.0, 0.0, 1.0);
+        for (got, want) in [
+            (read.r, want.r),
+            (read.g, want.g),
+            (read.b, want.b),
+            (read.a, want.a),
+        ] {
+            assert!((got - want).abs() < 0.5 / 255.0, "{read:?}");
+        }
+    }
 
     /// The border's colour is read from `NSColor.separatorColor`.
     #[cfg(all(target_os = "macos", feature = "macos"))]
@@ -598,7 +782,7 @@ mod tests {
     #[cfg(all(target_os = "macos", feature = "macos"))]
     #[test]
     fn read_appearance_colors_reads_the_selection_as_platform_facts_names() {
-        let srgb = NSColorSpace::sRGBColorSpace();
+        let srgb = NSColorSpace::extendedSRGBColorSpace();
         let read = super::read_appearance_colors();
         assert_eq!(
             read.alternate_selected_control_text,

@@ -11,16 +11,18 @@ use gpui_component::input::InputState;
 
 use super::*;
 
+mod gtk;
+
 /// The field's wrapper's debug selector.
 const FIELD: &str = "number-field";
 
 type Make = fn(&mut Window, &mut Context<NumberFieldState>) -> NumberFieldState;
 
-/// A field drawn by `make`, disabled where `disabled`; the numbers it told;
-/// the Escapes that reached the window.
+/// A field drawn by `make`, disabled where `disabled`; the numbers it told,
+/// `None` where it told of none; the Escapes that reached the window.
 struct Drawn {
     state: Entity<NumberFieldState>,
-    told: Rc<RefCell<Vec<f64>>>,
+    told: Rc<RefCell<Vec<Option<f64>>>>,
     escapes: Rc<Cell<usize>>,
 }
 
@@ -39,7 +41,12 @@ impl Drawn {
         cx.update(|_, cx| input.read(cx).selected_range())
     }
 
+    /// The number of a field that holds one.
     fn value(&self, cx: &mut VisualTestContext) -> f64 {
+        self.held(cx).expect("the field holds a number")
+    }
+
+    fn held(&self, cx: &mut VisualTestContext) -> Option<f64> {
         cx.update(|_, cx| self.state.read(cx).value())
     }
 
@@ -194,7 +201,7 @@ fn refused_text_keeps_the_text_and_the_caret(cx: &mut TestAppContext) {
     assert_eq!((f.text(cx), f.selected(cx)), ("5".into(), 0..0));
     f.typed(cx, "9");
     assert_eq!((f.text(cx), f.value(cx)), ("95".into(), 95.0));
-    assert_eq!(*f.told.borrow(), vec![95.0]);
+    assert_eq!(*f.told.borrow(), vec![Some(95.0)]);
     f.caret(cx, 2);
     f.typed(cx, "9");
     assert_eq!(
@@ -241,7 +248,7 @@ fn unfinished_text_gives_way_to_the_number(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("up");
     redraw(cx);
     assert_eq!((f.text(cx), f.selected(cx)), ("51".into(), 0..2));
-    assert!(f.told.borrow().contains(&51.0));
+    assert!(f.told.borrow().contains(&Some(51.0)));
 }
 
 /// White space typed at either end is dropped, the caret moved back by
@@ -421,7 +428,11 @@ fn escape_after_a_change_leaves_the_field_as_the_change_left_it(base: &mut TestA
         let state = |cx: &mut VisualTestContext| (f.text(cx), f.value(cx), f.selected(cx));
         assert_eq!(state(cx), left, "{change:?}: the change");
         let told = f.told.borrow().clone();
-        assert_eq!(told.last(), Some(&left.1), "{change:?}: the change told");
+        assert_eq!(
+            told.last(),
+            Some(&Some(left.1)),
+            "{change:?}: the change told"
+        );
         for presses in 1..=2 {
             cx.simulate_keystrokes("escape");
             redraw(cx);
@@ -524,23 +535,373 @@ fn the_page_keys_and_the_step_modifier_step_by_ten(cx: &mut TestAppContext) {
     assert_eq!(f.value(cx), 10.0, "no further than the range's end");
 }
 
-/// K264's gate: where the theme leaves `input.interaction` unstated, Page
-/// Up and Page Down and Up and Down with the step modifier step by none;
-/// gpui-base's Up and Down still step by one.
+/// Each key, the wheel and an arrow's press by `input.interaction`, from 50,
+/// as the numbers they give: GNOME's Page keys are ten steps and take no
+/// modifier but Ctrl, which gives the range's end, and its notch is one step
+/// with Ctrl or Shift held too
+/// (gnome-rows.md GN-23, GN-83.21, GN-89.28), where Qt's with Ctrl are ten
+/// (K243).
+/// Windows' Page keys move by 10 and Ctrl changes nothing (windows.md E62);
+/// its keys with Shift were not read. macOS's stepper was not measured, so
+/// it is as where the theme states none, gpui-base's, whose keys give what
+/// GNOME's do but for Ctrl with Page Up, which does nothing. Under Qt's rules GNOME's row would read 60 at the Ctrl keys.
 #[gpui::test]
-fn without_qt_the_page_keys_step_by_none(cx: &mut TestAppContext) {
+fn a_number_fields_keys_are_its_toolkits(base: &mut TestAppContext) {
+    use native_theme::InputInteraction;
+    let keys = [
+        "up",
+        "down",
+        "pageup",
+        "pagedown",
+        "secondary-up",
+        "secondary-down",
+        "secondary-pageup",
+        "shift-pageup",
+        "shift-up",
+    ];
+    let gtk = [51.0, 49.0, 60.0, 40.0, 50.0, 50.0, 100.0, 50.0, 50.0];
+    let silent = [51.0, 49.0, 60.0, 40.0, 50.0, 50.0, 50.0, 50.0, 50.0];
+    let winui = [51.0, 49.0, 60.0, 40.0, 51.0, 49.0, 60.0, 50.0, 50.0];
+    for (toolkit, want) in [
+        (Some(InputInteraction::WinUiTextBox), winui),
+        (Some(InputInteraction::GtkEntry), gtk),
+        (Some(InputInteraction::NsTextField), silent),
+        (None, silent),
+    ] {
+        for (key, want) in keys.into_iter().zip(want) {
+            let mut base = base.clone();
+            let (cx, f) = draw_edited(&mut base, fifty_from_ten, false, |r| {
+                r.input.interaction = toolkit;
+            });
+            f.caret(cx, 0);
+            activate_key(cx, key);
+            cx.run_until_parked();
+            redraw(cx);
+            assert_eq!(f.value(cx), want, "{toolkit:?}: {key}");
+            assert!(f.focused(cx), "{toolkit:?}: {key} keeps the focus");
+        }
+        let mut base = base.clone();
+        let (cx, f) = draw_edited(&mut base, fifty_from_ten, false, |r| {
+            r.input.interaction = toolkit;
+        });
+        let long = cx.update(|_, cx| Modifiers::secondary_key(cx));
+        f.caret(cx, 0);
+        f.wheel_with(cx, NOTCH, long);
+        assert_eq!(f.value(cx), 51.0, "{toolkit:?}: Ctrl and a notch");
+        f.wheel_with(cx, NOTCH, Modifiers::shift());
+        let after = 52.0;
+        assert_eq!(f.value(cx), after, "{toolkit:?}: Shift and a notch");
+        let up = centre(bounds(cx, "native-step-up"));
+        cx.simulate_mouse_down(up, gpui::MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        assert_eq!(
+            (f.value(cx), f.focused(cx)),
+            (after + 1.0, true),
+            "{toolkit:?}: at the press, not the release (GN-23)"
+        );
+        cx.simulate_mouse_up(up, gpui::MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        assert_eq!(f.value(cx), after + 1.0, "{toolkit:?}: once");
+    }
+}
+
+fn none_of_a_million(window: &mut Window, cx: &mut Context<NumberFieldState>) -> NumberFieldState {
+    NumberFieldState::new(0.0, 0.0..=1e6, window, cx)
+}
+
+fn windowss(r: &mut native_theme::ResolvedTheme) {
+    r.input.interaction = Some(native_theme::InputInteraction::WinUiTextBox);
+}
+
+/// A key's press, held down already where `held`.
+fn down(cx: &mut VisualTestContext, key: &'static str, held: bool) {
+    let keystroke = gpui::Keystroke::parse(key).expect("a key");
+    cx.simulate_event(gpui::KeyDownEvent {
+        keystroke,
+        is_held: held,
+        prefer_character_input: false,
+    });
+}
+
+fn let_go(cx: &mut VisualTestContext, key: &'static str) {
+    let keystroke = gpui::Keystroke::parse(key).expect("a key");
+    cx.simulate_event(gpui::KeyUpEvent { keystroke });
+    redraw(cx);
+}
+
+/// GNOME's arrow held gives 622 in 91 steps (gnome-rows.md GN-84.11), its
+/// Up key held 580 in 85 (GN-84.12), and a key pressed anew one again. Did
+/// they not grow, they would give 91 and 85.
+#[gpui::test]
+fn gnomes_held_steps_grow(base: &mut TestAppContext) {
+    let gtk = |r: &mut native_theme::ResolvedTheme| {
+        r.input.interaction = Some(native_theme::InputInteraction::GtkEntry);
+    };
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let (Some(delay), Some(interval)) = (
+        r.timings.spin_repeat_delay_ms,
+        r.timings.spin_repeat_interval_ms,
+    ) else {
+        panic!("kde-breeze states both (K243)");
+    };
+    {
+        let mut base = base.clone();
+        let (cx, f) = draw_edited(&mut base, none_of_a_million, false, gtk);
+        let up = centre(bounds(cx, "native-step-up"));
+        cx.simulate_mouse_move(up, None, Modifiers::default());
+        cx.simulate_mouse_down(up, gpui::MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        for step in 0..90 {
+            let wait = if step == 0 { delay } else { interval };
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(u64::from(wait)));
+            cx.run_until_parked();
+        }
+        assert_eq!(f.value(cx), 622.0, "the arrow");
+        cx.simulate_mouse_up(up, gpui::MouseButton::Left, Modifiers::default());
+    }
+    let mut base = base.clone();
+    let (cx, f) = draw_edited(&mut base, none_of_a_million, false, gtk);
+    f.caret(cx, 0);
+    for step in 0..85 {
+        down(cx, "up", step > 0);
+    }
+    assert_eq!(f.value(cx), 580.0, "the key");
+    let_go(cx, "up");
+    down(cx, "up", false);
+    assert_eq!(f.value(cx), 581.0, "the key anew");
+}
+
+/// windows.md E62 to E64: what was typed is read first and a step leaves the
+/// caret at the end, nothing selected; any text may be typed, which Enter
+/// reads and Escape puts back at their release, neither reaching the window;
+/// a number past the range's end is its end, no number gives way to the
+/// value's text, and an empty text is no number, which is told.
+#[gpui::test]
+fn windowss_number_box_reads_its_text_when_it_is_taken(cx: &mut TestAppContext) {
+    let (cx, f) = draw_edited(cx, fifty_from_ten, false, windowss);
+    f.caret(cx, 0);
+    down(cx, "up", false);
+    assert_eq!((f.value(cx), f.selected(cx)), (51.0, 2..2), "a step");
+    f.retyped(cx, "70");
+    assert_eq!(f.value(cx), 51.0, "typed, not taken");
+    down(cx, "up", false);
+    assert_eq!(f.value(cx), 71.0, "read, then stepped");
+    f.retyped(cx, "xy");
+    assert_eq!(f.text(cx), "xy");
+    down(cx, "enter", false);
+    assert_eq!(f.text(cx), "xy", "Enter pressed");
+    let_go(cx, "enter");
+    assert_eq!((f.value(cx), f.text(cx)), (71.0, "71".into()), "no number");
+    f.retyped(cx, "500");
+    down(cx, "escape", false);
+    assert_eq!(f.text(cx), "500", "Escape pressed");
+    let_go(cx, "escape");
+    assert_eq!((f.value(cx), f.text(cx)), (71.0, "71".into()), "Escape");
+    assert!(f.focused(cx));
+    assert_eq!(f.escapes.get(), 0, "Escape is the field's");
+    f.retyped(cx, "500");
+    down(cx, "enter", false);
+    let_go(cx, "enter");
+    assert_eq!((f.value(cx), f.text(cx)), (100.0, "100".into()), "the end");
+    // An inactive window tells no focus that comes or goes.
+    activate(cx);
+    redraw(cx);
+    let length = f.text(cx).len();
+    let input = f.input(cx);
+    cx.update(|_, cx| input.update(cx, |input, cx| input.set_selected_range(0..length, cx)));
+    activate_key(cx, "backspace");
+    cx.update(|window, cx| window.blur(cx));
+    cx.run_until_parked();
+    redraw(cx);
+    assert_eq!(f.held(cx), None, "empty: no number");
+    assert_eq!(f.text(cx), "");
+    assert_eq!(f.told.borrow().last(), Some(&None), "and it is told");
+    let told = f.told.borrow().len();
+    cx.update(|window, cx| {
+        f.state
+            .update(cx, |s, cx| s.set_range(10.0..=90.0, window, cx));
+    });
+    cx.run_until_parked();
+    redraw(cx);
+    assert_eq!(f.held(cx), None, "empty under another range too");
+    assert_eq!(f.text(cx), "");
+    assert_eq!(f.told.borrow().len(), told, "nothing told");
+    // The focus comes before the typing: it selects the text.
+    f.caret(cx, 0);
+    redraw(cx);
+    f.retyped(cx, "60");
+    down(cx, "enter", false);
+    let_go(cx, "enter");
+    assert_eq!(f.held(cx), Some(60.0), "a number again");
+    assert_eq!(f.told.borrow().last(), Some(&Some(60.0)));
+}
+
+/// windows.md E62: Page Up and Page Down move Windows' number by an amount of
+/// its own, whatever the step is: 10 unless [`NumberFieldState::large_step`]
+/// sets another, which one that is not finite leaves as it was. Without it
+/// each row would read 60 and 50. Under Qt's rules they are ten steps with it
+/// too.
+#[gpui::test]
+fn windowss_page_keys_move_by_the_large_step(base: &mut TestAppContext) {
+    let unset: Make = |w, cx| NumberFieldState::new(50.0, 0.0..=100.0, w, cx).step(2.0);
+    let set: Make = |w, cx| {
+        NumberFieldState::new(50.0, 0.0..=100.0, w, cx)
+            .step(2.0)
+            .large_step(25.0)
+    };
+    let refused: Make = |w, cx| {
+        NumberFieldState::new(50.0, 0.0..=100.0, w, cx)
+            .large_step(25.0)
+            .large_step(f64::INFINITY)
+    };
+    let none: Make = |w, cx| NumberFieldState::new(50.0, 0.0..=100.0, w, cx).large_step(0.0);
+    for (what, make, [up, back]) in [
+        ("unset", unset, [60.0, 50.0]),
+        ("set", set, [75.0, 50.0]),
+        ("refused", refused, [75.0, 50.0]),
+        ("none", none, [50.0, 50.0]),
+    ] {
+        let mut base = base.clone();
+        let (cx, f) = draw_edited(&mut base, make, false, windowss);
+        f.caret(cx, 0);
+        down(cx, "pageup", false);
+        assert_eq!(f.value(cx), up, "{what}: Page Up");
+        down(cx, "pagedown", false);
+        assert_eq!(f.value(cx), back, "{what}: Page Down");
+        let fault = cx.update(|_, cx| f.state.read(cx).fault());
+        let want = (what == "refused").then_some(NumberFieldFault::Step(f64::INFINITY));
+        assert_eq!(fault, want, "{what}");
+    }
+    let (cx, f) = draw(base, set, false);
+    f.caret(cx, 0);
+    activate_key(cx, "pageup");
+    cx.run_until_parked();
+    assert_eq!(f.value(cx), 70.0, "Qt's ten steps of 2");
+}
+
+/// windows.md E64: a press in the text, as a key's focus, selects it all.
+#[gpui::test]
+fn windowss_focus_selects_the_number(cx: &mut TestAppContext) {
+    let (cx, f) = draw_edited(cx, fifty_from_ten, false, windowss);
+    activate(cx);
+    redraw(cx);
+    let text = centre(bounds(cx, "native-number-value"));
+    cx.simulate_click(text, Modifiers::default());
+    redraw(cx);
+    cx.run_until_parked();
+    assert_eq!((f.focused(cx), f.selected(cx)), (true, 0..2));
+}
+
+/// windows.md E65: a held button rests while the pointer is off it, on the
+/// other button too, and steps again once the pointer is back.
+#[gpui::test]
+fn windowss_held_button_rests_off_it(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let Some(delay) = r.timings.spin_repeat_delay_ms else {
+        panic!("kde-breeze states the delay (K243)");
+    };
+    let (cx, f) = draw_edited(cx, fifty_from_ten, false, windowss);
+    let (up, other) = (
+        centre(bounds(cx, "native-step-up")),
+        centre(bounds(cx, "native-step-down")),
+    );
+    let left = Some(gpui::MouseButton::Left);
+    let wait = |cx: &mut VisualTestContext, ms: u32| {
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(u64::from(ms)));
+        cx.run_until_parked();
+    };
+    cx.simulate_mouse_move(up, None, Modifiers::default());
+    cx.simulate_mouse_down(up, gpui::MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(f.value(cx), 51.0);
+    cx.simulate_mouse_move(other, left, Modifiers::default());
+    cx.run_until_parked();
+    wait(cx, delay.saturating_mul(3));
+    assert_eq!(f.value(cx), 51.0, "off it");
+    cx.simulate_mouse_move(up, left, Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(f.value(cx), 51.0, "back on it");
+    wait(cx, delay);
+    assert_eq!(f.value(cx), 52.0, "it goes on");
+    cx.simulate_mouse_up(up, gpui::MouseButton::Left, Modifiers::default());
+}
+
+/// windows.md E66: a turn of the wheel is one step, whatever its size, and
+/// only with the focus.
+#[gpui::test]
+fn windowss_wheel_steps_once_with_the_focus(cx: &mut TestAppContext) {
+    let (cx, f) = draw_edited(cx, fifty_from_ten, false, windowss);
+    let three = gpui::ScrollDelta::Lines(gpui::point(0., 9.));
+    f.wheel(cx, three);
+    assert_eq!(f.value(cx), 50.0, "without the focus");
+    f.caret(cx, 0);
+    f.wheel(cx, three);
+    assert_eq!(f.value(cx), 51.0, "three notches");
+}
+
+/// K264's gate: where the theme leaves `input.interaction` unstated, the
+/// keys are gpui-base's: Up and Down a step, Page Up and Page Down ten, none
+/// with the step modifier; a press on an arrow and a notch of the wheel with
+/// it are one step (GN-83.21, the wheel). Without the gate each of those is
+/// ten.
+#[gpui::test]
+fn without_qt_the_keys_are_gpui_bases_and_the_step_modifier_adds_none(cx: &mut TestAppContext) {
     let (cx, f) = draw_edited(cx, fifty_from_ten, false, |r| r.input.interaction = None);
     f.caret(cx, 0);
-    for key in ["pageup", "pagedown", "secondary-up", "secondary-down"] {
+    for (key, want) in [
+        ("secondary-up", 50.0),
+        ("secondary-down", 50.0),
+        ("up", 51.0),
+        ("down", 50.0),
+        ("pageup", 60.0),
+        ("pagedown", 50.0),
+    ] {
         activate_key(cx, key);
         cx.run_until_parked();
         redraw(cx);
-        assert_eq!(f.value(cx), 50.0, "{key}");
+        assert_eq!(f.value(cx), want, "{key}");
     }
-    activate_key(cx, "up");
+    let long = cx.update(|_, cx| Modifiers::secondary_key(cx));
+    let up = centre(bounds(cx, "native-step-up"));
+    cx.simulate_click(up, long);
     cx.run_until_parked();
     redraw(cx);
-    assert_eq!(f.value(cx), 51.0, "Up");
+    assert_eq!(f.value(cx), 51.0, "the up arrow pressed with the modifier");
+    f.wheel_with(cx, gpui::ScrollDelta::Lines(gpui::point(0., 3.)), long);
+    assert_eq!(f.value(cx), 52.0, "a notch with the modifier");
+}
+
+/// A page key is one move, with and without `input.interaction`: one change
+/// is told for its ten steps, and after unfinished text the number comes
+/// back and nothing steps. Taken one by one, gpui-base's ten steps tell ten
+/// changes and go nine on from the number that came back.
+#[gpui::test]
+fn a_page_key_is_one_move(cx: &mut TestAppContext) {
+    for qt in [true, false] {
+        let (cx, f) = draw_edited(cx, fifty_from_ten, false, move |r| {
+            if !qt {
+                r.input.interaction = None;
+            }
+        });
+        let pressed = |cx: &mut VisualTestContext, key: &str| {
+            activate_key(cx, key);
+            cx.run_until_parked();
+            redraw(cx);
+        };
+        f.retyped(cx, "5");
+        pressed(cx, "pageup");
+        assert_eq!(
+            (f.text(cx), f.value(cx)),
+            ("50".into(), 50.0),
+            "unfinished text gives way, Qt's {qt}"
+        );
+        assert!(f.told.borrow().is_empty(), "no change, Qt's {qt}");
+        pressed(cx, "pageup");
+        pressed(cx, "pagedown");
+        assert_eq!(*f.told.borrow(), [Some(60.0), Some(50.0)], "Qt's {qt}");
+    }
 }
 
 /// The arrows are judged by the number the field holds, not by its text:
@@ -833,14 +1194,14 @@ fn a_hold_ends_where_the_field_is_disabled_or_gone(cx: &mut TestAppContext) {
         cx.simulate_mouse_move(up, None, Modifiers::default());
         cx.simulate_mouse_down(up, gpui::MouseButton::Left, Modifiers::default());
         cx.run_until_parked();
-        assert_eq!(value(cx), 51.0);
+        assert_eq!(value(cx), Some(51.0));
         shown.set(if gone { 2 } else { 1 });
         redraw(cx);
         redraw(cx);
         cx.executor()
             .advance_clock(std::time::Duration::from_millis(u64::from(delay) * 3));
         cx.run_until_parked();
-        assert_eq!(value(cx), 51.0, "gone: {gone}: the hold ended");
+        assert_eq!(value(cx), Some(51.0), "gone: {gone}: the hold ended");
     }
 }
 
@@ -852,7 +1213,7 @@ fn what_cannot_be_a_number_is_refused_and_reported(cx: &mut TestAppContext) {
         NumberFieldState::new(f64::NAN, 0.0..=10.0, window, cx)
     }
     let (cx, f) = draw(cx, nan, false);
-    assert_eq!(f.text(cx), "", "no NaN shown");
+    assert_eq!((f.text(cx), f.held(cx)), (String::new(), None), "no NaN");
     let fault = cx.update(|_, cx| f.state.read(cx).fault());
     assert!(matches!(fault, Some(NumberFieldFault::Value(v)) if v.is_nan()));
     f.retyped(cx, "4");

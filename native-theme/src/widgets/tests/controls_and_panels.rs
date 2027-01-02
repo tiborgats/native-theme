@@ -8,6 +8,8 @@ use crate::layout::{ArrowSide, DialogButtonOrder, DialogButtonRole, LabelSide, T
 use crate::motion::DialogEntranceStyle;
 use crate::query::StatusQuery;
 use crate::roles::StatusKind;
+use crate::rules::Patched;
+use crate::style::FontSize;
 use std::sync::Arc;
 
 #[test]
@@ -15,7 +17,12 @@ fn switch_getters_evaluate_their_rule_sets() {
     let track = part_rules(RED, GREEN, BLUE, ());
     let thumb = part_rules(GREEN, BLUE, RED, ());
     let label = text_rules(BLUE, RED);
-    let switch = SwitchWidget::new(
+    let [container, on_mark, off_mark] = [
+        part_rules(BLUE, RED, GREEN, ()),
+        part_rules(RED, BLUE, GREEN, ()),
+        part_rules(BLUE, GREEN, RED, ()),
+    ];
+    let mut switch = SwitchWidget::new(
         WidgetOrigin::Native,
         track.clone(),
         thumb.clone(),
@@ -26,6 +33,15 @@ fn switch_getters_evaluate_their_rule_sets() {
         Some(true),
         Some(1.0),
     );
+    for state in states() {
+        let parts = switch.parts(state);
+        for unstated in [parts.container, parts.on_mark, parts.off_mark] {
+            assert_eq!(unstated, PartStyle::default());
+        }
+    }
+    switch.container = container.clone();
+    switch.on_mark = on_mark.clone();
+    switch.off_mark = off_mark.clone();
     assert!(switch.is_native());
     assert_eq!(switch.label_side, Some(LabelSide::Trailing));
     assert_eq!(switch.label_gap, Some(6.0));
@@ -37,12 +53,18 @@ fn switch_getters_evaluate_their_rule_sets() {
         assert_eq!(switch.track(query), track.eval(&query));
         assert_eq!(switch.thumb(query), thumb.eval(&query));
         assert_eq!(switch.label(query), label.eval(&query));
+        assert_eq!(switch.container(query), container.eval(&query));
+        assert_eq!(switch.on_mark(query), on_mark.eval(&query));
+        assert_eq!(switch.off_mark(query), off_mark.eval(&query));
         assert_eq!(
             switch.parts(query),
             SwitchParts {
                 track: switch.track(query),
                 thumb: switch.thumb(query),
                 label: switch.label(query),
+                container: switch.container(query),
+                on_mark: switch.on_mark(query),
+                off_mark: switch.off_mark(query),
             }
         );
     }
@@ -72,6 +94,7 @@ fn combo_box_getters_evaluate_their_rule_sets() {
         let query = StyleQuery::new(state);
         assert_eq!(combo_box.field(query), field.eval(&query));
         assert_eq!(combo_box.label(query), label.eval(&query));
+        assert_eq!(combo_box.edit_field(query), PartStyle::default());
         assert_eq!(combo_box.list(query), PartStyle::default());
         assert_eq!(combo_box.item(query), PartStyle::default());
         assert_eq!(combo_box.chevron(query), chevron.eval(&query));
@@ -82,6 +105,7 @@ fn combo_box_getters_evaluate_their_rule_sets() {
             combo_box.parts(query),
             ComboBoxParts {
                 field: combo_box.field(query),
+                edit_field: combo_box.edit_field(query),
                 label: combo_box.label(query),
                 list: combo_box.list(query),
                 item: combo_box.item(query),
@@ -89,6 +113,11 @@ fn combo_box_getters_evaluate_their_rule_sets() {
                 chevron: combo_box.chevron(query),
                 edit_chevron: combo_box.edit_chevron(query),
                 placeholder: combo_box.placeholder(query),
+                arrow_button: combo_box.arrow_button(query),
+                edit_arrow_button: combo_box.edit_arrow_button(query),
+                item_icon: combo_box.item_icon(query),
+                item_check: combo_box.item_check(query),
+                selection_indicator: combo_box.selection_indicator(query),
             }
         );
     }
@@ -126,6 +155,7 @@ fn segmented_control_getters_evaluate_their_rule_sets() {
                 segment: control.segment(query),
                 label: control.label(query),
                 separator: control.separator(query),
+                indicator: control.indicator(query),
             }
         );
     }
@@ -183,6 +213,56 @@ fn expander_getters_evaluate_their_rule_sets() {
                 header: expander.header(query),
                 header_label: expander.header_label(query),
                 arrow: expander.arrow(query),
+                arrow_button: expander.arrow_button(query),
+                content: expander.content(query),
+            }
+        );
+    }
+}
+
+/// Each getter and each part of `parts` is its own rule set's; what the
+/// arrow's two sets alone make states nothing else.
+#[test]
+fn tree_getters_evaluate_their_rule_sets() {
+    let arrow = icon_rules(RED, GREEN);
+    let arrow_button = part_rules(RED, GREEN, BLUE, ());
+    let mut tree = TreeWidget::new(WidgetOrigin::Native, arrow.clone(), arrow_button.clone());
+    assert!(tree.is_native());
+    assert_eq!((tree.indent, tree.arrow_gap), (None, None));
+    let rest = tree.parts(WidgetState::NONE);
+    assert_eq!(rest.row, PartStyle::default());
+    assert_eq!(rest.highlight, PartStyle::default());
+    assert_eq!(rest.selection_indicator, PartStyle::default());
+    assert_eq!(rest.item_label, TextStyle::default());
+    let row = part_rules(GREEN, BLUE, RED, ());
+    let highlight = part_rules(BLUE, RED, GREEN, ());
+    let selection_indicator = part_rules(BLUE, GREEN, RED, ());
+    let item_label = text_rules(BLUE, RED);
+    tree.row = row.clone();
+    tree.highlight = highlight.clone();
+    tree.selection_indicator = selection_indicator.clone();
+    tree.item_label = item_label.clone();
+    for state in states() {
+        let query = StyleQuery::new(state);
+        let parts = tree.parts(query);
+        assert_eq!(tree.row(query), row.eval(&query));
+        assert_eq!(tree.highlight(query), highlight.eval(&query));
+        assert_eq!(
+            tree.selection_indicator(query),
+            selection_indicator.eval(&query)
+        );
+        assert_eq!(tree.item_label(query), item_label.eval(&query));
+        assert_eq!(tree.arrow(query), arrow.eval(&query));
+        assert_eq!(tree.arrow_button(query), arrow_button.eval(&query));
+        assert_eq!(
+            parts,
+            TreeParts {
+                row: tree.row(query),
+                highlight: tree.highlight(query),
+                selection_indicator: tree.selection_indicator(query),
+                item_label: tree.item_label(query),
+                arrow: tree.arrow(query),
+                arrow_button: tree.arrow_button(query),
             }
         );
     }
@@ -250,6 +330,74 @@ fn dialog_holds_its_parts_and_metrics() {
     assert_eq!(dialog.button_gap, 12.0);
     assert_eq!(dialog.button_order, Some(DialogButtonOrder::PrimaryLeft));
     assert_eq!(dialog.entrance, Some(DialogEntranceStyle::FadeRise));
+}
+
+/// `content_padding`: where the header and the footer state theirs, the content's own sides between
+/// the two, and at an end without its area at least that area's outer side; else the one padding
+/// round the whole. A side left unstated stays so. Without the rule, kde-breeze's and macOS'
+/// dialogs without buttons would end at their text.
+#[test]
+fn a_dialog_s_content_ends_it_where_an_area_is_missing() {
+    let sides = |panel, header, footer| {
+        let mut dialog = DialogWidget::unstated(WidgetOrigin::Native);
+        dialog.panel.apply(&PartProp::Padding(panel));
+        dialog.header_padding = header;
+        dialog.footer_padding = footer;
+        [(true, true), (false, true), (true, false), (false, false)]
+            .map(|(header, footer)| dialog.content_padding(header, footer))
+    };
+    let (own, head, foot) = (
+        Edges::new(1.0, 2.0, 3.0, 4.0),
+        Edges::new(10.0, 20.0, 30.0, 40.0),
+        Edges::new(50.0, 60.0, 70.0, 80.0),
+    );
+    let round = |top, bottom| [Some(top), Some(2.0), Some(bottom), Some(4.0)];
+    assert_eq!(
+        sides(own, Some(head), Some(foot)),
+        [
+            round(1.0, 3.0),
+            round(10.0, 3.0),
+            round(1.0, 70.0),
+            round(10.0, 70.0)
+        ]
+    );
+    assert_eq!(sides(own, Some(head), None), [round(1.0, 3.0); 4]);
+    assert_eq!(sides(own, None, None), [round(1.0, 3.0); 4]);
+    let larger = Edges::new(90.0, 2.0, 91.0, 4.0);
+    assert_eq!(
+        sides(larger, Some(head), Some(foot)),
+        [round(90.0, 91.0); 4]
+    );
+    let mut dialog = DialogWidget::unstated(WidgetOrigin::Native);
+    dialog.header_padding = Some(head);
+    dialog.footer_padding = Some(foot);
+    assert_eq!(dialog.content_padding(false, false), [None; 4]);
+}
+
+/// Of each preset, the room between a dialog's text and its buttons' boxes, a line's own row aside,
+/// and the room round a text with neither title nor buttons: kde-breeze 8 (kde-more.md K136: 0
+/// below the content where there are buttons), adwaita 21 (gnome-rows.md GN-92.18), macOS 16
+/// (macos-rows.md F2D-2.3), windows-11 48 (windows-rows.md W-39). Without the content's lower side
+/// over a footer, adwaita's were 12 and windows-11's 24.
+#[test]
+fn each_preset_s_text_and_buttons_are_apart_as_measured() {
+    for (preset, between, round) in [
+        (Preset::KdeBreeze, 8.0, [8.0, 8.0, 8.0, 8.0]),
+        (Preset::Adwaita, 21.0, [32.0, 24.0, 24.0, 24.0]),
+        (Preset::MacosMonterey, 16.0, [20.0, 16.0, 16.0, 16.0]),
+        (Preset::MacosTahoe, 16.0, [20.0, 16.0, 16.0, 16.0]),
+        (Preset::MacosGoldenGate, 16.0, [20.0, 16.0, 16.0, 16.0]),
+        (Preset::Windows11, 48.0, [24.0, 24.0, 24.0, 24.0]),
+    ] {
+        let dialog = crate::Theme::preset(preset)
+            .resolve(&ThemeContext::light())
+            .dialog;
+        let [_, _, below, _] = dialog.content_padding(true, true);
+        let apart = below.zip(dialog.footer_padding).map(|(own, f)| own + f.top);
+        assert_eq!(apart, Some(between), "{preset:?}");
+        let alone = dialog.content_padding(false, false);
+        assert_eq!(alone, round.map(Some), "{preset:?}");
+    }
 }
 
 /// `button_places`: by `button_roles` where it names every role in use, the application's order
@@ -334,6 +482,11 @@ fn the_unstated_controls_and_panels_state_nothing() {
         let expander = theme.expander.parts(q);
         assert!(expander.container.stated.is_empty() && expander.header.stated.is_empty());
         assert!(expander.header_label.stated.is_empty() && expander.arrow.stated.is_empty());
+        assert!(expander.content.stated.is_empty());
+        let tree = theme.tree.parts(q);
+        assert!(tree.row.stated.is_empty() && tree.item_label.stated.is_empty());
+        assert!(tree.highlight.stated.is_empty() && tree.selection_indicator.stated.is_empty());
+        assert!(tree.arrow.stated.is_empty() && tree.arrow_button.stated.is_empty());
     }
     let popover = &theme.popover;
     assert!(popover.panel.stated.is_empty() && popover.arrow.stated.is_empty());
@@ -421,13 +574,15 @@ fn the_new_widgets_getters_evaluate_their_rule_sets() {
     let container = part_rules(RED, GREEN, BLUE, error);
     let label = text_rules(BLUE, RED);
     let icon = icon_rules(GREEN, BLUE);
-    let message = MessageWidget::new(
+    let mut message = MessageWidget::new(
         WidgetOrigin::Native,
         container.clone(),
         label.clone(),
         icon.clone(),
         Some(8.0),
     );
+    let symbol = icon_rules(BLUE, RED);
+    message.symbol = symbol.clone();
     let badge = BadgeWidget::new(WidgetOrigin::Native, container.clone(), label.clone());
     assert!(message.is_native() && badge.is_native());
     assert_eq!(message.icon_text_gap, Some(8.0));
@@ -437,12 +592,14 @@ fn the_new_widgets_getters_evaluate_their_rule_sets() {
         assert_eq!(message.container(query), container.eval(&query));
         assert_eq!(message.label(query), label.eval(&query));
         assert_eq!(message.icon(query), icon.eval(&query));
+        assert_eq!(message.symbol(query), symbol.eval(&query));
         assert_eq!(
             message.parts(query),
             MessageParts {
                 container: message.container(query),
                 label: message.label(query),
                 icon: message.icon(query),
+                symbol: message.symbol(query),
             }
         );
         assert_eq!(badge.container(query), container.eval(&query));
@@ -468,7 +625,8 @@ fn the_new_widgets_getters_evaluate_their_rule_sets() {
 }
 
 /// KDE spec §2.7: a preset that has not read its platform for the five new widgets leaves every
-/// part and metric unstated, and their origin `Native`.
+/// part and metric unstated, and their origin `Native`; what `windows-11` and macOS' have read is
+/// the next two tests'.
 #[test]
 fn the_new_widgets_state_nothing_in_the_other_presets() {
     let kinds = [
@@ -477,10 +635,17 @@ fn the_new_widgets_state_nothing_in_the_other_presets() {
         StatusKind::Success,
         StatusKind::Information,
     ];
-    for preset in Preset::ALL
-        .iter()
-        .filter(|preset| **preset != Preset::KdeBreeze)
-    {
+    for preset in Preset::ALL.iter().filter(|preset| {
+        !matches!(
+            preset,
+            Preset::KdeBreeze
+                | Preset::Windows11
+                | Preset::Adwaita
+                | Preset::MacosMonterey
+                | Preset::MacosTahoe
+                | Preset::MacosGoldenGate
+        )
+    }) {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let theme = crate::Theme::preset(*preset).resolve(&ctx);
             let at = format!("{preset:?} {:?}", ctx.scheme);
@@ -501,6 +666,7 @@ fn the_new_widgets_state_nothing_in_the_other_presets() {
                     assert_eq!(message.container, PartStyle::default(), "{at}");
                     assert_eq!(message.label, TextStyle::default(), "{at}");
                     assert_eq!(message.icon, IconStyle::default(), "{at}");
+                    assert_eq!(message.symbol, IconStyle::default(), "{at}");
                     let badge = theme.badge.parts(query);
                     assert_eq!(badge.container, PartStyle::default(), "{at}");
                     assert_eq!(badge.label, TextStyle::default(), "{at}");
@@ -531,26 +697,362 @@ fn the_new_widgets_state_nothing_in_the_other_presets() {
     }
 }
 
-/// Design run 6's additions (C1 to C6): a preset other than `kde-breeze` states none of them.
+/// What `windows-11` has read of the five new widgets and the calendar (windows.md W-18 to W-21,
+/// W-27, W-63, W-64, E86, E88), and that it states nothing else of them: a property one of them
+/// gains here without a row fails.
+#[test]
+fn windows_11_states_what_it_has_read_of_the_new_widgets() {
+    use crate::geometry::{CornerRadius, Corners, Stroke};
+    use crate::style::{PartStated, TextStated};
+    let srgb8 = |rgba: u32| {
+        let [r, g, b, a] = rgba.to_be_bytes();
+        Color::from_srgb8(r, g, b, a)
+    };
+    let padding = PartStated::PADDING_TOP
+        | PartStated::PADDING_RIGHT
+        | PartStated::PADDING_BOTTOM
+        | PartStated::PADDING_LEFT;
+    // Per kind: the message's fill and its icon's colour.
+    let light = [
+        (StatusKind::Error, 0xfde7_e9ff, 0xc42b_1cff),
+        (StatusKind::Warning, 0xfff4_ceff, 0x9d5d_00ff),
+        (StatusKind::Success, 0xdff6_ddff, 0x0f7b_0fff),
+        (StatusKind::Information, 0xf6f6_f680, 0x0078_d4ff),
+    ];
+    let dark = [
+        (StatusKind::Error, 0x4427_26ff, 0xff99_a4ff),
+        (StatusKind::Warning, 0x4335_19ff, 0xfce1_00ff),
+        (StatusKind::Success, 0x393d_1bff, 0x6ccb_5fff),
+        (StatusKind::Information, 0xffff_ff08, 0x4cc2_ffff),
+    ];
+    for (ctx, kinds, line, accent, crumb) in [
+        (
+            ThemeContext::light(),
+            light,
+            0x0000_000f,
+            0x0067_c0ff,
+            [0x0000_00e4, 0x0000_009e, 0x0000_0072],
+        ),
+        (
+            ThemeContext::dark(),
+            dark,
+            0x0000_0019,
+            0x4cc2_ffff,
+            [0xffff_ffff, 0xffff_ffc5, 0xffff_ff87],
+        ),
+    ] {
+        let theme = crate::Theme::preset(Preset::Windows11).resolve(&ctx);
+        let at = format!("{:?}", ctx.scheme);
+
+        let group_box = theme.group_box.parts(WidgetState::NONE);
+        assert_eq!(
+            group_box.container.stated,
+            PartStated::FILL | PartStated::STROKE | PartStated::SHADOWS | padding,
+            "{at}"
+        );
+        assert_eq!(group_box.container.fill, Paint::None, "{at}");
+        assert_eq!(group_box.container.padding, Edges::ZERO, "{at}");
+        assert_eq!(theme.group_box.title_align, Some(TitleAlign::Start), "{at}");
+        assert_eq!(theme.group_box.title_padding, Some(Edges::ZERO), "{at}");
+
+        for state in states() {
+            let tag = theme.tag.parts(state);
+            assert_eq!(tag.container, PartStyle::default(), "{at}");
+            assert_eq!(tag.label, TextStyle::default(), "{at}");
+        }
+        assert_eq!(
+            theme.rich_text,
+            RichTextWidget::unstated(WidgetOrigin::Native),
+            "{at}"
+        );
+
+        for (kind, fill, icon) in kinds {
+            let message = theme.message.parts(StatusQuery::from(kind));
+            let container = &message.container;
+            assert_eq!(
+                container.stated,
+                PartStated::FILL | PartStated::STROKE | PartStated::CORNERS | padding,
+                "{at} {kind:?}"
+            );
+            assert_eq!(container.fill, Paint::Solid(srgb8(fill)), "{at} {kind:?}");
+            assert_eq!(
+                container.stroke,
+                Stroke::uniform(1.0, srgb8(line)),
+                "{at} {kind:?}"
+            );
+            assert_eq!(container.corners, Corners::uniform(4.0), "{at}");
+            assert_eq!(container.min_size, [None, Some(48.0)], "{at}");
+            assert_eq!(container.padding, Edges::new(0.0, 0.0, 0.0, 16.0), "{at}");
+            assert_eq!(message.icon.color, srgb8(icon), "{at} {kind:?}");
+            assert_eq!(message.icon.size, 16.0, "{at}");
+
+            let badge = theme.badge.parts(StatusQuery::from(kind));
+            let container = &badge.container;
+            assert_eq!(
+                container.stated,
+                PartStated::FILL | PartStated::STROKE | PartStated::CORNERS | padding,
+                "{at} {kind:?}"
+            );
+            assert_eq!(container.stroke, Stroke::None, "{at} {kind:?}");
+            assert_eq!(container.fill, Paint::Solid(srgb8(accent)), "{at} {kind:?}");
+            assert_eq!(container.corners.radius, CornerRadius::Pill, "{at}");
+            assert_eq!(container.min_size, [Some(16.0); 2], "{at}");
+            assert_eq!(container.max_size, [None, Some(16.0)], "{at}");
+            assert_eq!(container.padding, Edges::new(0.0, 4.0, 2.0, 4.0), "{at}");
+            assert_eq!(badge.label.size_px, 11.0, "{at}");
+        }
+        assert_eq!(theme.message.icon_text_gap, Some(14.0), "{at}");
+        assert_eq!(theme.message.fill_corners, None, "{at}");
+        assert_eq!(theme.message.icon_centred_up_to, None, "{at}");
+        assert_eq!(theme.badge.icon_text_gap, None, "{at}");
+
+        for (state, color) in [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED]
+            .into_iter()
+            .zip(crumb)
+        {
+            let breadcrumb = theme.breadcrumb.parts(state);
+            // Both state that they draw nothing of their own.
+            let nothing = PartStated::FILL | PartStated::STROKE;
+            assert_eq!(
+                breadcrumb.container.stated,
+                nothing | PartStated::SHADOWS | PartStated::FOCUS | padding,
+                "{at} {state:?}"
+            );
+            assert_eq!(
+                breadcrumb.item.stated,
+                nothing | PartStated::CORNERS | padding,
+                "{at} {state:?}"
+            );
+            for part in [&breadcrumb.container, &breadcrumb.item] {
+                assert_eq!(part.fill, Paint::None, "{at} {state:?}");
+                assert_eq!(part.stroke, Stroke::None, "{at} {state:?}");
+            }
+            assert_eq!(breadcrumb.container.shadows, None, "{at} {state:?}");
+            assert_eq!(breadcrumb.container.focus, None, "{at} {state:?}");
+            assert_eq!(breadcrumb.container.padding, Edges::ZERO, "{at} {state:?}");
+            assert_eq!(breadcrumb.item.padding, Edges::symmetric(3.0, 1.0), "{at}");
+            assert!(breadcrumb.item_label.stated.contains(TextStated::COLOR));
+            assert_eq!(breadcrumb.item_label.color, srgb8(color), "{at} {state:?}");
+        }
+        assert_eq!(theme.breadcrumb.arrow_room, Some(16.0), "{at}");
+
+        let calendar = &theme.calendar;
+        assert_eq!(calendar.title.weight, 600, "{at}");
+        assert_eq!(
+            calendar.popup.stated,
+            PartStated::FILL
+                | PartStated::STROKE
+                | PartStated::CORNERS
+                | PartStated::SHADOWS
+                | padding,
+            "{at}"
+        );
+        assert_eq!(calendar.popup.corners, Corners::uniform(8.0), "{at}");
+        assert_eq!(
+            calendar.container.stated,
+            PartStated::FILL | PartStated::STROKE | PartStated::CORNERS,
+            "{at}"
+        );
+        // Everything but what is checked above, the days (the preset's own test checks them) and
+        // the metrics is as unstated.
+        let mut want = CalendarWidget::unstated(WidgetOrigin::Native);
+        want.title = calendar.title.clone();
+        want.weekday_label = calendar.weekday_label.clone();
+        want.refused_day_strike = calendar.refused_day_strike;
+        want.popup = calendar.popup.clone();
+        want.container = calendar.container.clone();
+        want.day = calendar.day.clone();
+        want.day_label = calendar.day_label.clone();
+        want.cell_min_height = Some(42.0);
+        want.highlight_margin = Some(Edges::all(1.0));
+        assert_eq!(*calendar, want, "{at}");
+    }
+}
+
+/// What macOS' presets have read of the five new widgets and the calendar (measured/macos.md A16,
+/// A17; macos.md 96; measured/macos-rows.md MAC-CTL-6.1, 7.1, 13.1, 13.2, MAC-60.6, 60.7, 60.20,
+/// 60.21, 60.23), and that they state nothing else of them: a property one of them gains here
+/// without a row fails.
+#[test]
+fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
+    use crate::geometry::{Corners, Stroke, StrokeAlign};
+    use crate::style::{PartStated, TextStated};
+    let srgb8 = |rgba: u32| {
+        let [r, g, b, a] = rgba.to_be_bytes();
+        Color::from_srgb8(r, g, b, a)
+    };
+    // Per preset and scheme: the box's fill, its line and its corners (their curve: fits.md C16),
+    // the token's fill.
+    let (circle, curve) = (Corners::uniform(5.0), Corners::continuous(12.0));
+    let rows = [
+        (
+            Preset::MacosMonterey,
+            [
+                (0x0000_0008, Some(0x0000_0013), circle, 0xb2d7_ffff),
+                (0xffff_ff08, Some(0xffff_ff26), circle, 0x2491_ff56),
+            ],
+        ),
+        (
+            Preset::MacosTahoe,
+            [
+                (0x0000_0008, None, curve, 0xb2db_ffff),
+                (0xffff_ff08, None, curve, 0x133e_60ff),
+            ],
+        ),
+        (
+            Preset::MacosGoldenGate,
+            [
+                (0x0000_0008, None, curve, 0xaad6_ffe5),
+                (0xffff_ff08, None, curve, 0x0f3f_65e4),
+            ],
+        ),
+    ];
+    let frame = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS;
+    let padding = PartStated::PADDING_TOP
+        | PartStated::PADDING_RIGHT
+        | PartStated::PADDING_BOTTOM
+        | PartStated::PADDING_LEFT;
+    for (preset, schemes) in rows {
+        for ((ctx, text, muted), (box_fill, box_line, box_corners, tag_fill)) in [
+            (ThemeContext::light(), 0x0000_00d8, 0x0000_007f),
+            (ThemeContext::dark(), 0xffff_ffd8, 0xffff_ff8c),
+        ]
+        .into_iter()
+        .zip(schemes)
+        {
+            let theme = crate::Theme::preset(preset).resolve(&ctx);
+            for state in states() {
+                let at = format!("{preset:?} {:?} {state:?}", ctx.scheme);
+
+                let group_box = theme.group_box.parts(state);
+                let container = &group_box.container;
+                let box_stated = frame | PartStated::SHADOWS | padding;
+                assert_eq!(container.stated, box_stated, "{at}");
+                assert_eq!(container.shadows, None, "{at}");
+                assert_eq!(container.padding, Edges::all(5.0), "{at}");
+                assert_eq!(container.fill, Paint::Solid(srgb8(box_fill)), "{at}");
+                // the line's own pixels, the fill ends at its inner edge
+                let line = box_line.map_or(Stroke::None, |line| {
+                    Stroke::uniform_aligned(1.0, srgb8(line), StrokeAlign::Outside)
+                });
+                assert_eq!(container.stroke, line, "{at}");
+                assert_eq!(container.corners, box_corners, "{at}");
+                let mut title = TextStyle {
+                    color: srgb8(text),
+                    stated: TextStated::COLOR,
+                    ..TextStyle::default()
+                };
+                // macOS 27's title was not read; the others' has the line of 11 pt, its baseline
+                // 11 below the top of its 14 (MAC-60.6)
+                if preset != Preset::MacosGoldenGate {
+                    title.size_px = 11.0;
+                    title.defined_size = Some(FontSize::Pt(11.0));
+                    title.stated |= TextStated::SIZE_PX;
+                    title.centre_baseline = Some(4.0);
+                    title.line_gap = Some(0.0);
+                }
+                assert_eq!(group_box.title, title, "{at}");
+
+                let font = TextStated::FAMILY
+                    | TextStated::SIZE_PX
+                    | TextStated::WEIGHT
+                    | TextStated::STYLE
+                    | TextStated::COLOR;
+                let tag = theme.tag.parts(state);
+                let container = &tag.container;
+                assert_eq!(container.stated, frame, "{at}");
+                assert_eq!(container.fill, Paint::Solid(srgb8(tag_fill)), "{at}");
+                assert_eq!(container.stroke, Stroke::None, "{at}");
+                assert_eq!(container.corners, Corners::uniform(4.0), "{at}");
+                assert_eq!(container.min_size, [None, Some(15.0)], "{at}");
+                assert_eq!(container.max_size, [None; 2], "{at}");
+                assert_eq!(tag.label.stated, font, "{at}");
+                assert_eq!(tag.label.color, srgb8(text), "{at}");
+                assert_eq!(tag.label.centre_baseline, Some(4.5), "{at}");
+
+                let breadcrumb = theme.breadcrumb.parts(state);
+                let mut nothing = PartStyle {
+                    stated: frame | PartStated::SHADOWS | padding,
+                    corners: Corners::uniform(0.0),
+                    ..PartStyle::default()
+                };
+                assert_eq!(breadcrumb.item, nothing, "{at}");
+                nothing.min_size = [None, Some(22.0)];
+                assert_eq!(breadcrumb.container, nothing, "{at}");
+                assert_eq!(breadcrumb.item_label.stated, font, "{at}");
+                assert_eq!(breadcrumb.item_label.color, srgb8(muted), "{at}");
+                assert_eq!(breadcrumb.item_label.centre_baseline, Some(5.0), "{at}");
+            }
+            let at = format!("{preset:?} {:?}", ctx.scheme);
+            assert_eq!(theme.breadcrumb.arrow_room, Some(16.0), "{at}");
+            assert!(theme.group_box.is_native() && theme.tag.is_native(), "{at}");
+            assert!(theme.breadcrumb.is_native(), "{at}");
+            let native = WidgetOrigin::Native;
+            assert_eq!(theme.message, MessageWidget::unstated(native), "{at}");
+            assert_eq!(theme.badge, BadgeWidget::unstated(native), "{at}");
+            assert_eq!(theme.calendar, CalendarWidget::unstated(native), "{at}");
+            assert_eq!(theme.rich_text, RichTextWidget::unstated(native), "{at}");
+        }
+    }
+}
+
+/// Design run 6's additions (C1 to C6): a preset other than `kde-breeze` and `adwaita` states none
+/// of them but what `windows-11` has read: its three exits (windows.md E18, E74, E75), a dialog that
+/// may reach the window's edge (E141) and its fonts' baselines (windows-rows.md W-122), and the
+/// macOS presets' baselines (macos-rows.md MAC-60.6) and exits (MAC-60.32, MAC-60.35, MAC-60.38).
 #[test]
 fn design_run_6_s_additions_are_unstated_in_the_other_presets() {
+    use crate::motion::Timing;
+    let exit = |duration_ms, delay_ms, timing| Transition {
+        duration_ms,
+        delay_ms,
+        timing,
+    };
     for preset in Preset::ALL
         .iter()
-        .filter(|preset| **preset != Preset::KdeBreeze)
+        .filter(|preset| !matches!(preset, Preset::KdeBreeze | Preset::Adwaita))
     {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let theme = crate::Theme::preset(*preset).resolve(&ctx);
             let at = format!("{preset:?} {:?}", ctx.scheme);
-            assert_eq!(theme.menu.exit_transition, None, "{at}");
+            let default_curve = Timing::CubicBezier(0.25, 0.1, 0.25, 1.0);
+            let [menu, list, dialog, popover] = match preset {
+                Preset::Windows11 => [
+                    Some(exit(83, 0, Timing::Linear)),
+                    Some(exit(83, 84, Timing::Linear)),
+                    Some(exit(167, 0, Timing::CubicBezier(0.0, 0.0, 0.0, 1.0))),
+                    None,
+                ],
+                Preset::MacosMonterey | Preset::MacosTahoe | Preset::MacosGoldenGate => [
+                    Some(exit(236, 0, default_curve)),
+                    Some(exit(236, 0, default_curve)),
+                    Some(exit(260, 0, Timing::Linear)),
+                    Some(exit(
+                        274,
+                        0,
+                        Timing::Spring {
+                            mass: 1.0,
+                            stiffness: 322.3,
+                            damping: 30.52,
+                        },
+                    )),
+                ],
+                _ => [None; 4],
+            };
+            assert_eq!(theme.menu.exit_transition, menu, "{at}");
             assert_eq!(theme.tooltip.exit_transition, None, "{at}");
-            assert_eq!(theme.popover.exit_transition, None, "{at}");
-            assert_eq!(theme.combo_box.list_exit_transition, None, "{at}");
-            assert_eq!(theme.dialog.exit_transition, None, "{at}");
-            assert_eq!(theme.dialog.window_margin, None, "{at}");
+            assert_eq!(theme.popover.exit_transition, popover, "{at}");
+            assert_eq!(theme.combo_box.list_exit_transition, list, "{at}");
+            assert_eq!(theme.dialog.exit_transition, dialog, "{at}");
+            let windows = *preset == Preset::Windows11;
+            let margin = windows.then_some(0.0);
+            assert_eq!(theme.dialog.window_margin, margin, "{at}");
             assert_eq!(theme.dialog.width_from_content, None, "{at}");
             assert_eq!(theme.spinner.fade, None, "{at}");
-            assert_eq!(theme.typography.body.centre_baseline, None, "{at}");
-            assert_eq!(theme.typography.monospace.centre_baseline, None, "{at}");
+            let fonts = &theme.typography;
+            let desktop = !matches!(preset, Preset::Ios13 | Preset::Material3);
+            assert_eq!(fonts.body.centre_baseline.is_some(), desktop, "{at}");
+            assert_eq!(fonts.monospace.centre_baseline.is_some(), desktop, "{at}");
         }
     }
 }
@@ -572,4 +1074,5 @@ fn controls_and_panels_are_clone_debug_eq_send_sync() {
     assert_send_sync_clone_debug_eq::<SegmentedControlWidget>();
     assert_send_sync_clone_debug_eq::<CardWidget>();
     assert_send_sync_clone_debug_eq::<ExpanderWidget>();
+    assert_send_sync_clone_debug_eq::<TreeWidget>();
 }

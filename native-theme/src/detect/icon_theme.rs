@@ -2,14 +2,19 @@
 // icon theme each Linux desktop keeps in its settings.
 
 use crate::icons::IconSet;
+use crate::preset::Preset;
 
 /// Detect the native icon set for the current operating system.
 ///
-/// Returns the platform-appropriate icon set at runtime using `cfg!()` macros:
+/// It is the set of the preset [`Preset::detect`] gives there:
 /// - macOS / iOS: [`IconSet::SfSymbols`]
 /// - Windows: [`IconSet::SegoeFluent`]
-/// - Linux: [`IconSet::Freedesktop`]
-/// - Other: [`IconSet::Material`] (safe cross-platform fallback)
+/// - Android: [`IconSet::Material`]
+/// - Linux and every other system: [`IconSet::Freedesktop`], as the BSDs run
+///   the desktops of Linux. The loader of freedesktop icons is compiled on
+///   Linux alone, so on another system
+///   [`IconSetChoice::System`](crate::icons::IconSetChoice::System) draws no
+///   icon: name a bundled set there
 ///
 /// # Examples
 ///
@@ -21,15 +26,7 @@ use crate::icons::IconSet;
 /// ```
 #[must_use]
 pub fn system_icon_set() -> IconSet {
-    if cfg!(any(target_os = "macos", target_os = "ios")) {
-        IconSet::SfSymbols
-    } else if cfg!(target_os = "windows") {
-        IconSet::SegoeFluent
-    } else if cfg!(target_os = "linux") {
-        IconSet::Freedesktop
-    } else {
-        IconSet::Material
-    }
+    Preset::on_os(std::env::consts::OS).icon_set()
 }
 
 /// Detect the icon theme name for the current platform (cached).
@@ -449,23 +446,11 @@ fn command_icon_theme(
     output: std::io::Result<std::process::Output>,
     parse: fn(&str) -> &str,
 ) -> Result<String, SourceFailure> {
-    let reason = match output {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => "command not found".to_string(),
-        Err(e) if e.kind() == std::io::ErrorKind::TimedOut => e.to_string(),
-        Err(e) => format!("could not run ({e})"),
-        Ok(output) if !output.status.success() => {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            match stderr.trim() {
-                "" => format!("unsuccessful ({})", output.status),
-                stderr => format!("unsuccessful ({}): {stderr}", output.status),
-            }
-        }
-        Ok(output) => match String::from_utf8(output.stdout) {
-            Err(_) => "printed output that is not UTF-8".to_string(),
-            Ok(printed) => match parse(&printed) {
-                "" => "printed no theme name".to_string(),
-                theme => return Ok(theme.to_string()),
-            },
+    let reason = match crate::detect::printed(output) {
+        Err(reason) => reason,
+        Ok(printed) => match parse(&printed) {
+            "" => "printed no theme name".to_string(),
+            theme => return Ok(theme.to_string()),
         },
     };
     Err(SourceFailure { source, reason })

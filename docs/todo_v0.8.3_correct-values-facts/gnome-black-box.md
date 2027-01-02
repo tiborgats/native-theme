@@ -65,7 +65,7 @@ pressed state of a button by `:active`.
 | GN-46 | 22 | notebook tabs, AdwTabBar | GtkNotebook: frame 1 px fg 15 %, tab strip 37 + 1, selected tab: a 4 px accent line at the bottom, hover: fill fg 7 % and a 4 px fg 15 % line; AdwTabBar: bar 46 + a 1 px fg 15 % line, tab 152 x 34 radius 9, selected fill fg 10 %, the close button's icon 8 x 8 at fg 80 %, 1 x 28 separators fg 15 % between unselected tabs | the close button's hover | `S(L)`, `S(D)` | PF §2.11 | **confirms** radius 9; the rest **new** | `tab` |
 | GN-48 | 24 | menu bar (GtkPopoverMenuBar) | 26 high + a 1 px fg 15 % line at the bottom, no fill of its own; items' labels Adwaita Sans 11 with 8 px at each side (File at 8, the next item at 41), the label line 18 at 4 from the top; at text scale 1.5: 36 | the items' hover / open fills (not applied by the API in the sheet) | `S(L)`, `S(T15)` | (none) | **new** | `menu_bar` |
 | GN-51 | 27 | toolbar | padding 6, items 6 apart, image buttons flat 34 x 34, **a text button in a toolbar keeps its fill** (fg 10 %), separator 1 x 34 fg 15 %; a checked image button fg 10 % (D #ffffff1a), checked hover 13 % (#ffffff21), checked pressed 19 % (#ffffff30); disabled: the button at opacity 0.5 | `button_takes_focus` (not tried) | `S(L)`, `S(D)` | E (backlog 1555, 2214), E (KDE K266) | **new** | `toolbar` |
-| GN-52 | 28, 29, 30 | status bar, drop-down, toggle group | status bar: 30 high, text at 10 from the edge, no line or separator; drop-down: 72 x 34 button, radius 9, fill fg 10 %, Bold 11 label at 10, the arrow (GN-18) 16 wide at the end, 6 after the label; its list: rows 36 (GN-28), the popover as GN-55; AdwToggleGroup: toggles 28 high inside the group (the focus ring inside the toggle, radius 8, GN-15) | the drop-down's open state | `S(L)` | PF §2.24; spec §2.2 | **new** | `status_bar`, `combo_box`, `segmented_control` |
+| GN-52 | 28, 29, 30 | status bar, drop-down, toggle group | status bar: 30 high, text at 10 from the edge, no line or separator; drop-down: 72 x 34 button, radius 9, fill fg 10 %, Bold 11 label at 10, the arrow (GN-18) 16 wide at the end, 6 after the label; its list: rows 36 (GN-28), the popover as GN-55; AdwToggleGroup: toggles 28 high inside the group (the focus ring 2 px outside the toggle (GN-93.4; this row said inside), radius 8, GN-15) | the drop-down's open state | `S(L)` | PF §2.24; spec §2.2 | **new** | `status_bar`, `combo_box`, `segmented_control` |
 
 ## Read again from the dumps (core round 73, 2026-12-25)
 
@@ -325,9 +325,9 @@ Read from `out/sheet/run{1,2}/{light,dark}_{normal,hc}_t1/` (the high-contrast p
   #dcdcdd / #434346 at normal contrast and #969699 / #919193 under high contrast, over the window's #fafafb / #222226.
 - **Not carried over** (other values high contrast changes, read in the same diff): a 1 px inset line at 50 % of the
   text on push buttons (rest, hover, pressed, disabled, focused), flat buttons hovered and pressed, text entries,
-  drop-downs, spin buttons, progress bars, toggle groups and the tool bar's buttons; a destructive or suggested
-  button's inset in its own colour; an unchecked check box's or radio button's hovered and pressed outline at 0.48 of
+  drop-downs, spin buttons, progress bars, toggle groups and the tool bar's buttons; a destructive
+  button's inset in its own colour (a suggested button has none, GN-88.4); an unchecked check box's or radio button's hovered and pressed outline at 0.48 of
   the text (0.16 and 0.2 at normal contrast); the switch's, the scale's and the classic scroll bar's alphas; dimmed
-  labels at opacity 0.9 (0.55); the menu's outline at 0.64 of the text (0.24); a popover's outer line
+  labels at opacity 0.9 (0.55); the ring of a menu's radio item at 0.64 (0.24; GN-88.5); a popover's outer line
   rgba(0,0,6,0.4) (rgba(0,0,0,0.05)); a card's outline 0.4 (0.03); the spin button's inner lines 0.4 (0.08).
 - The unchecked check box's outline is an inset shadow of spread 2 at both contrasts.

@@ -1,5 +1,6 @@
-//! [`Spinner`]: the icon theme's busy icon, turned, where the theme's spinner is one; else the
-//! icon set's loading indicator, or an arc at the theme's stroke.
+//! [`Spinner`]: the icon theme's busy icon, turned, where the theme's spinner is one, its arc or
+//! its wheel of spokes where it is that; else the icon set's loading indicator, or an arc at the
+//! theme's stroke.
 
 use std::collections::HashMap;
 use std::f64::consts::TAU;
@@ -16,11 +17,13 @@ use native_theme_egui::native_theme::icons::{
     load_icon_indicator_with_scheme,
 };
 use native_theme_egui::native_theme::{
-    RequiredValue, ResolvedTheme as NtResolvedTheme, SpinnerKind,
+    RequiredValue, ResolvedTheme as NtResolvedTheme, SpinnerKind, SpinnerSpokes,
 };
 use native_theme_egui::{Motion, Note, Role, ThemeAtlas, fade_from};
 
 use crate::{reads, scope};
+
+mod lines;
 
 /// The painted arc's widest sweep, egui's own, which egui scales by the sine of the time
 /// (`egui/src/widgets/spinner.rs:49`).
@@ -31,6 +34,8 @@ const MAX_POINTS: u8 = 128;
 /// The painted arc's stroke where the theme states none, egui's own (egui-0.38.0
 /// `src/widgets/spinner.rs`, `Spinner::paint_at`).
 const EGUI_STROKE: f32 = 3.0;
+/// The milliseconds in a second, as `spinner.period_ms` counts them.
+const MS_PER_SECOND: f64 = 1000.0;
 
 /// A loading indicator `spinner.diameter` across, in the middle of a square of `spinner.room`
 /// where the theme states one.
@@ -46,6 +51,16 @@ const EGUI_STROKE: f32 = 3.0;
 /// stands still at a period of 0, which [`crate::fills_unmapped`] notes. Where the set has no
 /// busy icon, the arc below stands in for it.
 ///
+/// **The theme's arc, or its wheel.** Where `spinner.kind` is `Arc`, it is an arc with round ends
+/// in `spinner.color` at `spinner.stroke_width`, `spinner.diameter` across its outer edge, over a
+/// full ring of the same width in `spinner.ring_color` where stated: from and to where
+/// `SpinnerWidget::arc_ends` has it at the context's time (`spinner.arc_motion`, turning in
+/// `spinner.period_ms`), egui's own sweep below where the theme states no such motion, once round
+/// in the stated period. Where it is `Spokes`, it is the wheel `spinner.spokes` states, turning
+/// clockwise in the period, once a second where that is unstated. Standing still, the arc is where
+/// its motion has it at its longest, and the wheel's first spoke is at the top. A wheel that cannot
+/// be drawn or an arc's motion without a period is noted ([`crate::fills_unmapped`]).
+///
 /// **The icon set's indicator** for every other kind. Where the atlas's icon set has an animated
 /// indicator (`native_theme::icons::load_icon_indicator_with_scheme`) it is drawn at
 /// `spinner.diameter` in the same colours, animated by [`icons::animated_frame_index`] or
@@ -58,27 +73,31 @@ const EGUI_STROKE: f32 = 3.0;
 /// `spinner.stroke_width`, or at egui's own 3 where the theme states none
 /// (`ResolvedTheme::states`). It turns and sweeps as egui's does, one turn a second, its sweep
 /// 240° times the sine of the time (egui-0.38.0 `src/widgets/spinner.rs`, `Spinner::paint_at`);
-/// standing still it sweeps egui's widest, 240°.
+/// standing still it sweeps egui's widest, 240°. A stated ring and a stated motion of the arc are
+/// drawn as the theme's arc is, above.
 ///
 /// Each of them comes from nothing over `spinner.fade` where it is first shown, and goes back to
 /// nothing over it where it is stopped ([`Spinner::running`]); where the theme states no fade, at
 /// once. Under the atlas's reduced motion it is whole at once and stands still, upright or on
-/// its first frame. An icon is an SVG or RGBA image: an application draws SVGs with the image
+/// its first frame, unless the theme states `spinner.ignores_motion` true. An icon is an SVG or RGBA image: an application draws SVGs with the image
 /// loaders it installs (`egui_extras::install_image_loaders`), as for every icon of the
 /// connector.
 ///
 /// In a disabled `Ui` it is in `spinner.disabled_color` where the theme states one, its opacity
 /// that colour's alone; else egui fades it as everything there.
 ///
-/// `spinner.min_diameter` is not read: the spinner offers no size of its own
-/// for it to bound.
+/// **In a place of another size** ([`Spinner::size`]) it is as large as the place, at least
+/// `spinner.min_diameter` and at most `spinner.max_diameter` where the theme states them, in the
+/// middle of a larger one; its stroke is `SpinnerWidget::stroke_at` of that diameter, so it grows
+/// with it where `spinner.stroke_scales` says so. An icon is as large as `SpinnerWidget::icon_size`
+/// gives for the place.
 ///
 /// With no atlas installed, or a non-finite spinner size, falls back to
 /// `egui::Spinner`.
 ///
-/// Built as `Spinner {}`, [`Spinner::new`] or `Spinner::default()`, it is running and knows no
-/// salt; [`Spinner::running`] and [`Spinner::id_salt`] give the [`Configured`] spinner that
-/// keeps what it is asked.
+/// Built as `Spinner {}`, [`Spinner::new`] or `Spinner::default()`, it is running, of the theme's
+/// size, and knows no salt; [`Spinner::running`], [`Spinner::size`] and [`Spinner::id_salt`] give
+/// the [`Configured`] spinner that keeps what it is asked.
 #[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Spinner {}
@@ -98,14 +117,20 @@ impl Spinner {
     pub fn running(self, running: bool) -> Configured {
         Configured::from(self).running(running)
     }
+
+    /// The spinner in a square place of this side ([`Configured::size`]).
+    pub fn size(self, size: f32) -> Configured {
+        Configured::from(self).size(size)
+    }
 }
 
-/// A [`Spinner`] with what it is asked: whether it runs, and what its fade knows it by. Drawn
-/// as the [`Spinner`] is.
+/// A [`Spinner`] with what it is asked: whether it runs, the place it is in, and what its fade
+/// knows it by. Drawn as the [`Spinner`] is.
 #[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
 #[derive(Clone, Copy, Debug)]
 pub struct Configured {
     running: bool,
+    size: Option<f32>,
     id_salt: Option<egui::IdSalt>,
 }
 
@@ -113,6 +138,7 @@ impl From<Spinner> for Configured {
     fn from(Spinner {}: Spinner) -> Self {
         Self {
             running: true,
+            size: None,
             id_salt: None,
         }
     }
@@ -137,6 +163,14 @@ impl Configured {
         self.running = running;
         self
     }
+
+    /// The side of the square place it takes, as egui's `Spinner::size`; unset, the theme's own.
+    /// A place under `spinner.min_diameter` is that large, and in one over `spinner.max_diameter`
+    /// the spinner is in the middle at that size.
+    pub fn size(mut self, size: f32) -> Self {
+        self.size = Some(size);
+        self
+    }
 }
 
 /// The colours and lengths a spinner reads of a theme, every colour read in one place, so the
@@ -154,6 +188,8 @@ pub(crate) struct Look {
     pub(crate) diameter: f32,
     /// `spinner.stroke_width`: the arc's width; `None` where the theme states none.
     pub(crate) stroke_width: Option<f32>,
+    /// `spinner.ring_color`: the full ring under the arc; `None`, no ring.
+    pub(crate) ring_color: Option<egui::Color32>,
 }
 
 impl Look {
@@ -170,27 +206,83 @@ impl Look {
             stroke_width: r
                 .states(RequiredValue::SpinnerStrokeWidth)
                 .then_some(s.stroke_width),
+            ring_color: s.ring_color.map(reads::to_color32),
         }
     }
 }
 
-/// The seconds an icon spinner turns once in: `spinner.period_ms`, egui's own second where it is
-/// unstated (egui-0.38.0 `src/widgets/spinner.rs`, `Spinner::paint_at`); `None` at 0, in which
-/// nothing can turn.
+/// The seconds a spinner turns once in: `spinner.period_ms`, egui's own second where it is
+/// unstated (egui-0.38.0 `src/widgets/spinner.rs`, `Spinner::paint_at`); `None` where it is not
+/// above 0, in which nothing can turn.
 fn turn(r: &NtResolvedTheme) -> Option<f64> {
     match r.spinner.period_ms {
         None => Some(1.0),
-        Some(0) => None,
-        Some(ms) => Some(Duration::from_millis(u64::from(ms)).as_secs_f64()),
+        Some(ms) => (ms.is_finite() && ms > 0.0).then(|| f64::from(ms) / MS_PER_SECOND),
     }
 }
 
-/// A [`Note::Unmapped`] at `spinner.period_ms` where an icon spinner is to turn in no time, for
+/// A [`Note::Unmapped`] at `spinner.period_ms` where the spinner the theme names is to turn in no
+/// time, at `spinner.spokes` where it names a wheel and states none that can be drawn, and at
+/// `spinner.arc_motion` where the arc's motion is stated and gives no ends, for
 /// [`crate::fills_unmapped`].
 pub(crate) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) {
-    if r.spinner.kind == Some(SpinnerKind::Icon) && turn(r).is_none() {
+    let s = &r.spinner;
+    if s.kind.is_some() && turn(r).is_none() {
         unmapped.push(Note::unmapped("spinner.period_ms"));
     }
+    if s.kind == Some(SpinnerKind::Spokes) && lines::wheel_of(r).is_none() {
+        unmapped.push(Note::unmapped("spinner.spokes"));
+    }
+    if matches!(s.kind, None | Some(SpinnerKind::Arc))
+        && s.arc_motion.is_some()
+        && s.arc_ends(Duration::ZERO).is_none()
+    {
+        unmapped.push(Note::unmapped("spinner.arc_motion"));
+    }
+}
+
+/// Where the arc the theme states stands at `time`, in degrees clockwise from the top: by its
+/// motion (`SpinnerWidget::arc_ends`), or, where `spinner.kind` is `Arc` and no motion is stated
+/// that gives its ends, by egui's own sweep, once round in the stated period; `still`, where its
+/// motion has it at its longest, egui's sweep from the top. `None` where the theme states no arc
+/// of its own.
+fn arc_ends(r: &NtResolvedTheme, still: bool, time: f64) -> Option<[f32; 2]> {
+    let s = &r.spinner;
+    if !matches!(s.kind, None | Some(SpinnerKind::Arc)) {
+        return None;
+    }
+    let elapsed = Duration::try_from_secs_f64(time.max(0.0)).unwrap_or_default();
+    if let Some((mut motion, ends)) = s.arc_motion.zip(s.arc_ends(elapsed)) {
+        if !still {
+            return Some(ends);
+        }
+        // one that does not shrink is at its least length again where its growth ends: with any
+        // time to shrink in it is at its greatest there
+        motion.shrink_ms = motion.shrink_ms.max(1);
+        let grown = Duration::from_millis(u64::from(motion.grow_ms));
+        let mut longest = s.clone();
+        longest.arc_motion = Some(motion);
+        return longest.arc_ends(grown);
+    }
+    s.kind?;
+    let (turned, grown) = match turn(r).filter(|_| !still) {
+        Some(turn) => (time.rem_euclid(turn) / turn, time.sin()),
+        None => (0.0, 1.0),
+    };
+    let from = (TAU * turned).to_degrees();
+    Some([from, from + SWEEP_DEGREES * grown].map(f32::from_f64))
+}
+
+/// What a spinner is drawn as.
+enum Form {
+    /// The icon set's busy icon, turned, this large.
+    Icon(f32),
+    /// The icon set's animated indicator.
+    Indicator,
+    /// The theme's arc.
+    Arc,
+    /// The theme's wheel of spokes.
+    Spokes(SpinnerSpokes),
 }
 
 /// What the spinner draws, read from the atlas before its scope opens.
@@ -204,9 +296,12 @@ struct Paint {
     /// A freedesktop icon's `currentColor`.
     current_colour: egui::Color32,
     icon_colors: IconColors,
-    /// The size of the busy icon, where the spinner is one.
-    icon: Option<f32>,
-    /// The seconds the icon turns once in; `None`, not at all.
+    form: Form,
+    /// The colour of the ring under the arc.
+    ring: Option<egui::Color32>,
+    /// Where the theme's own arc stands; `None`, egui's is drawn.
+    ends: Option<[f32; 2]>,
+    /// The seconds the spinner turns once in; `None`, not at all.
     turn: Option<f64>,
     set: IconSet,
     icon_theme: Option<String>,
@@ -215,12 +310,20 @@ struct Paint {
     /// The opacity of a disabled spinner, where the theme states its colour; every colour here is
     /// that one then.
     disabled: Option<f32>,
+    /// Whether the application gave the place's size.
+    sized: bool,
 }
 
 impl Paint {
-    /// What a spinner of the atlas installed in `ctx` draws, `enabled` or not, `text` egui's own
-    /// text colour; `None` with no atlas, or where a length of the theme's is not finite.
-    fn of(ctx: &egui::Context, enabled: bool, text: egui::Color32) -> Option<Self> {
+    /// What a spinner of the atlas installed in `ctx` draws in a place of `size`, the theme's own
+    /// where `None`, `enabled` or not, `text` egui's own text colour; `None` with no atlas, or
+    /// where a length is not finite.
+    fn of(
+        ctx: &egui::Context,
+        size: Option<f32>,
+        enabled: bool,
+        text: egui::Color32,
+    ) -> Option<Self> {
         let atlas = ThemeAtlas::from_ctx(ctx)?;
         let r = atlas.resolved(ctx)?;
         let mut look = Look::of(r);
@@ -231,32 +334,59 @@ impl Paint {
             look.text_color = Some(look.fill_color);
             look.icon_colors.text = Some(opaque);
         }
-        let diameter = scope::length(look.diameter)?;
-        let room = match r.spinner.room {
-            Some(room) => Some(scope::length(room)?),
+        let own = scope::length(look.diameter)?;
+        let least = match r.states(RequiredValue::SpinnerMinDiameter) {
+            true => scope::length(r.spinner.min_diameter)?,
+            false => 0.0,
+        };
+        let most = match r.spinner.max_diameter {
+            Some(most) => scope::length(most)?,
+            None => f32::INFINITY,
+        };
+        let asked = match size {
+            Some(size) => Some(scope::length(size)?.max(least)),
             None => None,
         };
-        let icon = match r.spinner.kind {
+        let diameter = asked.unwrap_or(own).min(most);
+        let room = match (asked, r.spinner.room) {
+            (Some(asked), _) => Some(asked),
+            (None, Some(room)) => Some(scope::length(room)?),
+            (None, None) => None,
+        };
+        let form = match r.spinner.kind {
             Some(SpinnerKind::Icon) => {
                 let size = room.map_or(diameter, |room| r.spinner.icon_size(room));
-                Some(scope::length(size)?)
+                Form::Icon(scope::length(size)?.min(most))
             }
-            _ => None,
+            Some(SpinnerKind::Arc) => Form::Arc,
+            _ => lines::wheel_of(r).map_or(Form::Indicator, Form::Spokes),
+        };
+        let drawn = match form {
+            Form::Icon(size) => size,
+            _ => diameter,
+        };
+        let still = atlas.accessibility().reduce_motion && r.spinner.ignores_motion != Some(true);
+        let stroke = match look.stroke_width {
+            Some(_) => r.spinner.stroke_at(diameter),
+            None => EGUI_STROKE,
         };
         Some(Self {
-            room: room.unwrap_or(icon.unwrap_or(diameter)),
+            room: room.unwrap_or(drawn),
             diameter,
-            stroke_width: scope::length(look.stroke_width.unwrap_or(EGUI_STROKE))?,
+            stroke_width: scope::length(stroke)?,
             colour: look.fill_color,
             current_colour: look.text_color.unwrap_or(text),
             icon_colors: look.icon_colors,
-            icon,
+            form,
+            ring: look.ring_color,
+            ends: arc_ends(r, still, ctx.input(|i| i.time)),
             turn: turn(r),
             set: atlas.icon_set(),
             icon_theme: atlas.icon_theme(ctx.theme()).map(str::to_string),
-            reduce_motion: atlas.accessibility().reduce_motion,
+            reduce_motion: still,
             fade: Motion::of(r, r.spinner.fade, "spinner.fade").ok().flatten(),
             disabled: disabled.map(|color| color.a),
+            sized: asked.is_some(),
         })
     }
 
@@ -267,7 +397,19 @@ impl Paint {
 
     /// The size the busy icon is looked up at, where the spinner is one.
     fn icon_side(&self) -> Option<u32> {
-        self.icon.map(|size| size.round() as u32)
+        match self.form {
+            Form::Icon(size) => Some(size.round() as u32),
+            _ => None,
+        }
+    }
+
+    /// How far the spinner has turned at `time`, in radians clockwise, the next frame asked of
+    /// `ctx`; `None` where it stands still.
+    fn turned(&self, ctx: &egui::Context) -> Option<f32> {
+        let turn = self.turn.filter(|_| !self.reduce_motion)?;
+        ctx.request_repaint();
+        let time = ctx.input(|i| i.time);
+        Some(f32::from_f64(TAU * (time.rem_euclid(turn) / turn)))
     }
 }
 
@@ -280,7 +422,7 @@ impl egui::Widget for Spinner {
 impl egui::Widget for Configured {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
         let text = ui.visuals().text_color();
-        match Paint::of(ui.ctx(), ui.is_enabled(), text) {
+        match Paint::of(ui.ctx(), self.size, ui.is_enabled(), text) {
             Some(paint) => {
                 let fade = fade_id(ui, self.id_salt);
                 let under = crate::fade::outer_fade(ui);
@@ -295,10 +437,14 @@ impl egui::Widget for Configured {
                     spinner_ui(ui, &paint, fade, self.running)
                 })
             }
-            None if self.running => ui.add(egui::Spinner::new()),
+            None if self.running => ui.add(match self.size {
+                Some(size) => egui::Spinner::new().size(size),
+                None => egui::Spinner::new(),
+            }),
             // the room of egui's own (egui-0.38.0 `src/widgets/spinner.rs`, `Spinner::ui`)
             None => {
-                let size = egui::Vec2::splat(ui.spacing().interact_size.y);
+                let size = self.size.unwrap_or(ui.spacing().interact_size.y);
+                let size = egui::Vec2::splat(size);
                 ui.allocate_exact_size(size, egui::Sense::hover()).1
             }
         }
@@ -344,12 +490,32 @@ fn spinner_ui(ui: &mut egui::Ui, paint: &Paint, fade: egui::Id, running: bool) -
     }
     ui.multiply_opacity(opacity);
     let square = |side: f32| egui::Rect::from_center_size(room.center(), egui::Vec2::splat(side));
-    let drawn = match paint.icon {
-        Some(size) => paint_icon(ui, square(size), paint, size),
-        None => paint_indicator(ui, square(paint.diameter), paint),
+    let whole = square(paint.diameter);
+    let drawn = match &paint.form {
+        Form::Icon(size) => paint_icon(ui, square(*size), paint, *size),
+        Form::Indicator => paint_indicator(ui, whole, paint),
+        Form::Arc => false,
+        Form::Spokes(wheel) => {
+            let turned = paint.turned(ui.ctx()).unwrap_or_default();
+            let shape = lines::spokes(ui.ctx(), whole, wheel, turned, paint.colour);
+            ui.painter().add(shape);
+            true
+        }
     };
     if !drawn {
-        paint_arc(ui, square(paint.diameter), paint);
+        if let Some(ring) = paint.ring {
+            let pen = egui::Stroke::new(paint.stroke_width, ring);
+            ui.painter().add(lines::ring(whole, pen));
+        }
+        match paint.ends {
+            Some(ends) => {
+                // asks for the next frame while the arc moves
+                let _ = paint.turned(ui.ctx());
+                let pen = egui::Stroke::new(paint.stroke_width, paint.colour);
+                ui.painter().add(lines::arc(ui.ctx(), whole, ends, pen));
+            }
+            None => paint_arc(ui, whole, paint),
+        }
     }
     response
 }
@@ -500,6 +666,8 @@ fn loaded(ctx: &egui::Context, paint: &Paint) -> Arc<Loaded> {
     let id = egui::Id::unique((
         "native-theme-egui-widgets::spinner",
         paint.disabled.is_some(),
+        // two places of two sizes: neither loads the other's icon away in every pass
+        paint.icon_side().filter(|_| paint.sized),
     ));
     if let Some(found) = icons::kept::<Loaded>(ctx, id).filter(|kept| kept.serves(paint)) {
         return found;
@@ -565,10 +733,7 @@ fn paint_icon(ui: &egui::Ui, rect: egui::Rect, paint: &Paint, size: f32) -> bool
         return false;
     };
     let mut image = egui::Image::new(source);
-    if let Some(turn) = paint.turn.filter(|_| !paint.reduce_motion) {
-        ctx.request_repaint();
-        let time = ui.input(|i| i.time);
-        let angle = f32::from_f64(TAU * (time.rem_euclid(turn) / turn));
+    if let Some(angle) = paint.turned(ctx) {
         image = image.rotate(angle, egui::Vec2::splat(0.5));
     }
     image.paint_at(ui, rect);
@@ -636,7 +801,8 @@ fn paint_arc(ui: &egui::Ui, rect: egui::Rect, paint: &Paint) {
     )
 ))]
 pub(crate) fn kept_picture(ctx: &egui::Context) -> std::sync::Weak<dyn std::any::Any> {
-    let found = Paint::of(ctx, true, egui::Color32::PLACEHOLDER).map(|paint| loaded(ctx, &paint));
+    let found =
+        Paint::of(ctx, None, true, egui::Color32::PLACEHOLDER).map(|paint| loaded(ctx, &paint));
     match found {
         Some(found) => {
             let found: Arc<dyn std::any::Any> = found;
@@ -655,7 +821,7 @@ pub(crate) fn kept_picture(ctx: &egui::Context) -> std::sync::Weak<dyn std::any:
     )
 ))]
 pub(crate) fn kept_frames(ctx: &egui::Context) -> Vec<egui::load::Bytes> {
-    let Some(paint) = Paint::of(ctx, true, egui::Color32::PLACEHOLDER) else {
+    let Some(paint) = Paint::of(ctx, None, true, egui::Color32::PLACEHOLDER) else {
         return Vec::new();
     };
     loaded(ctx, &paint)

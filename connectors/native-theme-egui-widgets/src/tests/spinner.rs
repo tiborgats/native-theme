@@ -181,7 +181,7 @@ fn repaint_delay(out: &egui::FullOutput) -> Result<std::time::Duration, &'static
 #[cfg(feature = "material-icons")]
 #[test]
 fn an_icon_spinner_without_a_period_turns_as_eguis() -> TestResult {
-    let turned = |period: Option<u32>| {
+    let turned = |period: Option<f32>| {
         let theme = with_set(Preset::KdeBreeze, IconSet::Material).with_transform(move |r| {
             r.spinner.period_ms = period;
         });
@@ -202,7 +202,7 @@ fn an_icon_spinner_without_a_period_turns_as_eguis() -> TestResult {
     };
     assert!(is_turned(mesh, icon, 0.25 * std::f32::consts::TAU));
     assert_eq!(notes, vec![]);
-    let (drawn, _, notes) = turned(Some(0));
+    let (drawn, _, notes) = turned(Some(0.0));
     assert!(drawn.is_empty(), "upright, an image that is not turned");
     assert_eq!(notes, vec![Note::unmapped("spinner.period_ms")]);
     Ok(())
@@ -333,10 +333,10 @@ fn the_spinner_fades_in_and_out() -> TestResult {
             assert_eq!(delay?, std::time::Duration::MAX, "stopped, it rests");
         }
     }
-    let adwaita = arc_theme(Preset::Adwaita);
-    assert_eq!(light(&adwaita).spinner.fade, None, "the premise");
+    let ios = arc_theme(Preset::Ios13);
+    assert_eq!(light(&ios).spinner.fade, None, "the premise");
     for (ctx, color) in [
-        (installed(&adwaita), whole(&adwaita)),
+        (installed(&ios), whole(&ios)),
         (installed_still(&kde), color),
     ] {
         for (ms, running) in [(0.0, true), (10.0, false), (20.0, true)] {

@@ -138,8 +138,8 @@ fn a_button_s_and_a_tab_s_label_stand_on_qt_s_row() -> TestResult {
 #[test]
 fn a_line_with_no_stated_baseline_is_iced_s_text() -> TestResult {
     let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    let style = r.button.label(WidgetState::NONE);
-    assert_eq!(style.centre_baseline, None, "adwaita states one now");
+    let mut style = r.button.label(WidgetState::NONE);
+    style.centre_baseline = None;
     let size = text_size(&style).ok_or("no size")?;
     for scale in SCALES {
         let own = line(&r, &style, "Hamburg");

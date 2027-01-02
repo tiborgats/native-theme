@@ -11,12 +11,17 @@
 use egui::epaint::RectShape;
 use egui::{Color32, Context, Event, Pos2, Rect, ScrollArea, Shape, Stroke, pos2, vec2};
 use native_theme::{
-    Direction, MotionPreference, Orientation, Preset, ResolvedTheme, StyleQuery, Theme,
+    Direction, MotionPreference, Orientation, PartStated, Preset, ResolvedTheme, StyleQuery, Theme,
     ThemeContext, WidgetState as S,
 };
 
 use super::{ScrollBars, bar_pressed, scroll_bar_focuses_view};
 use crate::{NativeThemeUiExt as _, Role, RoleVariant};
+
+mod across;
+mod along;
+mod painted;
+mod reveal;
 
 /// Where the view is shown, and how large.
 const VIEW: Rect = Rect::from_min_max(pos2(20.0, 20.0), pos2(220.0, 220.0));
@@ -405,8 +410,8 @@ fn a_press_on_the_bar_focuses_the_view() {
     }
 }
 
-/// In a view shorter than the theme's least handle the handle is longer than the bar, and still
-/// the theme's.
+/// In a view shorter than the theme's least handle egui's first one is longer than the bar, and
+/// still drawn as the theme's.
 #[test]
 fn a_handle_longer_than_its_bar_is_the_themes() {
     let r = kde(&ThemeContext::light());
@@ -729,8 +734,8 @@ fn content_keeps_the_caller_s_style_and_ring() {
 /// where it turned egui's fade off, under a theme that states nothing of it.
 #[test]
 fn content_fades_at_an_edge_as_the_caller_says() {
-    let r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(r.layout.scroll_edge_fade, None, "the premise");
+    let mut r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.layout.scroll_edge_fade = None;
     let ctx = installed(&r);
     let fades = |strength: Option<f32>| {
         let mut meshes = 0;
@@ -777,12 +782,12 @@ fn a_widget_s_own_bars_are_found() {
         };
         let mut out = ctx.run_ui(input, |ui| {
             let own = ScrollBars::begin(ui);
-            ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            let out = ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 ui.add(egui::Slider::new(&mut 0.5, 0.0..=1.0));
                 ui.add(egui::ProgressBar::new(0.5));
                 ui.allocate_space(vec2(50.0, 900.0));
             });
-            assert!(!own.paint(ui, false));
+            assert!(!own.paint(ui, out.inner_rect, false));
         });
         out.textures_delta.clear();
         shapes = out.shapes;
@@ -798,10 +803,12 @@ fn a_widget_s_own_bars_are_found() {
 #[test]
 fn a_floating_bar_keeps_egui_s_opacity() {
     for &preset in Preset::ALL {
-        let r = Theme::preset(preset).resolve(&ThemeContext::light());
+        let mut r = Theme::preset(preset).resolve(&ThemeContext::light());
         if !r.scrollbar.overlay_mode {
             continue;
         }
+        // what shows the bar is egui's own rule too (`reveal.rs` has the theme's)
+        r.scrollbar.reveal = None;
         let ctx = installed(&r);
         let mut alphas = Vec::new();
         for (own, start) in [(false, 0.0), (true, 100.0)] {
@@ -831,14 +838,17 @@ fn a_floating_bar_keeps_egui_s_opacity() {
                     .iter()
                     .filter_map(|s| match &s.shape {
                         Shape::Rect(rect) => Some((rect.rect, rect.fill)),
-                        Shape::Vec(inner) => match inner.first() {
-                            Some(Shape::Rect(rect)) => Some((rect.rect, rect.fill)),
-                            Some(Shape::Path(path)) => {
-                                let box_ = path_box(path);
-                                Some((box_.rect, box_.fill))
+                        // the handle's shadow lies under its fill
+                        Shape::Vec(inner) => {
+                            match inner.iter().find(|shape| !matches!(shape, Shape::Mesh(_))) {
+                                Some(Shape::Rect(rect)) => Some((rect.rect, rect.fill)),
+                                Some(Shape::Path(path)) => {
+                                    let box_ = path_box(path);
+                                    Some((box_.rect, box_.fill))
+                                }
+                                _ => None,
                             }
-                            _ => None,
-                        },
+                        }
                         _ => None,
                     })
                     .next_back();

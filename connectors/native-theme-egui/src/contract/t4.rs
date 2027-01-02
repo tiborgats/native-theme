@@ -12,8 +12,9 @@ use std::sync::Arc;
 use native_theme::{Preset, ResolvedTheme, ThemeContext, ThemePatch};
 use serde_json::{Map, Value, json};
 
-use super::{Combination, Native, at_home, pair_of};
-use crate::mapping_doc::{Manifest, Verdict};
+use super::{Combination, Native, at_home, number_at, pair_of};
+use crate::convert;
+use crate::mapping_doc::{Manifest, Row, Verdict, surface_by_key};
 use crate::style_diff::{Location, all_frames, all_styles, self_equal};
 use crate::{NativeThemeUiExt, Note, Role, RoleVariant, ThemeAtlas};
 
@@ -67,16 +68,20 @@ impl Kind {
     }
 }
 
-/// `v` with every number in it set to `to`, and every `null` (an unstated optional, which a
-/// patch leaves out) dropped.
+/// `v` with every number in it set to `to`, but for what is no length, a whole number (a count of
+/// milliseconds) and a `transition`; and every `null` (an unstated optional, which a patch leaves
+/// out) dropped.
 fn numbers_at(v: &Value, to: f32) -> Value {
     match v {
-        Value::Number(_) => json!(to),
+        Value::Number(n) if n.is_f64() => json!(to),
         Value::Array(a) => Value::Array(a.iter().map(|x| numbers_at(x, to)).collect()),
         Value::Object(o) => Value::Object(
             o.iter()
                 .filter(|(_, x)| !x.is_null())
-                .map(|(k, x)| (k.clone(), numbers_at(x, to)))
+                .map(|(k, x)| match k.as_str() {
+                    "transition" | "exit_transition" => (k.clone(), x.clone()),
+                    _ => (k.clone(), numbers_at(x, to)),
+                })
                 .collect(),
         ),
         other => other.clone(),
@@ -437,10 +442,16 @@ fn note_set(notes: &[Note]) -> BTreeSet<String> {
 /// does, in either scheme: `ValueSanitised` and `ValueSaturated` only — the two kinds a hostile
 /// value causes —, at the home, for a row the build reads (one with sinks that is not
 /// `unmappable`): a text size that is not a positive normal `f32` sanitised (§8.5), a length an
-/// `i8` margin takes saturated (§6.17).
+/// `i8` margin takes saturated (§6.17). And what it takes away: the preset's own `Unmapped` of a
+/// line whose sides `case` holds alike ([`sides_met`]).
 fn predicted(m: &Manifest, own: &[Combination; 2], case: &[Combination; 2]) -> Prediction {
     let mut out = Prediction::default();
     for (home, row) in &m.rows {
+        if sides_met(home, own, case) {
+            let path: &'static str = home.clone().leak();
+            out.replaced
+                .insert(format!("{:?}", Note::Unmapped { path }));
+        }
         if row.verdict == Verdict::Unmappable || row.sinks.is_empty() {
             continue;
         }
@@ -475,9 +486,81 @@ fn predicted(m: &Manifest, own: &[Combination; 2], case: &[Combination; 2]) -> P
                 out.notes
                     .insert(format!("{:?}", Note::ValueSaturated { path }));
             }
+            if outer_side_overflows(b, home, v) {
+                out.notes
+                    .insert(format!("{:?}", Note::ValueSanitised { path }));
+            }
+        }
+        if lines_saturate(home, row, case) {
+            let path: &'static str = home.clone().leak();
+            out.notes
+                .insert(format!("{:?}", Note::ValueSaturated { path }));
         }
     }
     out
+}
+
+/// Whether `home` is the width of a line whose sides differ in `own`, in either scheme, and in
+/// `case` in neither: four sides of width 0 are one line of width 0, whatever their paints
+/// (`Stroke::prevailing`), which one `egui::Stroke` holds.
+fn sides_met(home: &str, own: &[Combination; 2], case: &[Combination; 2]) -> bool {
+    let differ = |c: &Combination| {
+        super::part_of(c, home).ok().flatten().is_some_and(|part| {
+            matches!(part.stroke.prevailing(), native_theme::Stroke::Complex(_))
+        })
+    };
+    home.ends_with(".stroke.width") && own.iter().any(differ) && !case.iter().any(differ)
+}
+
+/// Whether `home` is a side of a drop-down row's padding, `padding` in `c`, which the open list
+/// takes together with the row's margin (`mapping::build::outer_sides`), and the two have no
+/// finite sum.
+fn outer_side_overflows(c: &Combination, home: &str, padding: f32) -> bool {
+    c.resolved.combo_box.row_padding.is_none()
+        && home
+            .strip_prefix("combo_box.item(NONE).padding.")
+            .and_then(|side| {
+                number_at(c, &format!("combo_box.item(NONE).margin.{side}"))
+                    .ok()
+                    .flatten()
+            })
+            .is_some_and(|margin| !(margin + padding).is_finite())
+}
+
+/// Whether `row`, at `home`, is the line width of a surface or of a popup's own panel whose sides
+/// the install plugin draws, and a side's line beside its padding in the frame's margin is more
+/// than an `i8` holds (`style::frames::hold_lines`, which reports it at that width's home).
+fn lines_saturate(home: &str, row: &Row, case: &[Combination; 2]) -> bool {
+    use crate::shadow::carrier::{Part, sided};
+    let drawn = row.sinks.iter().any(|s| {
+        let surface = s.surface.as_deref().map(surface_by_key);
+        let popup =
+            s.when.is_none() && matches!(s.scope.as_deref(), Some("menu" | "combo_box.list"));
+        (s.path == "stroke.width" && surface.is_some_and(Part::lines_drawn))
+            || (s.path == "visuals.window_stroke.width" && popup)
+    });
+    let Some(part_home) = home.strip_suffix(".stroke.width").filter(|_| drawn) else {
+        return false;
+    };
+    case.iter().any(|c| {
+        let Some(part) = super::part_of(c, home).ok().flatten().filter(sided) else {
+            return false;
+        };
+        ["top", "right", "bottom", "left"]
+            .into_iter()
+            .zip(crate::edge_strokes_of(&part))
+            .any(|(side, line)| {
+                let padding = number_at(c, &format!("{part_home}.padding.{side}"));
+                padding
+                    .ok()
+                    .flatten()
+                    .zip(line)
+                    .is_some_and(|(padding, line)| {
+                        let padding = f32::from(convert::i8_from_f32_saturating(padding));
+                        crate::style::saturates_i8(padding + line.width)
+                    })
+            })
+    })
 }
 
 /// What [`predicted`] says of a hostile theme: the notes its values give, and the preset's own

@@ -73,6 +73,7 @@ impl<'a> YearBox<'a> {
                 height: top + line + bottom,
             }),
             least: None,
+            corners: None,
             escape: false,
         };
         let (response, _) = field.show(ui, year, &[], |_, _, _| {});

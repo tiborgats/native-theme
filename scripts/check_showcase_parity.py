@@ -7,7 +7,7 @@ element out alike and paint it in the same colours, because all three follow
 the theme data. This script is the mechanical gate for that: it reads what the
 showcases report about their own layout, and what their captures show, and
 fails on every difference not recorded, with its reason, in the `[parity]`
-section of docs/showcase-exceptions.toml. The only tolerances are the three
+section of docs/showcase-exceptions.toml. The only tolerances are the four
 rules below, each documented with its sources, and the run counts what they
 cover.
 
@@ -92,7 +92,11 @@ For each preset and variant, across the three kinds:
   page's panel does), each rectangle from the same dump. Elsewhere its value
   is `not visible`: the sample is left out of the comparison for that
   showcase, not a difference, and the run counts the element samples it left
-  out so under "not visible". A fill sample (one named `fill` or
+  out so under "not visible". A corner sample (`{ corner = [fx, fy] }`) is no
+  colour but the radius, in logical pixels, of the corner the capture shows
+  there (`corner_radius`): what was painted, whatever the theme states. Where
+  the two sides that meet in the corner do not stand out from what lies
+  outside them, its value is `no edge`. A fill sample (one named `fill` or
   `track`, OFF_TEXT_SAMPLES below) is kept off the element's text parts:
   its descendants the list names a text run (TEXT_RUNS below) whose
   rectangles lie inside its own in that dump. Where its point lies on one
@@ -109,7 +113,7 @@ layout results, and a difference below that is float arithmetic, not layout).
 
 Rules
 -----
-Three toolkits draw the same theme through three renderers, and three kinds
+Three toolkits draw the same theme through three renderers, and four kinds
 of difference come from the renderers, not from the theme data. Each rule
 below covers one of them for every element, so no element needs an exception
 for it; a difference a rule covers is not reported (the summary line counts
@@ -184,8 +188,8 @@ R-shape -- a text run's width may differ by up to max(1 px, 2 %).
     list's `name`; `--check-list` fails on a name there no element has.
 
 R-glyph -- colour samples within a per-channel tolerance.
-    A glyph sample (`"glyph"`, `{ glyph = [...] }`: text, a check mark, an
-    arrow, a spinner's arc) passes when the three showcases' most
+    A glyph sample (`"glyph"`, `{ glyph = [...] }`, `"icon"`: text, a check
+    mark, an arrow, a spinner's arc, an icon) passes when the three showcases' most
     contrasting pixels are within 8 per channel of each other: glyph
     anti-aliasing and the gamma each rasteriser blends coverage in (gpui's
     atlas with its own glyph dilation, `glyph_dilation_for_color`, gpui-pre
@@ -197,6 +201,18 @@ R-glyph -- colour samples within a per-channel tolerance.
     no theme values, so both tolerances hold between the showcases'
     samples; a sample that is not a colour (`outside`, `no glyph`) is
     compared exactly.
+
+R-corner -- a corner's radius may differ by up to 1.25 px.
+    The radius is measured on the anti-aliased pixels, and each renderer
+    spreads a curve's edge its own way: egui feathers every shape's edge over
+    a whole pixel (epaint 0.38.1 src/tessellator.rs,
+    `TessellationOptions::default`, `feathering_size_in_pixels`), gpui and
+    iced compute the coverage in their shaders. In the captures of 0.8.3
+    (adwaita, kde-breeze and material-3, light and dark) a stated radius of
+    4 to 12 reads 0.4 to 0.7 px larger in egui than in gpui, with iced
+    between them, and the widest spread of a corner all three draw round by
+    one stated radius is 1.07 px (kde-breeze's primary button). So a radius
+    one pixel off in one showcase may still pass; one two pixels off does not.
 
 Exceptions
 ----------
@@ -329,13 +345,19 @@ GEOMETRY = ("present", "x", "y", "w", "h")
 PLACES = 2
 
 # The rules (see the module's docstring), each on by default.
-RULES = ("snap", "shape", "glyph")
+RULES = ("snap", "shape", "glyph", "corner")
 # R-shape: a text run's width may differ by up to max(SHAPE_PX, SHAPE_SHARE x width).
 SHAPE_PX = 1.0
 SHAPE_SHARE = 0.02
 # R-glyph: per-channel tolerance of a glyph sample and of a point sample.
 GLYPH_CHANNEL = 8
 POINT_CHANNEL = 1
+# R-corner: tolerance of a corner's measured radius, in logical pixels.
+CORNER_PX = 1.25
+# A corner's side stands out from the ground where their RGB distance is at
+# least this; the coverage a side's pixel has to show to count as the side.
+EDGE_DISTANCE = 24
+EDGE_COVERAGE = 0.3
 # R-shape: the list's `name`s of the elements whose rectangle is a text box.
 TEXT_RUNS = frozenset(
     {
@@ -353,6 +375,7 @@ TEXT_RUNS = frozenset(
         "Side panel label",
         "Status text",
         "Switch label",
+        "Table header title",
         "Text",
         "Text area text",
         "Tooltip text",
@@ -397,12 +420,17 @@ def load_toml(path):
 
 
 def parse_sample(where, name, spec):
-    """A sample point: `[fx, fy]`, `[fx, fy, dx, dy]`, `"glyph"` or
-    `{ glyph = [x0, y0, x1, y1] }`. Returns ("point", fx, fy, dx, dy) or
-    ("glyph", x0, y0, x1, y1), fractions of the element's rectangle and
-    offsets in logical pixels."""
+    """A sample point: `[fx, fy]`, `[fx, fy, dx, dy]`, `"glyph"`,
+    `{ glyph = [x0, y0, x1, y1] }`, `"icon"` or `{ corner = [fx, fy] }`.
+    Returns ("point", fx, fy, dx, dy), ("glyph", x0, y0, x1, y1), fractions
+    of the element's rectangle and offsets in logical pixels, ("icon", 0, 0,
+    1, 1), a glyph whose ground lies round its box, or ("corner", fx, fy),
+    fx 0 for the left and 1 for the right side, fy 0 for the top and 1 for the
+    bottom."""
     if spec == "glyph":
         return ("glyph", 0.0, 0.0, 1.0, 1.0)
+    if spec == "icon":
+        return ("icon", 0.0, 0.0, 1.0, 1.0)
     if isinstance(spec, dict) and set(spec) == {"glyph"}:
         box = spec["glyph"]
         if (
@@ -414,6 +442,11 @@ def parse_sample(where, name, spec):
         ):
             return ("glyph", *(float(v) for v in box))
         raise Failure(f"{where}: sample `{name}`: glyph box must be [x0, y0, x1, y1] fractions, x0 < x1, y0 < y1")
+    if isinstance(spec, dict) and set(spec) == {"corner"}:
+        at = spec["corner"]
+        if isinstance(at, list) and len(at) == 2 and all(v in (0, 1) and not isinstance(v, bool) for v in at):
+            return ("corner", int(at[0]), int(at[1]))
+        raise Failure(f"{where}: sample `{name}`: a corner is [0 or 1, 0 or 1], left or right and top or bottom")
     if (
         isinstance(spec, list)
         and len(spec) in (2, 4)
@@ -425,7 +458,8 @@ def parse_sample(where, name, spec):
             raise Failure(f"{where}: sample `{name}`: fx and fy are fractions of the rectangle, 0 to 1")
         return ("point", fx, fy, dx, dy)
     raise Failure(
-        f"{where}: sample `{name}` must be [fx, fy], [fx, fy, dx, dy], \"glyph\" or {{ glyph = [x0, y0, x1, y1] }}"
+        f"{where}: sample `{name}` must be [fx, fy], [fx, fy, dx, dy], \"glyph\", \"icon\", "
+        "{ glyph = [x0, y0, x1, y1] } or { corner = [fx, fy] }"
     )
 
 
@@ -752,6 +786,7 @@ def hex_colour(rgb):
 
 
 NOT_VISIBLE = "not visible"
+NO_EDGE = "no edge"
 
 
 def visible_area(ident, elements, rects, scale):
@@ -823,10 +858,75 @@ def off_text(px, py, row, avoid):
     return px
 
 
+def corner_radius(capture, scale, rect, spec, area):
+    """The radius, in logical pixels, of the corner a capture shows at a
+    corner of `rect`, or a note: `not visible` where the corner's quarter of
+    the element, the pixel outside it and the middles of its two sides are not
+    all inside `area` (device left, top, right, bottom), `no edge` where one
+    of the two sides does not stand out from the ground.
+
+    A corner of radius r leaves (1 - pi/4) r^2 of its square uncovered, which
+    is summed here: along each row from the outside to the element's side, the
+    share of every pixel the ground still shows through. The ground is the
+    pixel diagonally outside the corner, the side's colour that of the middle
+    of each of the two sides; the side is reached at the first pixel whose
+    coverage is no less than the next one's. A row uncovers no more than the
+    one before it, a corner being convex, which ends a row whose side is too
+    faint to be seen."""
+    pixels, (ox, oy) = capture["pixels"], capture["offset"]
+    _, at_right, at_bottom = spec
+    left, top, right, bottom = (round(v * scale) for v in snapped_edges(rect, scale))
+    w, h = right - left, bottom - top
+    size = min(w, h) // 2
+    if size < 1:
+        return NO_EDGE
+
+    def place(i, j):
+        """The pixel `i` in from the corner's side and `j` from its top or
+        bottom."""
+        return (right - 1 - i if at_right else left + i, bottom - 1 - j if at_bottom else top + j)
+
+    for x, y in (place(-1, -1), place(size, size), place(w // 2, 0), place(0, h // 2)):
+        if not (area[0] <= x < area[2] and area[1] <= y < area[3]):
+            return NOT_VISIBLE
+
+    def pixel(i, j):
+        x, y = place(i, j)
+        return pixels[ox + x, oy + y]
+
+    ground = pixel(-1, -1)
+    sides = []
+    for side in (pixel(w // 2, 0), pixel(0, h // 2)):
+        away = [a - b for a, b in zip(side, ground)]
+        length = sum(v * v for v in away)
+        if length < EDGE_DISTANCE**2:
+            return NO_EDGE
+        sides.append((away, length))
+
+    def coverage(i, j):
+        off = [a - b for a, b in zip(pixel(i, j), ground)]
+        best = max(sum(a * b for a, b in zip(off, away)) / length for away, length in sides)
+        return min(max(best, 0.0), 1.0)
+
+    uncovered, longest = 0.0, float(size)
+    for j in range(size):
+        row, here = 0.0, coverage(0, j)
+        for i in range(size):
+            after = coverage(i + 1, j)
+            if here >= EDGE_COVERAGE and after <= here:
+                break
+            row += 1.0 - here
+            here = after
+        longest = min(row, longest)
+        uncovered += longest
+    return math.sqrt(uncovered / (1 - math.pi / 4)) / scale
+
+
 def sample_colour(capture, scale, rect, spec, area=None, avoid=(), moved=None):
-    """The colour a sample point shows, or a note saying why there is none:
-    `not visible` where the point, or a glyph box, is not all inside `area`
-    (logical left, top, right, bottom; `visible_area`). Fractions are taken
+    """The colour a sample point shows (a corner sample's radius,
+    `corner_radius`), or a note saying why there is none: `not visible` where
+    the point, or a glyph box, is not all inside `area` (logical left, top,
+    right, bottom; `visible_area`). Fractions are taken
     of the rectangle's R-snap edges, where it is painted, not of the dump's
     fractional ones. A point that lies on one of the `avoid` rectangles (the
     element's text parts, `text_parts`, from the same dump) is taken at the
@@ -842,6 +942,8 @@ def sample_colour(capture, scale, rect, spec, area=None, avoid=(), moved=None):
     if area is None:
         area = (0.0, 0.0, float(WINDOW_SIZE[0]), float(WINDOW_SIZE[1]))
     a_left, a_top, a_right, a_bottom = (round(v * scale) for v in area)
+    if spec[0] == "corner":
+        return corner_radius(capture, scale, rect, spec, (a_left, a_top, a_right, a_bottom))
     if spec[0] == "point":
         _, fx, fy, dx, dy = spec
         px = math.floor((left + fx * w + dx) * scale)
@@ -863,8 +965,9 @@ def sample_colour(capture, scale, rect, spec, area=None, avoid=(), moved=None):
     # line box or icon box shows what lies behind its glyph: in a tight box a
     # filled glyph (an expander's 12x12 triangle) can cover as many pixels as
     # its ground, so the whole box's most frequent colour could be the glyph.
-    # Where the ring ties, the whole box's count decides.
-    _, x0, y0, x1, y1 = spec
+    # Where the ring ties, the whole box's count decides. An icon fills its box
+    # to the edge, so its ground is the ring of pixels round the box.
+    kind, x0, y0, x1, y1 = spec
     box = (
         math.floor((left + x0 * w) * scale),
         math.floor((top + y0 * h) * scale),
@@ -888,10 +991,17 @@ def sample_colour(capture, scale, rect, spec, area=None, avoid=(), moved=None):
     data = box.load()
     bw, bh = box.size
     ring = {}
-    for y in range(bh):
-        for x in range(bw):
-            if x in (0, bw - 1) or y in (0, bh - 1):
-                ring[data[x, y]] = ring.get(data[x, y], 0) + 1
+    if kind == "icon":
+        for y in range(max(0, top - 1), min(content_h, bottom + 1)):
+            for x in range(max(0, left - 1), min(content_w, right + 1)):
+                if not (left <= x < right and top <= y < bottom):
+                    p = pixels[ox + x, oy + y]
+                    ring[p] = ring.get(p, 0) + 1
+    else:
+        for y in range(bh):
+            for x in range(bw):
+                if x in (0, bw - 1) or y in (0, bh - 1):
+                    ring[data[x, y]] = ring.get(data[x, y], 0) + 1
     whole = {colour: count for count, colour in counts}
     ground = max(ring, key=lambda c: (ring[c], whole.get(c, 0), c))
     best, best_distance = None, 0
@@ -979,9 +1089,14 @@ def covered(element, prop, raw, ruled, samples, rules):
             if widest - min(values.values()) <= max(SHAPE_PX, SHAPE_SHARE * widest):
                 return "R-shape"
         return None
+    if samples[prop][0] == "corner":
+        values = raw.values()
+        if "corner" in rules and all(is_number(v) for v in values) and max(values) - min(values) <= CORNER_PX:
+            return "R-corner"
+        return None
     if "glyph" not in rules:
         return None
-    if samples[prop][0] == "glyph":
+    if samples[prop][0] in ("glyph", "icon"):
         return "R-glyph (glyph)" if within_channels(raw.values(), GLYPH_CHANNEL) else None
     return "R-glyph (point)" if within_channels(raw.values(), POINT_CHANNEL) else None
 
@@ -1287,7 +1402,7 @@ name = "Panel"
 parent = "window"
 homes = ["card.container(NONE).fill", "card.container(NONE).stroke.color"]
 states = ["Normal"]
-sample = { fill = [0.5, 0.5], border = [0.0, 0.5, 0.5, 0.0] }
+sample = { fill = [0.5, 0.5], border = [0.0, 0.5, 0.5, 0.0], corner = { corner = [0, 0] } }
 clip = true
 
 [[element]]
@@ -1305,6 +1420,23 @@ parent = "t.panel"
 homes = ["tooltip.panel.fill"]
 states = ["Normal"]
 when = "the panel is hovered"
+
+[[element]]
+id = "t.panel.icon"
+name = "Icon"
+parent = "t.panel"
+homes = ["toolbar.icon(NONE).color"]
+states = ["Normal"]
+sample = { color = "icon" }
+when = "the panel has an icon"
+
+[[element]]
+id = "t.panel.title"
+name = "Table header title"
+parent = "t.panel"
+homes = ["list.header_label(NONE)"]
+states = ["Normal"]
+when = "the panel holds a table"
 """
 
 BACKGROUND = (239, 240, 241)
@@ -1313,10 +1445,28 @@ LINE = (188, 190, 191)
 INK = (35, 38, 39)
 
 
-def self_test_capture(path, scale, panel, label, fill=FILL, frame=None, ink=INK):
-    """A capture of `panel` (framed in LINE, filled with `fill`) holding
-    `label` (a glyph-like stroke in `ink`); `frame` = (dx, dy) draws a window
-    frame round the content."""
+def rounded_box(content, box, radius, fill, line):
+    """Paints `box` (left, top, right, bottom, right and bottom excluded) on
+    `content`, `fill` inside a line 1 px wide, its corners round by `radius`,
+    each pixel's coverage the share of it inside the shape, counted on 8 x 8
+    points."""
+    left, top, right, bottom = box
+    w, h = right - left, bottom - top
+    for inset, colour in ((0, line), (1, fill)):
+        mask = Image.new("L", (w * 8, h * 8), 0)
+        ImageDraw.Draw(mask).rounded_rectangle(
+            (inset * 8, inset * 8, (w - inset) * 8 - 1, (h - inset) * 8 - 1),
+            radius=max(radius - inset, 0) * 8,
+            fill=255,
+        )
+        content.paste(colour, (left, top), mask.resize((w, h), Image.Resampling.BOX))
+
+
+def self_test_capture(path, scale, panel, label, fill=FILL, frame=None, ink=INK, radius=0, icon=None):
+    """A capture of `panel` (framed in LINE, filled with `fill`, its corners
+    round by `radius`) holding `label` (a glyph-like stroke in `ink`) and,
+    where given, an `icon` = (rectangle, colour) that fills its box;
+    `frame` = (dx, dy) draws a window frame round the content."""
     w, h = round(WINDOW_SIZE[0] * scale), round(WINDOW_SIZE[1] * scale)
     content = Image.new("RGB", (w, h), BACKGROUND)
     draw = ImageDraw.Draw(content)
@@ -1328,7 +1478,13 @@ def self_test_capture(path, scale, panel, label, fill=FILL, frame=None, ink=INK)
         return tuple(math.floor(v * scale + 0.5) for v in edges)
 
     x, y, right, bottom = painted(panel)
-    draw.rectangle((x, y, right - 1, bottom - 1), fill=fill, outline=LINE, width=max(1, round(scale)))
+    if radius:
+        rounded_box(content, (x, y, right, bottom), radius, fill, LINE)
+    else:
+        draw.rectangle((x, y, right - 1, bottom - 1), fill=fill, outline=LINE, width=max(1, round(scale)))
+    if icon is not None:
+        left, top, icon_right, icon_bottom = painted(icon[0])
+        draw.rectangle((left, top, icon_right - 1, icon_bottom - 1), fill=icon[1])
     lx, ly, _, lbottom = painted(label)
     # An anti-aliased edge, then the solid stem.
     draw.line((lx + 1, ly + 1, lx + 1, lbottom - 2), fill=(120, 122, 123))
@@ -1381,6 +1537,8 @@ def self_test():
                     paint.get("fill", FILL),
                     frame,
                     paint.get("ink", INK),
+                    paint.get("radius", 0),
+                    paint.get("icon"),
                 )
                 if frame is not None:
                     write_file(stem + ".offset", f"+{frame[0]}+{frame[1]}\n")
@@ -1620,6 +1778,37 @@ def self_test():
     def tip_in_all(kind, rects, *_):
         rects["t.panel.tip"] = {"x": 40.0, "y": 95.0, "w": 80.0, "h": 24.0}
 
+    def rounded_by(**radii):
+        """The panel's corners round by 8, in the kinds of `radii` by theirs."""
+
+        def change(kind, rects, *_):
+            return {"radius": radii.get(kind, 8)}
+
+        return change
+
+    def icon_tint(by):
+        def change(kind, rects, *_):
+            rects["t.panel.icon"] = {"x": 120.0, "y": 40.0, "w": 16.0, "h": 16.0}
+            return {"icon": (rects["t.panel.icon"], tuple(c + (by if kind == "iced" else 0) for c in INK))}
+
+        return change
+
+    def title(**off):
+        """A table header's title in each kind, iced's changed by `off`."""
+
+        def change(kind, rects, *_):
+            rects["t.panel.title"] = {"x": 32.0, "y": 62.0, "w": 100.0, "h": 18.0}
+            if kind == "iced":
+                for prop, by in off.items():
+                    rects["t.panel.title"][prop] += by
+
+        return change
+
+    def title_missing(kind, rects, *_):
+        title()(kind, rects)
+        if kind == "gpui":
+            del rects["t.panel.title"]
+
     def wider_in(*where):
         """egui's panel 1 px wider where (run, preset, variant) matches one of
         `where`, None matching any."""
@@ -1671,6 +1860,18 @@ def self_test():
     scenario("R-glyph: a glyph sample 9 per channel off fails", True, ("t.panel.label.text",), ink_off(9))
     scenario("R-glyph: a fill 1 per channel off passes", False, change=fill_off(1))
     scenario("R-glyph: a fill 2 per channel off fails", True, ("t.panel.fill",), fill_off(2))
+    scenario("R-corner: corners of one radius pass", False, change=rounded_by())
+    scenario("R-corner: a corner 0.7 px rounder in one showcase passes", False, change=rounded_by(egui=8.7))
+    scenario("R-corner: a corner 2 px rounder in one showcase fails", True, ("t.panel.corner",), rounded_by(iced=10))
+    scenario("R-corner: a corner left square in one showcase fails", True, ("t.panel.corner",), rounded_by(gpui=0))
+    scenario("an icon 7 per channel off passes", False, change=icon_tint(7))
+    scenario("an icon 9 per channel off fails", True, ("t.panel.icon.color",), icon_tint(9))
+    scenario("a table header's title alike in the three passes", False, change=title())
+    scenario("a table header's title 1.5 % wider passes", False, change=title(w=1.5))
+    scenario("a table header's title 1 px lower in its cell fails", True, ("t.panel.title.y",), title(y=1.0))
+    scenario("a table header's title 1 px further in fails", True, ("t.panel.title.x",), title(x=1.0))
+    scenario("a table header's title 1 px taller fails", True, ("t.panel.title.h",), title(h=1.0))
+    scenario("a table header's title one showcase does not record fails", True, ("t.panel.title.present",), title_missing)
     scenario(
         "a sample outside a `clip` ancestor is not visible, and not a difference",
         False,
@@ -1746,6 +1947,44 @@ def self_test():
         BACKGROUND,
         ((101, 101, 110, 110, FILL),),
         hex_colour(FILL),
+    )
+    # A 12x12 icon whose picture fills its box to the edge: read inside the
+    # box alone, its ring would be the picture, and the one pixel that is not,
+    # the ground's, would be taken for the glyph.
+    sampled(
+        "an icon that fills its box is read against the pixels round the box",
+        {"x": 100.0, "y": 100.0, "w": 12.0, "h": 12.0},
+        "icon",
+        BACKGROUND,
+        ((100, 100, 111, 111, INK), (105, 105, 105, 105, BACKGROUND)),
+        hex_colour(INK),
+    )
+    for name, at in (("top left", [0, 0]), ("top right", [1, 0]), ("bottom left", [0, 1]), ("bottom right", [1, 1])):
+        for radius in (4, 9, 20):
+            image = Image.new("RGB", WINDOW_SIZE, BACKGROUND)
+            rounded_box(image, (20, 30, 220, 90), radius, FILL, LINE)
+            capture = {"image": image, "pixels": image.load(), "offset": (0, 0)}
+            spec = parse_sample(name, "sample", {"corner": at})
+            got = sample_colour(capture, 1.0, panel, spec)
+            report(
+                f"the {name} corner of a box round by {radius} measures that within 0.3 px",
+                is_number(got) and abs(got - radius) <= 0.3,
+            )
+    sampled(
+        "a corner whose sides do not stand out from the ground has no edge",
+        panel,
+        {"corner": [0, 0]},
+        BACKGROUND,
+        ((20, 30, 219, 89, tuple(c + 5 for c in BACKGROUND)),),
+        NO_EDGE,
+    )
+    sampled(
+        "a corner at the window's edge, with no pixel outside it, is not visible",
+        {"x": 0.0, "y": 0.0, "w": 200.0, "h": 60.0},
+        {"corner": [0, 0]},
+        BACKGROUND,
+        ((0, 0, 199, 59, LINE),),
+        NOT_VISIBLE,
     )
     # A framed panel painted from (20, 30) to (219, 89), its edges 19.6,
     # 29.6, 220 and 89.6 rounded: a floor would sample the ground outside.
@@ -1845,6 +2084,10 @@ def self_test():
         tip_homes,
         'homes = ["tooltip.panel.fill", "tooltip.panel.fill"]\n',
     )
+    corner = "corner = { corner = [0, 0] }"
+    refused_list("--check-list refuses a corner that is none of the four", corner, "corner = { corner = [0.5, 0] }")
+    refused_list("--check-list refuses a corner with one number", corner, "corner = { corner = [0] }")
+    refused_list("--check-list refuses a sample of an unknown word", '"icon"', '"picture"')
     rejected("--check-list refuses an unknown preset", (("r", ["no-such-preset:t.panel.w"]),))
     rejected("--check-list refuses an unknown variant", (("r", ["test-preset/dim:t.panel.w"]),))
     rejected("--check-list refuses an unknown run", (("r", ["drag@t.panel.w"]),))

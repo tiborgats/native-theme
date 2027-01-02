@@ -78,11 +78,11 @@ fn length(v: f32) -> bool {
 /// The SVG of `shape` `size` logical pixels square, its lines `stroke`
 /// wide, turned by `turn`: `viewBox` the size, its `width` and `height` the
 /// size rounded to a whole number of at least 1 (the renderers scale the
-/// tree from a whole size); a line a `polyline` with no fill, its ends
-/// round where `round_ends` and else square, its corners mitred; a box a
-/// filled `rect` with the shape's corner radius. A line of fewer than two
-/// finite points and a box not finite, of no area or with a corner radius
-/// not finite are left out.
+/// tree from a whole size); a line a `polyline` with no fill, its ends and
+/// its corners round where `round`, else its ends square and its corners
+/// mitred; a box a filled `rect` with the shape's corner radius. A line of
+/// fewer than two finite points and a box not finite, of no area or with a
+/// corner radius not finite are left out.
 pub(crate) fn svg_of(
     shape: &MarkShape,
     size: f32,
@@ -111,11 +111,15 @@ fn svg_along(
          viewBox=\"0 0 {size} {size}\">"
     );
     match shape {
-        MarkShape::Lines { lines, round_ends } => {
+        MarkShape::Lines { lines, round } => {
             let Some(width) = stroke.filter(|w| length(*w)) else {
                 return Err(Unwritten::Values);
             };
-            let cap = if *round_ends { "round" } else { "square" };
+            let (cap, join) = if *round {
+                ("round", "round")
+            } else {
+                ("square", "miter")
+            };
             for line in lines.iter() {
                 let points: Vec<[f32; 2]> = line
                     .iter()
@@ -142,7 +146,7 @@ fn svg_along(
                 let _ = write!(
                     out,
                     "<polyline fill=\"none\" stroke=\"#000\" stroke-width=\"{width}\" \
-                     stroke-linecap=\"{cap}\" stroke-linejoin=\"miter\"{dash} points=\"{}\"/>",
+                     stroke-linecap=\"{cap}\" stroke-linejoin=\"{join}\"{dash} points=\"{}\"/>",
                     list.trim_end()
                 );
             }
@@ -187,6 +191,21 @@ pub(crate) struct Written {
     whole: bool,
 }
 
+/// The style a check mark outside a check box is written in: `own`'s size
+/// and stroke width, each it leaves unstated `checkbox.checkmark(CHECKED)`'s.
+pub(crate) fn as_check_box(r: &ResolvedTheme, own: &IconStyle) -> IconStyle {
+    let mut style = r.checkbox.checkmark(WidgetState::CHECKED);
+    if own.stated.contains(IconStated::SIZE) {
+        style.size = own.size;
+        style.stated |= IconStated::SIZE;
+    }
+    if own.stated.contains(IconStated::STROKE_WIDTH) {
+        style.stroke_width = own.stroke_width;
+        style.stated |= IconStated::STROKE_WIDTH;
+    }
+    style
+}
+
 impl Written {
     /// `shape` at `style`'s size and stroke width, turned by `turn`;
     /// [`Unwritten`] where the style states no size, a line no stroke
@@ -227,11 +246,17 @@ impl Written {
     /// pixels, as a dash pattern counts in widths of the pen (K178);
     /// boxes whole.
     pub(crate) fn drawn_along(&self, progress: f32) -> Self {
+        match self.stroke {
+            Some(width) => self.drawn_to(progress * width),
+            None => self.clone(),
+        }
+    }
+
+    /// The mark with `share` of its lines' length drawn from their start;
+    /// boxes whole.
+    pub(crate) fn drawn_to(&self, share: f32) -> Self {
         let whole = self.clone();
-        let Some(share) = self.stroke.map(|width| progress * width) else {
-            return whole;
-        };
-        if share >= 1.0 {
+        if share >= 1.0 || self.stroke.is_none() {
             return whole;
         }
         match svg_along(&self.shape, self.size, self.stroke, self.turn, share) {
@@ -275,7 +300,7 @@ impl Written {
             && crate::scale::qt_raster()
             && let MarkShape::Lines {
                 lines,
-                round_ends: false,
+                round: false,
             } = &self.shape
             && let Some(width) = self.stroke.filter(|width| length(*width))
         {
@@ -493,6 +518,19 @@ impl MarkPaint {
                 return;
             }
         }
+        self.draw_svg_icon(renderer, icon, text, bounds, clip);
+    }
+
+    /// [`Self::draw_icon`] as an SVG at any scale, for a widget whose
+    /// renderer need not draw images.
+    pub(super) fn draw_svg_icon<Renderer: svg::Renderer>(
+        self,
+        renderer: &mut Renderer,
+        icon: &svg::Handle,
+        text: Option<Color>,
+        bounds: Rectangle,
+        clip: Rectangle,
+    ) {
         let Some(clip) = clip.intersection(&bounds) else {
             return;
         };
@@ -563,14 +601,16 @@ pub(crate) fn faded_paint(
 }
 
 thread_local! {
-    /// The paint of the arrow in the disabled expander's header being drawn
+    /// The paint of the arrow in the disabled or pressed expander's header
+    /// being drawn
     /// ([`with_expander_arrow`]).
     static EXPANDER_ARROW: Cell<Option<MarkPaint>> = const { Cell::new(None) };
 }
 
 /// `draw` with `paint` stated for each [`expander_arrow`] it draws in place
 /// of the arrow's own: the arrow is made by the application, which is not
-/// asked whether the header is disabled. The arrow's own where `None`.
+/// asked whether the header is disabled or pressed. The arrow's own where
+/// `None`.
 pub(super) fn with_expander_arrow<R>(paint: Option<MarkPaint>, draw: impl FnOnce() -> R) -> R {
     let before = EXPANDER_ARROW.with(|cell| cell.replace(paint));
     let drawn = draw();
@@ -631,11 +671,12 @@ where
 /// colour where the style states one, else in the text colour its
 /// surroundings hand down (`renderer::Style::text_color`), at its opacity
 /// where stated. It is an SVG written once, here, from the shape's points
-/// (`round_ends` the line cap `round`, else `square`, which reaches half
-/// the stroke beyond the last point; corners mitred; `Boxes` filled
-/// rectangles), placed on whole physical pixels of the scale the part
-/// painter draws at ([`crate::window_scale`]). A line of fewer than two
-/// points, and a point or a box that is not finite, is left out.
+/// (`round` the line cap and the line join `round`, else the cap `square`,
+/// which reaches half the stroke beyond the last point, and the corners
+/// mitred; `Boxes` filled rectangles), placed on whole physical pixels of
+/// the scale the part painter draws at ([`crate::window_scale`]). A line of
+/// fewer than two points, and a point or a box that is not finite, is left
+/// out.
 ///
 /// `home` names the style's part, as [`crate::widgets::part_box`]'s does
 /// (`"expander.arrow(NONE)"`).
@@ -777,18 +818,21 @@ pub(crate) fn expander_turn(r: &ResolvedTheme, expanded: bool) -> Turn {
 }
 
 /// An expander's disclosure arrow, for the header a consumer draws in
-/// [`crate::styles::expander`]: `marks.arrow` in `expander.arrow`'s size,
-/// stroke and colour ([`mark`]), `expander.arrow(HOVER)` where `hovered`,
+/// [`crate::styles::expander`]: `expander.arrow_shape`, `marks.arrow` where
+/// the theme states none, in `expander.arrow`'s size, stroke and colour
+/// ([`mark`]), asked with `OPEN` where `expanded` and with `HOVER` where
+/// `hovered`,
 /// turned by `expander.arrow_side` ([`Turn`]: leading, right collapsed and
 /// down expanded; trailing, down collapsed and up expanded). Its colour,
 /// where the arrow states none, is the text colour handed down, inside the
 /// header the title's. In a disabled [`super::Button::expander_header`] it is
 /// `expander.arrow(DISABLED)`'s; where that is the one at rest it is dimmed
 /// as the title is, by `colors.disabled_opacity` or, where the theme dims by
-/// no opacity, in `colors.disabled_text`. In iced's own button, which tells
-/// it no status, a stated colour stays the one at rest.
+/// no opacity, in `colors.disabled_text`; while that header is pressed it is
+/// in `expander.arrow(PRESSED)`'s, where a rule states one. In iced's own
+/// button, which tells it no status, a stated colour stays the one at rest.
 ///
-/// Where `marks.arrow` is unstated, or [`mark`] cannot draw it, the arrow
+/// Where both are unstated, or [`mark`] cannot draw the shape, the arrow
 /// is the renderer's own chevron for the turn (the icon font's
 /// `SCROLL_RIGHT_ICON`, `SCROLL_LEFT_ICON`, `SCROLL_DOWN_ICON`,
 /// `SCROLL_UP_ICON`), at the
@@ -819,14 +863,12 @@ pub fn expander_arrow<'a, Message, Renderer>(
 where
     Renderer: text::Renderer + svg::Renderer + 'a,
 {
-    let state = if hovered {
-        WidgetState::HOVER
-    } else {
-        WidgetState::NONE
-    };
+    let in_state = |is: bool, state| if is { state } else { WidgetState::NONE };
+    let state = in_state(expanded, WidgetState::OPEN) | in_state(hovered, WidgetState::HOVER);
     let style = r.expander.arrow(state);
     let turn = expander_turn(r, expanded);
-    if let Some(shape) = &r.marks.arrow
+    let shape = r.expander.arrow_shape.as_ref().or(r.marks.arrow.as_ref());
+    if let Some(shape) = shape
         && let Ok(mark) = Written::of(shape, &style, turn)
     {
         return Ok(Element::new(MarkLeaf {

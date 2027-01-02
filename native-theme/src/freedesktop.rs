@@ -497,7 +497,7 @@ pub(crate) fn load_freedesktop_icon_by_names(
     names: &[&str],
     theme: &str,
     size: u32,
-    fg_color: Option<[u8; 3]>,
+    fg_color: Option<[u8; 4]>,
 ) -> Option<IconData> {
     let (path, is_symbolic) = find_any_icon(names, theme, lookup_size(size))?;
     load_icon_file(&path, is_symbolic, fg_color)
@@ -530,7 +530,7 @@ pub(crate) fn load_freedesktop_icon_by_name(
     name: &str,
     theme: &str,
     size: u32,
-    fg_color: Option<[u8; 3]>,
+    fg_color: Option<[u8; 4]>,
 ) -> Option<IconData> {
     let (path, is_symbolic) = find_icon(name, theme, lookup_size(size))?;
     load_icon_file(&path, is_symbolic, fg_color)
@@ -543,7 +543,7 @@ pub(crate) fn load_freedesktop_icon_by_name_where(
     name: &str,
     theme: &str,
     size: u32,
-    fg_color: Option<[u8; 3]>,
+    fg_color: Option<[u8; 4]>,
     accept: &mut dyn FnMut(&IconData) -> bool,
 ) -> Option<IconData> {
     let chain = cached_theme_chain(theme)?;
@@ -564,7 +564,7 @@ pub(crate) fn load_freedesktop_icon_by_names_where(
     names: &[&str],
     theme: &str,
     size: u32,
-    fg_color: Option<[u8; 3]>,
+    fg_color: Option<[u8; 4]>,
     accept: &mut dyn FnMut(&IconData) -> bool,
 ) -> Option<IconData> {
     let chain = cached_theme_chain(theme)?;
@@ -594,7 +594,7 @@ fn lookup_size(size: u32) -> u16 {
 /// Split out from [`load_freedesktop_icon_by_name`] so format handling
 /// is testable without the freedesktop-icons lookup and is easy to
 /// extend (e.g. future XPM support).
-fn load_icon_file(path: &Path, is_symbolic: bool, fg_color: Option<[u8; 3]>) -> Option<IconData> {
+fn load_icon_file(path: &Path, is_symbolic: bool, fg_color: Option<[u8; 4]>) -> Option<IconData> {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
@@ -698,11 +698,11 @@ where
     Some(out)
 }
 
-/// Convert an optional RGB foreground color to a replacement string
-/// for GTK symbolic icon normalization.
-fn fg_to_replacement(fg_color: Option<[u8; 3]>) -> String {
+/// Convert an optional foreground color to a replacement string for GTK
+/// symbolic icon normalization ([`svg_hex`](crate::icons::svg_hex)).
+fn fg_to_replacement(fg_color: Option<[u8; 4]>) -> String {
     match fg_color {
-        Some([r, g, b]) => format!("#{r:02x}{g:02x}{b:02x}"),
+        Some(color) => crate::icons::svg_hex(color),
         None => "currentColor".to_string(),
     }
 }
@@ -890,7 +890,10 @@ fn spun_symbolic(path: &Path, duration_ms: u32) -> Option<AnimatedIcon> {
 /// - `#2e3434`: 118 files (68 primary, 50 with fill-opacity)
 /// - `#222222`: 27 occurrences (primary + dimmed)
 /// - `#474747`: 50 emote/legacy icons (monochrome, never mixed with above)
-const GTK_FG_COLORS: &[&str] = &["#2e3436", "#2e3434", "#222222", "#474747"];
+///
+/// Measured from Breeze's own `pan-start-symbolic` and `pan-end-symbolic`, as
+/// drawn under a light and a dark theme: `#bebebe` in both.
+const GTK_FG_COLORS: &[&str] = &["#2e3436", "#2e3434", "#222222", "#474747", "#bebebe"];
 
 /// Recolor a GTK-convention symbolic SVG by replacing foreground placeholders.
 ///
@@ -2127,6 +2130,36 @@ mod tests {
         let s = std::str::from_utf8(&result).unwrap();
         assert!(s.contains(r##"fill="#ffffff""##));
         assert!(!s.contains("#474747"));
+    }
+
+    #[test]
+    fn normalize_gtk_symbolic_replaces_bebebe() {
+        let svg = br##"<svg><path fill="#bebebe" d="M0 0"/></svg>"##.to_vec();
+        let result = normalize_gtk_symbolic(svg, "#ffffff");
+        let s = std::str::from_utf8(&result).unwrap();
+        assert!(s.contains(r##"fill="#ffffff""##));
+        assert!(!s.contains("#bebebe"));
+    }
+
+    /// Breeze's chevrons are drawn in the colour asked for, not in the grey
+    /// their files hold.
+    #[test]
+    fn breezes_chevrons_take_the_foreground() {
+        if !has_theme_index("breeze", icon_base_dirs()) {
+            eprintln!("skipped: the breeze theme is not installed");
+            return;
+        }
+        for name in ["pan-start-symbolic", "pan-end-symbolic"] {
+            let color = Some([0x12, 0x34, 0x56, 0xff]);
+            let icon = load_freedesktop_icon_by_name(name, "breeze", 16, color);
+            let Some(IconData::Svg(svg)) = icon else {
+                eprintln!("skipped: this breeze has no {name}");
+                continue;
+            };
+            let svg = std::str::from_utf8(&svg).unwrap().to_ascii_lowercase();
+            assert!(!svg.contains("bebebe"), "{name} keeps its grey");
+            assert!(svg.contains("#123456"), "{name} takes no colour");
+        }
     }
 
     #[test]

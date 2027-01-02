@@ -14,11 +14,15 @@ use gpui_base::LogicalStyledExt as _;
 use gpui_component::StyledExt as _;
 use gpui_component::alert::Alert;
 use native_theme::icons::IconRole;
-use native_theme::{ButtonVariant, Corners, IconStated, PartStyle, ResolvedTheme, StatusKind};
+use native_theme::{
+    ButtonVariant, Color, Corners, IconStated, PartStyle, ResolvedTheme, StatusKind, TitleAlign,
+};
 
 use super::button::{KIT_XSMALL, roomless};
 use super::frame::padding_inside;
-use super::named_icon::{ByName, Named, icon_size, named_icon, on_a_button};
+use super::named_icon::{
+    ByName, Named, SymbolOf, icon_size, named_icon, named_icon_in, on_a_button, one_colour,
+};
 use super::{Button, ButtonIcon, LabelFont, PartFrame, ThemeSource};
 use crate::icons::OwnColours;
 use crate::{Mapped, Unmapped};
@@ -53,9 +57,16 @@ struct Look {
     icon: Pixels,
     /// How the icon, in its own colours, is drawn.
     own: OwnColours,
+    /// The one colour it is drawn in, where the theme states that.
+    icon_colour: Option<Color>,
+    /// The size of `message.symbol`, the picture laid on the icon, how it is
+    /// drawn and its one colour; `None` where the theme states no size.
+    symbol: Option<(Pixels, OwnColours, Option<Color>)>,
     gap: Pixels,
     /// `message.icon_centred_up_to`.
     centred_up_to: Option<f32>,
+    /// `message.label_align`.
+    align: Option<TitleAlign>,
 }
 
 impl Look {
@@ -71,6 +82,13 @@ impl Look {
             .then(|| super::length(icon.size))
             .flatten()
             .ok_or(Unmapped("message.icon.size"))?;
+        let symbol = m.symbol(kind);
+        let symbol = symbol
+            .stated
+            .contains(IconStated::SIZE)
+            .then(|| super::length(symbol.size).ok_or(Unmapped("message.symbol.size")))
+            .transpose()?
+            .map(|size| (size, OwnColours::of(&symbol), one_colour(&symbol)));
         let gap = m
             .icon_text_gap
             .and_then(super::length)
@@ -83,8 +101,11 @@ impl Look {
             font: LabelFont::of(&label, r.typography.line_height_multiplier, "message.label")?,
             icon: size,
             own: OwnColours::of(&icon),
+            icon_colour: one_colour(&icon),
+            symbol,
             gap,
             centred_up_to: m.icon_centred_up_to,
+            align: m.label_align,
         })
     }
 }
@@ -101,7 +122,9 @@ fn frame(container: &PartStyle, fill_corners: Option<&Corners>) -> Mapped<PartFr
 /// colours, and the text in `message.label`. An optional title stands above
 /// the text in the label's font, semibold as `Alert`'s, and
 /// [`Message::on_close`] adds a flat tool button at the end, with the
-/// theme's `dialog-close`.
+/// theme's `dialog-close`. Title and text stand where `message.label_align`
+/// says between the icon and that button, at the start where the theme
+/// states none.
 ///
 /// It is as wide as its place. A text of several lines grows it; the icon
 /// is centred beside a text up to `message.icon_centred_up_to` high and
@@ -180,10 +203,19 @@ impl RenderOnce for Message {
             return self.fallback();
         };
         let role = IconRole::for_message(self.kind);
-        let icon = named_icon(Named::Role(role), look.icon, look.own, window, cx).or_else(|| {
-            crate::icons::icon_name(role)
-                .map(|name| ButtonIcon::from(name).drawn_as(look.icon, look.own, false))
-        });
+        let drawn = (look.own, look.icon_colour);
+        let icon = match named_icon_in(Named::Role(role), look.icon, drawn, window, cx) {
+            Some(icon) => {
+                let symbol = look.symbol.and_then(|(size, own, colour)| {
+                    let symbol = Named::Symbol(SymbolOf(self.kind));
+                    named_icon_in(symbol, size, (own, colour), window, cx)
+                });
+                Some(laid_on(icon, symbol))
+            }
+            None => crate::icons::icon_name(role)
+                .map(|name| ButtonIcon::from(name).drawn_as(look.icon, look.own, false)),
+        };
+        let icon_colour = look.icon_colour.map_or(look.colour, crate::hsla);
         let close = self
             .on_close
             .map(|f| close_button(self.id.clone(), f, window, cx));
@@ -209,7 +241,11 @@ impl RenderOnce for Message {
             .justify_center()
             .flex_1()
             .min_w_0()
-            .text_start(cx)
+            .map(|texts| match look.align {
+                Some(TitleAlign::Center) => texts.text_center(),
+                Some(TitleAlign::End) => texts.text_end(cx),
+                _ => texts.text_start(cx),
+            })
             .text_color(look.colour)
             .children(self.title.map(|title| line("title", title).font_semibold()))
             .child(line("text", self.text));
@@ -232,7 +268,7 @@ impl RenderOnce for Message {
                             icon: div()
                                 .flex_none()
                                 .debug_selector(|| "native-message-icon".into())
-                                .text_color(look.colour)
+                                .text_color(icon_colour)
                                 .child(icon)
                                 .into_any_element(),
                             centred_up_to: look.centred_up_to,
@@ -246,6 +282,28 @@ impl RenderOnce for Message {
             .refine_style(&self.style)
             .into_any_element()
     }
+}
+
+/// `icon` with `symbol` laid on it, its middle on the icon's.
+pub(super) fn laid_on(icon: AnyElement, symbol: Option<AnyElement>) -> AnyElement {
+    let Some(symbol) = symbol else {
+        return icon;
+    };
+    div()
+        .relative()
+        .child(icon)
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(symbol),
+        )
+        .into_any_element()
 }
 
 /// The message's icon in the content's row, as high as the row. Where the

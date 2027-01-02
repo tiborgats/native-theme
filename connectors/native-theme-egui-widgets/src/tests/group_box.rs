@@ -83,6 +83,50 @@ fn the_group_box_frame_and_title_for_three_alignments() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states `group_box.title_placement` `above`, the title's line stands on top of
+/// the frame, which begins the title padding's bottom under it, over it at a negative one; the
+/// title its padding from the frame's side, on the other side from right to left, drawn over the
+/// frame, and the contents the container's padding in. Without the code the title is inside.
+#[test]
+fn a_title_above_stands_on_its_frame() -> TestResult {
+    for below in [3.0_f32, -2.0] {
+        let patch = format!(
+            "[widgets.group_box]\ntitle_align = \"start\"\ntitle_placement = \"above\"\n\
+             title_padding = {{ top = 0.0, right = 11.0, bottom = {below:.1}, left = 13.0 }}\n\
+             [[widgets.group_box.rules]]\nstates = []\ncontainer.fill = \"#ff0000\"\n"
+        );
+        let theme = patched_theme(Preset::KdeBreeze, &patch);
+        for rtl in [false, true] {
+            let direction = if rtl { Direction::Rtl } else { Direction::Ltr };
+            let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+            let (out, whole, content) = network(&ctx);
+            let name = format!("{below} rtl={rtl}");
+            let text = text_box(&out, "Network")?;
+            let red = |shape: &egui::epaint::RectShape| shape.fill == egui::Color32::RED;
+            let frame = (rects(&out).into_iter().find(red)).ok_or("no frame")?.rect;
+            assert!(close(text.top(), whole.top()), "{name}: {text:?}");
+            assert!(close(text.height(), 18.0), "{name}: {text:?}");
+            assert!(close(frame.top(), text.bottom() + below), "{name}");
+            assert!(close(frame.bottom(), whole.bottom()), "{name}");
+            // the line of 1 and the container's 7, as a box without a title
+            assert!(close(content.top(), frame.top() + 8.0), "{name}");
+            assert!(close(content.left(), frame.left() + 8.0), "{name}");
+            if rtl {
+                assert!(close(text.right(), frame.right() - 11.0), "{name}");
+            } else {
+                assert!(close(text.left(), frame.left() + 13.0), "{name}");
+            }
+            let shapes = flat(&out.shapes);
+            let place = |is: &dyn Fn(&egui::Shape) -> bool| shapes.iter().position(is);
+            let ground = place(&|s| matches!(s, egui::Shape::Rect(shape) if red(shape)));
+            let title =
+                place(&|s| matches!(s, egui::Shape::Text(t) if t.galley.text() == "Network"));
+            assert!(ground.is_some() && ground < title, "{name}");
+        }
+    }
+    Ok(())
+}
+
 /// KDE's own group box, its title centred, in the stated frame and the title's colour, light and
 /// dark.
 #[test]
@@ -156,7 +200,7 @@ fn a_title_wider_than_its_contents_widens_the_box() -> TestResult {
 #[test]
 fn a_title_without_align_or_padding() -> TestResult {
     let theme = patched_theme(
-        Preset::Adwaita,
+        Preset::Ios13,
         "[[widgets.group_box.rules]]\nstates = []\n\
          container.padding = { top = 9.0, right = 12.0, bottom = 9.0, left = 12.0 }\n",
     );
@@ -284,7 +328,7 @@ fn a_disabled_box_takes_the_disabled_colours() -> TestResult {
 #[test]
 fn unstated_is_eguis_own_group() {
     for ctx in [bare as fn() -> egui::Context, || {
-        installed(&NtTheme::preset(Preset::Adwaita))
+        installed(&NtTheme::preset(Preset::Ios13))
     }] {
         let (ours, a) = response(&ctx(), at(1.0), |ui| {
             group_box(ui, Some("Network"), |ui| ui.label("Proxy")).response

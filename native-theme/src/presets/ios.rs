@@ -225,7 +225,7 @@ use crate::widgets::{
     InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
     ProgressBarWidget, RadioWidget, ResolvedTheme, ScrollbarWidget, SegmentedControlWidget,
     SeparatorWidget, SidebarWidget, SliderWidget, SpinnerWidget, SplitterWidget, StatusBarWidget,
-    SwitchWidget, TabWidget, ToolbarWidget, TooltipWidget, WidgetOrigin,
+    SwitchWidget, TabWidget, ToolbarWidget, TooltipWidget, TreeWidget, WidgetOrigin,
 };
 use crate::window::WindowChrome;
 
@@ -1046,10 +1046,13 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             tooltip_hide_ms: None,
             tooltip_hide_per_char: None,
             tooltip_reshow_ms: None,
+            tooltip_reshow_from: None,
             tooltip_reshow_delay_ms: None,
             tooltip_linger_ms: None,
+            menu_linger_ms: None,
             double_click_ms: None,
             drag_threshold_px: None,
+            drag_rule: None,
             double_click_distance_px: None,
             scrollbar_auto_hide_ms: None,
             menu_hover_open_ms: None,
@@ -1091,6 +1094,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             blink_on_ms: Some(CARET_BLINK_ON_MS),
             blink_off_ms: Some(CARET_BLINK_OFF_MS),
             blink_timeout_ms: None,
+            fade_ms: None,
             shape: None,
             shown_in_read_only: None,
             direction_mark: None,
@@ -1103,6 +1107,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         radio: radio(c, &colors, &typography),
         scrollbar: scrollbar(c, &colors),
         list: list(c, &colors, &typography, &layout),
+        tree: TreeWidget::unstated(WidgetOrigin::Native),
         tab: tab(c, &colors, &typography),
         menu: menu(c, &colors, &typography),
         menu_bar: menu_bar(&colors),
@@ -1169,9 +1174,10 @@ fn roles(c: &SchemeColors, palette: Option<&Palette>) -> ColorRoles {
     } else {
         RoleOrigin::SystemColor
     };
+    // On a palette's colour the crate chooses the text ([`Palette::text_on`]).
     let status = |fill, foreground| StatusColors {
         fill,
-        foreground,
+        foreground: palette.map_or(foreground, |p| p.text_on(fill, foreground)),
         standalone: None,
         origin,
     };
@@ -1460,6 +1466,7 @@ fn typography(colors: &ColorRoles, units: FontUnits) -> Typography {
         font_whole_pixels: None,
         text_metrics: None,
         mnemonic_line: None,
+        mnemonic_delay_ms: None,
     }
 }
 

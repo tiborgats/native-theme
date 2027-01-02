@@ -1,9 +1,11 @@
 use std::sync::Arc;
 
 use crate::atlas::carry_name_keys;
-use crate::plugin::{ScopeLook, capped, record_scope, window_active};
+use crate::caret_typing::TypedCaret;
+use crate::own_progress::OwnProgress;
+use crate::own_slider::{OwnSliders, number_on_pixels};
+use crate::plugin::{FieldKeys, ScopeLook, capped, record_scope, window_active};
 use crate::popups::{register_entrance, register_popup};
-use crate::scroll::ScrollBars;
 use crate::style::egui_preset;
 use crate::{Role, RoleVariant, Surface, ThemeAtlas};
 
@@ -45,11 +47,12 @@ pub trait NativeThemeUiExt: sealed::Sealed {
     /// inside it takes the role's corners: the plugin uses the innermost recorded `Ui` whose
     /// final rect contains the focused widget's `interact_rect` on its layer (spec §6.18).
     ///
-    /// Where the theme states `input.interaction` `QLineEdit` (else egui's own field lets the
+    /// Where the theme states `input.interaction` `QLineEdit`, `GtkEntry` (gnome-rows.md GN-23)
+    /// or `NsTextField` (macos-rows.md F2I-1.7; else egui's own field lets the
     /// focus go at Escape), in `Role::Input` a focused text field (a `TextEdit`) inside it
     /// keeps the focus at Escape, a text area (a field framed by
     /// [`text_area_frame`](crate::text_area_frame) in the pass) where the theme states
-    /// `text_area.interaction` `QLineEdit` instead,
+    /// `text_area.interaction` `QLineEdit` or `NsTextField` instead,
     /// with its text, cursor and selection, and the key passes on to what is around it, a
     /// dialog closing at it, as KDE's fields ignore Escape (kde-more.md K264); egui's own field
     /// lets the focus go. A field in a `ScrollArea` inside the scope counts too, scrolled out of
@@ -68,7 +71,19 @@ pub trait NativeThemeUiExt: sealed::Sealed {
     /// composition (on Android the soft keyboard hides and shows again). This needs the
     /// install plugin's `on_begin_pass`: an application that runs its passes with
     /// `Context::begin_pass` rather than `Context::run_ui` gets none, and there its field lets
-    /// the focus go at Escape as egui's does.
+    /// the focus go at Escape as egui's does. Under `NsTextField` Home and End without a modifier
+    /// do not reach the focused field, whose caret stays (F2I-1.1; a text area's F2I-2.1).
+    ///
+    /// Three roles' scopes change what egui painted in them where its style has no slot for it,
+    /// once the contents are added. In `Role::Input` the caret of the focused field answers the keys
+    /// as the theme states it, a field of one line `input.caret_typing`, a text area
+    /// `text_area.caret_typing`, where egui starts its blink again at a change alone. In
+    /// `Role::Slider` egui's `Slider` and `RangeSlider` have `slider.thumb`'s fill and outline,
+    /// which egui takes from the rail's and the text's, their rail in the middle of the number
+    /// beside it, and that number's box a push button's corners and size. In `Role::ProgressBar`
+    /// the arc egui's `ProgressBar::animate` turns in the end of the filled part, which no theme
+    /// states, is taken away. A scope's style set by [`NativeThemeUiExt::native_set_style`] alone
+    /// has none of it: it has no end to do it at.
     ///
     /// **Does not reach `Area`-based containers** (`Window`, `Popup`, `Tooltip`, `Modal`,
     /// menus, `ComboBox` popups) when wrapped around them: their content `Ui` is built from
@@ -145,13 +160,16 @@ pub trait NativeThemeUiExt: sealed::Sealed {
 
     /// Bring the `Window` this `Ui` is the body of in as the theme's dialogs enter
     /// (`dialog.entrance` over `dialog.entrance_transition`): it fades in, and from
-    /// `dialog.entrance_distance` below its place where the theme states a rise (`FadeRise`).
+    /// `dialog.entrance_distance` below its place where the theme states a rise (`FadeRise`), or
+    /// grows from `dialog.entrance_scale` of its size about its middle where it states that
+    /// (`ScaleFade`), past its size where the curve overshoots; its opacity goes by
+    /// `dialog.entrance_fade_transition` where the theme states that.
     /// Call it every pass, as the first statement in the window's closure; the install plugin
     /// moves and fades the window's shapes at the end of the pass, its input in place.
     ///
-    /// `ScaleFade` is drawn as `Fade`: the model states no scale to start from. egui's own fade
-    /// of the window stays where the theme states no entrance or no transition, or one whose
-    /// timing draws no curve, under less motion than full, and with no atlas installed. A
+    /// A `ScaleFade` with no such scale is drawn as `Fade`. egui's own fade
+    /// of the window stays where the theme states no entrance or no transition of the opacity, or
+    /// one whose timing draws no curve, under less motion than full, and with no atlas installed. A
     /// window leaves as egui closes it, at once or by its own fade; a dialog that also leaves by
     /// the theme is the widgets crate's `Dialog`.
     fn native_entrance(&mut self);
@@ -161,7 +179,13 @@ pub trait NativeThemeUiExt: sealed::Sealed {
     /// `scrollbar.thumb`'s fill and line at the state it is in, `focused` whether the view in
     /// `area` has the focus, whose handle is another on KDE (`UNFOCUSED_VIEW` in a view without
     /// it, and in a window that is not active). The handle's colours fade as the theme states.
-    /// Its place, its length and its input are egui's.
+    /// The groove ends `scrollbar.track`'s margin inside the view's ends, the handle runs its
+    /// padding inside the groove's and is drawn `scrollbar.thumb`'s margin shorter at each of its
+    /// own. Its input is egui's, which runs it in the same range from the second pass on, by
+    /// `ScrollArea::scroll_bar_rect`; an `area` that has a rectangle of its own there keeps that,
+    /// where it has had it since it was first shown. A bar laid over the content takes a press on
+    /// all of the width it is drawn in, and a handle with no way to go, in a very short view,
+    /// leaves the offset where it is.
     ///
     /// The contents keep this `Ui`'s own style, and the focus ring round a widget in them its
     /// corners; they fade out at an edge and move on after a drag as this `Ui`'s
@@ -191,31 +215,51 @@ impl NativeThemeUiExt for egui::Ui {
             return self.scope(add_contents);
         };
         let styles = atlas.styles(self.ctx());
-        let style = capped(
-            carry_name_keys(self.style(), styles.cell(role, variant)),
-            atlas.text_size_cap(),
-        );
+        let cell = styles.cell_for(self.ctx(), role, variant);
+        let style = capped(carry_name_keys(self.style(), &cell), atlas.text_size_cap());
         let rings = styles.part_rings(role, variant);
         let look = ScopeLook::of(role, &style, &styles.base, rings);
+        let style = match role {
+            Role::Slider => number_on_pixels(self.ctx(), style),
+            _ => style,
+        };
         self.scope_builder(egui::UiBuilder::new().style(style), |child| {
             // A child `Ui` of this pass: no earlier record holds its id.
             record_scope(child.ctx(), child.unique_id(), look, false);
             register_popup(child, role);
-            // Qt's rule for a field of one line and for a text area, each where the theme
-            // states it (K264)
-            let qt = Some(native_theme::InputInteraction::QLineEdit);
-            let keeps = atlas
-                .resolved(child.ctx())
-                .filter(|_| role == Role::Input)
-                .map_or([false; 2], |r| {
-                    [r.input.interaction == qt, r.text_area.interaction == qt]
-                });
-            let first = keeps
-                .contains(&true)
-                .then(|| crate::plugin::widgets_laid(child));
+            let r = atlas.resolved(child.ctx());
+            let field = r.filter(|_| role == Role::Input);
+            // a field of one line and a text area, each as the theme states it
+            let keys = field.map(|r| {
+                [
+                    FieldKeys::of_line(r.input.interaction),
+                    FieldKeys::of_area(r.text_area.interaction),
+                ]
+            });
+            let caret = field.and_then(|r| TypedCaret::begin(child, r));
+            let slider = r
+                .filter(|_| role == Role::Slider)
+                .map(|r| (r, OwnSliders::begin(child)));
+            let progress = (role == Role::ProgressBar).then(|| OwnProgress::begin(child));
+            let first = crate::plugin::widgets_laid(child);
             let inner = add_contents(child);
-            if let Some(first) = first {
-                crate::plugin::mark_focused_field(child, first, keeps);
+            if let Some(keys) = keys {
+                crate::plugin::mark_focused_field(child, first, keys);
+            }
+            if let Some(caret) = caret
+                && let Some((id, area)) = crate::plugin::focused_field(child, first)
+            {
+                caret.finish(child, id, area);
+            }
+            if let Some((r, sliders)) = slider {
+                let disabled = matches!(
+                    variant,
+                    RoleVariant::Disabled | RoleVariant::SelectedDisabled
+                );
+                sliders.finish(child, first, r, &styles.base, disabled);
+            }
+            if let Some(progress) = progress {
+                progress.finish(child, first);
             }
             inner
         })
@@ -226,15 +270,16 @@ impl NativeThemeUiExt for egui::Ui {
             return;
         };
         let styles = atlas.styles(self.ctx());
-        let style = capped(
-            carry_name_keys(self.style(), styles.cell(role, variant)),
-            atlas.text_size_cap(),
-        );
+        let cell = styles.cell_for(self.ctx(), role, variant);
+        let style = capped(carry_name_keys(self.style(), &cell), atlas.text_size_cap());
         let rings = styles.part_rings(role, variant);
         let look = ScopeLook::of(role, &style, &styles.base, rings);
         record_scope(self.ctx(), self.unique_id(), look, true);
         register_popup(self, role);
-        self.set_style(style);
+        self.set_style(match role {
+            Role::Slider => number_on_pixels(self.ctx(), style),
+            _ => style,
+        });
     }
 
     fn native_set_style_with_ring(&mut self, style: impl Into<std::sync::Arc<egui::Style>>) {
@@ -290,13 +335,10 @@ impl NativeThemeUiExt for egui::Ui {
         }
         // not `native_scope`: its record would give the contents' focus ring the bar's corners
         self.scope_builder(egui::UiBuilder::new().style(style), |ui| {
-            let bars = ScrollBars::begin(ui);
-            let out = area.show(ui, |ui| {
+            crate::scroll::along::show(ui, area, focused, |ui| {
                 ui.set_style(caller);
                 add_contents(ui)
-            });
-            bars.of(out.id).paint(ui, focused);
-            out
+            })
         })
         .inner
     }

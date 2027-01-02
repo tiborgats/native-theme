@@ -15,6 +15,9 @@ use crate::widgets::text_field::tests::{
     El, Swatch, TestResult, Timed, Window, assert_between, kde,
 };
 
+mod margin;
+mod moves;
+
 const SIZE: Size = Size::new(600.0, 120.0);
 const ID: &str = "tabs";
 const LABELS: [&str; 3] = ["First", "Second", "Third"];
@@ -53,13 +56,13 @@ fn bar_of(
     Ok((Window::new(framed(bar, None), SIZE)?, chosen))
 }
 
-/// Lucide's `IconRole::NavBack` and `IconRole::NavForward`, the chevrons
+/// Lucide's `IconRole::ChevronStart` and `IconRole::ChevronEnd`, the chevrons
 /// left and right, as the scroll buttons' arrows in the text colour.
 fn arrows() -> [Option<crate::widgets::Icon>; 2] {
     #[cfg(feature = "lucide-icons")]
     {
         use native_theme::icons::{IconRole, LucideLoader};
-        [IconRole::NavBack, IconRole::NavForward].map(|role| {
+        [IconRole::ChevronStart, IconRole::ChevronEnd].map(|role| {
             LucideLoader::new(role)
                 .load()
                 .and_then(|icon| crate::icons::to_svg_handle(&icon, None))
@@ -936,10 +939,8 @@ fn a_disabled_bar_asks_every_part_so() -> TestResult {
 
 /// The arrow keys choose the selected tab's neighbour on every press,
 /// repeats too, stopping at the ends, and from right to left Left and
-/// Right change places (K231; a repeat taken as a press was read in Qt's
-/// code, not measured: the `[measure 0.8.3]` entry of claims read in Qt's
-/// code); Space
-/// and Enter are not taken.
+/// Right change places (K231; a repeat taken as a press: kde-more.md
+/// K975); Space and Enter are not taken.
 #[test]
 fn arrows_move_the_selection() -> TestResult {
     let r = kde();
@@ -1556,18 +1557,18 @@ fn a_tabs_label_stands_on_k259s_row() -> TestResult {
     Ok(())
 }
 
-/// A theme whose tab states no focus of its own (adwaita) rings the
+/// A theme whose tab states no focus of its own (material-3) rings the
 /// selected tab with the global ring, inside the tab: the focus changes
 /// the tab's edge and nothing round it.
 #[test]
 fn the_ring_lies_inside_the_selected_tab() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let r = native_theme::Theme::preset(Preset::Material3).resolve(&ThemeContext::light());
     assert!(
         !r.tab
             .tab(WidgetState::SELECTED | WidgetState::FOCUSED)
             .stated
             .contains(native_theme::PartStated::FOCUS),
-        "adwaita's tab states a focus"
+        "material-3's tab states a focus"
     );
     let (mut window, _) = three(&r, 1)?;
     let (_, tabs) = nodes(&window);
@@ -1653,8 +1654,8 @@ fn more_tabs_than_fit_show_whole_tabs_and_the_selected_one() -> TestResult {
     Ok(())
 }
 
-/// The wheel over the strip chooses tabs, as `TabBar`'s doc states (not
-/// measured, the `[measure 0.8.3] (KDE K243)` entry, item 6): a whole
+/// The wheel over the strip chooses tabs, as `TabBar`'s doc states
+/// (kde-more.md K937; what passes on, not measured): a whole
 /// line, up or left the tab before, down or right
 /// the one after, not swapped from right to left, stopping at the ends; a
 /// turn up or down is kept at an end, one sideways passes on, and lines
@@ -2848,7 +2849,7 @@ fn arrow_points_left(window: &Window<'_>, shot: &[u8], button: Rectangle) -> Res
 }
 
 /// The rulings of 2026-12-26, R-1: the scroll buttons' arrows are the icons
-/// the caller gives (the chosen set's `NavBack` and `NavForward`), not
+/// the caller gives (the chosen set's `ChevronStart` and `ChevronEnd`), not
 /// iced's glyphs; with none given, each button is its fill alone, no pixel
 /// of the arrow's square off the ground.
 #[test]

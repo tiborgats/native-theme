@@ -1,7 +1,7 @@
 //! [`Slider`]: a slider in the theme's look that takes the keyboard focus:
 //! its groove, filled part, handle and tick marks as `slider.*` states them
-//! at rest, hovered, pressed, focused and disabled, and the handle's focus
-//! ring.
+//! at rest, hovered, pressed, focused and disabled, and the focus ring round
+//! it or its handle.
 
 use std::ops::RangeInclusive;
 
@@ -14,19 +14,21 @@ use iced_core::{
     Background, Clipboard, Color, Element, Event, Length, Point, Rectangle, Shell, Size, Theme,
     Widget, keyboard, mouse, touch, window,
 };
-use native_theme::{
-    Direction, Orientation, PartStated, PartStyle, ResolvedTheme, StyleQuery, WidgetState,
-};
+use native_theme::{Direction, Orientation, PartStyle, ResolvedTheme, StyleQuery, WidgetState};
 use num_traits::FromPrimitive;
 
+use super::part_rings::{Rings, slider_rings};
 use super::text_field::{state_mut, state_of};
-use crate::fade::{FadedPart, Fades, MIXED};
-use crate::focus_ring::{Focus, RingLook, key_or_pointer};
+use crate::fade::{FadedPart, Fades, MIXED, PartFade, PartMoves};
+use crate::focus_ring::{Focus, LastKey, rings_stay};
 use crate::opacity::ink;
+use crate::paint::bar::Bar;
 use crate::paint::{Look, paint_part, rounded_or, thin_pen};
 use crate::scale::{device_scale, span};
-use crate::toolkit::styles::faded_as_one;
-use crate::{Mapped, RingHomes, fill_of, part_ring_look, to_color};
+use crate::toolkit::styles::{faded_as_one, rail_radius};
+use crate::{Mapped, fill_of, to_color};
+
+mod gtk;
 
 /// A mark's thickness where the theme states no least size for
 /// `slider.tick`: a 1 px line (spec I5, U51).
@@ -89,6 +91,8 @@ pub(crate) struct PartsLook {
     pub(crate) active_track: Look,
     /// The handle.
     pub(crate) thumb: Look,
+    /// The dot in the middle of the handle, where the theme states one.
+    pub(crate) dot: Option<Bar>,
     /// A mark's colour past the value and up to it (`CHECKED`); `None`
     /// where the theme states no fill, and no mark is drawn.
     pub(crate) ticks: [Option<Color>; 2],
@@ -113,6 +117,7 @@ impl PartsLook {
             track: dimmed(&self.track, &rest.track),
             active_track: dimmed(&self.active_track, &rest.active_track),
             thumb: dimmed(&self.thumb, &rest.thumb),
+            dot: (self.dot.clone()).map(|dot| dot.dimmed(rest.dot.as_ref(), backdrop, opacity)),
             ticks: [tick(past, rest_past), tick(reached, rest_reached)],
         }
     }
@@ -125,8 +130,14 @@ pub(crate) struct SliderLook {
     /// The parts by the pointer's state (at rest, hovered, pressed;
     /// [`POINTER`]) and the focus's ([`FOCUS`]).
     pub(crate) states: [[PartsLook; 3]; 3],
+    /// The parts pressed without `HOVER`, by the focus's state: never the
+    /// slider's own, asked for by a fade of `HOVER` while it is pressed.
+    held: [PartsLook; 3],
     /// The handle's fades, where the theme states them.
     thumb: Option<FadedPart>,
+    /// How the groove, the filled part, the handle where it states no fades
+    /// and its dot go from one state's look to the next's.
+    moves: [Option<PartMoves>; 4],
     /// The parts while disabled.
     pub(crate) disabled: PartsLook,
     /// The handle's size along the slider and across it.
@@ -136,6 +147,9 @@ pub(crate) struct SliderLook {
     space: [f32; 2],
     /// The groove's thickness across the slider.
     groove: f32,
+    /// The whole slider's least thickness, the groove and the handle in its
+    /// middle; 0 where unstated.
+    least: f32,
     /// A mark's length, across the slider.
     tick_length: f32,
     /// A mark's length where the marks stand above (left of) the groove
@@ -149,11 +163,9 @@ pub(crate) struct SliderLook {
     qt_raster: bool,
     /// The space between a mark and the groove, and beyond the mark.
     tick_margin: [f32; 2],
-    /// The focus ring at `FOCUSED` and at `FOCUS_VISIBLE`.
-    pub(crate) rings: (Option<RingLook>, Option<RingLook>),
-    /// The rings go round the handle, whose part states its own focus;
-    /// else round the whole slider.
-    ring_on_handle: bool,
+    /// The focus ring round the whole slider, and the one round the handle,
+    /// each at `FOCUSED` and at `FOCUS_VISIBLE` ([`slider_rings`]).
+    pub(crate) rings: [Rings; 2],
     /// `slider.disabled_opacity` where it is below 1, by which the disabled
     /// slider is faded as one, but for a part the theme states another
     /// look for than at rest ([`PartsLook::dimmed_over`]), and the window's colour it is faded over
@@ -162,14 +174,71 @@ pub(crate) struct SliderLook {
     /// A horizontal slider in a right-to-left context: its start is its
     /// right end.
     rtl: bool,
-    /// Whether the theme states `slider.interaction` `QSlider` (kde-breeze,
-    /// K918 to K921): the keys with the focus, the wheel's notches, a press
-    /// of any button giving the focus, the groove's page step and the
-    /// handle's grab; else iced's own slider's.
-    qt: bool,
-    /// A right-to-left context, along either orientation: under `qt`, Left
-    /// raises the value and Right lowers it (K246, K918).
+    /// What answers the keys and the pointer, `slider.interaction`.
+    rule: SliderAnswers,
+    /// Whether the Tab key reaches it where it takes the focus
+    /// (`button.takes_tab`).
+    takes_tab: bool,
+    /// A right-to-left context, along either orientation: where a rule has
+    /// keys of its own, Left raises the value and Right lowers it (K246,
+    /// K918).
     keys_rtl: bool,
+}
+
+impl SliderLook {
+    /// The parts in an enabled slider's `state`, as by a key where it holds
+    /// `FOCUS_VISIBLE`.
+    fn enabled_at(&self, state: WidgetState) -> &PartsLook {
+        let [rest, hovered, pressed] = &self.states;
+        let pointed = state.contains(WidgetState::HOVER);
+        let row = match (pointed, state.contains(WidgetState::PRESSED)) {
+            (false, false) => rest,
+            (true, false) => hovered,
+            (false, true) => &self.held,
+            (true, true) => pressed,
+        };
+        let [none, focused, by_key] = row;
+        if state.contains(WidgetState::FOCUS_VISIBLE) {
+            by_key
+        } else if state.contains(WidgetState::FOCUSED) {
+            focused
+        } else {
+            none
+        }
+    }
+}
+
+/// The `slider.interaction` a slider runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SliderAnswers {
+    /// None stated: iced's own slider's, with no focus.
+    Toolkit,
+    /// `QSlider` (kde-breeze, K918 to K921): the keys with the focus, the
+    /// wheel's notches, a press of any button giving the focus, the groove's
+    /// page step and the handle's grab.
+    Qt,
+    /// `WinUiSlider`: the arrows a step, Home and End the ends; a left press
+    /// gives the focus and puts the handle at the pointer.
+    WinUi,
+    /// `NsSlider`: Right [`NS_STEP`] of the range up, Page Up and Page Down
+    /// its ends, no focus by a press; the rest iced's own, Left too, which
+    /// does nothing.
+    Ns,
+    /// `GtkScale` ([`gtk`]).
+    Gtk,
+}
+
+impl SliderAnswers {
+    fn of(r: &ResolvedTheme) -> Self {
+        use native_theme::SliderInteraction;
+        match r.slider.interaction {
+            Some(SliderInteraction::QSlider) => Self::Qt,
+            Some(SliderInteraction::WinUiSlider) => Self::WinUi,
+            Some(SliderInteraction::NsSlider) => Self::Ns,
+            Some(SliderInteraction::GtkScale) => Self::Gtk,
+            _ => Self::Toolkit,
+        }
+    }
 }
 
 /// The [`SliderLook`] of a slider of `r` along `orientation`, each part
@@ -177,20 +246,22 @@ pub(crate) struct SliderLook {
 /// part's and the handle's look ([`Look::of`]: a per-side line
 /// meeting a rounded corner drawn as none; where the theme leaves the
 /// corners unstated a handle is round and the track and its filled part
-/// have those of iced's own rail, as `styles::slider` draws them) and the
+/// the half-round ends of iced's own rail, as `styles::slider` draws it) and the
 /// marks' fill, past the value and up to it (`CHECKED`); the handle's
 /// least size, iced's own handle's where unstated, and its space, that size
 /// with `slider.thumb`'s margin on both sides; the groove's least size
 /// across the slider (its height horizontal, its width vertical), iced's
-/// own rail's where unstated; a mark `slider.tick_length` long
+/// own rail's where unstated; `slider.container`'s least size across the
+/// slider, the whole slider's; a mark `slider.tick_length` long
 /// (`slider.tick_length_above_only` where the marks stand above or left of
 /// the groove alone, where stated) and as thick
 /// as `slider.tick`'s least size along the slider, 1 px where unstated;
 /// the mark's margin toward the groove and away from it (`top` and
 /// `bottom` horizontal, `left` and `right` vertical, as the theme writes it
-/// for marks below or right of the groove); the handle's focus ring where
-/// its part states one, else the global ring round the whole slider
-/// ([`part_ring_look`]).
+/// for marks below or right of the groove); the focus ring round the whole
+/// slider where `slider.container` states one and round the handle where
+/// `slider.thumb` does, the global one round the whole slider where neither
+/// says anything ([`slider_rings`]).
 ///
 /// # Errors
 ///
@@ -230,6 +301,7 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
     let space = [handle[0] + around, handle[1] + beside];
     let radius = handle[0].min(handle[1]) / 2.0;
     let [_, groove] = screen(s.track(q(WidgetState::NONE)).min_size);
+    let [_, least] = screen(s.container(q(WidgetState::NONE)).min_size);
     let tick = s.tick(q(WidgetState::NONE));
     let [thickness, _] = screen(tick.min_size);
     let tick_margin = if vertical {
@@ -238,11 +310,19 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
         [tick.margin.top, tick.margin.bottom]
     };
     let thumb = |flags: WidgetState| rounded_or(s.thumb(q(flags)), radius);
-    let rail = |part: PartStyle, home: &'static str| {
-        Look::of(
-            &rounded_or(part, iced.rail.border.radius.top_left),
-            home,
-            None,
+    let groove = groove.unwrap_or(iced.rail.width);
+    let rail_radius = rail_radius(groove, &iced.rail);
+    let rail =
+        |part: PartStyle, home: &'static str| Look::of(&rounded_or(part, rail_radius), home, None);
+    // Round where the theme states no corners, as the handle is.
+    let dot = |flags: WidgetState| -> Mapped<Option<Bar>> {
+        let dot = s.thumb_dot(q(flags));
+        let [Some(width), Some(height)] = dot.min_size else {
+            return Ok(None);
+        };
+        Bar::of(
+            &rounded_or(dot, width.min(height) / 2.0),
+            "slider.thumb_dot",
         )
     };
     let parts = |flags: WidgetState| -> Mapped<PartsLook> {
@@ -250,6 +330,7 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
             track: rail(s.track(q(flags)), "slider.track")?,
             active_track: rail(s.active_track(q(flags)), "slider.active_track")?,
             thumb: Look::of(&thumb(flags), "slider.thumb", None)?,
+            dot: dot(flags)?,
             ticks: [
                 fill_of(&s.tick(q(flags)), "slider.tick.fill")?,
                 fill_of(&s.tick(q(flags | WidgetState::CHECKED)), "slider.tick.fill")?,
@@ -263,18 +344,48 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
             parts(pointer | FOCUS[2])?,
         ])
     };
-    let ring_on_handle = thumb(WidgetState::FOCUSED)
-        .stated
-        .contains(PartStated::FOCUS);
-    let ring_radius = if ring_on_handle { radius } else { 0.0 };
-    let ring =
-        |flags: WidgetState| part_ring_look(r, &thumb(flags), RingHomes::SLIDER_THUMB, ring_radius);
+    let states = || {
+        let enabled = POINTER
+            .into_iter()
+            .flat_map(|pointer| FOCUS.map(|focus| pointer | focus));
+        enabled.chain([WidgetState::DISABLED])
+    };
+    let moves = [
+        PartMoves::of(
+            r,
+            ("slider.track(NONE).transition", "slider.track(NONE).fades"),
+            states(),
+            |flags| s.track(q(flags)),
+        ),
+        PartMoves::of(
+            r,
+            (
+                "slider.active_track(NONE).transition",
+                "slider.active_track(NONE).fades",
+            ),
+            states(),
+            |flags| s.active_track(q(flags)),
+        ),
+        PartMoves::by_transition(r, "slider.thumb(NONE).transition", states(), |flags| {
+            s.thumb(q(flags))
+        }),
+        PartMoves::of(
+            r,
+            (
+                "slider.thumb_dot(NONE).transition",
+                "slider.thumb_dot(NONE).fades",
+            ),
+            states(),
+            |flags| s.thumb_dot(q(flags)),
+        ),
+    ];
     let fade = s
         .disabled_opacity
         .filter(|opacity| opacity.is_finite() && *opacity < 1.0)
         .map(|opacity| (opacity, r.colors.window.background.map(to_color)));
     Ok(SliderLook {
         states: [row(POINTER[0])?, row(POINTER[1])?, row(POINTER[2])?],
+        held: row(WidgetState::PRESSED)?,
         thumb: FadedPart::of(
             r,
             &rest,
@@ -282,10 +393,12 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
             &THUMB_FLAGS,
             |flags| Look::of(&thumb(flags), "slider.thumb", None),
         )?,
+        moves,
         disabled: parts(WidgetState::DISABLED)?,
         handle,
         space,
-        groove: groove.unwrap_or(iced.rail.width),
+        groove,
+        least: least.unwrap_or_default(),
         tick_length: s.tick_length,
         tick_length_above_only: s.tick_length_above_only.unwrap_or(s.tick_length),
         tick_thickness: thickness.unwrap_or(MARK_LINE),
@@ -294,17 +407,11 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
             Some(native_theme::RasterRule::QtRaster)
         ),
         tick_margin,
-        rings: (
-            ring(WidgetState::FOCUSED)?,
-            ring(WidgetState::FOCUS_VISIBLE)?,
-        ),
-        ring_on_handle,
+        rings: slider_rings(r, |flags| s.container(q(flags)), thumb, radius)?,
         fade,
         rtl: !vertical && r.context.direction == Direction::Rtl,
-        qt: matches!(
-            s.interaction,
-            Some(native_theme::SliderInteraction::QSlider)
-        ),
+        rule: SliderAnswers::of(r),
+        takes_tab: super::button::takes_tab(r),
         keys_rtl: r.context.direction == Direction::Rtl,
     })
 }
@@ -326,11 +433,39 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
 /// where unset. Elsewhere it is iced's own slider: a left press puts the
 /// value at the pointer and holds it, Up and Down with the pointer over it
 /// and the wheel with Ctrl move it a step (`shift_step` with Shift), and it
-/// takes no other key.
+/// takes no other key and no focus.
+///
+/// Under `WinUiSlider` a left press gives it the focus too, the arrows move
+/// it by [`Slider::single_step`], [`Slider::step`] where unset, Right and Up
+/// up, Left and Down down (Left and Right the other way round from right to
+/// left), and Home and End to the range's ends; the page keys and the wheel
+/// do nothing. Under `NsSlider` it is iced's own slider that Tab focuses, a
+/// press giving it no focus, and Right, alone or with Option, raises the
+/// focused value of a horizontal one by 5 % of the range, Page Up goes to
+/// the greatest value and Page Down to the least; Left, Right from right to
+/// left and on a vertical one, and another modifier, which were not
+/// measured, do nothing, as in iced's own.
+///
+/// Under `GtkScale` (GN-93.1 to GN-93.3) a press of any button focuses it,
+/// its ring shown for the press only where the last input before it was a key.
+/// The arrows, `+` and `-` move it by [`Slider::single_step`]
+/// ([`Slider::step`] where unset), with Ctrl by [`Slider::page_step`] (ten
+/// steps where unset), as Page Up and Page Down do, Home and End to the
+/// range's ends; from right to left Left raises the value and Right lowers
+/// it. Each step of the wheel over it moves it by the page step, without the
+/// focus too. A left press beside the handle puts the handle at the pointer
+/// and holds it, on no step, one on the handle holds it where it was taken;
+/// with Shift, and for the middle button, a press beside it moves the value
+/// one page step towards the pointer, and the right button held there creeps
+/// it that way. A vertical one's least value is at its top.
+///
+/// Where the theme states `button.takes_tab` `false` Tab passes it by.
 /// The handle shows hovered while the pointer is over it, under `QSlider`
 /// over its whole square box, the corners outside the round knob included
-/// (K1113, K1114), the other parts while it is over the slider. With [`Slider::ticks`] it draws marks
-/// beside the groove. From right to left a horizontal one starts at its
+/// (K1113, K1114), the other parts while it is over the slider; each part goes from one
+/// state's look to the next's by the fades it states, else by its
+/// transition, the dot's size with it. With [`Slider::ticks`] it draws marks
+/// beside the groove, which change at once. From right to left a horizontal one starts at its
 /// right end.
 pub struct Slider<'a, T, Message> {
     range: RangeInclusive<T>,
@@ -341,8 +476,8 @@ pub struct Slider<'a, T, Message> {
     step: Option<f64>,
     /// The step of Page Up and Page Down; the step where unset.
     shift_step: Option<f64>,
-    /// Under `QSlider`, the single step and the page step the application
-    /// set ([`Slider::single_step`], [`Slider::page_step`]).
+    /// Under `QSlider` and `GtkScale`, and the first under `WinUiSlider`,
+    /// the single step and the page step the application set ([`Slider::single_step`], [`Slider::page_step`]).
     qt_steps: [Option<f64>; 2],
     vertical: bool,
     enabled: bool,
@@ -403,14 +538,16 @@ where
     }
 
     /// The slider laid out vertically, its start at the bottom, as iced's
-    /// `VerticalSlider`.
+    /// `VerticalSlider`, or, where the theme states `slider.interaction`
+    /// `GtkScale`, at the top, as GTK makes it (GN-93.1).
     #[must_use]
     pub fn vertical(mut self) -> Self {
         self.vertical = true;
         self
     }
 
-    /// The step of a drag and of the arrow keys.
+    /// The step of a drag and of the arrow keys; under `GtkScale` of the
+    /// keys alone, where [`Self::single_step`] is unset.
     #[must_use]
     pub fn step(mut self, step: impl Into<T>) -> Self {
         self.step = Some(step.into().into());
@@ -427,7 +564,10 @@ where
     /// The single step where the theme states `slider.interaction`
     /// `QSlider`: the arrows' and a wheel line's, Qt's `singleStep`; 1 where
     /// unset, Qt's default. A drag and a middle press still round the value
-    /// to [`Self::step`]; elsewhere [`Self::step`] is the step of all.
+    /// to [`Self::step`]. Under `WinUiSlider` the arrows' step, WinUI's
+    /// `SmallChange`, and under `GtkScale` its step increment,
+    /// [`Self::step`] where unset; elsewhere [`Self::step`] is the step of
+    /// all.
     #[must_use]
     pub fn single_step(mut self, step: impl Into<T>) -> Self {
         let [single, _] = &mut self.qt_steps;
@@ -438,7 +578,9 @@ where
     /// The page step where the theme states `slider.interaction`
     /// `QSlider`: Page Up's and Page Down's, a press on the groove's and a
     /// wheel notch's with Ctrl or Shift, Qt's `pageStep`; 10 where unset,
-    /// Qt's default. Elsewhere [`Self::shift_step`] is the step with Shift.
+    /// Qt's default. Under `GtkScale` its page increment, ten of its steps
+    /// where unset (GN-93.1: GTK's own are 1 and 10). Elsewhere
+    /// [`Self::shift_step`] is the step with Shift.
     #[must_use]
     pub fn page_step(mut self, step: impl Into<T>) -> Self {
         let [_, page] = &mut self.qt_steps;
@@ -507,13 +649,14 @@ where
     }
 }
 
-/// A slider's layout: its bounds, its orientation, whether it starts at its
-/// right end, the groove's centre across it from the top (the left) and its
-/// size across.
+/// A slider's layout: its bounds, its orientation, whether a horizontal one
+/// starts at its right end and a vertical one at its top, the groove's centre
+/// across it from the top (the left) and its size across.
 struct Geometry {
     bounds: Rectangle,
     vertical: bool,
     rtl: bool,
+    from_top: bool,
     centre: f32,
     across: f32,
 }
@@ -530,12 +673,23 @@ impl Geometry {
 
     /// How far along the slider, from its start, `point` lies.
     fn along(&self, point: Point) -> f32 {
-        if self.vertical {
-            self.bounds.y + self.bounds.height - point.y
-        } else if self.rtl {
-            self.bounds.x + self.bounds.width - point.x
-        } else {
-            point.x - self.bounds.x
+        match (self.vertical, self.rtl, self.from_top) {
+            (true, _, true) => point.y - self.bounds.y,
+            (true, _, false) => self.bounds.y + self.bounds.height - point.y,
+            (false, true, _) => self.bounds.x + self.bounds.width - point.x,
+            (false, false, _) => point.x - self.bounds.x,
+        }
+    }
+
+    /// Where the point `at` along the slider from its start lies, from the
+    /// left of a horizontal one's window, the top of a vertical one's.
+    fn screen(&self, at: f32) -> f32 {
+        let b = self.bounds;
+        match (self.vertical, self.rtl, self.from_top) {
+            (true, _, true) => b.y + at,
+            (true, _, false) => b.y + b.height - at,
+            (false, true, _) => b.x + b.width - at,
+            (false, false, _) => b.x + at,
         }
     }
 
@@ -546,7 +700,11 @@ impl Geometry {
         if self.vertical {
             Rectangle {
                 x: b.x + over,
-                y: b.y + b.height - from - along,
+                y: if self.from_top {
+                    b.y + from
+                } else {
+                    b.y + b.height - from - along
+                },
                 width: across,
                 height: along,
             }
@@ -581,10 +739,16 @@ struct State {
     /// Under `QSlider`, a left press held on the groove, which repeats
     /// its page step.
     held: Option<Held>,
+    /// Under `GtkScale`, the press that is held.
+    gtk: Option<gtk::Press>,
     focus: Focus,
+    /// Under `GtkScale`, by which a press's focus shows its ring.
+    last_key: LastKey,
     pointer: Option<[usize; 2]>,
     /// The handle's fades.
     fades: Fades,
+    /// The ways of the parts of [`SliderLook::moves`].
+    ways: [PartFade; 4],
 }
 
 /// A left press held on the groove under `QSlider`.
@@ -608,12 +772,15 @@ fn focused(focus: Focus) -> usize {
     }
 }
 
-/// The state of the handle with the pointer's index into [`POINTER`].
-fn thumb_state(enabled: bool, pointer: usize, focus: Focus) -> WidgetState {
-    match (POINTER.get(pointer), FOCUS.get(focused(focus))) {
-        (Some(pointer), Some(focus)) if enabled => *pointer | *focus,
-        _ => WidgetState::DISABLED,
-    }
+/// The states of the slider and of its handle with the pointer's indices into
+/// [`POINTER`].
+fn part_states(enabled: bool, pointer: [usize; 2], focus: Focus) -> [WidgetState; 2] {
+    pointer.map(
+        |pointer| match (POINTER.get(pointer), FOCUS.get(focused(focus))) {
+            (Some(pointer), Some(focus)) if enabled => *pointer | *focus,
+            _ => WidgetState::DISABLED,
+        },
+    )
 }
 
 impl<T, Message> Slider<'_, T, Message>
@@ -631,10 +798,15 @@ where
             .map(|look| &**look)
     }
 
+    fn rule(&self) -> SliderAnswers {
+        self.look().map_or(SliderAnswers::Toolkit, |look| look.rule)
+    }
+
     /// The slider's geometry in `bounds`: across it, the handle's space,
-    /// the groove and, on each side that has them, the marks with their
+    /// the groove, the whole slider's least thickness, each with the groove
+    /// in its middle, and, on each side that has them, the marks with their
     /// margins; where marks stand above (left of) the groove alone and
-    /// reach beyond the handle's space, the slider as large as with marks
+    /// reach beyond those, the slider as large as with marks
     /// `slider.tick_length` long and the groove's centre nearer them by
     /// what `slider.tick_length_above_only` takes off that length (S §3.1;
     /// kde-more.md K130: in 23 rows the groove at 9 to 14, the marks at 0
@@ -644,7 +816,7 @@ where
         let side = self.ticks.1;
         let marked = !self.ticks.0.is_empty();
         let [_, space] = look.space;
-        let half = (space / 2.0).max(look.groove / 2.0);
+        let half = space.max(look.groove).max(look.least) / 2.0;
         let reach =
             look.groove / 2.0 + look.tick_margin[0] + look.tick_length + look.tick_margin[1];
         let extent = |shown: bool| {
@@ -666,6 +838,7 @@ where
             bounds,
             vertical: self.vertical,
             rtl: look.rtl,
+            from_top: look.rule == SliderAnswers::Gtk,
             centre: before - shift,
             across: before + extent(side.below()),
         })
@@ -738,32 +911,76 @@ where
         value.clamp(start.min(end), start.max(end))
     }
 
-    /// The value a key gives under `QSlider`, from `value`; `None` for a key
-    /// that does not move the slider. From right to left Right lowers and
-    /// Left raises, along either orientation (K246, K918).
-    fn keyed(&self, key: &keyboard::Key, value: f64) -> Option<f64> {
+    /// The value a key gives under the slider's rule, from `value`; `None`
+    /// for a key that is not the focused slider's own there, and under
+    /// `GtkScale`, whose keys are [`Self::gtk_keyed`]'s. From right to
+    /// left Right lowers and Left raises, along either orientation (K246,
+    /// K918). Under `NsSlider` only what was measured is its own: Right from
+    /// left to right, alone or with Option, and the page keys alone.
+    fn keyed(
+        &self,
+        (key, modifiers): (&keyboard::Key, keyboard::Modifiers),
+        value: f64,
+    ) -> Option<f64> {
+        use SliderAnswers::{Gtk, Ns, Qt, Toolkit, WinUi};
         use keyboard::key::Named;
+        let look = self.look()?;
         let (start, end) = self.ends();
-        let key = match key {
-            keyboard::Key::Named(Named::ArrowRight) if self.look()?.keys_rtl => {
-                &keyboard::Key::Named(Named::ArrowLeft)
-            }
-            keyboard::Key::Named(Named::ArrowLeft) if self.look()?.keys_rtl => {
-                &keyboard::Key::Named(Named::ArrowRight)
-            }
-            key => key,
+        let keyboard::Key::Named(named) = key else {
+            return None;
         };
-        let (step, page) = self.qt_steps();
-        let moved = match key {
-            keyboard::Key::Named(Named::ArrowRight | Named::ArrowUp) => value + step,
-            keyboard::Key::Named(Named::ArrowLeft | Named::ArrowDown) => value - step,
-            keyboard::Key::Named(Named::PageUp) => value + page,
-            keyboard::Key::Named(Named::PageDown) => value - page,
-            keyboard::Key::Named(Named::Home) => start,
-            keyboard::Key::Named(Named::End) => end,
+        if look.rule == Ns {
+            let right = *named == Named::ArrowRight;
+            let option = right && modifiers == keyboard::Modifiers::ALT;
+            let elsewhere = look.keys_rtl || self.vertical;
+            if (right && elsewhere) || !(modifiers.is_empty() || option) {
+                return None;
+            }
+        }
+        let named = match named {
+            Named::ArrowRight if look.keys_rtl => Named::ArrowLeft,
+            Named::ArrowLeft if look.keys_rtl && look.rule != Ns => Named::ArrowRight,
+            named => *named,
+        };
+        let step = match look.rule {
+            Toolkit | Gtk => return None,
+            Qt => self.qt_steps().0,
+            WinUi => {
+                let [single, _] = self.qt_steps;
+                single.or(self.step)?
+            }
+            Ns => (end - start) * NS_STEP,
+        };
+        let (_, page) = self.qt_steps();
+        let moved = match (named, look.rule) {
+            (Named::ArrowRight, _) | (Named::ArrowUp, Qt | WinUi) => value + step,
+            (Named::ArrowLeft | Named::ArrowDown, Qt | WinUi) => value - step,
+            (Named::PageUp, Qt) => value + page,
+            (Named::PageDown, Qt) => value - page,
+            (Named::Home, Qt | WinUi) | (Named::PageDown, Ns) => start,
+            (Named::End, Qt | WinUi) | (Named::PageUp, Ns) => end,
             _ => return None,
         };
         moved.is_finite().then(|| self.clamped(moved))
+    }
+
+    /// Moves the value as the press of `key` does on the focused slider of a
+    /// rule with keys of its own; whether it is one of them.
+    fn takes_key(
+        &mut self,
+        focus: Focus,
+        key: (&keyboard::Key, keyboard::Modifiers),
+        shell: &mut Shell<'_, Message>,
+    ) -> bool {
+        if !focus.field {
+            return false;
+        }
+        let Some(value) = self.keyed(key, self.value.into()) else {
+            return false;
+        };
+        self.change(value, shell);
+        shell.capture_event();
+        true
     }
 
     /// The handle's rectangle at the slider's value.
@@ -802,7 +1019,7 @@ where
             [2, 2]
         } else {
             let over = |bounds: Option<Rectangle>| bounds.is_some_and(|b| cursor.is_over(b));
-            let handle = if self.look().is_some_and(|look| look.qt) {
+            let handle = if self.rule() == SliderAnswers::Qt {
                 self.handle_box(geometry)
             } else {
                 self.handle(geometry)
@@ -1001,11 +1218,8 @@ where
                 }
                 shell.capture_event();
             }
-            Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) if state.focus.field => {
-                if let Some(value) = self.keyed(key, self.value.into()) {
-                    self.change(value, shell);
-                    shell.capture_event();
-                }
+            Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => {
+                self.takes_key(state.focus, (key, *modifiers), shell);
             }
             _ => {}
         }
@@ -1017,7 +1231,10 @@ where
     /// no focus; with Command (Ctrl) held it changes nothing, as iced's sets
     /// the default value, which this slider has none of; the wheel with Ctrl
     /// held over the slider, and Up and Down with the pointer over it, move
-    /// it one of iced's steps ([`Self::iced_stepped`]).
+    /// it one of iced's steps ([`Self::iced_stepped`]). Under WinUI's rule
+    /// the press gives the focus, whatever is held, its value on the step
+    /// alone, and neither the wheel nor the pointer over it gives a key a
+    /// meaning. The keys of [`Self::keyed`] come first.
     fn iced_update(
         &mut self,
         state: &mut State,
@@ -1029,12 +1246,22 @@ where
         Message: Clone,
     {
         use keyboard::key::Named;
-        let step = self.iced_step(state.modifiers);
+        let winui = self.rule() == SliderAnswers::WinUi;
+        let step = if winui {
+            self.step
+        } else {
+            self.iced_step(state.modifiers)
+        };
         match event {
+            Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. })
+                if self.takes_key(state.focus, (key, *modifiers), shell) => {}
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerPressed { .. }) => {
                 if let Some(point) = cursor.position_over(geometry.bounds) {
-                    if state.modifiers.command() {
+                    if winui {
+                        state.focus.focus();
+                    }
+                    if state.modifiers.command() && !winui {
                         state.dragging = false;
                     } else {
                         state.dragging = true;
@@ -1062,7 +1289,7 @@ where
                 }
             }
             Event::Mouse(mouse::Event::WheelScrolled { delta })
-                if state.modifiers.control() && cursor.is_over(geometry.bounds) =>
+                if !winui && state.modifiers.control() && cursor.is_over(geometry.bounds) =>
             {
                 let (mouse::ScrollDelta::Lines { y, .. } | mouse::ScrollDelta::Pixels { y, .. }) =
                     delta;
@@ -1075,7 +1302,7 @@ where
             Event::Keyboard(keyboard::Event::KeyPressed {
                 key: keyboard::Key::Named(named @ (Named::ArrowUp | Named::ArrowDown)),
                 ..
-            }) if cursor.is_over(geometry.bounds) => {
+            }) if !winui && cursor.is_over(geometry.bounds) => {
                 let up = *named == Named::ArrowUp;
                 if let Some(value) = self.iced_stepped(self.value.into(), up, state.modifiers) {
                     self.change(value, shell);
@@ -1086,6 +1313,10 @@ where
         }
     }
 }
+
+/// The part of its range Right raises a slider by under `NsSlider`
+/// (`SliderInteraction::NsSlider`).
+const NS_STEP: f64 = 0.05;
 
 /// The single steps one notch of the wheel moves a slider under `QSlider`:
 /// the system's wheel lines, three (kde-more.md K919).
@@ -1121,14 +1352,12 @@ where
             modifiers: keyboard::Modifiers::empty(),
             wheel: (0.0, false),
             held: None,
-            focus: Focus {
-                field: false,
-                window: true,
-                key_last: false,
-                by_key: false,
-            },
+            gtk: None,
+            focus: Focus::default(),
+            last_key: LastKey::default(),
             pointer: None,
             fades: Fades::default(),
+            ways: Default::default(),
         })
     }
 
@@ -1167,8 +1396,9 @@ where
         // iced 0.14's own slider takes no focus (iced_widget 0.14.2
         // `src/slider.rs` reports no focusable).
         if self.enabled
-            && self.look().is_some_and(|look| look.qt)
+            && self.rule() != SliderAnswers::Toolkit
             && let Some(state) = state_mut::<State>(tree)
+            && (state.focus.field || self.look().is_some_and(|look| look.takes_tab))
         {
             operation.focusable(self.id.as_ref(), layout.bounds(), &mut state.focus);
         }
@@ -1192,9 +1422,12 @@ where
             return;
         };
         let before = state.focus;
-        if let Some(key) = key_or_pointer(event) {
-            state.focus.key_last = key;
-        }
+        let key_before = state.last_key.pressed();
+        state.last_key.hear(event);
+        let stays = self
+            .look()
+            .map_or([[None; 2]; 2], |look| look.rings.map(rings_stay));
+        state.focus.see(event, &stays, shell);
         match event {
             Event::Window(window::Event::Focused) => state.focus.window = true,
             Event::Window(window::Event::Unfocused) => state.focus.window = false,
@@ -1212,15 +1445,19 @@ where
         if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
             state.modifiers = *modifiers;
         }
-        let qt = self.look().is_some_and(|look| look.qt);
+        let rule = self.rule();
         // A theme switched to one that states no interaction leaves no
         // focus, as the slider takes none there ([`Self::operate`]).
-        // Nor does it keep a press held on the groove, whose release iced's
-        // own slider would not see.
-        if !qt {
+        if rule == SliderAnswers::Toolkit {
             state.focus.unfocus();
+        }
+        // Nor is a press kept held on the groove, whose release iced's own
+        // slider would not see.
+        if rule != SliderAnswers::Qt {
             state.held = None;
         }
+        state.gtk = (state.gtk)
+            .filter(|press| rule == SliderAnswers::Gtk && self.enabled && press.lasts(event));
         // A release ends a press held on the groove and a drag of the
         // handle wherever it lands, one another widget captured included,
         // as iced's own slider sees every release.
@@ -1240,19 +1477,29 @@ where
             state.dragging = false;
             state.held = None;
         } else if !shell.is_event_captured() {
-            if qt {
-                self.qt_update(state, &geometry, event, cursor, shell);
-            } else {
-                self.iced_update(state, &geometry, event, cursor, shell);
+            match rule {
+                SliderAnswers::Qt => self.qt_update(state, &geometry, event, cursor, shell),
+                SliderAnswers::Gtk => {
+                    let event = (event, key_before);
+                    self.gtk_update(state, &geometry, event, cursor, shell);
+                }
+                SliderAnswers::Toolkit | SliderAnswers::WinUi | SliderAnswers::Ns => {
+                    self.iced_update(state, &geometry, event, cursor, shell);
+                }
             }
         }
         let pointer = self.pointer(state, &geometry, cursor);
+        (state.focus).come_and_go(event, &stays, shell);
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.pointer = Some(pointer);
-            if let Some(thumb) = self.look().and_then(|look| look.thumb.as_ref()) {
-                let [_, handle] = pointer;
-                let shown = thumb_state(self.enabled, handle, state.focus);
-                let (_, running) = state.fades.frame(&thumb.runs, shown, *now);
+            if let Some(look) = self.look() {
+                let [slider, handle] = part_states(self.enabled, pointer, state.focus);
+                let mut running = (look.thumb.as_ref())
+                    .is_some_and(|thumb| state.fades.frame(&thumb.runs, handle, *now).1);
+                let states = [slider, slider, handle, handle];
+                for ((way, moves), shown) in state.ways.iter_mut().zip(&look.moves).zip(states) {
+                    running |= way.frame(moves.as_ref(), shown, *now);
+                }
                 if running {
                     shell.request_redraw();
                 }
@@ -1288,34 +1535,39 @@ where
             ..state.focus
         };
         let [slider, handle] = state.pointer.unwrap_or_default();
-        let at = |pointer: usize| {
-            look.states
-                .get(pointer)
-                .and_then(|row| row.get(focused(focus)))
-        };
-        let (parts, thumb) = if self.enabled {
-            let (Some(parts), Some(held)) = (at(slider), at(handle)) else {
-                return;
-            };
-            let thumb = match &look.thumb {
-                Some(thumb) => {
-                    thumb.look(&state.fades, thumb_state(true, handle, focus), &held.thumb)
-                }
-                None => held.thumb.clone(),
-            };
-            (parts.clone(), thumb)
-        } else {
+        let at = |state: WidgetState| -> PartsLook {
+            if !state.contains(WidgetState::DISABLED) {
+                return look.enabled_at(state).clone();
+            }
             let [[rest, ..], ..] = &look.states;
-            let disabled = match look.fade {
+            match look.fade {
                 Some((opacity, window)) => match self.backdrop.or(window) {
                     Some(backdrop) => look.disabled.dimmed_over(rest, backdrop, opacity),
                     None => look.disabled.clone(),
                 },
                 None => look.disabled.clone(),
-            };
-            let thumb = disabled.thumb.clone();
-            (disabled, thumb)
+            }
         };
+        let [slider, handle] = part_states(self.enabled, [slider, handle], focus);
+        let (mut parts, held) = (at(slider), at(handle));
+        let [track, active_track, knob, dot] = &state.ways;
+        let [track_moves, active_moves, knob_moves, dot_moves] = &look.moves;
+        let moved = |way: &PartFade, moves: &Option<PartMoves>, part: fn(PartsLook) -> Look| {
+            way.look(moves.as_ref(), slider, |state| part(at(state)))
+        };
+        if let Some(way) = moved(track, track_moves, |parts| parts.track) {
+            parts.track = way;
+        }
+        if let Some(way) = moved(active_track, active_moves, |parts| parts.active_track) {
+            parts.active_track = way;
+        }
+        let thumb = match &look.thumb {
+            Some(thumb) if self.enabled => thumb.look(&state.fades, handle, &held.thumb),
+            _ => (knob.look(knob_moves.as_ref(), handle, |state| at(state).thumb))
+                .unwrap_or(held.thumb),
+        };
+        let dot = (held.dot)
+            .map(|own| own.on_its_way(dot, dot_moves.as_ref(), handle, |state| at(state).dot));
         let value: f64 = self.value.into();
         let Some(centre) = self.position(&geometry, value) else {
             return;
@@ -1363,13 +1615,7 @@ where
                 (from, length),
             );
             let b = geometry.bounds;
-            let centre = if geometry.vertical {
-                b.y + b.height - at
-            } else if geometry.rtl {
-                b.x + b.width - at
-            } else {
-                b.x + at
-            };
+            let centre = geometry.screen(at);
             let mut line = bounds;
             let whole = (centre - along_moved - (look.tick_thickness / 2.0).floor()).round();
             let thin = thin_pen(look.tick_thickness, whole, scale);
@@ -1482,11 +1728,13 @@ where
             return;
         };
         paint_part(renderer, handle_bounds, &thumb);
-        if let Some(ring) = focus.shown(look.rings.0, look.rings.1) {
-            let around = if look.ring_on_handle {
-                handle_bounds
-            } else {
-                geometry.bounds
+        if let Some(dot) = dot {
+            dot.paint(renderer, dot.centred(handle_bounds));
+        }
+        for ((pointer, key), around) in look.rings.into_iter().zip([geometry.bounds, handle_bounds])
+        {
+            let Some(ring) = focus.shown(pointer, key) else {
+                continue;
             };
             for (quad, background) in [ring.quad(around), ring.inner_quad(around)]
                 .into_iter()

@@ -18,6 +18,8 @@ use super::button::bands_inside;
 use super::dim::Dim;
 use super::frame::{Fading, RoundClip, line_room, padding_inside, rounded};
 use super::inert::keep_focus_out;
+use super::interaction::Toolkit;
+use super::part_rings::rows_show_focus;
 use super::{
     FrameParts, OwnTrigger, PartFrame, RingHomes, ThemeSource, focus_seen, focus_state,
     ring_corners, states_own_focus,
@@ -33,7 +35,10 @@ const HOME: &str = "list.container";
 /// K162, K194). Where the theme states neither a focused line nor a focus
 /// indicator for it, its global one (`focus_ring`) is drawn round the frame
 /// for a focus that followed a key, so a view shows its focus under every
-/// theme. Where the theme states `list.interaction` `QtItemView`,
+/// theme; but where it states one for `list.row` and a `list.interaction`,
+/// the view's current row shows the focus ([`ListRow`](super::ListRow),
+/// [`TableMirror`](super::TableMirror)) and the frame has only a ring of its
+/// own. Where the theme states `list.interaction` `QtItemView`,
 /// Shift+F10 in the view opens no context menu, as gpui-component's `Tree`
 /// and `DataTable` do, but goes on to the window (kde-more.md K1185, K1221).
 ///
@@ -507,7 +512,7 @@ impl RenderOnce for ViewFrame {
         let framed = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| {
             let part = |state| container(r, state);
             let parts = if disabled {
-                FrameParts::inert(state, r.list.interaction.is_some(), |s| {
+                FrameParts::inert(state, Toolkit::list(r) == Some(Toolkit::Qt), |s| {
                     Dim::of(r).part(s, part)
                 })
             } else {
@@ -538,10 +543,13 @@ impl RenderOnce for ViewFrame {
         let ring = seen.and_then(|by_key| {
             let theme = ThemeSource::of(cx)?;
             let ThemeSource::Next(r) = theme;
-            (states_own_focus(r, by_key, container) || !states_focused_line(r, by_key))
+            let shown = states_focused_line(r, by_key) || rows_show_focus(r, by_key);
+            (states_own_focus(r, by_key, container) || !shown)
                 .then(|| theme.ring(by_key, OwnTrigger::KeyboardOnly, container, RingHomes::VIEW))
                 .flatten()
         });
+        let ring = super::ring_fade::RingFade::of((self.id.clone(), "focus-ring"), window, cx)
+            .drawn(ring, window, cx);
         let name = self.id.clone();
         // Qt's item view (`list.interaction` `QtItemView`): a disabled view
         // keeps its place under the wheel (K470) and hands the focus on to

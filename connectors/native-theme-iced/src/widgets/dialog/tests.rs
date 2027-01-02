@@ -6,14 +6,25 @@ use iced_core::widget::operation::{self, Focusable, TextInput, focusable};
 use iced_core::{InputMethod, clipboard, window};
 use iced_test::runtime::user_interface::{Cache, State as UiState, UserInterface};
 use iced_widget::{column, container, text};
-use native_theme::{MotionPreference, Preset, Theme as Model, ThemeContext, Timing};
+use native_theme::{
+    DialogEntranceStyle, MotionPreference, Paint, Preset, Theme as Model, ThemeContext, Timing,
+};
 
 use super::*;
 use crate::widgets::drop_down::tests::{held_key, key_event, not_static_noto_sans};
 use crate::widgets::text_field::tests::{TestResult, assert_between, kde, renderer};
 use crate::widgets::{ButtonKind, DropDown, TextArea, TextField};
 
+mod areas;
+mod entrance;
+mod narrow;
+mod own_row;
+mod shares;
+
 type View<'a> = Element<'a, Msg, Theme, iced::Renderer>;
+
+/// What builds an application's view.
+type Build = fn(&App) -> Mapped<View<'_>>;
 
 #[derive(Clone, Debug, PartialEq)]
 enum Msg {
@@ -668,8 +679,8 @@ fn durations_of_zero_show_it_at_once() -> TestResult {
     Ok(())
 }
 
-/// `ScaleFade` is drawn as `Fade`: the model states no scale to start from.
-/// The panel stands in its place in every frame.
+/// `ScaleFade` is drawn as `Fade` where the theme states no scale to start
+/// from: the panel stands in its place in every frame.
 #[test]
 fn a_scale_fade_is_drawn_as_a_fade() -> TestResult {
     for entrance in [DialogEntranceStyle::ScaleFade, DialogEntranceStyle::Fade] {
@@ -749,9 +760,8 @@ fn the_widest_part_sets_the_width() -> TestResult {
 }
 
 /// kde-breeze's header 8, 8, 9, 8 (from the panel's outer edge, K255) and
-/// footer 8 stand apart from the content's 8, whose lower one a footer
-/// takes away; where the theme states
-/// only one of the two, the panel's 8 goes round everything.
+/// footer 8 stand apart from the content's 8, 8, 0, 8; where the theme states
+/// only one of the two, the panel's, 8 here, goes round everything.
 #[test]
 fn dialog_three_paddings() -> TestResult {
     if let Some(ran) = in_close_icons_child("widgets::dialog::tests::dialog_three_paddings") {
@@ -772,6 +782,7 @@ fn dialog_three_paddings() -> TestResult {
     assert!(close >= line, "the header holds the title's line: {close}");
 
     r.dialog.footer_padding = None;
+    r.dialog.panel.padding.bottom = 8.0;
     r.layout.widget_gap = Some(5.0);
     let mut stage = Stage::new(App::new(r, Content::Form))?;
     let (at, field) = (panel(&mut stage)?, stage.bounds("field")?);
@@ -814,6 +825,136 @@ fn area_line_only_while_the_content_scrolls() -> TestResult {
         assert_eq!(lines, usize::from(scrolls), "under the header at {height}");
     }
     Ok(())
+}
+
+/// Where `dialog.area_line_placement` is `FooterOverMore` (gnome-rows.md
+/// GN-92.11) the line stands on the last row above the footer while more of
+/// the content lies below, at its top and in its middle, and is gone at its
+/// end; there is none under the header.
+#[test]
+fn the_line_above_the_footer_goes_at_the_contents_end() -> TestResult {
+    let mut r = kde();
+    r.dialog.area_line_placement = Some(DialogAreaLinePlacement::FooterOverMore);
+    let Some(native_theme::Stroke::Uniform { color, .. }) = r.dialog.area_line else {
+        return Err("no area line".into());
+    };
+    let line = bytes(to_color(color));
+    let mut stage = Stage::settled(App::new(r, Content::Box(200.0, 600.0)))?;
+    let (at, ok) = (panel(&mut stage)?, stage.bounds("ok")?);
+    // The footer begins 8 above the buttons.
+    let (x, foot) = (at.x + 60.0, ok.y - 8.0);
+    stage.move_to(at.center())?;
+    for (ms, by, more) in [
+        (1100, 0.0, true),
+        (1200, -60.0, true),
+        (1300, -5000.0, false),
+    ] {
+        let wheel = mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels { x: 0.0, y: by },
+        };
+        stage.send(&[Event::Mouse(wheel)])?;
+        stage.frame(ms)?;
+        let rows: Vec<usize> = (at.y as usize + 4..ok.y as usize)
+            .filter(|&y| stage.px(x, y as f32) == line)
+            .collect();
+        let want = if more {
+            vec![foot as usize - 1]
+        } else {
+            Vec::new()
+        };
+        assert_eq!(rows, want, "after {by}");
+    }
+    Ok(())
+}
+
+/// Under windows-11 the line stands above the command area alone, in a
+/// dialog whose content scrolls and in one whose content does not
+/// (windows-rows.md W-16, W-39), in a row of its own 24 above the buttons;
+/// drawn while the content scrolls alone, the second had none.
+#[test]
+fn windows_line_stands_over_the_command_area_always() -> TestResult {
+    let r = Model::preset(Preset::Windows11).resolve(&ThemeContext::light());
+    let pad = r.dialog.footer_padding.as_ref().ok_or("no padding")?.top;
+    let row = crate::fill_of(&r.dialog.button_row, "dialog.button_row")?.ok_or("no row")?;
+    let fills = [panel_fill(&r)?, bytes(row)];
+    for height in [60.0, 600.0] {
+        let mut stage = Stage::settled(App::new(r.clone(), Content::Box(200.0, height)))?;
+        let (at, ok) = (panel(&mut stage)?, stage.bounds("ok")?);
+        // Beside the title and the content's scroll bar.
+        let x = at.x + at.width - 60.0;
+        let want = ok.y - pad - 1.0;
+        let rows: Vec<f32> = (at.y as usize + 4..ok.y as usize)
+            .map(|y| y as f32)
+            .filter(|&y| !fills.contains(&stage.px(x, y)))
+            .collect();
+        assert!(!rows.is_empty(), "no line at {height}");
+        // A line between two pixels is on both.
+        let near = rows.iter().all(|y| (y - want).abs() < 1.0);
+        assert!(near, "at {height}: {rows:?}, not {want}");
+    }
+    Ok(())
+}
+
+/// The fill the theme states for the button row (WinUI's command space) is
+/// laid over the panel's, inside its line, from where the footer begins to
+/// the panel's foot; above it, and where none is stated, the panel's shows.
+#[test]
+fn the_button_rows_fill_reaches_the_panels_foot() -> TestResult {
+    let red = native_theme::Color::rgb(1.0, 0.0, 0.0);
+    for stated in [false, true] {
+        let mut r = kde();
+        assert!(!r.dialog.button_row.stated.contains(PartStated::FILL));
+        if stated {
+            r.dialog.button_row.fill = Paint::solid(red);
+            r.dialog.button_row.stated |= PartStated::FILL;
+        }
+        let panel_fill = panel_fill(&r)?;
+        let row = if stated { [255, 0, 0] } else { panel_fill };
+        let mut stage = Stage::settled(App::new(r, Content::Box(200.0, 60.0)))?;
+        let (at, ok) = (panel(&mut stage)?, stage.bounds("ok")?);
+        // The footer begins 8 above the buttons; the panel's line is 1.
+        let (x, top, foot) = (at.center_x(), ok.y - 8.0, at.y + at.height);
+        assert_eq!(stage.px(x, top - 1.0), panel_fill, "{stated}: above it");
+        assert_eq!(stage.px(x, top), row, "{stated}: its first row");
+        assert_eq!(stage.px(x, foot - 2.0), row, "{stated}: its last row");
+        assert_ne!(stage.px(x, foot - 1.0), [255, 0, 0], "{stated}: the line");
+        assert_eq!(stage.px(at.x + 1.0, top), row, "{stated}: its first column");
+        assert_ne!(stage.px(at.x, top), [255, 0, 0], "{stated}: the line");
+        // A round corner's pixel inside the line stays clear of the fill.
+        assert_ne!(stage.px(at.x, foot - 1.0), [255, 0, 0], "{stated}");
+    }
+    Ok(())
+}
+
+/// At 1.5 a panel from 100.5 to 400.5 is drawn on the pixels 151 to 601,
+/// its line of 1 two of them: the button row and the area lines run from
+/// 153 to 599. Inset by the line as stated they began on 152, over it.
+#[test]
+fn what_lies_within_the_panels_line_starts_past_its_pixels() {
+    let panel = Rectangle {
+        x: 100.5,
+        y: 50.0,
+        width: 300.0,
+        height: 200.0,
+    };
+    let edges = |within: Rectangle, scale: f32| {
+        [
+            within.x,
+            within.y,
+            within.x + within.width,
+            within.y + within.height,
+        ]
+        .map(|edge| edge * scale)
+    };
+    let within = crate::scale::with_scale(Some(1.5), || within_line(panel, 1.0));
+    for (edge, want) in edges(within, 1.5)
+        .into_iter()
+        .zip([153.0, 77.0, 599.0, 373.0])
+    {
+        assert!((edge - want).abs() < 1e-3, "{within:?}: {edge}, not {want}");
+    }
+    let unstated = edges(within_line(panel, 1.0), 1.0);
+    assert_eq!(unstated, [101.5, 51.0, 399.5, 249.0]);
 }
 
 /// Between two device pixels, at 1.25 and 1.5, the line above the footer is
@@ -1749,8 +1890,9 @@ fn escape_and_a_release_outside_dismiss() -> TestResult {
 /// back to no control.
 #[test]
 fn without_an_interaction_the_dialog_binds_no_key() -> TestResult {
-    let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let mut adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
     assert_eq!(adwaita.dialog.interaction, None);
+    adwaita.button.interaction = None;
     let mut app = App::new(adwaita.clone(), Content::Form);
     app.stays = true;
     let mut stage = Stage::settled(app)?;
@@ -1762,10 +1904,9 @@ fn without_an_interaction_the_dialog_binds_no_key() -> TestResult {
     stage.click(AWAY)?;
     stage.frame(1020)?;
     assert_eq!(stage.log(), [], "no key and no press outside");
-    // adwaita states no close button and no `button.interaction`, so its
+    // adwaita states no close button, and with no `button.interaction` its
     // buttons are no Tab stops, as iced's: the field is the only control.
     assert_ne!(stage.app.r.dialog.close_button, Some(true));
-    assert_eq!(stage.app.r.button.interaction, None);
     stage.focus("cancel")?;
     assert_eq!(stage.focused()?, [], "a button takes no focus");
     stage.focus("field")?;
@@ -3492,7 +3633,7 @@ fn a_content_that_scrolls_keeps_its_width_beside_the_bar() -> TestResult {
     let mut stage = Stage::of(App::new(kde(), Content::Box(0.0, 20.0)), tall)?;
     let (low, line) = (panel(&mut stage)?, stage.bounds("line")?);
     let [bar, _] = *crate::widgets::scroll::scroll_look(&stage.app.r, WidgetState::NONE)?.bars;
-    let groove = bar.groove;
+    let [groove, ..] = bar.at_rest();
     assert!(groove > 0.0, "precondition");
     for height in [240.0, 600.0] {
         stage.app.content = Content::Box(0.0, height);

@@ -31,7 +31,7 @@ default = ["widgets", "spinner", "markdown", "material-icons", "lucide-icons", "
 advanced-shaping = ["iced_core/advanced-shaping"]
 
 # Which iced crates this connector covers. Additive, never subtractive.
-widgets = ["dep:iced_widget", "iced_widget/svg", "iced_widget/image", "svg-rasterize", "native-theme/text-width", "dep:iced_futures", "dep:libm", "dep:num-traits", "dep:unicode-bidi", "dep:unicode-segmentation"]  # enables `styles`, the padding helpers and the widgets (`switch`, `radio`, `focus_ring`, `part_box`, `window_scale`, …)
+widgets = ["dep:iced_widget", "iced_widget/svg", "iced_widget/image", "svg-rasterize", "native-theme/text-width", "native-theme/text-search", "dep:iced_futures", "dep:libm", "dep:num-traits", "dep:unicode-bidi", "dep:unicode-segmentation"]  # enables `styles`, the padding helpers and the widgets (`switch`, `radio`, `focus_ring`, `part_box`, `window_scale`, …)
 spinner = ["widgets", "iced_widget/svg","iced_widget/image", "iced_widget/canvas"]  # enables `Spinner`, which turns an SVG as its pixels
 iced_aw = ["widgets", "dep:iced_aw"]     # enables `styles::aw`
 # enables `widgets::RichText`, iced's Markdown in the theme's rich text; its
@@ -48,8 +48,8 @@ svg-rasterize = ["native-theme/svg-rasterize"]
 system-fonts = ["native-theme/system-fonts", "dep:iced_widget"]
 
 # The OS readers, off by default as in native-theme: without one,
-# `Theme::from_system()` returns `Error::FeatureDisabled` on KDE, GNOME,
-# macOS and Windows, and the `adwaita` preset on another Linux desktop.
+# `Theme::from_system()` returns `Error::FeatureDisabled` on KDE, macOS and
+# Windows, and the `adwaita` preset on GNOME, Budgie and another Linux desktop.
 # native-theme's finer `kde`, `portal`, `macos` and `windows` pick one.
 native = ["native-theme/native"]
 watch = ["native-theme/watch", "dep:iced_futures"]  # enables `theme_changes`

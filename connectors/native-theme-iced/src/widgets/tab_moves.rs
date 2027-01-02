@@ -67,6 +67,23 @@ where
     })
 }
 
+/// Runs [`focus_next_by_tab`] where `next`, else [`focus_previous_by_tab`],
+/// through the widgets `operate` goes through, for a key other than Tab that
+/// moves the focus as it does.
+pub(crate) fn tab_from(next: bool, mut operate: impl FnMut(&mut dyn Operation)) {
+    let mut run: Option<Box<dyn Operation>> = Some(if next {
+        Box::new(focus_next_by_tab::<()>())
+    } else {
+        Box::new(focus_previous_by_tab::<()>())
+    });
+    while let Some(mut operation) = run.take() {
+        operate(operation.as_mut());
+        if let Outcome::Chain(then) = operation.finish() {
+            run = Some(then);
+        }
+    }
+}
+
 /// iced's count of the focusable widgets (`focusable::count`), which also
 /// tells a [`super::Dialog`] that it meets no ends of the dialog's own: the
 /// move after it goes round by itself.

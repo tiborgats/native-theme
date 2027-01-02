@@ -12,6 +12,7 @@
 
 use std::any::Any;
 use std::cell::{Cell, RefCell};
+use std::time::Duration;
 
 use iced_core::layout::{self, Layout};
 use iced_core::widget::operation::Focusable;
@@ -29,6 +30,9 @@ use native_theme::{MnemonicUnderline, ResolvedTheme, TextStyle};
 use super::marked::{Marks, Place, TextLook};
 use super::text_field::{state_mut, state_of};
 use super::text_line::TextLine;
+use held::AltHeld;
+
+pub(crate) mod held;
 
 /// What a control whose label marks a letter hands an operation just
 /// before its focus (`Operation::custom`): the control as the keys see it,
@@ -92,6 +96,49 @@ pub(crate) struct Disabled(pub(crate) Option<Id>);
 pub(crate) struct BarSpot {
     pub(crate) titles: Vec<MnemonicItem>,
     pub(crate) open: bool,
+}
+
+/// What a menu bar hands an operation while one of its titles has the keys
+/// of the widget that holds the focus: whether it takes a key press, and the
+/// press [`lend`] gives it, which it acts on once the operation is back.
+pub(crate) struct Lent {
+    pub(crate) takes: fn(&Event) -> bool,
+    pub(crate) pressed: Option<Event>,
+}
+
+/// The operation that gives `event` to the title that has the keys.
+struct Lend<'e> {
+    event: &'e Event,
+    taken: bool,
+}
+
+impl Operation for Lend<'_> {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        operate(self);
+    }
+
+    fn custom(&mut self, _id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Any) {
+        if let Some(lent) = state.downcast_mut::<Lent>()
+            && !self.taken
+            && (lent.takes)(self.event)
+        {
+            lent.pressed = Some(self.event.clone());
+            self.taken = true;
+        }
+    }
+}
+
+/// Gives the key press `event` to the title of a bar that has the keys of
+/// the focused widget ([`Lent`]), before that widget, which asks for no
+/// captured event (iced_widget 0.14.2 `src/text_input.rs`), is handed it;
+/// whether a title took it. `operate` goes through the window's widgets.
+pub(crate) fn lend(event: &Event, operate: impl FnOnce(&mut dyn Operation)) -> bool {
+    let mut lend = Lend {
+        event,
+        taken: false,
+    };
+    operate(&mut lend);
+    lend.taken
 }
 
 thread_local! {
@@ -398,7 +445,7 @@ fn place_of(state: &dyn Focusable) -> usize {
 }
 
 /// Whether `effect` gives a widget the focus.
-fn focuses(effect: MnemonicEffect) -> bool {
+pub(crate) fn focuses(effect: MnemonicEffect) -> bool {
     matches!(
         effect,
         MnemonicEffect::ToggleAndFocus
@@ -588,7 +635,9 @@ pub(crate) fn publishes(effect: MnemonicEffect) -> bool {
 /// (`native_theme::fonts::qt_strip_mnemonics`). It lays out as a
 /// [`TextLine`] of the text it shows, and draws as one while its line does
 /// not show; while it shows (`typography.mnemonic_underline`: always, or
-/// while Alt is held) the marked character is underlined where KDE's Qt
+/// while Alt is held, from `typography.mnemonic_delay_ms` after it went
+/// down where the theme states that, the key itself acting at once) the
+/// marked character is underlined where KDE's Qt
 /// draws a control's line (kde-more.md K667 to K669, K709), the text drawn
 /// in Qt's pieces, a push button's centred on their summed width (K707),
 /// where the theme states `typography.mnemonic_line` `QtBand`; else
@@ -608,6 +657,7 @@ pub struct MnemonicLine {
     marks: Marks,
     look: TextLook,
     mode: Option<MnemonicUnderline>,
+    delay: Option<Duration>,
     place: Place,
 }
 
@@ -622,6 +672,7 @@ impl MnemonicLine {
             marks,
             look: TextLook::of(r, style),
             mode: r.typography.mnemonic_underline,
+            delay: held::alt_delay(r),
             place: Place::Start,
         }
     }
@@ -798,20 +849,16 @@ where
     }
 }
 
-/// Whether Alt is held, as the label last heard it.
-#[derive(Debug, Default)]
-struct Alt(bool);
-
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for MnemonicLine
 where
     Renderer: text::Renderer<Font = Font>,
 {
     fn tag(&self) -> tree::Tag {
-        tree::Tag::of::<Alt>()
+        tree::Tag::of::<AltHeld>()
     }
 
     fn state(&self) -> tree::State {
-        tree::State::new(Alt::default())
+        tree::State::new(AltHeld::default())
     }
 
     fn children(&self) -> Vec<Tree> {
@@ -863,13 +910,11 @@ where
         shell: &mut Shell<'_, Message>,
         _viewport: &Rectangle,
     ) {
-        if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event
-            && let Some(alt) = state_mut::<Alt>(tree)
-            && alt.0 != modifiers.alt()
-        {
-            let before = fonts::mnemonic_line_shown(self.mode, alt.0);
-            alt.0 = modifiers.alt();
-            if fonts::mnemonic_line_shown(self.mode, alt.0) != before {
+        if let Some(alt) = state_mut::<AltHeld>(tree) {
+            let shown = |alt: &AltHeld| fonts::mnemonic_line_shown(self.mode, alt.counts());
+            let before = shown(alt);
+            alt.see(event, self.delay, shell);
+            if shown(alt) != before {
                 shell.request_redraw();
             }
         }
@@ -885,7 +930,7 @@ where
         cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
-        let alt = state_of::<Alt>(tree).is_some_and(|alt| alt.0);
+        let alt = state_of::<AltHeld>(tree).is_some_and(|alt| alt.counts());
         let shown = self.marks.key.is_some() && fonts::mnemonic_line_shown(self.mode, alt);
         if !shown {
             if let Some(child) = tree.children.first() {
@@ -920,4 +965,4 @@ where
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

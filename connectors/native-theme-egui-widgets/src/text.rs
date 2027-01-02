@@ -14,6 +14,14 @@ use crate::scope;
 /// (16.000002 at 1.5), which Qt's whole widths would take for one more pixel.
 const ICON_GRID: f32 = 64.0;
 
+/// The units of a pixel Qt's advances are in ([`QtWidth::Advance`]).
+const UNITS_PER_PIXEL: f32 = 64.0;
+
+/// The steps Qt rounds a font's pixel size to before it rounds it to a whole pixel: hundredths
+/// (kde-more.md K251).
+#[cfg(feature = "tables")]
+const PIXEL_SIZE_STEPS: f64 = 100.0;
+
 /// `text`'s font in `ui`: its size where stated, lowered to the atlas's `text_size_cap`, else the
 /// `Body` slot's of the `Ui`'s style, in the family the atlas draws it in
 /// (`ThemeAtlas::font_family`).
@@ -203,7 +211,7 @@ pub(crate) enum QtWidth {
     /// `QFontMetrics::size(0, text).width()`, the widest line's, logical: the same at every
     /// scale (K1117), what a header section sized to its contents measures its label by in the
     /// bold copy of the header's font, each line's [`QtWidth::Natural`] at scale 1 with every
-    /// `&` shown, with the `tables` feature.
+    /// `&` shown, a line with Hebrew letters by [`hebrew_width`], with the `tables` feature.
     #[cfg(feature = "tables")]
     Section,
     /// `QFontMetricsF::horizontalAdvance(text)`, of one line, in 1/64 px, logical: what KDE's Qt
@@ -211,14 +219,30 @@ pub(crate) enum QtWidth {
     Advance,
 }
 
-/// The widths [`qt_width`] measured in the last pass and in this one, by rule, face (its name and
-/// its data), size, scale and text: a text measured in neither is shaped again, so the store
-/// holds the texts of two passes at most, as egui's own cache of laid texts.
+/// The widths [`qt_width`] measured in the last pass and in this one, by rule, faces (the names
+/// and the data of the whole family's), size, scale and text: a text measured in neither is
+/// shaped again, so the store holds the texts of two passes at most, as egui's own cache of laid
+/// texts.
 #[derive(Clone, Default)]
 struct Measured {
     pass: u64,
     now: std::collections::HashMap<egui::Id, Option<f32>>,
     last: std::collections::HashMap<egui::Id, Option<f32>>,
+}
+
+/// The key of a `Context`'s [`Measured`].
+fn measured_id() -> egui::Id {
+    egui::Id::unique("native_theme_egui_widgets::text::Measured")
+}
+
+/// How many widths `ctx` keeps of the pass [`qt_width`] was last called in, and how many of the
+/// pass before it that nothing has asked for again.
+#[cfg(test)]
+pub(crate) fn kept_widths(ctx: &egui::Context) -> (usize, usize) {
+    ctx.data_mut(|d| {
+        let measured = d.get_temp_mut_or_default::<Measured>(measured_id());
+        (measured.now.len(), measured.last.len())
+    })
 }
 
 /// Whether the theme installed in `ctx` states that texts are measured as Qt measures them
@@ -244,14 +268,23 @@ pub(crate) fn qt_width(
     if !qt_metrics(ctx) {
         return None;
     }
-    // the face by its name and its data, which an application may replace under the same name,
-    // in a family of the `Context`'s definitions or one an atlas named
+    // the faces by their names, and each by its data too, which an application may replace under
+    // the same name: where its bytes lie, which every `FontData` of them shares, a family an
+    // atlas named having new ones at each call, and what of it a width depends on
     let defs = native_theme_egui::fonts::family_definitions(ctx, &font.family)?;
-    let face = defs.families.get(&font.family)?.first()?.clone();
-    let data = Arc::as_ptr(defs.font_data.get(&face)?);
+    let faces = defs.families.get(&font.family)?;
+    let data: Vec<_> = faces
+        .iter()
+        .filter_map(|name| defs.font_data.get(name))
+        .map(|data| {
+            let tweak = &data.tweak;
+            let bytes = data.bytes().as_ptr();
+            (bytes, data.index, tweak.scale.to_bits(), &tweak.coords)
+        })
+        .collect();
     let scale = ctx.pixels_per_point();
-    let key = egui::Id::unique((rule, face, data, font, scale.to_bits(), text));
-    let store = egui::Id::unique("native_theme_egui_widgets::text::Measured");
+    let key = egui::Id::unique((rule, faces, data, font, scale.to_bits(), text));
+    let store = measured_id();
     let pass = ctx.cumulative_pass_nr();
     let known = ctx.data_mut(|d| {
         let measured = d.get_temp_mut_or_default::<Measured>(store);
@@ -279,8 +312,9 @@ pub(crate) fn qt_width(
         }
         #[cfg(feature = "tables")]
         QtWidth::Section => text.split('\n').try_fold(0.0, |widest: f32, line| {
-            let line = as_qt_label(line);
-            native_theme_egui::fonts::natural_width(&defs, font, &line, 1.0)
+            let label = as_qt_label(line);
+            native_theme_egui::fonts::natural_width(&defs, font, &label, 1.0)
+                .or_else(|| hebrew_width(ctx, &defs, font, line))
                 .map(|width| widest.max(width))
         }),
     };
@@ -289,6 +323,89 @@ pub(crate) fn qt_width(
         measured.now.insert(key, width);
     });
     width
+}
+
+/// The width of `line`, a header's label with Hebrew letters in it, as Qt sizes a section by it
+/// (kde-more.md K1280): the advances of its glyphs summed, each in the face that draws it, and
+/// rounded up to a whole pixel. Each Hebrew letter is measured in the first face of `font`'s
+/// family that has it, a header face without Hebrew leaving it to a fallback one, in the weight
+/// that face is; what lies between them, spaces, digits, brackets and Latin words, in the
+/// header's own face (`native_theme_egui::fonts::advance_units`).
+///
+/// `None` for a line with no Hebrew letter, one that holds anything else the header's own face
+/// does not measure, as a letter with points (K1280 did not measure them), and where no face has
+/// a letter.
+#[cfg(feature = "tables")]
+fn hebrew_width(
+    ctx: &egui::Context,
+    defs: &egui::FontDefinitions,
+    font: &egui::FontId,
+    line: &str,
+) -> Option<f32> {
+    let hebrew = |c: char| ('א'..='ת').contains(&c);
+    if !line.contains(hebrew) {
+        return None;
+    }
+    let between = line
+        .split(hebrew)
+        .filter(|run| !run.is_empty())
+        .try_fold(0, |sum: u32, run| {
+            sum.checked_add(native_theme_egui::fonts::advance_units(defs, font, run)?)
+        })?;
+    let units = line
+        .chars()
+        .filter(|&c| hebrew(c))
+        .try_fold(between, |sum, c| {
+            sum.checked_add(letter_units(ctx, defs, font, c)?)
+        })?;
+    // an advance in 1/64 px lies far inside f32's exact integers
+    Some((units as f32 / UNITS_PER_PIXEL).ceil())
+}
+
+/// The advance of the letter `c` in the face epaint draws it in for `font`, in 1/64 px, cut to a
+/// whole one, at the whole pixel size Qt takes for `font.size`, `trunc(advance x px x 64 / units
+/// per em)` (kde-more.md K1280); `None` where no face has it. The face is one of `defs`, the
+/// faces of `font`'s family, or one egui found for the letter by itself.
+#[cfg(feature = "tables")]
+fn letter_units(
+    ctx: &egui::Context,
+    defs: &egui::FontDefinitions,
+    font: &egui::FontId,
+    c: char,
+) -> Option<u32> {
+    let (advance, per_em) = ctx.fonts_mut(|fonts| {
+        // asked first: egui looks for a face only then, where the family has none
+        if !fonts.has_glyph(font, c) {
+            return None;
+        }
+        let name = fonts.characters(&font.family).get(&c)?.first()?.clone();
+        let per_em = |data: &egui::FontData| {
+            native_theme_egui::native_theme::fonts::units_per_em(data.bytes(), data.index)
+        };
+        let per_em = match defs.font_data.get(&name) {
+            Some(data) => per_em(data)?,
+            None => {
+                let found = fonts.discovered_fonts();
+                per_em(&found.iter().find(|face| face.name == name)?.data)?
+            }
+        };
+        // at as many pixels as the face has units to an em the advance is in those units
+        let whole = egui::FontId::new(f32::from(per_em), font.family.clone());
+        Some((f64::from(fonts.glyph_width(&whole, c)), f64::from(per_em)))
+    })?;
+    let hundredths = (f64::from(font.size) * PIXEL_SIZE_STEPS).round();
+    let px = (hundredths / PIXEL_SIZE_STEPS).round();
+    let units = (advance * px * f64::from(UNITS_PER_PIXEL) / per_em).trunc();
+    // a letter's advance lies far inside u32; what is no number measures nothing
+    (units.is_finite() && units >= 0.0).then_some(units as u32)
+}
+
+/// The advance of `text` in `font` as Qt's integer `QFontMetrics::horizontalAdvance` gives it,
+/// what a menu adds to its items for its widest shortcut: [`QtWidth::Advance`] to the nearest
+/// whole pixel, a half up (kde-more.md K1053). `None` as [`qt_width`] says.
+pub(crate) fn whole_advance(ctx: &egui::Context, font: &egui::FontId, text: &str) -> Option<f32> {
+    let units = qt_width(ctx, font, text, QtWidth::Advance)?;
+    Some((units / UNITS_PER_PIXEL + 0.5).floor())
 }
 
 /// The natural width of `galley`'s text as Qt sizes a label ([`QtWidth::Natural`]), in the font

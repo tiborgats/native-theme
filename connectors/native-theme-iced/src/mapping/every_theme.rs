@@ -130,6 +130,10 @@ fn widget_failures(r: &ResolvedTheme, check: &mut impl FnMut(&str, Result<(), cr
             "switch_over",
             crate::switch_over::<(), ()>(r, on, None, backdrop).map(drop),
         );
+        check(
+            "switch_with_label",
+            crate::switch_with_label::<(), ()>(r, on, Some(()), |switch| switch).map(drop),
+        );
         let radio: iced_widget::Radio<'_, (), iced_core::Theme, ()> =
             iced_widget::Radio::new("", 1, on.then_some(1), |_| ());
         check("radio", crate::radio(r, radio, on).map(drop));
@@ -142,6 +146,11 @@ fn widget_failures(r: &ResolvedTheme, check: &mut impl FnMut(&str, Result<(), cr
     );
     let tabs: El<'_> = iced_widget::Space::new().into();
     check("tab_flares", crate::tab_flares(r, tabs, &[0]).map(drop));
+    let tabs: El<'_> = iced_widget::Space::new().into();
+    check(
+        "tab_selected_line",
+        crate::tab_selected_line(r, tabs, &[0]).map(drop),
+    );
     check("ring_look", crate::ring_look(r, 4.0).map(drop));
     for (part, homes) in [
         (r.input.field(WidgetState::FOCUSED), crate::RingHomes::INPUT),
@@ -169,6 +178,14 @@ fn widget_failures(r: &ResolvedTheme, check: &mut impl FnMut(&str, Result<(), cr
     check(
         "widgets::pane_grid_lines",
         crate::widgets::pane_grid_lines(r, grid).map(drop),
+    );
+    let grid: iced_widget::PaneGrid<'_, (), iced_core::Theme, ()> =
+        iced_widget::PaneGrid::new(&panes, |_, _, _| {
+            iced_widget::pane_grid::Content::new(iced_widget::Space::new())
+        });
+    check(
+        "widgets::pane_grid_splits",
+        crate::widgets::pane_grid_splits(r, &panes, Some(0.0), grid).map(drop),
     );
     check("styles::pane", styles::pane(r).map(drop));
 
@@ -331,6 +348,12 @@ fn widget_failures(r: &ResolvedTheme, check: &mut impl FnMut(&str, Result<(), cr
         "widgets::Dialog::new",
         crate::widgets::Dialog::new(r, base, content).map(drop),
     );
+    for enabled in [true, false] {
+        check(
+            "widgets::tool_separator",
+            crate::widgets::tool_separator::<(), ()>(r, enabled).map(drop),
+        );
+    }
     for accept in [true, false] {
         check(
             "widgets::dialog_button_icon",
@@ -354,6 +377,13 @@ fn widget_failures(r: &ResolvedTheme, check: &mut impl FnMut(&str, Result<(), cr
         check(
             "widgets::group_box",
             crate::widgets::group_box(r, state, title, content).map(drop),
+        );
+    }
+    for message in [None, Some(|_| ())] {
+        let content = |_| -> El<'_> { iced_widget::Space::new().into() };
+        check(
+            "widgets::group_box_checkable",
+            crate::widgets::group_box_checkable(r, "", true, message, content).map(drop),
         );
     }
     #[cfg(feature = "iced_aw")]

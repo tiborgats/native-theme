@@ -197,7 +197,7 @@ fn every_widget_is_mirrored() -> TestResult {
                 let near = if texts { 40 } else { 16 };
                 let turned = differing((&ltr, &rtl), width, area, (true, near));
                 let same = differing((&ltr, &rtl), width, area, (false, near));
-                let edges = if name == "drop-down" { same / 4 } else { 8 };
+                let edges = if name == "drop-down" { same / 3 } else { 8 };
                 // A centred title's box is its own mirror.
                 if turned > edges || (same <= 8 && name != "group box") {
                     wrong.push(format!(

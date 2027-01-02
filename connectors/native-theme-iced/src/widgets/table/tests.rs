@@ -19,6 +19,10 @@ use crate::widgets::text_field::tests::{
     assert_focus_fades_from_the_hovered_line, kde, lined,
 };
 
+mod fills;
+mod frame;
+mod rule;
+
 const SIZE: Size = Size::new(300.0, 200.0);
 const ID: &str = "table";
 
@@ -426,7 +430,7 @@ fn the_header_by_state() -> TestResult {
     let _ = send(&mut window, release(), at(header.center()));
     assert_eq!(*log.borrow(), vec![Sent::Sort(0)], "sorted at the release");
     // Pressed on one section and released on another: no sort (the
-    // `[measure 0.8.3] (KDE K243)` entry, item 7).
+    // `(KDE K243)` entry, item 7).
     let other = *headers.get(1).ok_or("no second header")?;
     let _ = send(&mut window, press(), at(header.center()));
     let _ = send(&mut window, release(), at(other.center()));
@@ -581,6 +585,100 @@ fn a_hovered_cell_is_drawn_as_probe_q2_reads_it() -> TestResult {
     Ok(())
 }
 
+/// A table's cells go along their highlight's transition: under adwaita the
+/// whole row the pointer comes to, the part beside its last column too, and
+/// under kde-breeze its cell alone. Without the code they change in the
+/// frame of the pointer's move.
+#[test]
+fn the_cells_go_along_their_transition() -> TestResult {
+    use crate::widgets::text_field::tests::reddened;
+
+    let hover = WidgetState::HOVER;
+    for preset in [Preset::Adwaita, Preset::KdeBreeze] {
+        let r = reddened(preset, hover, |patch, states, part| {
+            patch.list(ListRule::new().states(states).highlight(part))
+        });
+        let swatch = || Element::new(Swatch(16.0));
+        let columns = (0..2)
+            .map(|_| Column::new(swatch()).width(Length::Fixed(80.0)))
+            .collect();
+        let rows = (0..3).map(|_| vec![swatch(), swatch()]).collect();
+        let table: Table<'_, (), iced::Renderer> =
+            Table::new(&r, columns, rows, None, |_| ())?.stripes(false);
+        let mut t = Timed::new(table.into(), SIZE)?;
+        let (_, _, rows) = nodes(&t.window);
+        let [first, second] = [0, 1].map(|c| rows.get(1).and_then(|row| row.get(c)).copied());
+        let (first, second) = (first.ok_or("no cell")?, second.ok_or("no cell")?);
+        let inside = |cell: Rectangle| ((cell.x + 60.0) as u32, cell.center_y() as u32);
+        let beside = (
+            (second.x + second.width + 40.0) as u32,
+            second.center_y() as u32,
+        );
+        let over = at(Point::new(first.x + 60.0, first.center_y()));
+        let (white, red) = ([255; 3], [255, 0, 0]);
+        for (ms, part) in [(100, 0.0), (150, 0.5), (200, 1.0), (1000, 1.0)] {
+            let shown = t.at(ms, over);
+            let what = format!("{preset:?} at {ms}");
+            assert_between(shown.px(inside(first)), white, red, part, &what);
+            let row = if r.list.interaction == Some(native_theme::ListInteraction::QtItemView) {
+                0.0
+            } else {
+                part
+            };
+            assert_between(shown.px(inside(second)), white, red, row, &what);
+            if r.list.rows_end_at_last_column != Some(true) {
+                assert_between(shown.px(beside), white, red, row, &what);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The header the pointer comes to goes along its transition, the other one
+/// resting, and so does the frame round the table. Without the code each
+/// changes in the frame of the pointer's move, and no list names it.
+#[test]
+fn a_header_and_the_frame_go_along_their_transition() -> TestResult {
+    use crate::widgets::text_field::tests::reddened;
+
+    let hover = WidgetState::HOVER;
+    let header = reddened(Preset::Adwaita, hover, |patch, states, part| {
+        patch.list(ListRule::new().states(states).header(part))
+    });
+    let frame = reddened(Preset::Adwaita, hover, |patch, states, part| {
+        patch.list(ListRule::new().states(states).container(part))
+    });
+    let (white, red) = ([255; 3], [255, 0, 0]);
+    let steps = [(1000, 0.0), (1050, 0.5), (1200, 1.0)];
+    let pixel = |point: Point| (point.x as u32, point.y as u32);
+
+    let mut t = followed(&header)?;
+    let (_, headers, _) = nodes(&t.window);
+    let [a, b] = headers.as_slice() else {
+        return Err("two headers".into());
+    };
+    // Above the titles.
+    let [a, b] = [a, b].map(|header| Point::new(header.center_x(), header.y + 2.0));
+    assert_eq!(t.at(0, mouse::Cursor::Unavailable).px(pixel(a)), white);
+    for (ms, share) in steps {
+        let shown = t.at(ms, at(a));
+        let what = format!("the header at {ms}");
+        assert_between(shown.px(pixel(a)), white, red, share, &what);
+        assert_eq!(shown.px(pixel(b)), white, "the other at {ms}");
+        assert_eq!(shown.redraw, share < 1.0, "{what}");
+    }
+
+    let mut t = followed(&frame)?;
+    // Below the one row.
+    let inside = Point::new(20.0, 90.0);
+    assert_eq!(t.at(0, mouse::Cursor::Unavailable).px(pixel(inside)), white);
+    for (ms, share) in steps {
+        let shown = t.at(ms, at(inside));
+        assert_between(shown.px(pixel(inside)), white, red, share, "the frame");
+    }
+    Ok(())
+}
+
 /// Over all presets the pointer lights what a press there selects, the row,
 /// the column or, where it selects nothing, nothing, but where the theme
 /// states how the view behaves (kde-breeze, K217) the cell alone; over a
@@ -592,7 +690,7 @@ fn the_pointer_lights_what_a_press_selects() -> TestResult {
     for preset in Preset::ALL {
         for context in [ThemeContext::light(), ThemeContext::dark()] {
             let r = native_theme::Theme::preset(*preset).resolve(&context);
-            let alone = r.list.interaction.is_some();
+            let alone = r.list.interaction == Some(native_theme::ListInteraction::QtItemView);
             // A preset may state no look for a hovered row.
             let state = WidgetState::HOVER | WidgetState::UNFOCUSED_VIEW;
             let drawn = fill(&r.list.highlight(q(state))).is_ok_and(|color| color.a > 0.0);
@@ -784,7 +882,8 @@ fn a_selected_row_is_square_and_covers_its_cells() -> TestResult {
 
 /// The sort arrow is `marks.arrow` at `list.sort_arrow`'s size and stroke
 /// (K817), up for an ascending sort under kde-breeze (K47), down for a
-/// descending one; the widget's own where the theme does not state its way.
+/// descending one; the widget's own where the theme does not state its way,
+/// and where it states no shape, in the size and the way it does state.
 #[test]
 fn the_sort_arrow_points_up_for_ascending() -> TestResult {
     let r = kde();
@@ -800,7 +899,22 @@ fn the_sort_arrow_points_up_for_ascending() -> TestResult {
     assert!(table_look(&r, true)?.arrows.is_none());
     let mut r = kde();
     r.marks.arrow = None;
-    assert_eq!(table_look(&r, true).err(), Some(Unmapped("marks.arrow")));
+    for up in [true, false] {
+        r.list.ascending_arrow_up = Some(up);
+        let look = table_look(&r, true)?;
+        assert!(look.arrows.is_none());
+        assert_eq!((look.own_arrow, look.own_arrow_up), (Some(10.0), up));
+    }
+    // macOS states its size and no line to draw the theme's arrow with.
+    let r = native_theme::Theme::preset(Preset::MacosTahoe).resolve(&ThemeContext::light());
+    assert!(r.marks.arrow.is_some());
+    let arrow = r.list.sort_arrow(table_query(WidgetState::NONE, false));
+    let look = table_look(&r, true)?;
+    assert!(look.arrows.is_none());
+    assert_eq!(
+        (arrow.stroke_width, look.own_arrow),
+        (None, Some(arrow.size))
+    );
     Ok(())
 }
 
@@ -1275,7 +1389,7 @@ fn a_page_from_a_table_scrolled_part_of_a_row() -> TestResult {
 }
 
 /// Page Up with the grid shown, as read of KDE's table (not measured: the
-/// `[measure 0.8.3] (KDE K243)` entry, item 4): the selected row's visual
+/// `(KDE K243)` entry, item 4): the selected row's visual
 /// rectangle is a row less its grid line, so from
 /// row 20 of rows 30 high in a view 299 high it lands on row 10, where a
 /// row with no line under it would land on row 11 (the I11 review's case).
@@ -1497,12 +1611,44 @@ fn every_table_keeps_inside_its_frames_corners() -> TestResult {
     Ok(())
 }
 
+/// A table's row is as high as a list's of the same text where the theme
+/// states neither a row's height nor its padding above and below
+/// (material-3).
+#[test]
+fn a_tables_rows_are_as_high_as_a_lists_where_no_height_is_stated() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Material3).resolve(&ThemeContext::light());
+    let row = r.list.row(q(WidgetState::NONE));
+    assert_eq!(row.min_size[1], None, "material-3 states a row's height");
+    let rows = vec![crate::widgets::ListRow::new(label("Cell"))];
+    let list = crate::widgets::List::new(&r, rows, None, |_| ())?;
+    let list = Window::new(Element::from(list), SIZE)?;
+    let list_row = crate::widgets::rows::content(Layout::new(&list.node))
+        .and_then(|rows| rows.children().next())
+        .ok_or("no row")?
+        .bounds();
+    let (window, _) = table_of(&r, Spec::default())?;
+    let (_, _, rows) = nodes(&window);
+    let cell = rows.first().and_then(|row| row.first()).ok_or("no cell")?;
+    assert_eq!(cell.height, list_row.height);
+    Ok(())
+}
+
+/// ios-13, light, its table's rows with no padding, so that a row is lower
+/// than the two corners of 9.5 at its end need.
+fn ios_without_padding() -> ResolvedTheme {
+    let rule =
+        ListRule::new().row(native_theme::PartPatch::new().padding(native_theme::Edges::all(0.0)));
+    native_theme::Theme::preset(Preset::Ios13)
+        .with_patch(native_theme::ThemePatch::new().list(rule))
+        .resolve(&ThemeContext::light())
+}
+
 /// An ios-13 table's first header, 18 high under the frame's corner of 9.5,
 /// is filled in a layer of its own and shows its label over the fill: the
 /// label's middle rows past the corner's arc are not the fill alone.
 #[test]
 fn a_header_filled_in_a_layer_of_its_own_shows_its_label() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::Ios13).resolve(&ThemeContext::light());
+    let r = ios_without_padding();
     let look = table_look(&r, true)?;
     let radius = (look.frame.looks.first())
         .map(crate::paint::Look::radius)
@@ -1592,7 +1738,7 @@ fn a_cell_filled_in_a_layer_of_its_own_shows_its_label() -> TestResult {
         Ok(())
     }
     // A line of 1 at each row's foot: rows of 18 and 1.
-    let mut r = native_theme::Theme::preset(Preset::Ios13).resolve(&ThemeContext::light());
+    let mut r = ios_without_padding();
     r.list.grid_width = Some(1.0);
     let look = table_look(&r, true)?;
     let radius = look.inner_radius;
@@ -1736,7 +1882,7 @@ fn no_cell_of_a_table_is_cut_by_a_hovered_cells_layer() -> TestResult {
 }
 
 /// Where the frame's rounded inside touches the headers and the cells,
-/// adwaita with no padding in its frame, its corners 12 round and its
+/// material-3 with no padding in its frame, its corners 12 round and its
 /// headers red, their fills are rounded with it: the headers' at its top,
 /// the last row's at its foot. The first row is square under the headers,
 /// where no corner of the frame lies.
@@ -1748,7 +1894,7 @@ fn headers_and_cells_are_rounded_only_at_the_frames_corners() -> TestResult {
     let red = native_theme::Paint::solid(native_theme::Color::rgb(1.0, 0.0, 0.0));
     let header = native_theme::PartPatch::new().fill(red);
     let rule = ListRule::new().container(frame).header(header);
-    let r = native_theme::Theme::preset(Preset::Adwaita)
+    let r = native_theme::Theme::preset(Preset::Material3)
         .with_patch(native_theme::ThemePatch::new().list(rule))
         .resolve(&ThemeContext::light());
     let highlight = r
@@ -1759,7 +1905,10 @@ fn headers_and_cells_are_rounded_only_at_the_frames_corners() -> TestResult {
         None,
         "its own corners"
     );
-    let selected = fill(&highlight)?;
+    let selected = over(
+        fill(&r.list.container(q(WidgetState::UNFOCUSED_VIEW)))?,
+        fill(&highlight)?,
+    );
     let header = fill(&r.list.header(q(WidgetState::SELECTED)))?;
     for row in [0, 2] {
         let spec = Spec {
@@ -2741,17 +2890,14 @@ fn rows_and_grid_end_at_the_columns_both_ways() -> TestResult {
 
 /// `list.grid_line_after_last_column`: kde-breeze states it (K256), and the
 /// last column's cells have the grid's line at their far edge, as every
-/// other column's; where a theme leaves it unstated (adwaita), the lines
+/// other column's; where a theme leaves it unstated, the lines
 /// stand between two columns alone, as iced's own table's, the last
 /// column's far edge the row's fill, a striped row's the stripe; both ways.
 #[test]
 fn the_last_columns_far_line_is_the_themes() -> TestResult {
-    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
-        let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
-        let stated = (preset == Preset::KdeBreeze).then_some(true);
-        assert_eq!(r.list.grid_line_after_last_column, stated, "{preset:?}");
-        assert_eq!(r.list.rows_end_at_last_column, stated, "{preset:?}");
-    }
+    let r = kde();
+    assert_eq!(r.list.grid_line_after_last_column, Some(true));
+    assert_eq!(r.list.rows_end_at_last_column, Some(true));
     for (direction, after_last) in [
         (Direction::Ltr, Some(true)),
         (Direction::Rtl, Some(true)),
@@ -3111,6 +3257,62 @@ fn tab_into_a_table_rings_its_first_cell() -> TestResult {
     let mut window = Window::new(two_by_three(&r, None)?, SIZE)?;
     let shot = shot_at(&mut window, away);
     assert!(ringed(&window, &shot, cell, DARK_BASE), "unfocused");
+    Ok(())
+}
+
+/// Pending (565): a selected row's fill and a stripe's lie inside the line
+/// of the table's frame, under every preset that draws one: the whole
+/// device pixels of the line at the row's left, its right and the table's
+/// foot are those of a table whose rows have no fill of their own.
+#[test]
+fn no_rows_fill_lies_over_the_tables_frame() -> TestResult {
+    let mut framed = 0;
+    for preset in Preset::ALL {
+        let r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
+        let look = table_look(&r, true)?;
+        let [_, right, bottom, left] = look.frame.rest().line_sides();
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            let table = |filled: bool| -> Result<_, Box<dyn std::error::Error>> {
+                let spec = Spec {
+                    rows: 2,
+                    cell: " ",
+                    selected: filled.then_some(1),
+                    stripes: Some(filled),
+                    scale: Some(scale),
+                    ..Spec::default()
+                };
+                let (mut window, _) = table_of(&r, spec)?;
+                let shot = window.shot(scale);
+                Ok((window, shot))
+            };
+            let (plain, without) = table(false)?;
+            let (window, with) = table(true)?;
+            let (bounds, _, rows) = nodes(&window);
+            assert_eq!(bounds, nodes(&plain).0, "{preset:?} at {scale}");
+            let row = rows
+                .last()
+                .and_then(|row| row.first())
+                .ok_or("no row")?
+                .center_y();
+            let physical = |at: f32| (at * scale).round() as u32;
+            let whole = |width: f32| (width * scale + 0.01).floor() as u32;
+            let (x0, x1) = (physical(bounds.x), physical(bounds.x + bounds.width));
+            let y1 = physical(bounds.y + bounds.height);
+            let (x, y) = (physical(bounds.center_x()), physical(row));
+            let places = (0..whole(left))
+                .map(|i| (x0 + i, y, "left"))
+                .chain((1..=whole(right)).map(|i| (x1 - i, y, "right")))
+                .chain((1..=whole(bottom)).map(|i| (x, y1 - i, "foot")));
+            for (x, y, side) in places {
+                framed += 1;
+                let got = window.pixel(&with, scale, x, y);
+                let want = plain.pixel(&without, scale, x, y);
+                assert!(got.is_some(), "{preset:?} at {scale}: outside");
+                assert_eq!(got, want, "{preset:?} at {scale}: {side} ({x}, {y})");
+            }
+        }
+    }
+    assert!(framed > 0, "no preset frames a table");
     Ok(())
 }
 
@@ -5903,9 +6105,16 @@ fn a_disabled_tables_titles_are_dimmed_once() -> TestResult {
             let columns = vec![Column::new(swatch()), Column::new(swatch())];
             let rows = vec![vec![label("Longer"), label("Longer")]];
             let table = Table::new(&r, columns, rows, None, |_| ())?.enabled(enabled);
-            let mut window = Window::new(table.into(), SIZE)?;
+            // On the theme's window, over which its parts are faded.
+            let ground = (r.colors.window.background.map(crate::to_color)).ok_or("no window")?;
+            let page = iced_widget::container(Element::from(table))
+                .width(SIZE.width)
+                .height(SIZE.height)
+                .style(move |_: &Theme| iced_widget::container::background(ground));
+            let mut window = Window::new(page.into(), SIZE)?;
             let titles: Vec<Rectangle> = Layout::new(&window.node)
                 .children()
+                .flat_map(|table| table.children())
                 .take(2)
                 .filter_map(|header| Some(header.children().next()?.bounds()))
                 .collect();
@@ -5920,31 +6129,78 @@ fn a_disabled_tables_titles_are_dimmed_once() -> TestResult {
                 .or_else(|| text_color_of(&r.list.header_label(q(flags))))
                 .ok_or("no title colour")?;
             let dim = dim.filter(|_| !enabled);
-            // the second one, whose leading pixels lie in the header whatever
-            // the padding
+            // the header's ground is read past the title, its leading side
+            // being the line between two headers where the padding is small
             let title = *titles.get(1).ok_or("no second title")?;
+            let past = Rectangle {
+                x: title.x + title.width + 4.0,
+                ..title
+            };
             let what = format!("{what}, the table enabled {enabled}: its title");
             let paint = (color, dim, window_under(&r, enabled));
-            assert_dimmed_once((&window, &shot), (title, title), paint, &what)?;
+            assert_dimmed_once((&window, &shot), (past, title), paint, &what)?;
         }
     }
     Ok(())
 }
 
+/// The header of a disabled table under adwaita, in its container's colour,
+/// is dimmed once with it: over a black window the header, its rest beyond
+/// the last section and the container below the rows are one colour, the
+/// view's at `colors.disabled_opacity`, and the title is the enabled one's
+/// at that opacity. Drawn at the opacity over the dimmed container, the
+/// header showed the view's at three quarters.
+#[test]
+fn a_disabled_tables_header_is_dimmed_once() -> TestResult {
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.colors.window.background = Some(native_theme::Color::rgb(0.0, 0.0, 0.0));
+    let dim = r.colors.disabled_opacity;
+    let off = q(WidgetState::DISABLED);
+    let fill = |part| crate::fill_of(&part, "fill").map_err(|e| format!("{e:?}"));
+    let header = fill(r.list.header(off))?.ok_or("no header fill")?;
+    assert_eq!(fill(r.list.container(off))?, Some(header), "the preset's");
+    let title = text_color_of(&r.list.header_label(off)).ok_or("no title colour")?;
+    let column = Column::new(El::new(Swatch(16.0))).width(Length::Fixed(80.0));
+    let rows = vec![vec![label("A")]];
+    let table = Table::new(&r, vec![column], rows, None, |_| ())?
+        .height(Length::Fixed(150.0))
+        .enabled(false);
+    let page = iced_widget::container(Element::from(table))
+        .width(SIZE.width)
+        .height(SIZE.height)
+        .style(|_: &Theme| iced_widget::container::background(Color::BLACK));
+    let mut window = Window::new(page.into(), SIZE)?;
+    let layout = Layout::new(&window.node);
+    let table = layout.children().next().ok_or("no table")?;
+    let bounds = table.bounds();
+    let section = table.children().next().ok_or("no header")?;
+    let at_title = section.children().next().ok_or("no title")?.bounds();
+    let section = section.bounds();
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    let want = over(Color::BLACK, header.scale_alpha(dim));
+    for (what, x, y) in [
+        ("the header", at_title.x + 24.0, section.center_y()),
+        ("its rest", bounds.x + 150.0, section.center_y()),
+        ("the container", bounds.x + 30.0, bounds.y + 130.0),
+    ] {
+        let got = px(&window, &shot, x, y);
+        assert!(near(got, want, 1.0), "{what}: {got:?}, not {want:?}");
+    }
+    let want = over(Color::BLACK, over(header, title).scale_alpha(dim));
+    let got = px(&window, &shot, at_title.center_x(), at_title.center_y());
+    assert!(near(got, want, 1.0), "the title: {got:?}, not {want:?}");
+    Ok(())
+}
+
 /// A header stands over its column where the theme states nothing for it
-/// (windows-11, the macOS presets, material-3): its title begins where the
+/// (material-3, ios-13): its title begins where the
 /// cells' text does, `list.row(NONE).padding` in, it is no lower than a row
 /// may be, and the grid's lines run on through it, one between two titles
 /// and one along its foot, in `list.grid_color`.
 #[test]
 fn a_header_without_a_look_of_its_own_is_laid_as_the_rows() -> TestResult {
     let mut padded = Vec::new();
-    for preset in [
-        Preset::Windows11,
-        Preset::MacosTahoe,
-        Preset::MacosMonterey,
-        Preset::Material3,
-    ] {
+    for preset in [Preset::Material3, Preset::Ios13] {
         for context in [ThemeContext::light(), ThemeContext::dark()] {
             let r = native_theme::Theme::preset(preset).resolve(&context);
             let what = format!("{preset:?} {:?}", r.context.scheme);
@@ -5969,7 +6225,10 @@ fn a_header_without_a_look_of_its_own_is_laid_as_the_rows() -> TestResult {
             );
             let part = r.list.row(q(WidgetState::NONE));
             let [_, _, _, left] = crate::padding_of(&part);
-            let left = left.unwrap_or_default();
+            let left = match left {
+                Some(left) => left,
+                None => ICED_CELL_PADDING.left,
+            };
             assert_eq!(first.x, cell.x, "{what}");
             // a title the theme aligns to the centre stands in the middle of
             // the same room
@@ -5985,7 +6244,7 @@ fn a_header_without_a_look_of_its_own_is_laid_as_the_rows() -> TestResult {
             if let Some(least) = part.min_size[1] {
                 assert!(first.height >= least, "{what}: {first:?} under {least}");
             }
-            // at 2, where a line of half a pixel, the macOS presets', is one
+            // at 2, where a line of half a pixel, ios-13's, is one
             const SCALE: f32 = 2.0;
             let shot = window.shot_under(SCALE, mouse::Cursor::Unavailable);
             let device = |x: f32, y: f32| {
@@ -6005,12 +6264,12 @@ fn a_header_without_a_look_of_its_own_is_laid_as_the_rows() -> TestResult {
             assert!(near(under, grid, 2.0), "{what}: {under:?} at the foot");
         }
     }
-    assert!(padded.contains(&Preset::Windows11), "{padded:?}");
+    assert!(padded.contains(&Preset::Material3), "{padded:?}");
     Ok(())
 }
 
 /// A theme that states neither whether a table's grid is shown nor its
-/// width (windows-11, the macOS presets, material-3) has a line between two
+/// width has a line between two
 /// columns, `separator.thickness` wide, and none under a row: the rows abut,
 /// each as tall as without a grid; `grid(true)` draws the lines under the
 /// rows too, as wide.
@@ -6020,13 +6279,14 @@ fn an_unstated_grid_is_the_line_between_two_columns() -> TestResult {
     for preset in [
         Preset::Windows11,
         Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
         Preset::MacosMonterey,
         Preset::Material3,
     ] {
         for context in [ThemeContext::light(), ThemeContext::dark()] {
-            let r = native_theme::Theme::preset(preset).resolve(&context);
+            let mut r = native_theme::Theme::preset(preset).resolve(&context);
             let what = format!("{preset:?} {:?}", r.context.scheme);
-            assert_eq!((r.list.grid_shown, r.list.grid_width), (None, None));
+            (r.list.grid_shown, r.list.grid_width) = (None, None);
             assert_eq!(
                 table_look(&r, true)?.grid_width,
                 r.separator.thickness,
@@ -6073,7 +6333,7 @@ fn an_unstated_grid_is_the_line_between_two_columns() -> TestResult {
     Ok(())
 }
 
-/// The macOS presets' lines, half a logical pixel wide, are one physical
+/// Lines half a logical pixel wide are one physical
 /// pixel each in their whole colour, in both directions, at every scale
 /// stated and at 2 where none is: the one between two columns in a selected
 /// row, whose cells' fills do not cover it, and the one at the header's
@@ -6082,8 +6342,7 @@ fn an_unstated_grid_is_the_line_between_two_columns() -> TestResult {
 fn a_half_pixel_line_is_one_pixel() -> TestResult {
     for direction in [Direction::Ltr, Direction::Rtl] {
         let context = ThemeContext::light().with_direction(direction);
-        let mut r = native_theme::Theme::preset(Preset::MacosMonterey).resolve(&context);
-        assert_eq!(r.separator.thickness, 0.5);
+        let mut r = half_pixel_lines(&context);
         r.list.grid_color = native_theme::Color::rgb(1.0, 0.0, 0.0);
         let spec = |scale, above| Spec {
             widths: vec![Length::Fixed(80.0), Length::Fixed(80.0)],
@@ -6138,11 +6397,22 @@ fn a_half_pixel_line_is_one_pixel() -> TestResult {
     Ok(())
 }
 
-/// In a table scrolled sideways the macOS presets' line between two columns
+/// ios-13, which states nothing of a table's header, with its lines half a
+/// logical pixel wide and a table's
+/// grid left unstated: a line between two columns alone.
+fn half_pixel_lines(context: &ThemeContext) -> ResolvedTheme {
+    let mut r = native_theme::Theme::preset(Preset::Ios13).resolve(context);
+    r.separator.thickness = 0.5;
+    r.list.grid_shown = None;
+    r.list.grid_width = None;
+    r
+}
+
+/// In a table scrolled sideways a line of half a pixel between two columns
 /// stands on one window pixel in the header and in the rows.
 #[test]
 fn a_scrolled_half_pixel_line_is_one_line_with_the_headers() -> TestResult {
-    let mut r = native_theme::Theme::preset(Preset::MacosMonterey).resolve(&ThemeContext::light());
+    let mut r = half_pixel_lines(&ThemeContext::light());
     let red = native_theme::Color::rgb(1.0, 0.0, 0.0);
     r.list.grid_color = red;
     for scale in [0.8_f32, 1.25, 1.5] {
@@ -7736,7 +8006,7 @@ const NO: keyboard::Modifiers = keyboard::Modifiers::empty();
 const SHIFT: keyboard::Modifiers = keyboard::Modifiers::SHIFT;
 const CTRL: keyboard::Modifiers = keyboard::Modifiers::CTRL;
 
-/// kde-more.md K1173 (probe Q63, KQ-63.3) in a table selecting several
+/// kde-more.md K1173 (probe Q63) in a table selecting several
 /// rows: from a click on (5, 1) Shift+Down selects 5-6; Shift+Right moves
 /// the current cell to (6, 2) and Shift+Home to (6, 0), the selection
 /// kept; Ctrl+Shift+End moves it to (11, 2) without extending; a Ctrl+click
@@ -7770,12 +8040,12 @@ fn a_table_selecting_several_rows_keeps_them_as_a_list_does() -> TestResult {
 
 /// Probe Q77 in a table selecting several rows: with rows 3 and 5 selected
 /// by a click and a Ctrl+click, a plain right press on selected row 3
-/// keeps both, row 3 current (KQ-77.13), and is the anchor, a Shift+click
-/// on row 1 then selecting rows 1-3 alone (KQ-77.10); on unselected row 8
+/// keeps both, row 3 current (K1270), and is the anchor, a Shift+click
+/// on row 1 then selecting rows 1-3 alone (K1267); on unselected row 8
 /// it selects it alone. With Shift or with Control a right press moves the
 /// current row alone, the selection as it was, on an unselected, a
-/// selected and the current row (KQ-77.6). The middle button presses as a
-/// plain left one: on unselected row 8 it selects it alone (KQ-77.4).
+/// selected and the current row (K1263). The middle button presses as a
+/// plain left one: on unselected row 8 it selects it alone (K1261).
 #[test]
 fn a_tables_right_press_keeps_a_selection_and_with_a_modifier_moves_alone() -> TestResult {
     let (right, middle) = (mouse::Button::Right, mouse::Button::Middle);
@@ -7805,7 +8075,7 @@ fn a_tables_right_press_keeps_a_selection_and_with_a_modifier_moves_alone() -> T
     Ok(())
 }
 
-/// KQ-77.5: in a table selecting several rows, the current row removed
+/// K1262: in a table selecting several rows, the current row removed
 /// makes the row above it current, unselected, the other rows' selection
 /// kept, and hands over the rows then selected, as `selectionChanged`
 /// fires: rows 2, 8 and 5 selected in that order, 5 current, row 5 removed
@@ -7878,7 +8148,7 @@ fn a_tables_lost_finger_selects_nothing() -> TestResult {
     Ok(())
 }
 
-/// KQ-77.5 against the application's own selection: in a table selecting
+/// K1262 against the application's own selection: in a table selecting
 /// several rows, rows 2, 5 and 8 selected, 5 current, row 5 removed by an
 /// application that in the same update clears its selection or selects
 /// row 0: the table sends nothing, then or at the next event, the
@@ -7902,7 +8172,7 @@ fn a_tables_removal_leaves_the_applications_own_selection_standing() -> TestResu
     Ok(())
 }
 
-/// KQ-77.5 with a press as the first event after the removal: in a table
+/// K1262 with a press as the first event after the removal: in a table
 /// selecting several rows, rows 2, 5 and 8 selected, 5 current, row 5
 /// removed by an application that keeps the row numbers it held; a
 /// Ctrl+press on (0, 1) then turns row 0 over among the rows the removal
@@ -7942,7 +8212,7 @@ fn a_tables_press_after_a_removal_acts_on_the_rows_it_hands_over() -> TestResult
     Ok(())
 }
 
-/// K446, K474, K1261 (KQ-77.4): in a table selecting several rows, rows 3
+/// K446, K474, K1261: in a table selecting several rows, rows 3
 /// and 5 selected, a plain press of the left or the middle button on
 /// selected row 3 sends nothing, row 3 made current; its release there
 /// selects row 3 alone. Released on row 7 instead it changes nothing (not
@@ -7978,7 +8248,7 @@ fn a_plain_press_on_a_selected_row_selects_it_alone_at_its_release() -> TestResu
     Ok(())
 }
 
-/// KQ-77.9: with no row current a Shift+click selects from the row at the
+/// K1266: with no row current a Shift+click selects from the row at the
 /// view's top, row 0 unscrolled: rows 0-6; after a Tab in, which makes
 /// (0, 0) current, Shift+Down selects rows 0 and 1.
 #[test]
@@ -8007,7 +8277,7 @@ fn a_range_with_no_anchor_runs_from_the_current_row_or_the_top_one() -> TestResu
     Ok(())
 }
 
-/// KQ-77.2: Tab moves the current cell as Right does and Shift+Tab as
+/// K1259: Tab moves the current cell as Right does and Shift+Tab as
 /// Left, with the selection change of that plain key, wrapping at a row's
 /// end to the next row's first cell and at its start to the row above's
 /// last: from (5, 1) Tab selects row 5 at (5, 2); with rows 5 and 8
@@ -8040,7 +8310,7 @@ fn tab_moves_and_selects_as_right_and_wraps() -> TestResult {
     Ok(())
 }
 
-/// KQ-77.1 in a table selecting several columns (Extended): from a click on
+/// K1258 in a table selecting several columns (Extended): from a click on
 /// (5, 1) Shift+Right selects columns 1-2; Ctrl+Space turns column 1 off
 /// and on again, Space keeps it; Ctrl+Right moves the current cell alone,
 /// Space then adds column 2; Ctrl+A selects every column, Ctrl+Space then
@@ -8068,7 +8338,7 @@ fn a_table_selecting_several_columns_keys_them_as_extended() -> TestResult {
     Ok(())
 }
 
-/// KQ-77.7, KQ-77.8: a header press makes row 0's cell in its column
+/// K1264, K1265: a header press makes row 0's cell in its column
 /// current. Selecting several columns, from a click on (5, 1): plain on
 /// header 2 selects column 2 alone; Shift columns 1-2; Control adds column
 /// 2, and on header 1 turns column 1 off, (0, 1) current. With row 0
@@ -8109,7 +8379,7 @@ fn a_header_press_makes_row_0_current_and_counts_shift_and_control() -> TestResu
     Ok(())
 }
 
-/// KQ-78.2: Ctrl+Tab and Ctrl+Shift+Tab move the current cell as Tab and
+/// K1274: Ctrl+Tab and Ctrl+Shift+Tab move the current cell as Tab and
 /// Shift+Tab do, wrapping round inside the table at its ends, the
 /// selection of several rows or columns kept: from (5, 1) Ctrl+Tab goes to
 /// (5, 2), row 5 kept; from (11, 2) to (0, 0), row 11 kept, and
@@ -8134,7 +8404,7 @@ fn control_tab_moves_as_tab_and_keeps_the_selection() -> TestResult {
     Ok(())
 }
 
-/// KQ-78.4: a right press in a table selecting columns makes its cell
+/// K1276: a right press in a table selecting columns makes its cell
 /// current. Several columns, 0 and 1 by a click and a Ctrl+click: a plain
 /// press on selected column 0 keeps both, on column 2 selects it alone;
 /// with Shift or Control on column 2 both are kept. One column at most,
@@ -8167,7 +8437,7 @@ fn a_right_press_in_a_column_table_keeps_or_selects_by_mode() -> TestResult {
     Ok(())
 }
 
-/// KQ-78.1: with rows 3 and 5 selected by a click and a Ctrl+click, row 5
+/// K1273: with rows 3 and 5 selected by a click and a Ctrl+click, row 5
 /// current, Space changes nothing, Ctrl+Space turns row 5 alone off and
 /// Space adds it back; one column at most, columns 0 and 2 named by the
 /// application with column 2 current, Space selects column 2 alone.
@@ -8193,7 +8463,7 @@ fn space_with_others_selected_acts_on_the_current_alone() -> TestResult {
     Ok(())
 }
 
-/// KQ-77.12: Ctrl+A with no row current, after a press under the rows
+/// K1269: Ctrl+A with no row current, after a press under the rows
 /// gave the focus, selects every row and makes none current; Down then
 /// makes (0, 0) current and selects row 0 alone.
 #[test]
@@ -8210,7 +8480,7 @@ fn control_a_with_none_current_makes_none_current() -> TestResult {
     Ok(())
 }
 
-/// KQ-63.3: the anchor is the row clicked, an item. Rows 1 and 3 selected
+/// K1173: the anchor is the row clicked, an item. Rows 1 and 3 selected
 /// by a click and a Ctrl+click, the rows then shown in the reverse order
 /// (items 1 and 3 now at rows 10 and 8), a Shift+click on row 5 selects the
 /// range from item 3 to row 5 and keeps item 1: rows 5-8 and 10. The
@@ -8235,7 +8505,7 @@ fn the_anchor_and_the_kept_rows_follow_their_items() -> TestResult {
     Ok(())
 }
 
-/// kde-more.md K1182 (probe Q65, KQ-65.1): a table selecting columns, one
+/// kde-more.md K1182 (probe Q65): a table selecting columns, one
 /// at most and several alike but where named: after Tab in (0, 0) is
 /// current and nothing selected; Down selects column 0, Right column 1;
 /// Ctrl+End makes (11, 2) current, selecting column 2 alone where one at
@@ -8285,7 +8555,7 @@ fn a_table_selecting_columns_is_a_row_selecting_one_traded() -> TestResult {
     Ok(())
 }
 
-/// kde-more.md K1183 (probe Q65, KQ-65.2): in a table selecting columns a
+/// kde-more.md K1183 (probe Q65): in a table selecting columns a
 /// press on header 1 with no cell current makes (0, 1) current and
 /// selects column 1, Down then (1, 1), the column kept; with (2, 1)
 /// current a press on header 0 makes (0, 0) current, row 0 rather than
@@ -8309,7 +8579,7 @@ fn a_header_press_makes_its_columns_first_cell_current() -> TestResult {
     Ok(())
 }
 
-/// kde-more.md K1184 (probe Q65, KQ-65.3): a table selecting nothing
+/// kde-more.md K1184 (probe Q65): a table selecting nothing
 /// never selects or draws a cell selected, and rings its current cell
 /// while focused (kde-breeze dark #23262a, K267): after Tab (0, 0), Down
 /// (1, 0); a press on header 1 makes (0, 1) current; a click on (2, 1)
@@ -8357,7 +8627,7 @@ fn a_table_selecting_nothing_rings_its_current_cell() -> TestResult {
     Ok(())
 }
 
-/// kde-more.md K1182 (KQ-65.1's marks): a selected column's cells in view
+/// kde-more.md K1182 (its marks): a selected column's cells in view
 /// are drawn selected and the others not, and its header stands over a
 /// selected cell, `list.header(SELECTED)`, the others at rest.
 #[test]

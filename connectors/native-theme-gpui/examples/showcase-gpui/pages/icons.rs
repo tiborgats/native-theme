@@ -1,7 +1,8 @@
 //! The Icons page.
 
 use gpui::{AnyElement, App, Context, IntoElement, ParentElement, Styled, div, prelude::*};
-use gpui_component::{IconName, IconNamed as _, h_flex, v_flex};
+use gpui_base::LogicalStyledExt as _;
+use gpui_component::{IconName, IconNamed as _, v_flex};
 
 use native_theme::icons::IconSet;
 use native_theme::icons::icon_name as native_icon_name;
@@ -11,7 +12,7 @@ use crate::demo::{self, AnimatedArt, IconArt, IconCell, IconSizeContext};
 use crate::pages::{ICON_GRID_GAP, page_root};
 #[cfg(feature = "svg-rasterize")]
 use crate::support::GPUI_ICONS;
-use crate::support::{IconSource, is_native_icon_set, metric, with_gap};
+use crate::support::{IconSource, h_row, is_native_icon_set, metric, with_gap};
 #[cfg(feature = "svg-rasterize")]
 use gpui::SharedString;
 #[cfg(feature = "svg-rasterize")]
@@ -35,7 +36,7 @@ impl Showcase {
         with_gap(v_flex(), widget_gap)
             .child(demo::heading(ui, cx, "icons-heading-sizes", "Icon Sizes"))
             .child(
-                with_gap(h_flex(), widget_gap)
+                with_gap(h_row(cx), widget_gap)
                     .items_end()
                     .flex_wrap()
                     .children(cells),
@@ -114,7 +115,7 @@ impl Showcase {
             .into_any_element()
         } else {
             with_gap(
-                h_flex(),
+                h_row(cx),
                 metric(cx, native_theme_gpui::geometry::widget_gap),
             )
             .flex_wrap()
@@ -226,7 +227,13 @@ impl Showcase {
         .when_some(unavailable, |this, reason| {
             this.child(demo::caption(ui, cx, "icons-theme-unavailable", reason))
         })
-        .child(div().flex().flex_wrap().gap(ICON_GRID_GAP).children(icons))
+        .child(
+            div()
+                .flex_row_dir(cx)
+                .flex_wrap()
+                .gap(ICON_GRID_GAP)
+                .children(icons),
+        )
     }
 
     /// The gpui-component Icons section: the icon the current set gives
@@ -235,10 +242,6 @@ impl Showcase {
         let ui = &self.info_ui;
         let set = self.icon_set_label();
         let builtin = self.icon_set_enum.is_none();
-        let by_role = matches!(
-            self.icon_set_enum,
-            Some(IconSet::SfSymbols | IconSet::SegoeFluent)
-        );
         let fg = self.icon_cache_fg;
 
         let arts: Vec<_> = self
@@ -259,8 +262,8 @@ impl Showcase {
                 }
             })
             .collect();
-        // The names whose cell draws an icon the lookup found, by name or by
-        // role: gpui-component's own icons are looked up by nothing.
+        // The names whose cell draws an icon the lookup found:
+        // gpui-component's own icons are looked up by nothing.
         let mapped = arts
             .iter()
             .filter(|art| matches!(art, IconArt::System(_) | IconArt::Bundled(_)))
@@ -270,8 +273,7 @@ impl Showcase {
             .gpui_icons
             .iter()
             .zip(arts)
-            .map(|((name, _, role, _, _), art)| {
-                let role_name = role.map(|r| format!("{r:?}"));
+            .map(|((name, ..), art)| {
                 demo::gpui_icon(
                     ui,
                     cx,
@@ -281,8 +283,6 @@ impl Showcase {
                         set: &set,
                         art,
                     },
-                    role_name.as_deref(),
-                    by_role,
                     fg,
                 )
             })
@@ -311,7 +311,13 @@ impl Showcase {
         ))
         .child(demo::caption(ui, cx, "icons-widget-icons", widget_icons))
         .children(widget_icon_row(ui, cx))
-        .child(div().flex().flex_wrap().gap(ICON_GRID_GAP).children(icons))
+        .child(
+            div()
+                .flex_row_dir(cx)
+                .flex_wrap()
+                .gap(ICON_GRID_GAP)
+                .children(icons),
+        )
     }
 
     // -----------------------------------------------------------------------
@@ -371,7 +377,7 @@ fn widget_icon_row(ui: &gpui::Entity<crate::info::InfoRegistry>, cx: &App) -> Op
         })
     });
     with_gap(
-        h_flex(),
+        h_row(cx),
         metric(cx, native_theme_gpui::geometry::widget_gap),
     )
     .items_end()
@@ -392,7 +398,7 @@ pub(crate) fn gallery_lookup_caption(set: Option<IconSet>) -> &'static str {
     match set {
         None => "This gallery: gpui-component's own icons, which nothing looks up",
         Some(IconSet::SfSymbols | IconSet::SegoeFluent) => {
-            "This gallery: SF Symbols and Segoe Fluent are known by role only, so a name shows its role's icon, and a name with no role none"
+            "This gallery: each name looked up as the page draws it, at the system's own size, in the connector's table of the set's symbols or glyphs; a name it does not find is marked"
         }
         Some(_) => {
             "This gallery: each name looked up as the page draws it, at the icon theme's 24 px or the bundled set's own, any icon the set has; a name it does not find is marked"
@@ -415,7 +421,7 @@ pub(crate) fn widget_icons_caption(report: Option<&WidgetIconsReport>) -> String
         }
         Some(WidgetIconsReport::NotTold) => format!("{OWN} (no icon set given yet)"),
         Some(WidgetIconsReport::NotServed { set, .. }) => format!(
-            "{OWN}: {} is not served to them in this release",
+            "{OWN}: {} is a set the widget icons do not know",
             set.name()
         ),
         Some(WidgetIconsReport::NoAssetSource) => {

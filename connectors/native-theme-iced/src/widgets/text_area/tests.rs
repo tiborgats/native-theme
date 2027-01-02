@@ -6,8 +6,11 @@ use iced_widget::text_editor::{Action, Motion};
 use super::*;
 use crate::widgets::drop_down::tests::{key_event, not_static_noto_sans};
 use crate::widgets::text_field::tests::{
-    InputMethodShown, TestResult, Window, assert_focus_fades_from_the_hovered_line, kde, lined,
+    InputMethodShown, TestResult, Window, assert_between, assert_focus_fades_from_the_hovered_line,
+    kde, lined,
 };
+
+mod keys;
 
 const SIZE: Size = Size::new(320.0, 120.0);
 const ID: &str = "area";
@@ -271,6 +274,41 @@ fn area_caret_follows_the_themes_blink_where_iceds_differs() -> TestResult {
     area_caret_at_times(&r, &[(750, false), (1750, true)])
 }
 
+/// A blink of 600 ms on and off with a fade of 300 (GN-33, GN-74): half way
+/// between shown and hidden at 450 and 1050 ms. With no fade drawn the
+/// caret would be whole at 450 and gone at 1050.
+#[test]
+fn the_areas_caret_fades_in_and_out() -> TestResult {
+    let mut r = kde();
+    r.caret.blink_on_ms = Some(600);
+    r.caret.blink_off_ms = Some(600);
+    r.caret.fade_ms = Some(300);
+    let content = Content::with_text("");
+    let mut window = Window::new(area(&r, &content)?, SIZE)?;
+    window.focus(ID);
+    let changed = state_of::<State>(&window.tree).ok_or("no state")?.changed;
+    let text = window
+        .node
+        .bounds()
+        .shrink(Padding::new(ICED_EDITOR_PADDING));
+    let (x, y) = (text.x as u32, (text.y + 7.0) as u32);
+    let mut pixels = Vec::new();
+    for ms in [260, 700, 450, 1050] {
+        let _ = window.redraw_at(changed + Duration::from_millis(ms));
+        let shot = window.shot(1.0);
+        pixels.push(window.pixel(&shot, 1.0, x, y).ok_or("outside")?);
+    }
+    let [shown, hidden, out, back] = pixels[..] else {
+        return Err("four frames".into());
+    };
+    let caret = text_look(&r)?.caret.into_rgba8();
+    assert_eq!(shown, [caret[0], caret[1], caret[2]]);
+    assert_ne!(hidden, shown);
+    assert_between(out, hidden, shown, 0.5, "fading out");
+    assert_between(back, hidden, shown, 0.5, "fading in");
+    Ok(())
+}
+
 /// Whether the area in `window` shows its caret at the start of its text
 /// at `at`, in `r`'s `colors.caret`.
 fn area_caret_shown(
@@ -297,12 +335,17 @@ fn area_caret_shown(
 /// `text_area.caret_typing` `ShownAtPress` (kde-breeze, K807): a key's
 /// press 600 ms into the blink, in its hidden half, shows the caret, and
 /// the blink keeps its phase: shown at 700, hidden at 1050 (where a clock
-/// started again at the press would show it) and shown at 1550. Under no
-/// `caret_typing` the press's change starts the blink again: shown at
-/// 1050.
+/// started again at the press would show it) and shown at 1550. Under
+/// `Unaffected` (GN-34) the press shows nothing and the phase is kept:
+/// hidden at 700, shown at 1050, hidden at 1550. Under no `caret_typing`
+/// the press's change starts the blink again: shown at 1050.
 #[test]
 fn a_key_shows_the_areas_caret_and_its_blink_keeps_its_phase() -> TestResult {
-    for (typing, at_1050) in [(Some(CaretTyping::ShownAtPress), false), (None, true)] {
+    for (typing, at_700, at_1050, at_1550) in [
+        (Some(CaretTyping::ShownAtPress), true, false, Some(true)),
+        (Some(CaretTyping::Unaffected), false, true, Some(false)),
+        (None, true, true, None),
+    ] {
         let mut r = kde();
         r.text_area.caret_typing = typing;
         let content = Content::with_text("");
@@ -321,18 +364,82 @@ fn a_key_shows_the_areas_caret_and_its_blink_keeps_its_phase() -> TestResult {
         );
         let d = keyboard::Key::Character("d".into());
         let _ = window.event(key_event(d, Some("d"), false), mouse::Cursor::Unavailable);
-        assert!(
-            area_caret_shown(&mut window, &r, at(700))?,
-            "{typing:?}: at 700"
-        );
-        assert_eq!(
-            area_caret_shown(&mut window, &r, at(1050))?,
-            at_1050,
-            "{typing:?}: at 1050"
-        );
-        if typing.is_some() {
-            assert!(area_caret_shown(&mut window, &r, at(1550))?, "at 1550");
+        for (ms, want) in [(700, Some(at_700)), (1050, Some(at_1050)), (1550, at_1550)] {
+            if let Some(want) = want {
+                assert_eq!(
+                    area_caret_shown(&mut window, &r, at(ms))?,
+                    want,
+                    "{typing:?}: at {ms}"
+                );
+            }
         }
+    }
+    Ok(())
+}
+
+/// Under `text_area.caret_typing` `Unaffected` a key 600 ms into the blink,
+/// in its hidden half, changes nothing of it: hidden at 700, where a press
+/// that shows the caret or starts the blink again would show it; a press of
+/// the pointer leaves it too, and one after its end starts it again
+/// (GN-86.5).
+#[test]
+fn a_key_and_a_press_leave_the_areas_blink_alone_until_its_end() -> TestResult {
+    let mut r = kde();
+    r.text_area.caret_typing = Some(CaretTyping::Unaffected);
+    r.caret.blink_timeout_ms = Some(10_000);
+    let content = Content::with_text("");
+    let mut window = Window::new(area(&r, &content)?, SIZE)?;
+    window.focus(ID);
+    let start = Instant::now()
+        .checked_sub(Duration::from_millis(600))
+        .ok_or("no clock")?;
+    state_mut::<State>(&mut window.tree)
+        .ok_or("no state")?
+        .changed = start;
+    let d = keyboard::Key::Character("d".into());
+    let _ = window.event(key_event(d, Some("d"), false), mouse::Cursor::Unavailable);
+    let at = |ms| start + Duration::from_millis(ms);
+    assert!(!area_caret_shown(&mut window, &r, at(700))?, "at 700");
+    assert!(area_caret_shown(&mut window, &r, at(1100))?, "at 1100");
+
+    let over = window.node.bounds().center();
+    let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+    let _ = window.event(press.clone(), mouse::Cursor::Available(over));
+    let state = state_mut::<State>(&mut window.tree).ok_or("no state")?;
+    assert_eq!(state.changed, start, "a press leaves the phase");
+    let ended = Instant::now()
+        .checked_sub(Duration::from_millis(11_000))
+        .ok_or("no clock")?;
+    state.changed = ended;
+    state.typed.clear();
+    let _ = window.event(press, mouse::Cursor::Available(over));
+    let pressed = state_of::<State>(&window.tree).ok_or("no state")?.changed;
+    assert!(pressed > ended, "a press after the end starts it again");
+    Ok(())
+}
+
+/// Under `RestartsAtKey` (GN-86.7) a letter 600 ms into the area's blink
+/// starts it again and holds the caret shown a hidden part longer.
+#[test]
+fn a_letter_starts_gtks_text_views_blink_again() -> TestResult {
+    let mut r = kde();
+    r.text_area.caret_typing = Some(CaretTyping::RestartsAtKey);
+    let content = Content::with_text("");
+    let mut window = Window::new(area(&r, &content)?, SIZE)?;
+    window.focus(ID);
+    let start = Instant::now()
+        .checked_sub(Duration::from_millis(600))
+        .ok_or("no clock")?;
+    state_mut::<State>(&mut window.tree)
+        .ok_or("no state")?
+        .changed = start;
+    let d = keyboard::Key::Character("d".into());
+    let _ = window.event(key_event(d, Some("d"), false), mouse::Cursor::Unavailable);
+    let again = state_of::<State>(&window.tree).ok_or("no state")?.changed;
+    assert!(again > start);
+    for (ms, shown) in [(900, true), (1_050, false), (1_550, true)] {
+        let at = again + Duration::from_millis(ms);
+        assert_eq!(area_caret_shown(&mut window, &r, at)?, shown, "at {ms}");
     }
     Ok(())
 }
@@ -378,6 +485,42 @@ fn area_caret_is_as_wide_as_the_theme_states() -> TestResult {
     let mut r = kde();
     r.caret.width = Some(2.0);
     area_caret_at_times(&r, &[(250, true), (750, false)])
+}
+
+/// The area's caret fills whole device pixels across, wherever iced lays it
+/// between them: `caret.width` 1 is one column at 1, 1.25 and, its half
+/// rounded up, two at 1.5 and 2 (K804 at 1 and 2), each in `colors.caret`.
+#[test]
+fn area_caret_covers_whole_device_columns() -> TestResult {
+    let r = kde();
+    let caret = text_look(&r)?.caret.into_rgba8();
+    for text in ["", "i", "il", "ilt", "iltf", "iltfr"] {
+        let mut content = Content::with_text(text);
+        content.perform(Action::Move(Motion::End));
+        for (scale, columns) in [(1.0, 1), (1.25, 1), (1.5, 2), (2.0, 2)] {
+            let what = format!("{text:?} at {scale}");
+            let scaled = crate::widgets::window_scale(Some(scale), area(&r, &content)?);
+            let mut window = Window::new(scaled, SIZE)?;
+            window.focus(ID);
+            let now = Instant::now();
+            let _ = window.redraw_at(now + Duration::from_millis(1250));
+            let shown = window.shot(scale);
+            let _ = window.redraw_at(now + Duration::from_millis(1750));
+            let hidden = window.shot(scale);
+            let y = ((ICED_EDITOR_PADDING + 9.0) * scale) as u32;
+            let drawn: Vec<(u32, [u8; 3])> = (0..(SIZE.width * scale) as u32)
+                .filter_map(|x| {
+                    let [on, off] = [&shown, &hidden].map(|s| window.pixel(s, scale, x, y));
+                    (on != off).then_some((x, on?))
+                })
+                .collect();
+            assert_eq!(drawn.len(), columns, "{what}: {drawn:?}");
+            for (x, pixel) in drawn {
+                assert_eq!(pixel, [caret[0], caret[1], caret[2]], "{what}: column {x}");
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The caret the area shows: the cursor's byte, its stem's column and top

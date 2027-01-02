@@ -1,5 +1,7 @@
 //! [`label_on_row`]: a tab's label on the pixel row the theme's text stands on;
-//! [`least_width`]: the width a text-only tab takes; [`label`]: its label, at its natural width.
+//! [`least_width`]: the width a text-only tab takes; [`label`]: its label, at its natural width;
+//! [`separators`]: the lines between a row's tabs; [`bar_line`]: the bar's line, open under the
+//! selected tab; [`drawn_box`]: where a tab's box is drawn.
 
 use std::sync::Arc;
 
@@ -8,6 +10,12 @@ use native_theme_egui::egui::{self, AtomExt as _};
 use native_theme_egui::native_theme::WidgetState;
 
 use crate::{fade, reads, scope, text};
+
+mod drawn;
+mod lines;
+
+pub use drawn::drawn_box;
+pub use lines::{bar_line, separators};
 
 /// The least width of a text-only tab showing `label`, an `egui::Button` in the connector's
 /// `Role::Tab` scope, to give it as `Button::min_size`, which egui's `Button` never reads from the
@@ -79,7 +87,9 @@ fn natural(ui: &egui::Ui, label: egui::WidgetText) -> (Arc<egui::Galley>, Option
 /// it, not egui's width (`native_theme::fonts::qt_centred_pen_x`, kde-more.md K325, K350).
 /// In a disabled `Ui` faded by an opacity (`Visuals::disabled_alpha`) the label of a tab with an
 /// opaque fill, a frame the button draws at rest, is faded with that fill as one, as the
-/// platform fades the finished tab, not over the faded fill as egui fades it.
+/// platform fades the finished tab, not over the faded fill as egui fades it. The button's frame
+/// is drawn `tab.tab`'s margin from the place the tab takes ([`drawn_box`]), the selected tab's
+/// over the two beside it where the margin is below zero; the place and the label stay.
 ///
 /// **Tier W.** egui's `Button` lays its label in the middle of its text row by the `Ui`'s
 /// alignment and pads it alike above and below (`AtomLayout`, `Margin` from `button_padding`),
@@ -113,6 +123,7 @@ pub fn label_on_row(
         let rest = &v.widgets.inactive;
         (rest.weak_bg_fill, rest.text_color())
     };
+    let below = r.and_then(|r| drawn::under(ui, r, state));
     let first = text::next_shape(ui);
     let response = text::pens_centred(ui, add);
     if let Some(((alpha, before), r)) = fade::outer_fade(ui).zip(r) {
@@ -139,6 +150,9 @@ pub fn label_on_row(
                 line.pos.y = to;
             }
         });
+    }
+    if let Some(r) = r {
+        drawn::lay(ui, r, selected, (first, below), &response);
     }
     response
 }

@@ -21,7 +21,8 @@ use native_theme::{
     InputRule, LinkRule, ListRule, MenuBarRule, MenuRule, Paint, PartPatch, PopoverPatch, Preset,
     ProgressBarRule, RadioRule, ResolvedTheme, ScrollbarRule, SegmentedControlRule, ShadowLayer,
     SidebarRule, SliderRule, SplitterRule, StatusBarPatch, Stroke, StrokeAlign, StrokeSide,
-    SwitchRule, TabRule, Theme, ThemeContext, ThemePatch, ToolbarRule, TooltipPatch,
+    StyleQuery, SwitchRule, TabRule, Theme, ThemeContext, ThemePatch, ToolbarRule, TooltipPatch,
+    WidgetState,
 };
 
 use super::Unmapped;
@@ -105,11 +106,11 @@ fn geometry_fns(src: &str) -> Vec<String> {
         .collect()
 }
 
-/// How many builders [`geometry_fns`] finds in mapping/geometry.rs: its 53
-/// `builders!` entries and the nine `pub fn`s that return a
+/// How many builders [`geometry_fns`] finds in mapping/geometry.rs: its 62
+/// `builders!` entries and the 13 `pub fn`s that return a
 /// [`super::Mapped`]. A count below it is a reader that lost some, and a
 /// test that would no longer call them.
-const GEOMETRY_FNS: usize = 62;
+const GEOMETRY_FNS: usize = 75;
 
 /// Every `crate::` function of `r` that can report an [`Unmapped`] source,
 /// called on `r` (and `geometry::title_bar_inactive` on `inactive`, the same
@@ -218,6 +219,7 @@ fn failures(
             blockquote,
             list_marker,
             input_token,
+            input_token_selected,
             menu_item,
             list_item,
             tooltip,
@@ -238,6 +240,7 @@ fn failures(
             accordion_title,
             accordion,
             accordion_hover,
+            accordion_content,
             checkbox,
             radio,
             select,
@@ -247,6 +250,7 @@ fn failures(
             spinner_size,
             data_table_size,
             list_header_height,
+            data_table_bordered,
             icon_size_toolbar,
             icon_size_small,
             icon_size_large,
@@ -262,7 +266,6 @@ fn failures(
             toolbar_button_checked,
             group_box,
             tag,
-            sidebar,
             default_button_rest,
             list_item_selected,
             link,
@@ -270,6 +273,7 @@ fn failures(
             container_margin,
             window_margin,
             section_gap,
+            calendar,
         ]
     );
     succeeds!(
@@ -277,6 +281,12 @@ fn failures(
         label,
         "geometry::title_bar_inactive",
         super::geometry::title_bar_inactive(r, inactive)
+    );
+    succeeds!(
+        run,
+        label,
+        "geometry::sidebar",
+        super::geometry::sidebar(r, gpui::px(1280.0))
     );
     succeeds!(
         run,
@@ -328,6 +338,23 @@ fn failures(
             "geometry::combo_box_fill",
             super::geometry::combo_box_fill(r, disabled)
         );
+        succeeds!(
+            run,
+            label,
+            "geometry::toggle_checked",
+            super::geometry::toggle_checked(r, disabled)
+        );
+    }
+    for state in [WidgetState::NONE, WidgetState::DISABLED] {
+        for ix in 0..3 {
+            let at = StyleQuery::new(state).position(super::segment_position(ix, 3));
+            succeeds!(
+                run,
+                label,
+                "geometry::toggle_segment_checked",
+                super::geometry::toggle_segment_checked(r, at)
+            );
+        }
     }
     #[cfg(feature = "widgets")]
     widget_failures(label, r, run);
@@ -426,8 +453,20 @@ fn widget_failures(label: &str, r: &ResolvedTheme, run: &mut Run) {
     draws!(
         run,
         label,
-        "SwitchLook::glyphs_unmapped",
-        SwitchLook::glyphs_unmapped(r)
+        "CheckboxLook::focus_unmapped",
+        CheckboxLook::focus_unmapped(r)
+    );
+    draws!(
+        run,
+        label,
+        "CheckboxLook::radio_focus_unmapped",
+        CheckboxLook::radio_focus_unmapped(r)
+    );
+    draws!(
+        run,
+        label,
+        "widgets::part_rings_unmapped",
+        crate::widgets::part_rings_unmapped(r)
     );
 }
 
@@ -687,11 +726,18 @@ fn every_reader_case_maps(cx: &mut TestAppContext) {
     assert!(run.failed.is_empty(), "{}", run.failed.join("\n"));
 }
 
+/// The box of a check box and a switch's track, which macos-monterey fills in
+/// gradients, are filled in one colour here: a frame alone paints gradients,
+/// and none draws a line on one edge of a box with round corners, which such
+/// a fill is reported for.
 #[gpui::test]
 fn every_preset_maps_with_a_line_on_one_edge_of_every_part(cx: &mut TestAppContext) {
     let mut failed = Vec::new();
+    let filled = || PartPatch::new().fill(Paint::Solid(LINE));
     for side in 0..4 {
-        let patch = every_part(&PartPatch::new().stroke(one_edge(side)));
+        let patch = every_part(&PartPatch::new().stroke(one_edge(side)))
+            .checkbox(CheckboxRule::new().indicator(filled()))
+            .switch(SwitchRule::new().track(filled()));
         failed.extend(every_preset_with(
             &format!("edge {side}: "),
             &patch,

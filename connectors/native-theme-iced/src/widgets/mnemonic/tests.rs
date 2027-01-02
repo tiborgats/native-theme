@@ -7,6 +7,8 @@ use crate::Mapped;
 use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
 use crate::widgets::{Button, ButtonKind, Checkbox, Checked, Radio};
 
+mod mode;
+
 const SIZE: Size = Size::new(400.0, 300.0);
 
 /// Alt and `letter` pressed, as iced hands it.
@@ -414,6 +416,25 @@ fn a_group_boxs_letter_focuses_its_first_child() -> TestResult {
     Ok(())
 }
 
+/// K650: a group box that can be checked toggles and takes the focus on its
+/// turn where a push button shares its letter, which takes the focus alone.
+#[test]
+fn a_checkable_group_box_toggles_on_its_turn() -> TestResult {
+    let r = kde();
+    let title = |checked| {
+        crate::widgets::group_box_checkable(&r, "&Gamma", checked, Some(|_| ()), |_| {
+            iced_widget::text("-")
+        })
+    };
+    let mut window = window(vec![title(true)?, button(&r, "&Go", "go", true)?])?;
+    for (published, focused) in [(1, None), (0, Some("go")), (1, None)] {
+        let handled = window.event(alt("g"), mouse::Cursor::Unavailable);
+        assert_eq!(handled.published, published, "{focused:?}");
+        assert_eq!(window.focused(), focused.map(widget::Id::new));
+    }
+    Ok(())
+}
+
 /// K620, K658: a label's letter gives the focus to its buddy, laid before
 /// the label or after it; a disabled buddy, or one not in the window, takes
 /// nothing, the key taken; a label and a push button sharing a letter take
@@ -498,17 +519,17 @@ fn a_tabs_letter_chooses_its_tab() -> TestResult {
     Ok(())
 }
 
-/// Review 42, S4: under a theme whose mnemonics take no keys (adwaita's
-/// `typography.mnemonic_underline`), a push button's Alt and letter is
-/// nothing to it: nothing published, the key not taken.
+/// Review 42, S4: under a theme whose mnemonics take no keys
+/// (`typography.mnemonic_underline` `NoMnemonics`), a push button's Alt and
+/// letter is nothing to it: nothing published, the key not taken.
 #[test]
-fn under_adwaita_a_buttons_letter_is_not_taken() -> TestResult {
-    let r = native_theme::Theme::preset(native_theme::Preset::Adwaita)
+fn a_buttons_letter_is_not_taken_where_mnemonics_take_no_keys() -> TestResult {
+    let mut r = native_theme::Theme::preset(native_theme::Preset::Adwaita)
         .resolve(&native_theme::ThemeContext::light());
-    assert!(
-        !fonts::mnemonic_keys_active(r.typography.mnemonic_underline),
-        "adwaita's mnemonics take no keys: the test proves nothing"
-    );
+    r.typography.mnemonic_underline = Some(native_theme::MnemonicUnderline::NoMnemonics);
+    assert!(!fonts::mnemonic_keys_active(
+        r.typography.mnemonic_underline
+    ));
     let mut window = window(vec![button(&r, "&Save", "save", true)?])?;
     let handled = window.event(alt("s"), mouse::Cursor::Unavailable);
     assert_eq!(handled.published, 0, "nothing published");
@@ -957,9 +978,9 @@ fn keys_over_an_applications_open_context_menu_do_not_panic() -> TestResult {
 /// the operation goes through `below` as laid out, and an overlay of
 /// `below`'s own is never shown.
 #[cfg(feature = "iced_aw")]
-struct Expanded {
-    under: El<'static>,
-    below: El<'static>,
+pub(crate) struct Expanded {
+    pub(crate) under: El<'static>,
+    pub(crate) below: El<'static>,
 }
 
 #[cfg(feature = "iced_aw")]

@@ -10,6 +10,8 @@ use native_theme_egui::native_theme::{ListKind, ListQuery, ListVariant, WidgetSt
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
+mod row_ring;
+
 /// The rows and the cells of a row in K271's `QTableWidget`.
 const ROWS: usize = 5;
 const COLUMNS: usize = 3;
@@ -954,13 +956,13 @@ fn the_menu_key_asks_for_the_menu_at_the_current_cells_centre() -> TestResult {
         views::qt_centre(k1185, egui::Pos2::ZERO),
         egui::pos2(149.0, 164.0)
     );
-    // KQ-72.1: a list's row 0..314 × 72..95 of its viewport at (157, 83)
+    // K1218: a list's row 0..314 × 72..95 of its viewport at (157, 83)
     let row = egui::Rect::from_min_max(egui::pos2(0.0, 72.0), egui::pos2(315.0, 96.0));
     assert_eq!(
         views::qt_centre(row, egui::Pos2::ZERO),
         egui::pos2(157.0, 83.0)
     );
-    // KQ-72.2: a list's row −72..−49 of its viewport, the viewport at (2, 2) in the window, at
+    // K1219: a list's row −72..−49 of its viewport, the viewport at (2, 2) in the window, at
     // y −58, Qt's integer division rounding toward zero; a tree's −192..−169 under a viewport
     // at y 32 at −148
     let above = egui::Rect::from_min_max(egui::pos2(2.0, -70.0), egui::pos2(317.0, -46.0));
@@ -1022,7 +1024,7 @@ fn the_menu_key_asks_where_the_current_cell_is_not_laid_and_with_none() -> TestR
     let scrolled = window.cell(first, 1)?.top() - (before.top() + pitch * (first - 2) as f32);
     window.key(Key::Menu);
     // `QRect::center` in the viewport's whole pixels, Qt's integer division rounding toward
-    // zero (KQ-72.2), worked here apart from the crate's own function
+    // zero (K1219), worked here apart from the crate's own function
     let cell = before.translate(egui::vec2(0.0, scrolled));
     let origin = window.view.borrow().min;
     let whole = |v: f32| -> Result<i32, String> {
@@ -1041,7 +1043,7 @@ fn the_menu_key_asks_where_the_current_cell_is_not_laid_and_with_none() -> TestR
         qt(cell.top(), cell.bottom(), origin.y)?,
     );
     // a row 29 high halves exactly (top + bottom − 1 even): the floor and Qt's division part
-    // only at an even height, which `qt_centre`'s own pins above hold (KQ-72.2's list row, 24)
+    // only at an even height, which `qt_centre`'s own pins above hold (K1219's list row, 24)
     assert_eq!(*window.menu_keys.borrow(), [want], "row 2 out of view");
     assert!(
         want.y < window.view.borrow().top(),
@@ -1054,7 +1056,7 @@ fn the_menu_key_asks_where_the_current_cell_is_not_laid_and_with_none() -> TestR
     assert_eq!(window.current()?, [], "none current");
     window.key(Key::Menu);
     let table = *window.table.borrow();
-    // KQ-72.3: (width / 2, (height − 1) / 2), rounded down, at three sizes
+    // K1220: (width / 2, (height − 1) / 2), rounded down, at three sizes
     let view = |w: f32, h: f32| egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h));
     for (w, h, x, y) in [
         (340.0, 202.0, 170.0, 100.0),
@@ -1130,7 +1132,7 @@ fn the_menu_key_places_no_row_out_of_view_among_rows_of_two_heights() -> TestRes
     Ok(())
 }
 
-/// KQ-72.3: when the menu the Menu key opened with no current item closes, the first row that
+/// K1220: when the menu the Menu key opened with no current item closes, the first row that
 /// is not disabled is current, its first cell, nothing selected; a Menu key the application
 /// opens no menu for leaves none current.
 #[test]
@@ -2174,7 +2176,7 @@ fn on_a_selected_row_the_hover_lights_the_cell_under_the_pointer() -> TestResult
     Ok(())
 }
 
-/// Probe Q29 (KQ-29.5, K307): on a selected row of a table without the focus, the focus on a
+/// Probe Q29 (K719, K307): on a selected row of a table without the focus, the focus on a
 /// button beside it, the hover is the cell's under the pointer alone, light #d8efff on the row's
 /// #c2e0f5, dark #1e485e on #1b4155 (`list.highlight(SELECTED | HOVER)` in an unfocused view).
 #[test]
@@ -4370,16 +4372,24 @@ fn a_right_press_starts_the_wait() -> TestResult {
     Ok(())
 }
 
-/// R1: under a theme that states no double-click interval (windows-11) a press starts no wait,
+/// R1: under a theme that states no double-click interval (material-3) a press starts no wait,
 /// and a row pressed in part stays in part.
 #[test]
 fn a_press_scrolls_nothing_where_no_interval_is_stated() -> TestResult {
-    let r = NtTheme::preset(Preset::Windows11).resolve(&ThemeContext::dark());
-    assert_eq!(r.timings.double_click_ms, None, "windows-11 states none");
-    let mut window = Window::made_in(Preset::Windows11, |ctx| ctx, 16, false);
-    window.height.set(166.0);
-    window.settle(idle());
-    let (row, at) = part_shown(&window)?;
+    let r = NtTheme::preset(Preset::Material3).resolve(&ThemeContext::dark());
+    assert_eq!(r.timings.double_click_ms, None, "material-3 states none");
+    let mut window = Window::made_in(Preset::Material3, |ctx| ctx, 16, false);
+    let mut part = Err("not laid".to_owned());
+    // one of the two heights cuts a row, whatever whole number of rows the other holds
+    for height in [166.0, 173.0] {
+        window.height.set(height);
+        window.settle(idle());
+        part = part_shown(&window);
+        if part.is_ok() {
+            break;
+        }
+    }
+    let (row, at) = part?;
     window.click_at(at, false);
     window.rest();
     window.rest();
@@ -4389,7 +4399,7 @@ fn a_press_scrolls_nothing_where_no_interval_is_stated() -> TestResult {
     Ok(())
 }
 
-/// N1 (`list.interaction`): adwaita states none, so its table is press-only: a click chooses
+/// N1 (`list.interaction`): ios-13 states none, so its table is press-only: a click chooses
 /// its row, Down chooses nothing, and a double click is egui's, told at the second click's
 /// release; with `QtItemView` stated by a patch, Down chooses the next row and the double click
 /// is told at the second press, as Qt pairs presses (K549, K552). Under Qt alone a Ctrl+click
@@ -4397,14 +4407,17 @@ fn a_press_scrolls_nothing_where_no_interval_is_stated() -> TestResult {
 /// the view counts toward pairing.
 #[test]
 fn a_tables_keys_and_pairing_are_qts_where_the_theme_states_the_interaction() -> TestResult {
-    let own = NtTheme::preset(Preset::Adwaita);
-    assert_eq!(light(&own).list.interaction, None, "adwaita states none");
+    let own = NtTheme::preset(Preset::Ios13);
+    assert_eq!(light(&own).list.interaction, None, "ios-13 states none");
     let qt = patched_theme(
-        Preset::Adwaita,
+        Preset::Ios13,
         "[widgets.list]\ninteraction = \"qt_item_view\"\n",
     );
     for (theme, stated) in [(&own, false), (&qt, true)] {
         let mut window = Window::made_of(theme, |ctx| ctx, ROWS, false);
+        // room for every row, high ones too
+        window.height.set(400.0);
+        window.settle(idle());
         window.click_cell(1, 0, false)?;
         assert_eq!(window.selected(), Some(1), "{stated}: the click chooses");
         window.key(egui::Key::ArrowDown);
@@ -4926,10 +4939,10 @@ impl Window {
 /// selection: Shift with Down and Up extends and shrinks from the anchor; Shift with End and
 /// Right moves along the row and keeps it; a Ctrl+click keeps the earlier rows and the range then
 /// runs from it; Ctrl+Down moves without selecting, and Shift+Down then replaces the range,
-/// keeping the rows before the Ctrl+click (KQ-78.3); Ctrl+A selects every row, a plain move
+/// keeping the rows before the Ctrl+click (K1275); Ctrl+A selects every row, a plain move
 /// then its row alone; a Shift+click selects from the anchor; Ctrl+Space turns the current row
-/// over, Space on it then adds it again (KQ-77.3); Ctrl+Shift+Home leaves the selection
-/// (K1173, KQ-78.3); the application's own `selected` is not read.
+/// over, Space on it then adds it again (K1260); Ctrl+Shift+Home leaves the selection
+/// (K1173, K1275); the application's own `selected` is not read.
 #[test]
 fn several_rows_extend_and_turn_over_by_the_keys() -> TestResult {
     use egui::{Key, Modifiers as M};
@@ -4965,7 +4978,7 @@ fn several_rows_extend_and_turn_over_by_the_keys() -> TestResult {
     assert_eq!(
         window.rows_picked(),
         [2, 3, 9, 10],
-        "Shift+Down after Ctrl+Down: the range replaced, what the Ctrl+click left kept (KQ-78.3)"
+        "Shift+Down after Ctrl+Down: the range replaced, what the Ctrl+click left kept (K1275)"
     );
     window.key_with(M::CTRL, Key::A);
     assert_eq!(window.rows_picked(), (0..12).collect::<Vec<_>>(), "Ctrl+A");
@@ -4977,7 +4990,7 @@ fn several_rows_extend_and_turn_over_by_the_keys() -> TestResult {
     window.key_with(M::CTRL, Key::Space);
     assert_eq!(window.rows_picked(), [9, 10, 11], "Ctrl+Space");
     window.key(Key::Space);
-    assert_eq!(window.rows_picked(), [8, 9, 10, 11], "Space adds (KQ-77.3)");
+    assert_eq!(window.rows_picked(), [8, 9, 10, 11], "Space adds (K1260)");
     window.key_with(M::SHIFT, Key::PageDown);
     let paged = window.rows_picked();
     let last = *paged.last().ok_or("none selected")?;
@@ -5051,7 +5064,7 @@ fn what_no_measurement_states_leaves_the_selection_as_it_was() -> TestResult {
     Ok(())
 }
 
-/// KQ-78.4: a right press in a column-selecting table makes the pressed cell current and
+/// K1276: a right press in a column-selecting table makes the pressed cell current and
 /// tells the right click; several columns, plain: on a selected column the selection kept, on
 /// an unselected one that column alone; with Shift or Ctrl nothing; one column at a time the
 /// pressed column alone, Shift and Ctrl held too. Down then selects the current column alone.
@@ -5104,7 +5117,7 @@ fn a_right_press_in_a_column_table() -> TestResult {
     Ok(())
 }
 
-/// KQ-78.4's set-up (K1276; review AV, S1): one column at a time, after a click on (5, 0), a
+/// K1276's set-up (review AV, S1): one column at a time, after a click on (5, 0), a
 /// Ctrl+click or a Shift+click on (5, 1) selects column 1 alone; then on (7, 1), the selected
 /// column, a Ctrl+click turns it off at the press and a Shift+click keeps it (review AW, S2;
 /// both not measured, a row's Ctrl press waiting for its release, K447).
@@ -5351,7 +5364,7 @@ impl Window {
 }
 
 /// Review AX, M1: a press no row left to its release ends the wait an earlier press on a row
-/// left: after a middle click on row 5 (KQ-77.4: row 5 alone, its wait ended by the release)
+/// left: after a middle click on row 5 (K1261: row 5 alone, its wait ended by the release)
 /// and Ctrl+A, a left press on a title dragged to row 5 and released there keeps every row;
 /// after a touch on row 5 that egui saw no release of (`PointerGone`, as egui-winit ends a
 /// cancelled touch), the same drag keeps rows 3 and 5 (both not measured).
@@ -5541,7 +5554,7 @@ fn a_row_removed_above_moves_a_row_s_press_with_its_row() -> TestResult {
 
 /// Review AY, M1; review AZ, MINOR 2: the pressed row removed while its press waits for its
 /// release ends the wait: the release over the row numbered 5 then, the one that was 6, keeps
-/// row 3, and the row above the removed one is current, (4, 0), as KQ-77.5 has it (the hold
+/// row 3, and the row above the removed one is current, (4, 0), as K1262 has it (the hold
 /// not measured).
 #[test]
 fn a_row_removed_ends_its_wait_for_its_release() -> TestResult {
@@ -5858,7 +5871,7 @@ fn another_button_s_release_ends_a_row_s_wait_for_its_release() -> TestResult {
     Ok(())
 }
 
-/// KQ-78.2: Ctrl+Tab and Ctrl+Shift+Tab move as Tab and Shift+Tab, wrapping inside the table,
+/// K1274: Ctrl+Tab and Ctrl+Shift+Tab move as Tab and Shift+Tab, wrapping inside the table,
 /// the focus kept; several rows keep their selection; one row at a time a move inside the
 /// current row turns it over and one to another row selects that alone.
 #[test]
@@ -5896,7 +5909,7 @@ fn ctrl_tab_moves_as_tab_and_selects_as_a_control_move() -> TestResult {
     Ok(())
 }
 
-/// KQ-78.3: Ctrl+Shift+Home and Ctrl+Shift+End select no range and move the anchor: after a
+/// K1275: Ctrl+Shift+Home and Ctrl+Shift+End select no range and move the anchor: after a
 /// click on row 3 and a Ctrl+click on row 5, Ctrl+Shift+Home then a Shift+click on row 2
 /// selects rows 0 to 3; Ctrl+Shift+End then a Shift+click on row 8 rows 3 and 8 to 11.
 #[test]
@@ -5941,7 +5954,7 @@ fn press_by(at: egui::Pos2, by: egui::PointerButton, modifiers: egui::Modifiers)
     input
 }
 
-/// KQ-77.5 (review AU, M1): several rows selected, the current row removed, the row above is
+/// K1262 (review AU, M1): several rows selected, the current row removed, the row above is
 /// current and unselected, the other rows kept as they move; a following Down selects its row
 /// alone. One row at a time the row after it is current and selected (K275 (7)).
 #[test]
@@ -6000,7 +6013,7 @@ fn one_row_at_a_time_space_selects_the_current_row() -> TestResult {
     Ok(())
 }
 
-/// KQ-77.4: the middle button as the left: on an unselected row its row alone; on a row of
+/// K1261: the middle button as the left: on an unselected row its row alone; on a row of
 /// several selected the press keeps them and its release leaves its row alone.
 #[test]
 fn a_middle_press_acts_as_a_left_one() -> TestResult {
@@ -6032,7 +6045,7 @@ fn a_middle_press_acts_as_a_left_one() -> TestResult {
     Ok(())
 }
 
-/// KQ-77.6, KQ-77.13, KQ-77.10: a right press with Ctrl or Shift moves the current row alone,
+/// K1263, K1270, K1267: a right press with Ctrl or Shift moves the current row alone,
 /// the selection kept and the right click told; without them it selects an unselected row
 /// alone and keeps a selection it lands in, its row then the anchor a Shift+click's range runs
 /// from, which replaces the selection. Where the application selects, no click is reported for
@@ -6091,7 +6104,7 @@ fn a_right_press_keeps_or_anchors_the_selection() -> TestResult {
     Ok(())
 }
 
-/// KQ-77.7, KQ-77.8, K1183 (review AU, S2 and MINOR 4): a title's press makes (0, column)
+/// K1264, K1265, K1183 (review AU, S2 and MINOR 4): a title's press makes (0, column)
 /// current, row 0 disabled too; where several columns are selected Shift selects the range
 /// from the anchor column and Ctrl turns the column over; Down then moves down the column, the
 /// column kept.
@@ -6212,10 +6225,10 @@ fn a_press_on_a_resize_handle_chooses_no_column() -> TestResult {
     // the title's middle still chooses
     window.click_title(1)?;
     assert_eq!(window.columns_picked(), [1], "title 1");
-    // KQ-78.5: with a current cell and a selected column, nothing changes
+    // K1277: with a current cell and a selected column, nothing changes
     window.click_at(egui::pos2(x, first.center().y), false);
     assert_eq!(window.columns_picked(), [1], "column 1 kept");
-    // KQ-78.7: from the button before, the press gives the table the focus, nothing current
+    // K1279: from the button before, the press gives the table the focus, nothing current
     for mode in [tables::Selection::Columns, tables::Selection::Nothing] {
         let mut window = Window::tall();
         window.resizable.set(true);
@@ -6238,7 +6251,7 @@ fn a_press_on_a_resize_handle_chooses_no_column() -> TestResult {
     Ok(())
 }
 
-/// KQ-77.2: Tab acts as Right and Shift+Tab as Left, the target's line selected alone, from a
+/// K1259: Tab acts as Right and Shift+Tab as Left, the target's line selected alone, from a
 /// row's end to the next row's first cell.
 #[test]
 fn tab_selects_as_right_does() -> TestResult {
@@ -6268,7 +6281,7 @@ fn tab_selects_as_right_does() -> TestResult {
     Ok(())
 }
 
-/// KQ-77.12, KQ-77.9, KQ-77.11: Ctrl+A with no current item selects every row and makes none
+/// K1269, K1266, K1268: Ctrl+A with no current item selects every row and makes none
 /// current, Down then (0, 0) alone; a Shift+click with no current item selects from the row at
 /// the view's top; Ctrl with the page keys moves alone.
 #[test]
@@ -6306,7 +6319,7 @@ fn ctrl_a_and_shift_with_no_current_item() -> TestResult {
     assert_eq!(window.rows_picked(), [3], "Ctrl+PageDown");
     window.key_with(M::CTRL, Key::ArrowUp);
     assert_eq!(window.rows_picked(), [3], "Ctrl+Up");
-    // review AU, MINOR 1: a column-selecting table takes Ctrl+A too (KQ-77.1)
+    // review AU, MINOR 1: a column-selecting table takes Ctrl+A too (K1258)
     let mut window = Window::tall();
     window.mode.set(Some(tables::Selection::Columns));
     window.settle(idle());
@@ -6320,7 +6333,7 @@ fn ctrl_a_and_shift_with_no_current_item() -> TestResult {
     Ok(())
 }
 
-/// KQ-65.1, KQ-65.2 (kde-more.md K1182, K1183): a column-selecting table, one column at a time
+/// kde-more.md K1182, K1183: a column-selecting table, one column at a time
 /// and several: the Tab in makes (0, 0) current with nothing selected; Down selects the current
 /// column, Right the next alone; from a click on (5, 1) Down keeps column 1; Ctrl+End selects
 /// column 2 alone one at a time, keeps column 1 where several are; Ctrl+Home inside the selected
@@ -6370,7 +6383,7 @@ fn a_column_selecting_table_trades_rows_and_columns() -> TestResult {
         window.click_title(1)?;
         assert_eq!(window.columns_picked(), [1], "{case}: title 1");
         assert_eq!(window.ring()?, [] as [(usize, usize); 0], "{case}: no ring");
-        // Ctrl+Space turns the column over, one at a time too (KQ-77.1, KQ-78.1)
+        // Ctrl+Space turns the column over, one at a time too (K1258, K1273)
         window.key_with(M::CTRL, Key::Space);
         assert_eq!(
             window.columns_picked(),
@@ -6406,7 +6419,7 @@ fn a_column_selecting_table_trades_rows_and_columns() -> TestResult {
     Ok(())
 }
 
-/// KQ-65.3 (kde-more.md K1184): a table that selects nothing selects no row and no column, and
+/// kde-more.md K1184: a table that selects nothing selects no row and no column, and
 /// rings its current cell whenever it has the focus, a selected one too; a click on title 2 makes
 /// (0, 2) current.
 #[test]
@@ -7351,9 +7364,9 @@ const CASES: &[Case] = &[
         double: None,
         more: NO,
     },
-    // KQ-77.5 (M) makes the row above current
+    // K1262 (M) makes the row above current
     Case {
-        what: "the pressed row removed (KQ-77.5; the hold not measured)",
+        what: "the pressed row removed (K1262; the hold not measured)",
         setup: Setup::Kept,
         steps: &[
             Step::In(&[left(Spot::Row(5), true)]),
@@ -7800,7 +7813,7 @@ const CASES: &[Case] = &[
     },
     // review BB, minor 2: each press acts at the cell it went down on
     Case {
-        what: "two Ctrl clicks on two columns of a row in one slow frame (K1182, KQ-77.7; one \
+        what: "two Ctrl clicks on two columns of a row in one slow frame (K1182, K1264; one \
                frame not measured)",
         setup: Setup::Columns,
         steps: &[Step::In(&[

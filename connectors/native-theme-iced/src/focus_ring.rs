@@ -10,21 +10,36 @@
 //! (iced_widget 0.14.2 `src/stack.rs:262-264`), and the base does not get
 //! what an overlay took; a field under an open dialog can so remember a key
 //! where a click came last, and show the ring once.
+//!
+//! Where the theme says how long an indicator stays without a key
+//! (`FocusIndicator::timeout_ms`), it goes then and comes back with the next
+//! one ([`timeout`]).
 
 use iced_core::border::Radius;
 use iced_core::layout::{self, Layout};
 use iced_core::renderer::Quad;
+use iced_core::time::Instant;
 use iced_core::widget::operation::Focusable;
 use iced_core::widget::{Id, Operation, Tree, tree};
 use iced_core::{
     Background, Border, Clipboard, Color, Element, Event, Length, Padding, Rectangle, Shell, Size,
     Theme, Vector, keyboard, mouse, overlay, renderer, window,
 };
-use native_theme::WidgetState;
+use native_theme::{FocusTravel, WidgetState};
 
+use crate::fade::Motion;
 use crate::opacity::ink;
 use crate::paint::thin_pen;
 use crate::scale::{device_scale, span};
+
+#[cfg(test)]
+mod ring_box_tests;
+mod timeout;
+#[cfg(test)]
+mod travel_tests;
+mod turn;
+
+pub(crate) use timeout::{LastKey, Stays, lines_stay, rings_stay};
 
 /// The focus ring a focused field is drawn with, as the theme states it:
 /// what [`crate::focus_ring_with`] draws, read from the 0.8.0 model's
@@ -38,6 +53,10 @@ pub struct RingLook {
     /// `focus_ring.offset`: finite; from the field's edge to the ring's
     /// inner edge, outward where positive.
     pub(crate) offset: f32,
+    /// `focus_ring.offset_sides`: finite; the offset at the field's left and
+    /// right edges, where the theme states another there; `None` where
+    /// `offset` holds at all four edges.
+    pub(crate) offset_sides: Option<f32>,
     /// The field's corner radius, from which the ring's curves are grown.
     pub(crate) radius: f32,
     /// `focus_ring.trigger` is `KeyboardOnly`: the ring shows only for a
@@ -51,6 +70,29 @@ pub struct RingLook {
     /// `offset` places (spec §2, `FocusIndicator`), as stated, in place of
     /// the field's grown; `None` where the theme states none.
     pub(crate) corners: Option<Radius>,
+    /// The side at which the ring has no curves, its part of a field there
+    /// beside another ([`Self::squared_at`]).
+    pub(crate) squared: Option<Side>,
+    /// `focus_ring.timeout_ms`: how long the ring stays after the last key,
+    /// in ms ([`timeout`]); `None` where it stays with the focus.
+    pub(crate) timeout_ms: Option<u32>,
+    /// `focus_ring.transition`: how the ring comes ([`turn`]); `None` at
+    /// once.
+    pub(crate) motion: Option<Motion>,
+    /// `focus_ring.exit_transition`: how the ring goes; `None` at once.
+    pub(crate) exit: Option<Motion>,
+    /// `focus_ring.travel`: how far outside their places the ring's outer and
+    /// inner edges begin to come and end to go, both finite; `None` where it
+    /// comes and goes at its place.
+    pub(crate) travel: Option<FocusTravel>,
+}
+
+/// A side of a field's part.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(feature = "widgets"), allow(dead_code))]
+pub(crate) enum Side {
+    Left,
+    Right,
 }
 
 /// The look of a ring `width` wide in `color`, `offset` out from the
@@ -70,6 +112,7 @@ pub(crate) fn ring_look_from(
         color,
         width,
         offset,
+        offset_sides: None,
         radius: if radius.is_finite() {
             radius.max(0.0)
         } else {
@@ -78,6 +121,11 @@ pub(crate) fn ring_look_from(
         keyboard_only,
         inner: None,
         corners: None,
+        squared: None,
+        timeout_ms: None,
+        motion: None,
+        exit: None,
+        travel: None,
     })
 }
 
@@ -93,20 +141,74 @@ impl RingLook {
         }
     }
 
+    /// This ring as far in as `share` of its way, 1 at its place: the outer
+    /// edge [`travel`](Self::travel)'s `outer` times `1 − share` outside its
+    /// place and the inner edge its `inner` times that, the line between them
+    /// not below 0 wide, the curves concentric with those at its place and
+    /// the second ring inside the line as ever.
+    fn travelled(self, share: f32) -> Self {
+        let Some(travel) = self.travel else {
+            return self;
+        };
+        let left = 1.0 - share;
+        let (outer, inner) = (travel.outer * left, travel.inner * left);
+        let width = (self.width + outer - inner).max(0.0);
+        // The inner edge's way, held at the outer edge where the line is gone.
+        let way = self.width + outer - width;
+        let grown = |corner: f32| (corner + way).max(0.0);
+        Self {
+            width,
+            offset: self.offset + way,
+            offset_sides: self.offset_sides.map(|beside| beside + way),
+            corners: self.corners.map(|r| Radius {
+                top_left: grown(r.top_left),
+                top_right: grown(r.top_right),
+                bottom_right: grown(r.bottom_right),
+                bottom_left: grown(r.bottom_left),
+            }),
+            ..self
+        }
+    }
+
+    /// This ring without curves at `side`, for a part of a field that meets
+    /// another there.
+    #[cfg(feature = "widgets")]
+    pub(crate) fn squared_at(self, side: Side) -> Self {
+        Self {
+            squared: Some(side),
+            ..self
+        }
+    }
+
+    /// `field` grown by the ring's offset, its inner edge, and `by` beyond
+    /// it: [`offset_sides`](Self::offset_sides) at the left and right edges
+    /// where the theme states one, else `offset` at all four.
+    fn grown(&self, field: Rectangle, by: f32) -> Rectangle {
+        let above = self.offset + by;
+        let beside = self.offset_sides.unwrap_or(self.offset) + by;
+        field.expand(Padding {
+            top: above,
+            right: beside,
+            bottom: above,
+            left: beside,
+        })
+    }
+
     /// The quad that draws the ring round a field whose bounds are `field`,
     /// and its fill: iced draws a quad's border inside its bounds
     /// (iced_wgpu 0.14.0 `src/shader/quad/solid.wgsl:78-83`), so the bounds
-    /// are the field's grown by `offset + width`, the ring's outer edge, the
+    /// are the field's grown by `offset + width` (at the sides by
+    /// `offset_sides + width` where stated), the ring's outer edge, the
     /// border `width` wide. The corners of the ring's inner edge, the line
     /// `offset` places, are the field's radius plus `offset`, floored at 0,
     /// or those the theme states ([`corners`](Self::corners)); the quad's
     /// radius is each grown by `width`, the outer edge concentric with the
-    /// inner (spec §2, `FocusIndicator`: the geometry of a `Ring`). `None`
+    /// inner (spec §2, `FocusIndicator`: the geometry of a `Ring`), none at
+    /// the side without curves ([`squared`](Self::squared)). `None`
     /// where an inset ring leaves no room.
     pub(crate) fn quad(&self, field: Rectangle) -> Option<(Quad, Background)> {
-        let out = self.offset + self.width;
         let grow = |corner: f32| corner.max(0.0) + self.width;
-        let radius = self.corners.map_or_else(
+        let mut radius = self.corners.map_or_else(
             || Radius::from(grow(self.radius + self.offset)),
             |r| Radius {
                 top_left: grow(r.top_left),
@@ -115,8 +217,13 @@ impl RingLook {
                 bottom_left: grow(r.bottom_left),
             },
         );
+        match self.squared {
+            Some(Side::Left) => (radius.top_left, radius.bottom_left) = (0.0, 0.0),
+            Some(Side::Right) => (radius.top_right, radius.bottom_right) = (0.0, 0.0),
+            None => {}
+        }
         ring_quad(
-            field.expand(Padding::new(out)),
+            self.grown(field, self.width),
             self.color,
             self.width,
             radius,
@@ -125,7 +232,7 @@ impl RingLook {
 
     /// The quad that draws the second ring ([`inner`](Self::inner)) round a
     /// field whose bounds are `field`: its outer edge the first ring's inner
-    /// edge, the field's bounds grown by `offset`, and its radius the first
+    /// edge, the field's bounds grown by the offsets, and its radius the first
     /// ring's less the first ring's width, the curve concentric. `None`
     /// where the theme states no second ring, or an inset ring leaves no
     /// room.
@@ -135,7 +242,7 @@ impl RingLook {
         let r = outer.border.radius;
         let less = |corner: f32| (corner - self.width).max(0.0);
         ring_quad(
-            field.expand(Padding::new(self.offset)),
+            self.grown(field, 0.0),
             color,
             width,
             Radius {
@@ -187,6 +294,13 @@ pub(crate) struct UnderlineLook {
     /// The trigger is `KeyboardOnly`: the line shows only for a focus that
     /// followed a key.
     pub(crate) keyboard_only: bool,
+    /// How long the line stays after the last key, in ms ([`timeout`]);
+    /// `None` where it stays with the focus.
+    pub(crate) timeout_ms: Option<u32>,
+    /// How the line comes ([`turn`]); `None` at once.
+    pub(crate) motion: Option<Motion>,
+    /// How the line goes; `None` at once.
+    pub(crate) exit: Option<Motion>,
 }
 
 impl UnderlineLook {
@@ -330,7 +444,7 @@ pub(crate) fn text_box(bounds: Rectangle) -> Rectangle {
 /// A widget of the crate that takes the focus itself keeps one in its tree
 /// state and hands it to iced's focus operations as its [`Focusable`]:
 /// `field` is then its own focus.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Focus {
     pub(crate) field: bool,
     pub(crate) window: bool,
@@ -340,7 +454,24 @@ pub(crate) struct Focus {
     /// `key_last` at the moment the field gained the focus, kept until it
     /// loses it.
     pub(crate) by_key: bool,
+    /// The time since the last key, where an indicator goes by it
+    /// ([`Focus::see`]).
+    pub(crate) quiet: timeout::Quiet,
+    /// How far its indicator has come or gone, where one states a transition
+    /// ([`Focus::see`]); `None` before the first frame.
+    pub(crate) turn: Option<turn::Turn>,
 }
+
+/// The flags alone: a widget asks for a frame where its focus changed, and
+/// [`Focus::see`] asks itself for those the time since the last key needs.
+impl PartialEq for Focus {
+    fn eq(&self, other: &Self) -> bool {
+        let flags = |focus: &Self| (focus.field, focus.window, focus.key_last, focus.by_key);
+        flags(self) == flags(other)
+    }
+}
+
+impl Eq for Focus {}
 
 impl Focusable for Focus {
     fn is_focused(&self) -> bool {
@@ -351,7 +482,7 @@ impl Focusable for Focus {
     /// one, as [`FocusRing`] learns it of its field.
     fn focus(&mut self) {
         if !self.field {
-            self.by_key = self.key_last;
+            self.gain();
         }
         self.field = true;
     }
@@ -380,11 +511,42 @@ impl Default for Focus {
             window: true,
             key_last: false,
             by_key: false,
+            quiet: timeout::Quiet::default(),
+            turn: None,
         }
     }
 }
 
 impl Focus {
+    /// Takes in that the field gains the focus: by a key where the last
+    /// key-or-pointer event was one, else with no key yet, so that what
+    /// shows it stays ([`timeout`]).
+    fn gain(&mut self) {
+        if self.key_last {
+            self.by_key = true;
+        } else {
+            self.keyless();
+        }
+    }
+
+    /// Takes the focus by a pointer's press, or keeps it there, as a key
+    /// gives it where the press followed one pressed at `after`
+    /// ([`LastKey::pressed`]).
+    pub(crate) fn pressed(&mut self, after: Option<Instant>) {
+        if let Some(pressed) = after {
+            self.focus_after_key(pressed);
+        } else {
+            self.field = true;
+            self.keyless();
+        }
+    }
+
+    /// Takes in that the focus follows no key, whatever gave it before.
+    pub(crate) fn keyless(&mut self) {
+        self.by_key = false;
+        self.quiet = timeout::Quiet::default();
+    }
+
     /// The focus a part at `state` shows: `FOCUSED` in the window that
     /// holds the OS's, `FOCUS_VISIBLE` where it followed a key.
     pub(crate) fn of(state: WidgetState) -> Self {
@@ -398,15 +560,11 @@ impl Focus {
 
     /// The ring drawn: none where the field lacks the focus or the window
     /// the OS's; `key` for a focus that followed a key; else `look`, none
-    /// where it shows for keyboard focus only.
+    /// where it shows for keyboard focus only; and none once its time
+    /// without a key has passed ([`timeout`]). One that states how it comes
+    /// or how it goes does so along that ([`turn`]).
     pub(crate) fn shown(self, look: Option<RingLook>, key: Option<RingLook>) -> Option<RingLook> {
-        if !(self.field && self.window) {
-            None
-        } else if self.by_key {
-            key
-        } else {
-            look.filter(|look| !look.keyboard_only)
-        }
+        self.indicated(look, key)
     }
 
     /// The window's gaining or losing the OS's focus. A focus the field
@@ -428,10 +586,13 @@ impl Focus {
         }
     }
 
-    /// Whether an underline shows: the field and the window hold the focus,
-    /// and it followed a key where the line shows for keyboard focus alone.
-    pub(crate) fn underlines(self, line: &UnderlineLook) -> bool {
-        self.field && self.window && (self.by_key || !line.keyboard_only)
+    /// The underline drawn, of the one for any focus and the one for a
+    /// key's, as [`Self::shown`] picks a ring.
+    pub(crate) fn underlined(
+        self,
+        [look, key]: [Option<UnderlineLook>; 2],
+    ) -> Option<UnderlineLook> {
+        self.indicated(look, key)
     }
 }
 
@@ -533,7 +694,9 @@ impl Operation for Probe {
 /// followed a key: the wrapper remembers whether the last key or pointer
 /// event it saw was a key ([`key_or_pointer`]), and when its field gains the
 /// focus keeps that answer until the field loses it (the module's doc says
-/// which events can miss it).
+/// which events can miss it). Where the theme states how long the ring stays
+/// without a key, it goes then and comes back with the next one
+/// ([`timeout`]).
 pub(crate) struct FocusRing<'a, Message, Renderer> {
     content: Element<'a, Message, Theme, Renderer>,
     /// `None` where the theme draws no ring ([`crate::ring_look`]): the wrapper is
@@ -595,7 +758,7 @@ impl<'a, Message, Renderer> FocusRing<'a, Message, Renderer> {
             if !probe.focused {
                 focus.by_key = false;
             } else if !focus.field {
-                focus.by_key = focus.key_last;
+                focus.gain();
             }
             focus.field = probe.focused;
         }
@@ -638,6 +801,7 @@ where
         {
             focus.field = false;
             focus.by_key = false;
+            focus.turn = None;
         }
     }
 
@@ -716,10 +880,8 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
-        if let Some(key) = key_or_pointer(event)
-            && let Some(focus) = focus_mut(tree)
-        {
-            focus.key_last = key;
+        if let Some(focus) = focus_mut(tree) {
+            focus.see(event, &[rings_stay((self.look, self.key))], shell);
         }
         let Some(child) = tree.children.first_mut() else {
             return;
@@ -733,21 +895,23 @@ where
             && shell.is_event_captured();
         let frame = matches!(event, Event::Window(window::Event::RedrawRequested(_)))
             && focus_mut(tree).is_some_and(|focus| focus.field);
-        if !may_move_focus(event) && !wheel && !frame {
-            return;
+        if may_move_focus(event) || wheel || frame {
+            let was = self.shown(tree);
+            if wheel && let Some(focus) = focus_mut(tree) {
+                focus.key_last = false;
+            }
+            if let Event::Window(window_event) = event
+                && let Some(focus) = focus_mut(tree)
+            {
+                focus.window_event(window_event);
+            }
+            self.learn(tree, layout, renderer);
+            if self.shown(tree) != was {
+                shell.request_redraw();
+            }
         }
-        let was = self.shown(tree);
-        if wheel && let Some(focus) = focus_mut(tree) {
-            focus.key_last = false;
-        }
-        if let Event::Window(window_event) = event
-            && let Some(focus) = focus_mut(tree)
-        {
-            focus.window_event(window_event);
-        }
-        self.learn(tree, layout, renderer);
-        if self.shown(tree) != was {
-            shell.request_redraw();
+        if let Some(focus) = focus_mut(tree) {
+            focus.come_and_go(event, &[rings_stay((self.look, self.key))], shell);
         }
     }
 
@@ -1304,14 +1468,16 @@ mod tests {
         );
     }
 
-    /// The ring follows the focus as `update` moves it: under macos-tahoe a
-    /// field focused by a left press is ringed, a pointer move asks nothing
-    /// and changes nothing, and while the window has lost the OS's focus
-    /// (`window::Event::Unfocused`) no ring is drawn though the field keeps
-    /// its own, until the window has it back (`Focused`).
+    /// The ring follows the focus as `update` moves it: under ios-13, whose
+    /// ring shows any focus, a field focused by a left press is ringed, a
+    /// pointer move asks nothing and changes nothing, and while the window
+    /// has lost the OS's focus (`window::Event::Unfocused`) no ring is drawn
+    /// though the field keeps its own, until the window has it back
+    /// (`Focused`).
     #[test]
     fn the_ring_follows_the_focus_through_update() -> TestResult {
-        let r = light(Preset::MacosTahoe);
+        let r = light(Preset::Ios13);
+        assert_eq!(r.focus_ring.trigger, Some(FocusTrigger::Always));
         let mut element: Element<'_, (), Theme, Recorder> =
             focus_ring(&r, 4.0, Element::new(Clicked))?;
         let mut tree = Tree::new(&element);
@@ -1641,6 +1807,9 @@ mod tests {
             width: 1.0,
             offset,
             keyboard_only: false,
+            timeout_ms: None,
+            motion: None,
+            exit: None,
         }
     }
 

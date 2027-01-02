@@ -3,7 +3,7 @@
 //! Cross-platform theme model for Rust GUI toolkits: semantic colour roles,
 //! typography, icons, layout metrics, timings, the focus ring, the caret, the
 //! window's chrome and the widgets, each part of a widget asked per state,
-//! variant, size, surface, position or orientation. It builds any of seven
+//! variant, size, surface, position or orientation. It builds any of eight
 //! bundled platform presets ([`Preset`]), optionally coloured by one of the
 //! bundled palettes ([`Palette`], feature `palettes`), reads the OS theme from
 //! KDE Plasma, GNOME (via `xdg-desktop-portal`), macOS and Windows, and
@@ -247,7 +247,7 @@ pub mod rasterize;
 pub(crate) mod sficons;
 /// Windows platform theme reader.
 #[cfg(target_os = "windows")]
-#[cfg_attr(not(feature = "windows"), allow(dead_code))]
+#[cfg_attr(not(feature = "windows"), allow(dead_code, unused_variables))]
 pub(crate) mod windows;
 #[cfg(not(target_os = "windows"))]
 #[allow(dead_code, unused_variables)]
@@ -292,31 +292,34 @@ pub(crate) use error::reader_names;
 pub use error::{Error, ErrorKind, Result};
 pub use geometry::{
     ComplexStroke, CornerCurve, CornerRadius, Corners, Cursor, Edges, ShadowLayer, Stroke,
-    StrokeAlign, StrokeSide, Transform,
+    StrokeAlign, StrokeSide, Transform, continuous_corner,
 };
 pub use icons::{IconSizes, IconThemeSpec};
 pub use layout::{
-    ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
-    DialogButtonShares, DialogDefaultButton, DialogPlacement, DialogTitlePlacement,
-    HeaderLinePlacement, LabelSide, LayoutMetrics, MenuCheckStyle, OverlayDialogPlacement,
-    PopupPlacement, RasterRule, TabIndicatorSide, TitleAlign, WholePixelCentring,
+    ArrowSide, ContextMenuDismissal, DialogAreaLinePlacement, DialogButtonAlign, DialogButtonOrder,
+    DialogButtonRole, DialogButtonShares, DialogDefaultButton, DialogPlacement, DialogTextAlign,
+    DialogTitlePlacement, HeaderLinePlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
+    OverlayDialogPlacement, PopupPlacement, RasterRule, TabIndicatorSide, TitleAlign,
+    TitlePlacement, WholePixelCentring,
 };
 pub use marks::{MarkShape, Marks};
 pub use motion::{
-    CaretDirectionMark, CaretShape, CaretSpec, DialogEntranceStyle, MotionTokens,
-    ThemeChangePolicy, Timing, TooltipCharTime, Transition, UiTimings,
+    CaretDirectionMark, CaretShape, CaretSpec, DialogEntranceStyle, DragRule, MotionTokens,
+    PanelUnroll, ThemeChangePolicy, Timing, TooltipCharTime, TooltipReshowFrom, Transition,
+    UiTimings,
 };
 pub use paint::{
     BlendMode, ComplexPaint, GradientStop, MaterialKind, MaterialSpec, Paint, PaintLayer,
 };
 pub use palette::Palette;
 pub use patch::{
-    AccentPatch, ColorPatch, IconPatch, LayoutPatch, MarksPatch, PartPatch, SelectionPatch,
-    StatusPatch, SurfacePatch, TextPatch, ThemePatch, TimingsPatch, WidgetPatchMap,
+    AccentPatch, CaretPatch, ColorPatch, IconPatch, LayoutPatch, MarksPatch, PartPatch,
+    SelectionPatch, StatusPatch, SurfacePatch, TextPatch, ThemePatch, TimingsPatch, WidgetPatchMap,
+    WindowPatch,
 };
 pub use patch::{
-    BadgePatch, BadgeRule, BreadcrumbPatch, BreadcrumbRule, CalendarPatch, GroupBoxPatch,
-    GroupBoxRule, MessagePatch, MessageRule, RichTextPatch, TagPatch, TagRule,
+    BadgePatch, BadgeRule, BreadcrumbPatch, BreadcrumbRule, CalendarPatch, CalendarRule,
+    GroupBoxPatch, GroupBoxRule, MessagePatch, MessageRule, RichTextPatch, TagPatch, TagRule,
 };
 pub use patch::{
     ButtonPatch, ButtonRule, CardPatch, CardRule, CheckboxPatch, CheckboxRule, ComboBoxPatch,
@@ -325,7 +328,8 @@ pub use patch::{
     ProgressBarPatch, ProgressBarRule, RadioPatch, RadioRule, ScrollbarPatch, ScrollbarRule,
     SegmentedControlPatch, SegmentedControlRule, SeparatorPatch, SidebarPatch, SidebarRule,
     SliderPatch, SliderRule, SpinnerPatch, SplitterPatch, SplitterRule, StatusBarPatch,
-    SwitchPatch, SwitchRule, TabPatch, TabRule, ToolbarPatch, ToolbarRule, TooltipPatch,
+    SwitchPatch, SwitchRule, TabPatch, TabRule, ToolbarPatch, ToolbarRule, TooltipPatch, TreePatch,
+    TreeRule,
 };
 pub use preset::{Preset, Theme};
 pub use qt_clip::QtClip;
@@ -342,10 +346,10 @@ pub use qt_rect::{
     qt_wide_line,
 };
 pub use query::{
-    ButtonKind, ButtonQuery, ButtonShape, ButtonVariant, Contrast, ControlSize, Direction,
-    GroupPosition, InputQuery, InputVariant, ListKind, ListQuery, ListVariant, MotionPreference,
-    Orientation, Scheme, StatusQuery, StyleQuery, Surface, TabQuery, TabVariant, ThemeContext,
-    WidgetState,
+    ButtonKind, ButtonQuery, ButtonShape, ButtonVariant, CalendarDay, CalendarQuery, Contrast,
+    ControlSize, Direction, DisplayBackend, GroupPosition, InputQuery, InputVariant, ListKind,
+    ListQuery, ListVariant, MotionPreference, Orientation, Scheme, StatusQuery, StyleQuery,
+    Surface, TabQuery, TabVariant, ThemeContext, WidgetState,
 };
 #[cfg(feature = "__reader-cases")]
 #[doc(hidden)]
@@ -363,19 +367,25 @@ pub use rules::{
     ButtonMatcher, IconProp, ListMatcher, PartProp, RuleSelector, RuleSet, TextProp, VariantMatcher,
 };
 pub use style::{
-    DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FocusTrigger, FontSize,
-    FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle, IndicatorFill, IndicatorPass,
-    PartClip, PartStated, PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle,
-    fade_states, indicator_passes, scrollbar_thumb_line_states,
+    DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FocusTravel, FocusTrigger,
+    FontSize, FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle, IndicatorFill,
+    IndicatorPass, PartClip, PartStated, PartStyle, RippleSpec, TextDecoration, TextStated,
+    TextStyle, fade_states, indicator_passes, scrollbar_thumb_line_states,
 };
 pub use typography::{
     Antialiasing, FontHinting, MnemonicLinePlacement, MnemonicUnderline, SubpixelOrder,
-    TextMetrics, TextRendering, Typography,
+    TextCoverage, TextMetrics, TextRendering, Typography,
+};
+#[cfg(feature = "text-search")]
+pub use widgets::win_ui_search_key;
+pub use widgets::{
+    ArcMotion, ArcTurns, IndeterminateMotion, IndeterminateSegment, RowCheckPlacement,
+    ScrollbarReveal, SidebarWidth, SpinnerSpokes, StepButtons, ToolbarButtonFocus,
 };
 pub use widgets::{
-    BadgeParts, BadgeWidget, BevelFrame, BreadcrumbParts, BreadcrumbWidget, CalendarWidget,
-    DateTablePlacement, GroupBoxParts, GroupBoxWidget, MessageParts, MessageWidget, RichTextLayout,
-    RichTextWidget, TagParts, TagWidget,
+    BadgeParts, BadgeWidget, BevelFrame, BreadcrumbParts, BreadcrumbWidget, CalendarParts,
+    CalendarWidget, DateTablePlacement, DayStrike, GroupBoxParts, GroupBoxWidget, MessageParts,
+    MessageWidget, RichTextLayout, RichTextWidget, TagParts, TagWidget,
 };
 pub use widgets::{
     ButtonInteraction, CalendarInteraction, DialogInteraction, DotReveal, ScrollbarInteraction,
@@ -403,11 +413,13 @@ pub use widgets::{
 pub use widgets::{
     MenuBarParts, MenuBarWidget, MenuParts, MenuSection, MenuWidget, SidebarParts, SidebarWidget,
     StatusBarWidget, TabLayout, TabParts, TabWidget, ToolbarLayout, ToolbarParts, ToolbarWidget,
+    TreeParts, TreeWidget,
 };
 pub use window::{
     CaptionButtonKind, CaptionLayout, EdgeFlags, TiledFrame, ToolsAreaPlacement, WindowChrome,
     WindowIconRule, WindowState,
 };
+pub use windows::set_title_bar_scheme;
 
 /// OS-detected accessibility preferences.
 ///
@@ -427,9 +439,15 @@ pub struct AccessibilityPreferences {
     /// On a GNOME or Budgie X11 session it is `1.0`: winit and gpui take their
     /// scale factor from the `Xft.dpi` gnome-settings-daemon writes as
     /// 96 × `text-scaling-factor` × the window scale, so the toolkit applies
-    /// the preference. Where `WINIT_X11_SCALE_FACTOR` or
-    /// `GPUI_X11_SCALE_FACTOR` overrides that scale, the application owns the
-    /// scale and the factor is applied nowhere.
+    /// the preference. It is so on a Cinnamon X11 session, whose daemon writes
+    /// 96 × its factor there, and on a MATE, Xfce or LXQt one, whose setting
+    /// is that font resolution itself. Where `WINIT_X11_SCALE_FACTOR`
+    /// or `GPUI_X11_SCALE_FACTOR` overrides that scale, the application owns
+    /// the scale and the factor is applied nowhere.
+    ///
+    /// The session's type decides here. For a window on X11 in a session of
+    /// another type, resolve a theme whose context is told the backend
+    /// ([`ThemeContext::with_display_backend`]).
     pub text_scaling_factor: f32,
     /// Whether the user has requested reduced motion.
     pub reduce_motion: bool,
@@ -594,6 +612,8 @@ mod model_tests {
         assert_send_sync_clone_debug::<LayoutMetrics>();
         assert_send_sync_clone_debug::<UiTimings>();
         assert_send_sync_clone_debug::<TooltipCharTime>();
+        assert_send_sync_clone_debug::<TooltipReshowFrom>();
+        assert_send_sync_clone_debug::<PanelUnroll>();
         assert_send_sync_clone_debug::<MotionTokens>();
         assert_send_sync_clone_debug::<CaretSpec>();
         assert_send_sync_clone_debug::<CaptionLayout>();

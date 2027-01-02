@@ -168,7 +168,7 @@ fn a_keyboard_focused_tab_draws_the_line_under_its_label(cx: &mut TestAppContext
     }
 }
 
-/// KQ-29.18 (probe Q29, refuting K441's one reading without it): at 0.2
+/// K732 (probe Q29, refuting K441's one reading without it): at 0.2
 /// KDE draws the focus line at every font from 7 to 14 pt, on the window's
 /// device row floor(s y) + 4 at 7 to 7.75 pt, + 5 at 8 to 12.25 pt and + 6
 /// at 12.5 to 14 pt, y the bar's top 50. Under the keyboard-focused

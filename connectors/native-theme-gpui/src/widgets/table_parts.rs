@@ -23,8 +23,11 @@ use native_theme::{
 
 use super::dim::Dim;
 use super::frame::{
-    Fading, FramePointer, Group, Within, device_scale, pixel_share, thin_pen, under_pointer,
+    Fading, FramePointer, Group, Spot, Within, device_scale, pixel_share, pointer_area, thin_pen,
+    under_pointer,
 };
+use super::interaction::Toolkit;
+use super::list_row::row_bar;
 use super::table::{Layered, paint_over};
 use super::{
     FrameLook, FrameParts, Mark, PartFrame, ThemeSource, colour_at, item_icon_opacity, item_opacity,
@@ -38,6 +41,9 @@ thread_local! {
     /// What its [`super::TableMirror`] tells of the cell being rendered
     /// ([`with_current_cell`]).
     static CURRENT_CELL: RefCell<CurrentCell> = RefCell::new(CurrentCell::default());
+    /// Whether the header cell being rendered is drawn selected, where its
+    /// [`super::TableMirror`] keeps the selection itself ([`with_head`]).
+    static HEAD: Cell<Option<bool>> = const { Cell::new(None) };
     /// Whether the row being rendered is disabled, whether its table draws
     /// it selected, and its window's scale ([`with_row`]).
     static ROW: RefCell<RowState> = const {
@@ -45,6 +51,7 @@ thread_local! {
             disabled: false,
             chosen: false,
             cells: false,
+            owned: None,
             scale: None,
             place: None,
         })
@@ -60,6 +67,10 @@ pub(super) struct RowState {
     pub(super) chosen: bool,
     /// Whether its table selects cells (`TableState::cell_selectable`).
     pub(super) cells: bool,
+    /// Whether it is drawn selected, where its mirror keeps the selection
+    /// itself ([`super::TableSource::selection_mode`]): it stands over what
+    /// the application tells [`TableParts::row`].
+    pub(super) owned: Option<bool>,
     /// The scale of the window it is drawn in, where known.
     pub(super) scale: Option<f32>,
     /// Where it lies in its table's body, where known.
@@ -97,7 +108,7 @@ pub(super) type CellPress = Rc<dyn Fn(&MouseDownEvent, &mut Window, &mut App)>;
 
 /// What a release over a table's cell tells its [`super::TableMirror`],
 /// before component hears it.
-pub(super) type CellRelease = Rc<dyn Fn(&gpui::MouseUpEvent, &mut App)>;
+pub(super) type CellRelease = Rc<dyn Fn(&gpui::MouseUpEvent, &mut Window, &mut App)>;
 
 /// What a [`super::TableMirror`] tells of the cell it renders.
 #[derive(Clone, Default)]
@@ -113,6 +124,12 @@ pub(super) struct CurrentCell {
     pub(super) chosen: bool,
     /// Whether its table selects cells (`TableState::cell_selectable`).
     pub(super) cells: bool,
+    /// Whether it is drawn selected, where its mirror keeps the selection
+    /// itself ([`super::TableSource::selection_mode`]), and whether it
+    /// fills itself then, as a cell or a column selected, which component
+    /// does not fill: it stands over what the application tells
+    /// [`TableParts::cell`].
+    pub(super) owned: Option<OwnedCell>,
     /// What a press on it tells its table.
     pub(super) press: Option<CellPress>,
     /// What a press on it tells its table before its content hears it, the
@@ -120,6 +137,17 @@ pub(super) struct CurrentCell {
     pub(super) reach: Option<CellPress>,
     /// What a release over it tells its table.
     pub(super) release: Option<CellRelease>,
+}
+
+/// A cell whose [`super::TableMirror`] keeps the selection itself
+/// ([`CurrentCell::owned`]).
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct OwnedCell {
+    /// Whether it is selected: itself, its row or its column.
+    pub(super) selected: bool,
+    /// Whether it draws the selected fill itself: a selected cell or column,
+    /// where no row's fill lies under it.
+    pub(super) fills: bool,
 }
 
 /// `render`, the rendering of a table's cell, of which `cell` tells: the
@@ -142,6 +170,18 @@ pub(super) fn with_row<T>(row: RowState, render: impl FnOnce() -> T) -> T {
     rendered
 }
 
+/// `render`, the rendering of a table's header cell (`render_th`), where its
+/// [`super::TableMirror`] keeps the selection itself, `selected` whether its
+/// column holds a selected item: the [`HeadCell`] made in it is then drawn
+/// so, whatever the application tells [`HeadCell::selected`] (kde-more.md
+/// K1172, K1182).
+pub(super) fn with_head<T>(selected: Option<bool>, render: impl FnOnce() -> T) -> T {
+    let outer = HEAD.replace(selected);
+    let rendered = render();
+    HEAD.set(outer);
+    rendered
+}
+
 /// `render`, the rendering of a table's header, with its outer top corners
 /// `corner` round: component's (`TableState::header_corner_radius`), its
 /// border's less 1 px, in a bordered [`super::TablePlace`], which the
@@ -158,12 +198,20 @@ pub(super) fn with_header_corner<T>(corner: Option<Pixels>, render: impl FnOnce(
 /// The group a table row names itself by, whose hover its outline follows.
 const ROW_GROUP: &str = "native-table-row";
 
-/// The width of a cell's grid line down its right edge: 1 px, the width
-/// component draws a row's line along its lower edge at (`border_b_1`,
-/// `table/state.rs`, `TableState::render_table_row`). The model's
-/// `list.grid_width` is not read here yet: kde-breeze, the one preset that
-/// states it, states 1 (kde-more.md K818).
+/// The width component draws a row's line along its lower edge at, 1 px
+/// (`border_b_1`, `table/state.rs`, `TableState::render_table_row`): the
+/// grid's width where the theme states no `list.grid_width`
+/// ([`TableLook::grid_width`]), and the line a header row of
+/// [`TableParts::header`] stands on.
 const GRID_LINE: f32 = 1.0;
+
+/// How wide the lines of the theme's grid are, which a table's cells hold
+/// along their lower edge and down their far one ([`TableLook::grid_width`]);
+/// `None` where it states no grid shown (`list.grid_shown`).
+pub(super) fn grid_line_width(cx: &App) -> Option<f32> {
+    let ThemeSource::Next(r) = ThemeSource::of(cx)?;
+    (r.list.grid_shown == Some(true)).then(|| r.list.grid_width.unwrap_or(GRID_LINE))
+}
 
 /// How far right of its column a reversed `QHeaderView` draws a section,
 /// in pixels (kde-more.md K246 measured it: the separator in a section's
@@ -182,7 +230,7 @@ fn back(length: Pixels) -> Pixels {
 /// A table's query at `state`: `list.*` asked for a table
 /// (`ListVariant::Table`), whose highlight kde-breeze lays over the whole
 /// cell with square corners.
-fn table(state: WidgetState) -> ListQuery {
+pub(super) fn table(state: WidgetState) -> ListQuery {
     ListQuery::new(state).variant(ListKind {
         variant: ListVariant::Table,
         alternate: false,
@@ -367,8 +415,13 @@ pub(super) struct TableLook {
     ground: Ground,
     /// A selected row in a view with and without the focus.
     pub(super) selected: [RowLook; 2],
+    /// The bar at such a row's start, `list.selection_indicator`.
+    bars: [Option<Spot>; 2],
     grid: Option<bool>,
     grid_colour: Hsla,
+    /// The grid's lines' width: `list.grid_width` (kde-breeze 1, kde-more.md
+    /// K818), component's own ([`GRID_LINE`]) where the theme states none.
+    grid_width: f32,
     stripes: bool,
     /// `list.rows_end_at_last_column` stated `true`.
     rows_end: bool,
@@ -391,6 +444,12 @@ pub(super) struct TableLook {
     /// `list.interaction` stated `QtItemView`: the table's current cell and
     /// its keys as a Qt item view's ([`super::CurrentItem`], K267).
     pub(super) qt_item_view: bool,
+    /// `list.interaction` stated `GtkListBox`: the table's keys and presses
+    /// as a `GtkColumnView`'s.
+    gtk_view: bool,
+    /// `list.interaction` stated `NsTableView`: those of a table of rows as
+    /// that one's.
+    appkit_view: bool,
     /// The list's datums, where it states a selected row's edge tints
     /// (`list.selected_edge_fills`), which [`EdgeTints`] looks up.
     edges: Option<Rc<native_theme::ListWidget>>,
@@ -427,7 +486,7 @@ impl TableLook {
             WidgetState::NONE
         };
         let dim = Dim::of(r);
-        let answers = l.interaction.is_some();
+        let answers = Toolkit::list(r) == Some(Toolkit::Qt);
         let hovered = |state| under_pointer(state, answers);
         // As the view's own ground shows over the window's, which component's
         // opaque one covers.
@@ -628,8 +687,18 @@ impl TableLook {
             hover: [cell_hover(view)?, cell_hover(view | unfocused)?],
             ground: ground(view)?,
             selected: [selected(WidgetState::NONE)?, selected(unfocused)?],
+            bars: [
+                row_bar(r, table(view | WidgetState::SELECTED))?,
+                row_bar(r, table(view | WidgetState::SELECTED | unfocused))?,
+            ],
             grid: l.grid_shown,
             grid_colour,
+            grid_width: match l.grid_width {
+                Some(width) if !width.is_finite() || width <= 0.0 => {
+                    return Err(crate::Unmapped("list.grid_width"));
+                }
+                width => width.unwrap_or(GRID_LINE),
+            },
             stripes: l.alternate_rows == Some(true),
             rows_end: l.rows_end_at_last_column == Some(true),
             strip: StripLook {
@@ -656,6 +725,8 @@ impl TableLook {
                 least => least.map(px),
             },
             qt_item_view: l.interaction == Some(ListInteraction::QtItemView),
+            gtk_view: l.interaction == Some(ListInteraction::GtkListBox),
+            appkit_view: l.interaction == Some(ListInteraction::NsTableView),
             edges: l.selected_edge_fills.is_some().then(|| Rc::new(l.clone())),
         })
     }
@@ -719,6 +790,8 @@ struct FillerLook {
     rows: DisabledRows,
     /// The grid's colour, where the theme shows the grid.
     line: Option<Hsla>,
+    /// The grid's width ([`TableLook::grid_width`]).
+    width: f32,
 }
 
 /// The room below `end`, the lowest row of a disabled view's striped table,
@@ -745,11 +818,12 @@ fn paint_filler(look: FillerLook, end: RowEnd, window: &mut Window, cx: &App) {
             gpui::size(px(width), px(height)),
         )
     };
-    let room = band(below - GRID_LINE, bottom - below + GRID_LINE);
+    let grid = look.width;
+    let room = band(below - grid, bottom - below + grid);
     window.with_content_mask(Some(ContentMask { bounds: view }), |window| {
         paint_over(room, window, cx, |window| {
             if let Some(line) = look.line {
-                window.paint_quad(gpui::fill(band(below - GRID_LINE, GRID_LINE), line));
+                window.paint_quad(gpui::fill(band(below - grid, grid), line));
             }
             let mut ix = end.ix;
             let mut top = below;
@@ -765,7 +839,7 @@ fn paint_filler(look: FillerLook, end: RowEnd, window: &mut Window, cx: &App) {
                     window.paint_quad(gpui::fill(band(top, step), ground));
                 }
                 if let Some(line) = look.line {
-                    window.paint_quad(gpui::fill(band(top + step - GRID_LINE, GRID_LINE), line));
+                    window.paint_quad(gpui::fill(band(top + step - grid, grid), line));
                 }
                 top += step;
             }
@@ -923,10 +997,23 @@ impl TableParts {
     }
 
     /// Whether the theme states the table's keys and current cell as a Qt
-    /// item view's (`list.interaction` `QtItemView`); where it does not,
-    /// component's `DataTable` takes the keys.
+    /// item view's (`list.interaction` `QtItemView`); where it states
+    /// neither these nor GNOME's ([`TableParts::gtk_view`]) nor macOS'
+    /// ([`TableParts::appkit_view`]), component's `DataTable` takes the keys.
     pub(super) fn qt_item_view(&self) -> bool {
         self.look().is_some_and(|look| look.qt_item_view)
+    }
+
+    /// Whether the theme states GNOME's lists (`list.interaction`
+    /// `GtkListBox`), as whose `GtkColumnView` a table of rows answers.
+    pub(super) fn gtk_view(&self) -> bool {
+        self.look().is_some_and(|look| look.gtk_view)
+    }
+
+    /// Whether the theme states macOS' lists (`list.interaction`
+    /// `NsTableView`), as which a table of rows answers.
+    pub(super) fn appkit_view(&self) -> bool {
+        self.look().is_some_and(|look| look.appkit_view)
     }
 
     /// The header row's height given ([`TableParts::header_row_height`]).
@@ -1215,6 +1302,7 @@ impl TableParts {
     /// The header cell of column `col_ix`, for `render_th`, holding
     /// `content`.
     pub fn head_cell(&self, col_ix: usize, content: impl IntoElement) -> HeadCell {
+        let owned = HEAD.with(Cell::get);
         HeadCell {
             look: self.look().cloned(),
             place: self.place.clone(),
@@ -1226,7 +1314,8 @@ impl TableParts {
             paddings: None,
             header_row_height: self.header_row_height.is_some(),
             last: false,
-            selected: false,
+            selected: owned.unwrap_or(false),
+            owned,
         }
     }
 
@@ -1234,7 +1323,9 @@ impl TableParts {
     /// own is `div().id(("row", row_ix))`), `selected` or not. A selected
     /// row is filled with `list.highlight` at its state, over component's
     /// `table_active` and under the cells; in a view without the focus
-    /// ([`TableParts::view_focused`]) at the state with `UNFOCUSED_VIEW`.
+    /// ([`TableParts::view_focused`]) at the state with `UNFOCUSED_VIEW`;
+    /// where the theme states `list.selection_indicator`'s fill there, its
+    /// bar lies over that fill at the row's start.
     /// Under the pointer an unselected row draws its own ground,
     /// `list.row`'s fill, else `list.container`'s, an alternate row's where
     /// the table is striped, over component's whole-row hover
@@ -1247,7 +1338,10 @@ impl TableParts {
     /// `list.highlight` at its state with `HOVER`, and the cell in a
     /// [`super::TableMirror`] whose table selects cells. With
     /// `list.grid_shown` stated `false` the row draws no line along its
-    /// lower edge.
+    /// lower edge, else one `list.grid_width` wide, component's 1 px where
+    /// the theme states none; of a width unlike component's the last row of
+    /// a striped table draws its own too, over the line component draws
+    /// there below its rows (`table/stripe_fill.rs`).
     ///
     /// In a disabled view the row draws its ground itself, an alternate
     /// one's where the table is striped, and its lower line in
@@ -1275,6 +1369,10 @@ impl TableParts {
     /// that device row to it, its first at the top edge and its last at the
     /// bottom; at a tie, and where gpui lays the row off its unrounded
     /// place, it draws none (`EdgeTints`).
+    ///
+    /// Where the [`super::TableMirror`] keeps the selection itself
+    /// ([`super::TableSource::selection_mode`]), whether it selects the row
+    /// stands over `selected`.
     pub fn row(&self, row_ix: usize, row: Stateful<Div>, selected: bool) -> Stateful<Div> {
         let Some(look) = self.look() else {
             return row;
@@ -1282,12 +1380,19 @@ impl TableParts {
         let striped = self.striped.unwrap_or(look.stripes) && !row_ix.is_multiple_of(2);
         let own = |ground: Ground| ground.alternate.filter(|_| striped).or(ground.ground);
         let state = ROW.with_borrow(RowState::clone);
-        // component's row line, `border_b_1`, is one device row below 1.
+        // component's row line, `border_b_1`, at the grid's width where that
+        // is another, is one device row below 1.
+        let grid = look.grid_width;
         let thin = state
             .scale
-            .and_then(|scale| super::frame::thin_pen(look.raster_rule, 0.0, 0.0, GRID_LINE, scale))
+            .and_then(|scale| super::frame::thin_pen(look.raster_rule, 0.0, 0.0, grid, scale))
             .map(|pen| pen.colour(look.grid_colour));
-        let row = row.when_some(thin, |row, line| row.border_color(line));
+        let other = (grid - GRID_LINE).abs() > f32::EPSILON;
+        let row = row
+            .when(other && look.grid != Some(false), |row| {
+                row.border_b(px(grid)).border_color(look.grid_colour)
+            })
+            .when_some(thin, |row, line| row.border_color(line));
         if state.disabled && look.disabled.is_none() {
             return row
                 .relative()
@@ -1302,6 +1407,7 @@ impl TableParts {
                     })
                 });
         }
+        let selected = state.owned.unwrap_or(selected);
         let focus = usize::from(self.unfocused || self.disabled);
         // Where the theme states `list.interaction` the cells draw their
         // hover, the hovered cell alone (kde-more.md K217; probe Q2, K478,
@@ -1316,6 +1422,12 @@ impl TableParts {
             _ => (None, None),
         };
         let ground = self.ground(look, row_ix);
+        let bar = look
+            .bars
+            .get(focus)
+            .filter(|_| selected)
+            .and_then(Option::clone);
+        let lit = !look.lights_cells(state.cells);
         // A selected alternate row's edge device rows, where the theme
         // states their tint (`list.selected_edge_fill`, K747 to K752).
         let edges = state
@@ -1350,6 +1462,15 @@ impl TableParts {
                     })
                 },
             )
+            .when_some(bar, |row, bar| {
+                if lit {
+                    let pointer = FramePointer::default();
+                    row.child(pointer_area(&pointer))
+                        .child(bar.sharing(&pointer).over())
+                } else {
+                    row.child(bar.over())
+                }
+            })
     }
 
     /// [`TableParts::row`] in `window`, for a table's own `render_tr`, its
@@ -1375,6 +1496,7 @@ impl TableParts {
         self.striped.unwrap_or(look.stripes).then_some(FillerLook {
             rows,
             line: (look.grid != Some(false)).then_some(look.grid_colour),
+            width: look.grid_width,
         })
     }
 
@@ -1448,14 +1570,27 @@ impl TableParts {
     /// that colour is another than the resting one it is all that dims the
     /// cell: a picture in colours of its own in `content` is the
     /// application's to dim, by [`crate::disabled_opacity`].
+    ///
+    /// Where its [`super::TableMirror`] keeps the selection itself
+    /// ([`super::TableSource::selection_mode`]), the mirror's selection
+    /// stands over `selected`, and a cell selected by itself or by its
+    /// column, which component fills not, is filled by `list.highlight`'s
+    /// selected fill at its state, as a selected row is
+    /// ([`TableParts::row`]; kde-more.md K1172, K1182).
+    ///
+    /// `content` stands in the middle of a cell higher than it, where
+    /// component's cell lays it at the top; as wide as the cell, and as high
+    /// where it asks the whole height.
     pub fn cell(&self, content: impl IntoElement, selected: bool) -> TableCell {
         let cell = CURRENT_CELL.with_borrow(Clone::clone);
         let off = cell.disabled && !self.disabled;
+        let selected = cell.owned.map_or(selected, |owned| owned.selected);
         TableCell {
             look: self.look().cloned(),
             unfocused: self.unfocused || self.disabled,
             content: content.into_any_element(),
             selected: selected && !off,
+            fills: selected && !off && cell.owned.is_some_and(|owned| owned.fills),
             off,
             off_column: selected && off && cell.column,
             chosen: cell.chosen,
@@ -1604,6 +1739,9 @@ pub struct TableCell {
     unfocused: bool,
     content: AnyElement,
     selected: bool,
+    /// Whether it draws `list.highlight`'s selected fill itself, as a cell
+    /// or a column its [`super::TableMirror`] keeps selected.
+    fills: bool,
     /// Whether its row is disabled in an enabled view.
     off: bool,
     /// Whether that row's cell lies in the view's selected column.
@@ -1652,7 +1790,7 @@ impl RenderOnce for TableCell {
                 whole.on_any_mouse_down(move |event, window, cx| press(event, window, cx))
             })
             .when_some(self.release, |whole, release| {
-                whole.capture_any_mouse_up(move |event, _, cx| release(event, cx))
+                whole.capture_any_mouse_up(move |event, window, cx| release(event, window, cx))
             });
         let cell = div().relative().size_full();
         let Some(look) = &self.look else {
@@ -1673,16 +1811,18 @@ impl RenderOnce for TableCell {
             (None, Some(rows)) => (rows.text, rows.opacity),
             (None, None) => (None, None),
         };
-        let content = match opacity {
-            Some(opacity) => div()
-                .size_full()
-                .opacity(opacity)
-                .child(self.content)
-                .into_any_element(),
-            None => self.content,
-        };
+        // In the middle of a row taller than the content, where component's
+        // cell lays it at the top (gpui-component `table/state.rs`,
+        // `TableState::render_cell`); content as high as the cell fills it.
+        let content = div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .justify_center()
+            .when_some(opacity, |content, opacity| content.opacity(opacity))
+            .child(self.content);
         let ring = if self.current && !self.selected {
-            let line = (look.grid == Some(true)).then_some(rtl);
+            let line = (look.grid == Some(true)).then_some((rtl, look.grid_width));
             current_ring(pad, line, self.off, cx)
         } else {
             None
@@ -1713,18 +1853,29 @@ impl RenderOnce for TableCell {
             let hover = look
                 .hover(self.unfocused, self.selected || self.chosen)
                 .filter(|_| look.lights_cells(self.cells));
+            let fill = look
+                .selected
+                .get(focus)
+                .and_then(|at| at.fill)
+                .filter(|_| self.fills);
             cell.when_some(text, |cell, text| cell.text_color(text))
-                .child(whole.children(hover.map(|hover| hovered(hover, scale))))
+                .child(
+                    whole
+                        .when_some(fill, |whole, fill| whole.bg(fill))
+                        .children(hover.map(|hover| hovered(hover, scale))),
+                )
                 .child(content)
         };
         let colour = look.grid_colour;
         let rule = look.raster_rule;
+        let width = look.grid_width;
         cell.children(ring).when(look.grid == Some(true), |cell| {
             cell.child(
                 canvas(
                     |_, _, _| {},
                     move |whole, (), window, _| {
-                        let (line, share) = grid_line(rule, whole, rtl, window.scale_factor());
+                        let scale = window.scale_factor();
+                        let (line, share) = grid_line(width, rule, whole, rtl, scale);
                         let colour = Hsla {
                             a: colour.a * share,
                             ..colour
@@ -1803,15 +1954,17 @@ pub(super) fn rtl_section_pen(whole: Bounds<Pixels>, width: f32, scale: f32) -> 
     )
 }
 
-/// The grid's line down a cell's whole box `whole`, on its last logical
-/// column, right to left its first, at `scale`, and the colour's share it
-/// takes. Below scale 1 it is a pen narrower than a device pixel, as KDE's
-/// Qt draws one: one device column on floor(s × (X + 0.5)), X the line's
-/// logical column, at the share s of its colour, in both directions
-/// (kde-more.md K152, K256; the ruling on scales below 1, rule A, and its
-/// second amendment, items 1 and 2), cut to the cell's device rows, where
-/// the theme's `rule` is Qt's ([`thin_pen`]).
+/// The grid's line, `width` wide ([`TableLook::grid_width`]), down a cell's
+/// whole box `whole`, along its right edge, right to left its left one, at
+/// `scale`, and the colour's share it takes. Below scale 1 it is, 1 wide, a
+/// pen narrower than a device pixel, as KDE's Qt draws one: one device
+/// column on floor(s × (X + 0.5)), X the line's logical column, at the share
+/// s of its colour, in both directions (kde-more.md K152, K256; the ruling
+/// on scales below 1, rule A, and its second amendment, items 1 and 2), cut
+/// to the cell's device rows, where the theme's `rule` is Qt's
+/// ([`thin_pen`]).
 pub(super) fn grid_line(
+    width: f32,
     rule: Option<RasterRule>,
     whole: Bounds<Pixels>,
     rtl: bool,
@@ -1820,12 +1973,12 @@ pub(super) fn grid_line(
     let column = if rtl {
         f32::from(whole.left())
     } else {
-        f32::from(whole.right()) - GRID_LINE
+        f32::from(whole.right()) - width
     };
-    match thin_pen(rule, 0.0, column + GRID_LINE / 2.0, GRID_LINE, scale) {
+    match thin_pen(rule, 0.0, column + width / 2.0, width, scale) {
         Some(pen) => {
             let s = device_scale(scale);
-            let at = (s * f64::from(column + GRID_LINE / 2.0)).floor();
+            let at = (s * f64::from(column + width / 2.0)).floor();
             let x = |device: f64| px((device / s) as f32);
             (
                 Bounds::from_corners(
@@ -1839,7 +1992,7 @@ pub(super) fn grid_line(
             // As gpui lays a length (its `round_stroke_to_device_pixel`): a
             // quad's edges snapped each, a half toward zero, would make the
             // line 2 device pixels at 1.5 (review 15, M4).
-            let device = ((GRID_LINE * scale).abs() - 0.5).ceil().max(1.0);
+            let device = ((width * scale).abs() - 0.5).ceil().max(1.0);
             let wide = device / scale;
             let left = if rtl {
                 f32::from(whole.left())
@@ -1903,12 +2056,17 @@ impl CellHover {
 /// and bottom under kde-breeze), with `DISABLED` too where `off`, the
 /// cell's row disabled (K275 (5)). The box is component's whole cell, which
 /// the content's box reaches out to by its padding `pad`, less the grid's
-/// line where `line` says the cell draws one, at its left where it is
-/// `Some(true)` (right to left) and at its right where `Some(false)`: a
+/// line, as wide as `line` says where the cell draws one, at its left where
+/// `line` says `true` (right to left) and at its right where `false`: a
 /// mirror of the left-to-right cell, with no offset of its own. `None`
 /// where the theme states neither a fill nor a line for it, or one a
 /// [`PartFrame`] cannot draw, the cell then drawn without it.
-fn current_ring(pad: Edges<Pixels>, line: Option<bool>, off: bool, cx: &App) -> Option<AnyElement> {
+fn current_ring(
+    pad: Edges<Pixels>,
+    line: Option<(bool, f32)>,
+    off: bool,
+    cx: &App,
+) -> Option<AnyElement> {
     let state = if off {
         WidgetState::FOCUSED | WidgetState::DISABLED
     } else {
@@ -1924,8 +2082,8 @@ fn current_ring(pad: Edges<Pixels>, line: Option<bool>, off: bool, cx: &App) -> 
     let frame = PartFrame::new(&part, "list.item_focus").ok()?;
     let [top, right, bottom, left] = super::list_row::margin_of(&part);
     let (right, left) = match line {
-        Some(true) => (right, left + GRID_LINE),
-        Some(false) => (right + GRID_LINE, left),
+        Some((true, grid)) => (right, left + grid),
+        Some((false, grid)) => (right + grid, left),
         None => (right, left),
     };
     let at = |margin: f32, pad: Pixels| px(margin - f32::from(pad));
@@ -2005,15 +2163,15 @@ type OnSort = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// control of its own: the application sorts in its handler. Inside a
 /// [`super::TableLayer`] the fill and the separator are painted in a layer
 /// of their own, over component's 1 px line at a resizable column's edge;
-/// on GPUI Fast 0.1.24 under it ([`super::TableLayer`]).
+/// on GPUI Fast 0.1.25 under it ([`super::TableLayer`]).
 ///
 /// Right to left the cell is drawn as a reversed `QHeaderView` draws a
 /// section under Breeze (kde-more.md K246): its separator and its content
 /// one pixel right of the column; the separator down its left edge, and
 /// none on the last section, laid at the left (K454, K458); the sort arrow
 /// left of the
-/// title, `list.sort_arrow_gap` before it; `list.header_align`'s start at
-/// the right. The columns stand in that order with a
+/// title, `list.sort_arrow_gap` before it; `list.header_align`'s start, a
+/// title's place too where the theme states none, at the right. The columns stand in that order with a
 /// [`super::TableMirror`].
 pub struct HeadCell {
     look: Option<Rc<TableLook>>,
@@ -2027,6 +2185,10 @@ pub struct HeadCell {
     header_row_height: bool,
     last: bool,
     selected: bool,
+    /// Whether its [`super::TableMirror`], keeping the selection itself,
+    /// draws it selected ([`with_head`]): it stands over
+    /// [`HeadCell::selected`].
+    owned: Option<bool>,
 }
 
 impl HeadCell {
@@ -2079,11 +2241,22 @@ impl HeadCell {
 
     /// Whether the column holds a selected cell, which draws its section at
     /// `list.header(SELECTED)`, as a `QTableView` highlights its sections
-    /// (`highlightSections`); with rows selected, every section.
+    /// (`highlightSections`); with rows selected, every section. In a
+    /// [`super::TableMirror`] that keeps the selection itself
+    /// ([`super::TableSource::selection_mode`]) the mirror's selection stands
+    /// over `selected` (kde-more.md K248, K1172, K1182: a selected column's
+    /// section in `list.header`'s selected fill, the others at rest; with a
+    /// row selected every section).
     #[must_use]
     pub fn selected(mut self, selected: bool) -> Self {
-        self.selected = selected;
+        self.selected = self.owned.unwrap_or(selected);
         self
+    }
+
+    /// Whether the cell is drawn selected ([`HeadCell::selected`]).
+    #[cfg(test)]
+    pub(super) fn is_selected(&self) -> bool {
+        self.selected
     }
 
     /// Which way the theme's arrow points for the column's sort: `None` for
@@ -2339,7 +2512,7 @@ impl RenderOnce for HeadCell {
                     c.justify_start()
                 }
                 (Some(TitleAlign::Center), _) => c.justify_center().text_center(),
-                (Some(TitleAlign::End), false) | (Some(TitleAlign::Start), true) => {
+                (Some(TitleAlign::End), false) | (Some(TitleAlign::Start) | None, true) => {
                     c.justify_end().text_right()
                 }
                 _ => c,

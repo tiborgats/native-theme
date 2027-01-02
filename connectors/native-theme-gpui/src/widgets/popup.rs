@@ -1,20 +1,22 @@
 //! What the date field opens: a popup in `calendar.popup`'s or `menu.panel`'s
-//! frame, appearing and leaving as a menu does; and what draws a panel on its
-//! way out.
+//! frame, appearing and leaving as a menu does; and what draws a panel, this
+//! one's or another's (`popover.rs`), in its layer and on its way out.
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, Bounds, BoxShadow, ContentMask, Element, ElementId, GlobalElementId,
+    AnyElement, App, Bounds, BoxShadow, ContentMask, Context, Element, ElementId, GlobalElementId,
     InspectorElementId, InteractiveElement as _, IntoElement as _, KeyDownEvent, LayoutId,
-    ParentElement as _, Pixels, Point, Styled as _, Window, deferred, div, px, rems,
+    ParentElement as _, Pixels, Point, Styled as _, Task, Window, deferred, div, px, rems,
 };
 use gpui_base::{Align, Placement, Positioner};
 use gpui_component::ThemeStyled as _;
-use native_theme::{PartStyle, PopupPlacement, ResolvedTheme};
+use native_theme::{PartStated, PartStyle, PopupPlacement, ResolvedTheme};
 
 use super::frame::{Fade, Motion, padding_inside};
+use super::unroll::{Unroll, Unrolling};
 use super::{PartFrame, ThemeSource, shadows};
 use crate::Mapped;
 
@@ -32,9 +34,99 @@ pub(super) fn priority() -> usize {
     gpui_base::layer_priority(gpui_base::POPUP_PRIORITY)
 }
 
+/// `child`, a placed popup, in a layer over the page at [`priority`], past
+/// the window's edge where the application lets popups lie there.
+pub(super) fn layer(child: impl gpui::IntoElement, cx: &App) -> AnyElement {
+    let layer = deferred(child).with_priority(priority());
+    #[cfg(feature = "gpui-fast")]
+    let layer = if gpui_base::popups_beyond_window(cx) {
+        layer.beyond_window()
+    } else {
+        layer
+    };
+    #[cfg(not(feature = "gpui-fast"))]
+    let _ = cx;
+    layer.into_any_element()
+}
+
+/// How much of the panel named `id` is drawn in this frame, on its way in by
+/// the first of its motions while it is `open`, else out by the second from
+/// where it stands; `None` once it is out.
+pub(super) fn share_shown(
+    id: &ElementId,
+    open: bool,
+    [enter, leave]: [Option<Motion>; 2],
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<f32> {
+    let policy = Motion::policy(if open { enter } else { leave });
+    Fade::kept((id.clone(), "shown"), !open, policy, window, cx)
+}
+
+/// The time a menu or a drop-down's list, closed by a click on one of its
+/// rows, still stands before it goes (`timings.menu_linger_ms`); none by
+/// default.
+#[derive(Default)]
+pub(super) struct Linger {
+    until: Option<Instant>,
+    _wake: Option<Task<()>>,
+}
+
+impl Linger {
+    /// The time the installed theme states, from now on, and a frame of `cx`'s
+    /// view at its end.
+    pub(super) fn stated<T: 'static>(cx: &mut Context<T>) -> Self {
+        let stated = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| r.timings.menu_linger_ms);
+        let Some(stands) = stated.map(|ms| Duration::from_millis(u64::from(ms))) else {
+            return Self::default();
+        };
+        let Some(until) = cx.background_executor().now().checked_add(stands) else {
+            return Self::default();
+        };
+        Self {
+            until: Some(until),
+            _wake: Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(stands).await;
+                this.update(cx, |_, cx| cx.notify()).ok();
+            })),
+        }
+    }
+
+    /// Whether the panel still stands.
+    pub(super) fn lasts(&self, cx: &App) -> bool {
+        (self.until).is_some_and(|until| cx.background_executor().now() < until)
+    }
+}
+
+thread_local! {
+    /// Whether what is laid out now is on its way out ([`Inert`]).
+    static LEAVING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether what is laid out now is inside a panel on its way out. A popup
+/// open in there is then closed where it stands, with no focus moved and
+/// nobody told: its layer, as every deferred one, is placed after the panel
+/// and behind no mask of it, so open it would go on hearing the pointer.
+pub(super) fn leaving() -> bool {
+    LEAVING.get()
+}
+
+/// Runs `f` with what it lays out on its way out ([`leaving`]).
+fn as_leaving<R>(f: impl FnOnce() -> R) -> R {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            LEAVING.set(self.0);
+        }
+    }
+    let _restore = Restore(LEAVING.replace(true));
+    f()
+}
+
 /// What is on its way out, painted in full and heard by nobody: laid out
 /// behind a mask that lets nothing through, so that no pointer is on any part
-/// of it, and a move, a press or the wheel goes to what lies under it.
+/// of it, and a move, a press or the wheel goes to what lies under it. What
+/// opens a layer of its own inside it reads [`leaving`].
 pub(super) struct Inert(pub(super) AnyElement);
 
 impl Element for Inert {
@@ -56,7 +148,7 @@ impl Element for Inert {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, ()) {
-        (self.0.request_layout(window, cx), ())
+        (as_leaving(|| self.0.request_layout(window, cx)), ())
     }
 
     fn prepaint(
@@ -69,7 +161,7 @@ impl Element for Inert {
         cx: &mut App,
     ) {
         window.with_content_mask(Some(ContentMask::default()), |window| {
-            self.0.prepaint(window, cx);
+            as_leaving(|| self.0.prepaint(window, cx));
         });
     }
 
@@ -394,9 +486,9 @@ pub(super) enum Panel {
     /// `menu.panel`, appearing over its transition and leaving over
     /// `menu.exit_transition`.
     Menu,
-    /// `calendar.popup`, appearing over its transition and leaving over
-    /// `menu.exit_transition`; gpui-component's popover where it states
-    /// nothing (`CalendarWidget::popup`).
+    /// [`CalendarPanel::of`]'s: `calendar.popup`, or where it states nothing
+    /// (`CalendarWidget::popup`) the menu's, appearing over its transition
+    /// and leaving over `menu.exit_transition`.
     Calendar,
     /// A box of its own, which appears and leaves at once: its fill,
     /// corners and padding, the padding counted from the box's edge.
@@ -416,11 +508,63 @@ struct PanelLook {
     shadow: Vec<BoxShadow>,
     enter: Option<Motion>,
     leave: Option<Motion>,
+    /// How it unrolls as it comes.
+    unroll: Option<Unroll>,
 }
 
 /// The padding gpui-component's date picker gives its calendar's popover
 /// (`time/date_picker.rs`, `p_3`), in rems.
 const CALENDAR_ROOM: f32 = 0.75;
+
+/// The home of the panel a date field's calendar opens in.
+const CALENDAR_HOME: &str = "calendar.popup";
+
+/// The panel a date field's calendar opens in.
+pub(super) struct CalendarPanel {
+    pub(super) part: PartStyle,
+    /// Where the theme states it.
+    pub(super) home: &'static str,
+    /// The padding on a side the part states none of, in rems.
+    pub(super) room: f32,
+}
+
+impl CalendarPanel {
+    /// `calendar.popup`, or where it states nothing the menu's panel
+    /// ([`panel_of`](super::menu::panel_of)), padded as gpui-component pads
+    /// its date picker's: the menu's own padding is its rows'.
+    ///
+    /// # Errors
+    ///
+    /// [`Unmapped`](crate::Unmapped) at the home of a panel gpui cannot draw,
+    /// and at `calendar.popup` where the theme states no panel at all.
+    pub(super) fn of(r: &ResolvedTheme) -> Mapped<Self> {
+        let own = &r.calendar.popup;
+        let panel = if own.stated.is_empty() {
+            let mut part = super::menu::panel_of(r);
+            let padding = PartStated::PADDING_TOP
+                | PartStated::PADDING_RIGHT
+                | PartStated::PADDING_BOTTOM
+                | PartStated::PADDING_LEFT;
+            part.stated = part.stated.difference(padding);
+            if part.stated.is_empty() {
+                return Err(crate::Unmapped(CALENDAR_HOME));
+            }
+            Self {
+                part,
+                home: "menu.panel",
+                room: CALENDAR_ROOM,
+            }
+        } else {
+            Self {
+                part: own.clone(),
+                home: CALENDAR_HOME,
+                room: 0.0,
+            }
+        };
+        PartFrame::new(&panel.part, panel.home)?;
+        Ok(panel)
+    }
+}
 
 impl PanelLook {
     fn of(r: &ResolvedTheme) -> Mapped<Self> {
@@ -428,17 +572,24 @@ impl PanelLook {
         Ok(Self {
             room: super::menu::KIT_PANEL_PADDING,
             shadow: shadows::menu(r, &part),
+            unroll: Unroll::of(r.menu.unroll.as_ref()),
             ..Self::menus(r, part, "menu.panel")?
         })
     }
 
-    /// `calendar.popup`, where it states anything.
+    /// The panel a calendar opens in ([`CalendarPanel::of`]).
     fn calendar(r: &ResolvedTheme) -> Mapped<Self> {
-        let part = r.calendar.popup.clone();
-        if part.stated.is_empty() {
-            return Err(crate::Unmapped("calendar.popup"));
+        let CalendarPanel { part, home, room } = CalendarPanel::of(r)?;
+        let look = Self::menus(r, part, home)?;
+        if home == CALENDAR_HOME {
+            return Ok(look);
         }
-        Self::menus(r, part, "calendar.popup")
+        Ok(Self {
+            room,
+            shadow: shadows::menu(r, &look.part),
+            unroll: Unroll::of(r.menu.unroll.as_ref()),
+            ..look
+        })
     }
 
     /// `part`, read at `home`, appearing over its transition and leaving as
@@ -450,6 +601,7 @@ impl PanelLook {
             shadow: shadows::popover(r, &part),
             enter: Motion::drawn(part.transition),
             leave: Motion::drawn(r.menu.exit_transition),
+            unroll: None,
             part,
             home,
         })
@@ -473,15 +625,23 @@ impl Popup {
                 shadow: Vec::new(),
                 enter: None,
                 leave: None,
+                unroll: None,
             }),
             Panel::Menu => ThemeSource::of(cx).and_then(|t| t.look(PanelLook::of)),
             Panel::Calendar => ThemeSource::of(cx).and_then(|t| t.look(PanelLook::calendar)),
         };
-        let motion = look
-            .as_ref()
-            .and_then(|l| if self.open { l.enter } else { l.leave });
-        let name = (self.id.clone(), "shown");
-        let share = Fade::kept(name, !self.open, Motion::policy(motion), window, cx)?;
+        let motions = look.as_ref().map_or([None; 2], |l| [l.enter, l.leave]);
+        let share = share_shown(&self.id, self.open, motions, window, cx);
+        let rolls = window.use_keyed_state((self.id.clone(), "unrolled"), cx, |_, _| {
+            Unrolling::default()
+        });
+        let Some(share) = share else {
+            // Opened again, it unrolls anew.
+            rolls.update(cx, |rolls, _| *rolls = Unrolling::default());
+            return None;
+        };
+        let unroll = look.as_ref().and_then(|l| l.unroll).filter(|_| self.open);
+        let (cut, _) = rolls.update(cx, |rolls, cx| rolls.sample(!self.open, unroll, window, cx));
         let content = content(window, cx);
         let frame = look
             .as_ref()
@@ -508,6 +668,11 @@ impl Popup {
                 .child(content)
                 .into_any_element(),
         };
+        let above = Rc::new(Cell::new(false));
+        let panel = cut.laid(panel, {
+            let above = above.clone();
+            move || above.get()
+        });
         let name = self.id.clone();
         let left = self.left.map(|left| {
             gpui::canvas(
@@ -544,15 +709,9 @@ impl Popup {
         };
         let positioner = Positioner::side(self.under)
             .placement(Placement::Bottom)
-            .align(Align::Start);
-        let layer = deferred(positioner.child(QtPlaced::new(surface))).with_priority(priority());
-        #[cfg(feature = "gpui-fast")]
-        let layer = if gpui_base::popups_beyond_window(cx) {
-            layer.beyond_window()
-        } else {
-            layer
-        };
-        Some(layer.into_any_element())
+            .align(Align::Start)
+            .on_position(move |at| above.set(at.placement == Some(Placement::Top)));
+        Some(layer(positioner.child(QtPlaced::new(surface)), cx))
     }
 }
 

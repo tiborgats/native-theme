@@ -7,6 +7,9 @@ use native_theme::{PartPatch, Preset, ThemeContext, ThemePatch};
 
 use super::*;
 
+mod keys;
+mod typing;
+
 pub(crate) type TestResult = Result<(), Box<dyn std::error::Error>>;
 pub(crate) type El<'a> = Element<'a, (), Theme, iced::Renderer>;
 type Paragraph = <iced::Renderer as text::Renderer>::Paragraph;
@@ -28,15 +31,18 @@ pub(crate) fn kde() -> ResolvedTheme {
 }
 
 /// The control `make` builds, focused by Tab under kde-breeze, then built
-/// under adwaita, which states no interaction, for one event, and under
-/// kde-breeze again: it holds no focus, as a theme that gives it none
-/// clears it (as [`crate::widgets::Button`] does).
+/// under adwaita without its buttons', fields' and slider's interactions for
+/// one event, and under kde-breeze again: it holds no focus, as a theme that
+/// gives it none clears it (as [`crate::widgets::Button`] does).
 pub(crate) fn assert_no_interaction_clears_the_focus(
     what: &str,
     size: Size,
     make: impl Fn(&ResolvedTheme) -> Mapped<El<'static>>,
 ) -> TestResult {
-    let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let mut adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    adwaita.button.interaction = None;
+    adwaita.input.interaction = None;
+    adwaita.slider.interaction = None;
     let mut window = Window::new(make(&kde())?, size)?;
     window.operate_chained(focusable::focus_next());
     assert!(window.holds_focus(), "{what}: precondition, Tab focuses it");
@@ -448,6 +454,31 @@ pub(crate) fn lined(
         .resolve(&ThemeContext::light())
 }
 
+/// `preset` with the part `of` patches filled white, and red in `state`, its
+/// transition 100 ms, evenly.
+pub(crate) fn reddened(
+    preset: Preset,
+    state: WidgetState,
+    of: impl Fn(ThemePatch, WidgetState, PartPatch) -> ThemePatch,
+) -> ResolvedTheme {
+    let part = |g, b| {
+        PartPatch::new()
+            .fill(native_theme::Paint::Solid(native_theme::Color::rgb(
+                1.0, g, b,
+            )))
+            .transition(Some(native_theme::Transition {
+                duration_ms: 100,
+                delay_ms: 0,
+                timing: native_theme::Timing::Linear,
+            }))
+    };
+    let patch = of(ThemePatch::new(), WidgetState::NONE, part(1.0, 1.0));
+    let patch = of(patch, state, part(0.0, 0.0));
+    native_theme::Theme::preset(preset)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light())
+}
+
 /// K194: a field's line fades both ways under the pointer, and gaining or
 /// losing the focus it mixes the line of that moment without the focus, the
 /// hovered or the resting one, with the focused: `field`, its line red
@@ -496,6 +527,48 @@ fn the_focus_fade_starts_from_the_hovered_line() -> TestResult {
     });
     let field = ours(&r, "text", |field| field)?;
     assert_focus_fades_from_the_hovered_line(field, SIZE, (0, 10), Point::new(80.0, 10.0), ID)
+}
+
+/// A field and a text area whose part states a transition and no fades go
+/// along it from white to red under the pointer, over 100 ms. Without the
+/// code each is red at the first frame, and no list names the transition.
+#[test]
+fn a_field_goes_along_its_transition() -> TestResult {
+    use native_theme::InputRule;
+
+    let hover = WidgetState::HOVER;
+    let field = reddened(Preset::Adwaita, hover, |patch, states, part| {
+        patch.input(InputRule::new().states(states).field(part))
+    });
+    let area = reddened(Preset::Adwaita, hover, |patch, states, part| {
+        patch.text_area(InputRule::new().states(states).field(part))
+    });
+    let content = iced_widget::text_editor::Content::new();
+    let area: El<'_> = crate::widgets::TextArea::new(&area, &content)?
+        .on_action(|_| ())
+        .height(Length::Fixed(100.0))
+        .into();
+    for (element, what) in [(ours(&field, "", |field| field)?, "field"), (area, "area")] {
+        let mut t = Timed::new(element, SIZE)?;
+        let point = (80, 10);
+        let over = mouse::Cursor::Available(Point::new(80.0, 10.0));
+        for (ms, cursor, share) in [
+            (0, mouse::Cursor::Unavailable, 0.0),
+            (1000, over, 0.0),
+            (1050, over, 0.5),
+            (1200, over, 1.0),
+        ] {
+            let shown = t.at(ms, cursor).px(point);
+            assert_between(
+                shown,
+                [255; 3],
+                [255, 0, 0],
+                share,
+                &format!("{what}, {ms}"),
+            );
+        }
+    }
+    Ok(())
 }
 
 /// Where a theme states a fade of a field's fill, the fill fades as its
@@ -642,14 +715,17 @@ fn a_fields_fill_and_line_are_iceds_one_quad() -> TestResult {
 }
 
 /// `element`, focused (its cursor at the end of its value), the graphemes
-/// `selected` selected, and redrawn now, drawn at `scale`.
+/// `selected` selected, and redrawn `after` it took the focus, drawn at
+/// `scale`.
 fn focused_shot(
     element: El<'_>,
     selected: Option<(usize, usize)>,
+    after: Duration,
     scale: f32,
 ) -> Result<Vec<u8>, String> {
     let mut window = Window::new(element, SIZE)?;
     window.focus(ID);
+    let focused = Instant::now();
     if let Some((start, end)) = selected {
         window.operate(&mut text_operation::select_range(
             widget::Id::new(ID),
@@ -657,7 +733,7 @@ fn focused_shot(
             end,
         ));
     }
-    let _ = window.redraw_at(Instant::now());
+    let _ = window.redraw_at(focused + after);
     Ok(window.shot(scale))
 }
 
@@ -909,7 +985,9 @@ impl clipboard::Clipboard for Clip {
 /// clipboard "CLIP", Ctrl+Insert copies "beta", the text kept; Shift+Insert
 /// replaces it by "CLIP"; Shift+Delete cuts it, "alpha  gamma" and "beta"
 /// on the clipboard. With the caret at 6 and nothing selected Shift+Delete
-/// deletes nothing. (The field has no read-only state.) Under a theme
+/// deletes nothing. (The field has no read-only state.) The same under
+/// `WinUiTextBox` (windows.md E67, which states the three keys; that
+/// nothing selected is not read there, and is as Qt has it). Under a theme
 /// stating no interaction (adwaita) the three are iced's own: Ctrl+Insert
 /// copies nothing.
 #[test]
@@ -952,30 +1030,37 @@ fn ctrl_insert_shift_insert_and_shift_delete_copy_paste_and_cut() -> TestResult 
         let values = values.borrow().clone();
         Ok((values, clip.0))
     };
-    let r = kde();
     let beta = Some((6, 10));
     let clip = |text: &str| Some(text.to_owned());
-    assert_eq!(
-        pressed(&r, beta, Named::Insert, ctrl)?,
-        (vec![], clip("beta")),
-        "Ctrl+Insert"
-    );
-    assert_eq!(
-        pressed(&r, beta, Named::Insert, shift)?,
-        (vec!["alpha CLIP gamma".to_owned()], clip("CLIP")),
-        "Shift+Insert"
-    );
-    assert_eq!(
-        pressed(&r, beta, Named::Delete, shift)?,
-        (vec!["alpha  gamma".to_owned()], clip("beta")),
-        "Shift+Delete"
-    );
-    assert_eq!(
-        pressed(&r, None, Named::Delete, shift)?,
-        (vec![], clip("CLIP")),
-        "Shift+Delete, nothing selected"
-    );
-    assert!(captured.get(), "Shift+Delete, nothing selected, taken");
+    let mut windows = kde();
+    windows.input.interaction = Some(native_theme::InputInteraction::WinUiTextBox);
+    for r in [kde(), windows] {
+        let named = r.input.interaction;
+        assert_eq!(
+            pressed(&r, beta, Named::Insert, ctrl)?,
+            (vec![], clip("beta")),
+            "{named:?}: Ctrl+Insert"
+        );
+        assert_eq!(
+            pressed(&r, beta, Named::Insert, shift)?,
+            (vec!["alpha CLIP gamma".to_owned()], clip("CLIP")),
+            "{named:?}: Shift+Insert"
+        );
+        assert_eq!(
+            pressed(&r, beta, Named::Delete, shift)?,
+            (vec!["alpha  gamma".to_owned()], clip("beta")),
+            "{named:?}: Shift+Delete"
+        );
+        assert_eq!(
+            pressed(&r, None, Named::Delete, shift)?,
+            (vec![], clip("CLIP")),
+            "{named:?}: Shift+Delete, nothing selected"
+        );
+        assert!(
+            captured.get(),
+            "{named:?}: Shift+Delete, nothing selected, taken"
+        );
+    }
     let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
     assert_eq!(
         pressed(&adwaita, beta, Named::Insert, ctrl)?,
@@ -990,13 +1075,16 @@ fn ctrl_insert_shift_insert_and_shift_delete_copy_paste_and_cut() -> TestResult 
 /// text's: the same pixels for a short value, one longer than the field
 /// (scrolled, the cursor at its end), one aligned right, a secure one, and
 /// a selection in the middle of a short and of a scrolled value (the text
-/// drawn in three pieces), at scales 1 and 2.
+/// drawn in three pieces), at scales 1 and 2, on a line of whole pixels. The
+/// carets of the scrolled value and the one aligned right, which iced draws
+/// across two columns and the field on whole ones
+/// ([`field_caret_covers_whole_device_columns`]), are hidden by their blink.
 #[test]
 fn text_and_caret_at_icy_pixels() -> TestResult {
     let mut r = kde();
-    let text = r.input.text(WidgetState::NONE).color;
-    r.colors.caret = text;
-    r.colors.text_selection.foreground = text;
+    let color = r.input.text(WidgetState::NONE).color;
+    r.colors.caret = color;
+    r.colors.text_selection.foreground = color;
     type Change<T> = fn(T) -> T;
     type Case = (
         &'static str,
@@ -1026,10 +1114,17 @@ fn text_and_caret_at_icy_pixels() -> TestResult {
         ("selected", "Hello world again", Some((6, 11)), |f| f, |i| i),
         ("selected, scrolled", long, Some((30, 44)), |f| f, |i| i),
     ];
+    let line = text::LineHeight::Absolute(Pixels(18.0));
     for (name, value, selected, field, input) in cases {
+        let after = match name {
+            "scrolled" | "right-aligned" => Duration::from_millis(750),
+            _ => Duration::ZERO,
+        };
         for scale in [1.0, 2.0] {
-            let theirs = focused_shot(icy(&r, value, input)?, selected, scale)?;
-            let mine = focused_shot(ours(&r, value, field)?, selected, scale)?;
+            let theirs = icy(&r, value, |i| input(i).line_height(line))?;
+            let theirs = focused_shot(theirs, selected, after, scale)?;
+            let mine = ours(&r, value, |f| field(f).line_height(line))?;
+            let mine = focused_shot(mine, selected, after, scale)?;
             let differing = theirs
                 .chunks(4)
                 .zip(mine.chunks(4))
@@ -1127,6 +1222,187 @@ fn selected_text_in_two_colours() -> TestResult {
     Ok(())
 }
 
+/// The rows of the text box that differ between the shots `a` and `b` of
+/// `window` at `scale`: the first and the one past the last.
+fn rows_differing(
+    window: &Window<'_>,
+    (a, b): (&[u8], &[u8]),
+    scale: f32,
+    within: Rectangle,
+) -> Option<(u32, u32)> {
+    let (left, right) = (within.x * scale, (within.x + within.width) * scale);
+    let (top, bottom) = (within.y * scale, (within.y + within.height) * scale);
+    let differs = |y: u32| {
+        (left.floor() as u32..right.ceil() as u32)
+            .any(|x| window.pixel(a, scale, x, y) != window.pixel(b, scale, x, y))
+    };
+    let rows: Vec<u32> = (top.floor() as u32..bottom.ceil() as u32)
+        .filter(|&y| differs(y))
+        .collect();
+    Some((*rows.first()?, rows.last()? + 1))
+}
+
+/// A field as high as the theme states (`input.field`'s least height): its
+/// caret and its selection are as many device pixels high as the text's own
+/// line (K73) is nearest to, each row as full of their colour as the middle
+/// one, in the middle of the text box, however high that is, also where the
+/// field lies between two device pixels. Laid at the line's own height they
+/// touch one row more, their first and last partly covered.
+#[test]
+fn caret_and_selection_are_as_high_as_the_texts_line() -> TestResult {
+    const TALL: Size = Size::new(200.0, 80.0);
+    let mut raised = Vec::new();
+    for preset in Preset::ALL {
+        let mut r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
+        r.caret.blink_on_ms = Some(500);
+        r.caret.blink_off_ms = Some(500);
+        r.caret.fade_ms = None;
+        let line = theme_text_line(&r).ok_or("no size")?;
+        let padding = crate::input_padding(&r)?;
+        let scales = [1.0, 1.25, 1.5, 2.0];
+        for (scale, lowered) in scales
+            .into_iter()
+            .flat_map(|scale| [(scale, 0.0), (scale, 0.3)])
+        {
+            let what = format!("{preset:?} at {scale}, {lowered} down");
+            // No ring: the macOS presets' reaches 2 into the field and lies
+            // over the rows at the top.
+            let field: El<'_> = TextField::new(&r, "", "  ")?
+                .with_rings((None, None))
+                .in_theme_text(&r, padding)
+                .on_input(|_| ())
+                .id(ID)
+                .width(160.0)
+                .into();
+            let lower = iced_widget::container(field).padding(Padding {
+                top: lowered,
+                ..Padding::ZERO
+            });
+            let scaled = crate::widgets::window_scale(Some(scale), Element::from(lower));
+            let mut window = Window::new(scaled, TALL)?;
+            let text = Layout::new(&window.node)
+                .children()
+                .next()
+                .and_then(|field| field.children().next())
+                .ok_or("no text box")?
+                .bounds();
+            window.focus(ID);
+            let now = Instant::now();
+            let _ = window.redraw_at(now + Duration::from_millis(1250));
+            let shown = window.shot(scale);
+            let _ = window.redraw_at(now + Duration::from_millis(1750));
+            let hidden = window.shot(scale);
+            let caret = rows_differing(&window, (&shown, &hidden), scale, text);
+            window.operate(&mut text_operation::select_all(widget::Id::new(ID)));
+            let _ = window.redraw_at(now + Duration::from_millis(1750));
+            let selected = window.shot(scale);
+            let selection = rows_differing(&window, (&selected, &hidden), scale, text);
+            let want = (line.min(text.height) * scale + crate::scale::WHOLE).round();
+            for (part, rows, on) in [
+                ("caret", caret, &shown),
+                ("selection", selection, &selected),
+            ] {
+                let (top, bottom) = rows.ok_or(format!("{what}: no {part}"))?;
+                assert_eq!(
+                    (bottom - top) as f32,
+                    want,
+                    "{what}: the {part}'s rows, the line {line}, the box {}",
+                    text.height
+                );
+                let pixel = |shot: &[u8], x, y| window.pixel(shot, scale, x, y);
+                let middle = top.midpoint(bottom);
+                let across: Vec<u32> = (0..(TALL.width * scale) as u32)
+                    .filter(|&x| pixel(on, x, middle) != pixel(&hidden, x, middle))
+                    .collect();
+                let x = *across.get(across.len() / 2).ok_or("no column")?;
+                for y in top..bottom {
+                    assert_eq!(
+                        pixel(on, x, y),
+                        pixel(on, x, middle),
+                        "{what}: the {part}'s row {y} of {top} to {bottom}"
+                    );
+                }
+                let (above, below) = (
+                    top as f32 - text.y * scale,
+                    (text.y + text.height) * scale - bottom as f32,
+                );
+                assert!(
+                    (above - below).abs() <= 2.0,
+                    "{what}: the {part} {above} below the box's top, {below} above its foot"
+                );
+            }
+            if text.height > line + 2.0 && !raised.contains(preset) {
+                raised.push(*preset);
+            }
+        }
+    }
+    assert!(!raised.is_empty(), "no preset raises the line");
+    Ok(())
+}
+
+/// The field's caret fills whole device pixels across, as the area's
+/// (`area_caret_covers_whole_device_columns`): `caret.width` 1 is one column
+/// at 1, 1.25 and, its half rounded up, two at 1.5 and 2, each in
+/// `colors.caret`, the first the one the end of the text lies in, also where
+/// the text is moved by its alignment or its scroll. Placed at a whole
+/// logical pixel and then moved it covers two columns in part at 1.25, and
+/// at 1 in a field aligned right.
+#[test]
+fn field_caret_covers_whole_device_columns() -> TestResult {
+    let mut r = kde();
+    r.colors.caret = r.input.text(WidgetState::NONE).color;
+    let caret = text_look(&r)?.caret;
+    let long = "A value much longer than the field shows at once";
+    let (left, right) = (alignment::Horizontal::Left, alignment::Horizontal::Right);
+    for (value, align) in ["", "i", "il", "ilt", "iltf", "iltfr", long]
+        .into_iter()
+        .flat_map(|value| [(value, left), (value, right)])
+    {
+        for (scale, columns) in [(1.0_f32, 1), (1.25, 1), (1.5, 2), (2.0, 2)] {
+            let what = format!("{value:?} {align:?} at {scale}");
+            let field = ours(&r, value, |field| field.align_x(align))?;
+            let scaled = crate::widgets::window_scale(Some(scale), field);
+            let mut window = Window::new(scaled, SIZE)?;
+            window.focus(ID);
+            let now = Instant::now();
+            let _ = window.redraw_at(now + Duration::from_millis(1250));
+            let shown = window.shot(scale);
+            let _ = window.redraw_at(now + Duration::from_millis(1750));
+            let hidden = window.shot(scale);
+            let text = Layout::new(&window.node)
+                .children()
+                .next()
+                .ok_or("no text box")?
+                .bounds();
+            let state = state_of::<State<Paragraph>>(&window.tree).ok_or("no state")?;
+            let (end, scroll) = caret_and_scroll(state.value.raw(), text.width, value.len());
+            let long = state.value.min_width();
+            let at = text.x + end + alignment_offset(text.width, long, align) - scroll;
+            let y = (text.center_y() * scale) as u32;
+            let drawn: Vec<(u32, [u8; 3])> = (0..(SIZE.width * scale) as u32)
+                .filter_map(|x| {
+                    let [on, off] = [&shown, &hidden].map(|s| window.pixel(s, scale, x, y));
+                    (on != off).then_some((x, on?))
+                })
+                .collect();
+            assert_eq!(drawn.len(), columns, "{what}: {drawn:?}");
+            let first = drawn.first().ok_or("no column")?.0 as f32;
+            assert!(
+                (-0.01..1.01).contains(&(at * scale - first)),
+                "{what}: from column {first}, the text's end at {}",
+                at * scale
+            );
+            for (x, pixel) in drawn {
+                assert!(
+                    between(pixel, caret, caret, 2.0),
+                    "{what}: column {x}: {pixel:?}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The caret by the clock's time: shown 250 ms after the field gained the
 /// focus, hidden at 750, shown again at 1250 (KDE's 500/500), in
 /// `colors.caret`.
@@ -1182,6 +1458,55 @@ fn caret_follows_the_themes_blink_where_iceds_differs() -> TestResult {
     let mut r = kde();
     r.caret.blink_timeout_ms = Some(1000);
     caret_at_times(&r, &[(750, false), (1750, true)])
+}
+
+/// A blink of 600 ms on and off with a fade of 300 (GN-33, GN-74): whole at
+/// 260 ms, the next frame asked for where the fade sets off; half way to
+/// the field at 450 and 1050, each asking for the next frame. With no fade
+/// drawn the caret would be whole at 450 and gone at 1050.
+#[test]
+fn the_fields_caret_fades_in_and_out() -> TestResult {
+    let mut r = kde();
+    r.caret.blink_on_ms = Some(600);
+    r.caret.blink_off_ms = Some(600);
+    r.caret.fade_ms = Some(300);
+    let mut window = Window::new(ours(&r, "", |f| f)?, SIZE)?;
+    window.focus(ID);
+    let changed = state_of::<State<Paragraph>>(&window.tree)
+        .ok_or("no state")?
+        .changed;
+    let text = Layout::new(&window.node)
+        .children()
+        .next()
+        .ok_or("no text box")?
+        .bounds();
+    let (x, y) = (text.x.floor() as u32, (text.y + text.height / 2.0) as u32);
+    let at = |ms| changed + Duration::from_millis(ms);
+    // The field's line fades in first.
+    for ms in [10, 250] {
+        let _ = window.redraw_at(at(ms));
+    }
+    let mut pixels = Vec::new();
+    for (ms, asked) in [
+        (260, window::RedrawRequest::At(at(300))),
+        (700, window::RedrawRequest::At(at(900))),
+        (450, window::RedrawRequest::NextFrame),
+        (1050, window::RedrawRequest::NextFrame),
+    ] {
+        let handled = window.redraw_at(at(ms));
+        assert_eq!(handled.asked, asked, "at {ms}");
+        let shot = window.shot(1.0);
+        pixels.push(window.pixel(&shot, 1.0, x, y).ok_or("outside")?);
+    }
+    let [shown, hidden, out, back] = pixels[..] else {
+        return Err("four frames".into());
+    };
+    let caret = text_look(&r)?.caret.into_rgba8();
+    assert_eq!(shown, [caret[0], caret[1], caret[2]]);
+    assert_ne!(hidden, shown);
+    assert_between(out, hidden, shown, 0.5, "fading out");
+    assert_between(back, hidden, shown, 0.5, "fading in");
+    Ok(())
 }
 
 /// The press and the release of Home, a key a field takes.
@@ -1564,7 +1889,7 @@ fn a_fields_fill_ends_where_its_parts_line_lies() -> TestResult {
                 &field.fades,
                 &field.aligns,
                 &Theme::Light,
-                &Fades::default(),
+                &PartFade::default(),
                 state,
             );
             let theirs = Look::of(&part, "input.field(..)", None)?;

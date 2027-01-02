@@ -224,6 +224,45 @@ fn turning_back_half_way_returns_in_half_the_time() {
     assert_close(got, [0.0, 0.0, 0.125, 0.03125]);
 }
 
+/// Turned back by another motion, a fade goes on from the look it shows, over the whole of that
+/// motion. Without the rule it would jump to the look the other curve has at its place, from 7/8
+/// to 1/2 here, and be back in half the time.
+#[test]
+fn turning_back_by_another_motion_starts_from_the_look_shown() {
+    let ctx = context();
+    let there = motion(100, 0, CUBIC_OUT);
+    let back = motion(200, 0, Timing::Linear);
+    let got = [
+        (0.0, 0.0, there),
+        (1.0, 1.0, there),
+        (51.0, 0.0, back),
+        (151.0, 0.0, back),
+        (152.0, 1.0, there),
+        (202.0, 1.0, there),
+        (252.0, 1.0, there),
+    ]
+    .map(|(ms, target, motion)| {
+        at(&ctx, 100.0 + ms, |ctx| {
+            fade(ctx, Id::unique("other"), target, motion)
+        })
+        .0
+    });
+    // 7/8 x 99/200 is left where it turns again
+    let left = 0.875 * 0.495;
+    assert_close(
+        got,
+        [
+            0.0,
+            0.0,
+            0.875,
+            0.4375,
+            left,
+            left + 0.875 * (1.0 - left),
+            1.0,
+        ],
+    );
+}
+
 #[test]
 fn a_change_to_a_third_look_starts_from_the_look_shown() {
     let linear = motion(100, 0, Timing::Linear);
@@ -326,6 +365,27 @@ fn a_colour_fades_premultiplied() {
 const HOVER: WidgetState = WidgetState::HOVER;
 const NONE: WidgetState = WidgetState::NONE;
 const PRESSED: WidgetState = WidgetState::PRESSED;
+
+/// A line that fades to none, and back, is the look it goes to once it is there. Were it the end
+/// of its way, a transparent line 2 wide, the part would stand on its way for good (the widgets'
+/// `motion::shown` compares the two).
+#[test]
+fn a_line_faded_to_none_is_none_at_its_end() {
+    let ctx = context();
+    let motion = motion(100, 0, Timing::Linear);
+    let red = Stroke::new(2.0, Color32::RED);
+    let id = Id::unique("line");
+    for (ms, look, want) in [
+        (100.0, red, red),
+        (200.0, Stroke::NONE, red),
+        (300.0, Stroke::NONE, Stroke::NONE),
+        (400.0, red, Stroke::new(2.0, Color32::TRANSPARENT)),
+        (500.0, red, red),
+    ] {
+        let (shown, _) = at(&ctx, ms, |ctx| fade(ctx, id, look, motion));
+        assert_eq!(shown, want, "at {ms}");
+    }
+}
 
 fn line_fade(drawn: FadeDrawn, transition: Transition) -> FlagFade {
     FlagFade::new(HOVER, NONE, PartStated::STROKE, drawn, transition)

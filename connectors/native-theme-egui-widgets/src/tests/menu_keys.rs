@@ -9,6 +9,9 @@ use native_theme_egui::egui::Key;
 
 use crate::menu::{self, BarTitle, Item, SubMenu};
 
+mod gtk;
+mod models;
+
 /// Three menus in a bar, drawn pass by pass: "File" with a plain row, a submenu of two and a
 /// plain row after a separator; "Edit" of a disabled row and two plain ones; "View" of one.
 struct Bar {
@@ -23,6 +26,8 @@ struct Bar {
     words: RefCell<String>,
     /// Whether the bar ends in "Help", a menu of one disabled row.
     help: bool,
+    /// Whether the bar is left out of a pass.
+    hidden: Cell<bool>,
 }
 
 const FIELD: &str = "field";
@@ -42,6 +47,7 @@ impl Bar {
             ran: RefCell::default(),
             words: RefCell::default(),
             help,
+            hidden: Cell::new(false),
         };
         let _ = bar.step(vec![]);
         bar
@@ -66,6 +72,9 @@ impl Bar {
         };
         self.rows.borrow_mut().clear();
         pass(&self.ctx, input, |ui| {
+            if self.hidden.get() {
+                return;
+            }
             let _ = egui::MenuBar::new().ui(ui, |ui| {
                 let (file, _) = BarTitle::new("File").show(ui, |ui| {
                     self.row(ui, "Open", true);
@@ -160,22 +169,18 @@ fn q_menu(preset: Preset) -> NtTheme {
     patched_theme(preset, "[widgets.menu]\ninteraction = \"q_menu\"\n")
 }
 
-/// N3 (`menu.interaction`): adwaita states none, so its menus are egui's in their keys: in a
+/// N3 (`menu.interaction`): ios-13 states none, so its menus are egui's in their keys: in a
 /// menu a click opened, End and Right bind nothing (`QMenu`'s End goes to the last row and Right
-/// on a plain row to the next title's menu, as under kde-breeze and adwaita with the model
+/// on a plain row to the next title's menu, as under kde-breeze and ios-13 with the model
 /// stated), and Escape closes it.
 #[test]
 fn without_qmenus_model_stated_the_menus_keys_are_eguis() -> TestResult {
-    let adwaita = NtTheme::preset(Preset::Adwaita);
-    assert_eq!(
-        light(&adwaita).menu.interaction,
-        None,
-        "adwaita states none"
-    );
+    let silent = NtTheme::preset(Preset::Ios13);
+    assert_eq!(light(&silent).menu.interaction, None, "ios-13 states none");
     for (name, theme, qt) in [
         ("kde-breeze", NtTheme::preset(Preset::KdeBreeze), true),
-        ("adwaita, stated", q_menu(Preset::Adwaita), true),
-        ("adwaita", adwaita, false),
+        ("ios-13, stated", q_menu(Preset::Ios13), true),
+        ("ios-13", silent, false),
     ] {
         let bar = Bar::new(&theme);
         bar.open(0);
@@ -239,6 +244,38 @@ fn right_and_left_go_from_menu_to_menu() -> TestResult {
         );
     }
     Ok(())
+}
+
+/// A menu a key opened whose bar is gone before it shows gives its first row no focus when a
+/// click opens it again a few passes later: the key's wish ends with the menu. Kept for a count of
+/// passes, it put "Open" in focus under the click.
+#[test]
+fn a_keys_wish_for_the_first_row_ends_with_its_menu() {
+    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+        let bar = Bar::new(&q_menu(preset));
+        let title = bar.titles.borrow()[0].rect.center();
+        bar.open(1);
+        assert_eq!(bar.shown(), EDIT, "{preset:?}");
+        let _ = bar.step(pressed(Key::ArrowLeft).events);
+        assert!(!bar.shown().contains(&"Open"), "{preset:?}: not drawn yet");
+        bar.hidden.set(true);
+        let _ = bar.step(vec![]);
+        let _ = bar.step(vec![]);
+        bar.hidden.set(false);
+        let _ = bar.step(vec![egui::Event::PointerMoved(title)]);
+        for pressed in [true, false] {
+            let _ = bar.step(vec![egui::Event::PointerButton {
+                pos: title,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            }]);
+        }
+        let _ = bar.step(vec![]);
+        let out = bar.step(vec![]);
+        let none: Vec<&str> = Vec::new();
+        assert_eq!((bar.shown(), bar.lit(&out)), (FILE.to_vec(), none));
+    }
 }
 
 /// A menu has one highlighted row, the pointer's or the keys', whichever moved last; where the

@@ -3,11 +3,12 @@
 use gpui::{Context, IntoElement, ParentElement, Styled, prelude::*};
 
 use crate::app::Showcase;
-use crate::demo;
+use crate::demo::{self, charts};
 use crate::pages::page_root;
 use crate::{
-    CHARTS_AREA_CHART, CHARTS_BAR_CHART, CHARTS_CANDLESTICK_CHART, CHARTS_LINE_CHART,
-    CHARTS_PIE_CHART, CHARTS_RADAR_CHART, CHARTS_SANKEY_CHART,
+    CHARTS_AREA_CHART, CHARTS_BAR_CHART, CHARTS_CANDLESTICK_CHART, CHARTS_CANDLESTICK_LINES,
+    CHARTS_LINE_CHART, CHARTS_PIE_CHART, CHARTS_RADAR_CHART, CHARTS_RADIAL_BAR_CHART,
+    CHARTS_SANKEY_CHART, CHARTS_SCATTER_CHART,
 };
 
 impl Showcase {
@@ -59,10 +60,35 @@ impl Showcase {
             .child(demo::heading(
                 ui,
                 cx,
+                "charts-heading-candlestick-lines",
+                "CandlestickChart (price lines and y axis)",
+            ))
+            .child(charts::candlestick_chart_with_lines(
+                ui,
+                cx,
+                CHARTS_CANDLESTICK_LINES,
+            ))
+            .child(demo::heading(
+                ui,
+                cx,
                 "charts-heading-radar-chart",
                 "RadarChart",
             ))
             .child(demo::radar_chart(ui, cx, CHARTS_RADAR_CHART))
+            .child(demo::heading(
+                ui,
+                cx,
+                "charts-heading-radial-bar-chart",
+                "RadialBarChart",
+            ))
+            .child(charts::radial_bar_chart(ui, cx, CHARTS_RADIAL_BAR_CHART))
+            .child(demo::heading(
+                ui,
+                cx,
+                "charts-heading-scatter-chart",
+                "ScatterChart",
+            ))
+            .child(charts::scatter_chart(ui, cx, CHARTS_SCATTER_CHART))
             .child(demo::heading(
                 ui,
                 cx,

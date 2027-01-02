@@ -35,8 +35,9 @@ pub(super) fn settled(
 }
 
 /// The text `words` of the widget `add` shows, drawn in `style` round `middle`, has its baseline
-/// on `floor(scale x (middle + centre_baseline) + 0.5)` at 9, 10 and 13.5 pt and every scale; and
-/// where the theme states no baseline (adwaita) its line lies with its own middle there.
+/// on `floor(scale x (middle + centre_baseline) + 0.5)` at every scale, under kde-breeze at 9, 10
+/// and 13.5 pt (K188) and under adwaita (gnome-rows.md GN-91.1, GN-91.3); and where the theme
+/// states no baseline (material-3) its line lies with its own middle there.
 pub(super) fn on_the_row(
     style: impl Fn(&Resolved) -> TextStyle,
     words: &str,
@@ -44,8 +45,12 @@ pub(super) fn on_the_row(
     middle: impl Fn(&Resolved, &egui::Response) -> f32,
 ) -> TestResult {
     let mut moved = 0;
-    for points in [9.0, 10.0, 13.5] {
-        let theme = breeze(points);
+    for (name, theme) in [
+        ("kde-breeze, 9 pt", breeze(9.0)),
+        ("kde-breeze, 10 pt", breeze(10.0)),
+        ("kde-breeze, 13.5 pt", breeze(13.5)),
+        ("adwaita", NtTheme::preset(Preset::Adwaita)),
+    ] {
         let resolved = light(&theme);
         let drawn = style(&resolved);
         let below = drawn.centre_baseline.ok_or("no baseline stated")?;
@@ -53,20 +58,20 @@ pub(super) fn on_the_row(
             let (out, r) = settled(&theme, ppp, &mut add);
             let text = painted_text(&out, words)?;
             let size = text.galley.job.sections[0].format.font_id.size;
-            assert_eq!(size, drawn.size_px, "{points} pt: not this style's text");
+            assert_eq!(size, drawn.size_px, "{name}: not this style's text");
             let middle = middle(&resolved, &r);
             let want = (ppp * (middle + below) + 0.5).floor();
             let row = row_of(&text, ppp);
             assert!(
                 (row - want).abs() < 0.01,
-                "{points} pt at {ppp}: on row {row}, not {want}; {middle} and {below}, {text:?}"
+                "{name} at {ppp}: on row {row}, not {want}; {middle} and {below}, {text:?}"
             );
             let own = middle - 0.5 * text.galley.size().y;
             moved += usize::from((text.pos.y - own).abs() * ppp > 0.51);
         }
     }
     assert!(moved > 0, "egui's own rows all along");
-    let theme = NtTheme::preset(Preset::Adwaita);
+    let theme = NtTheme::preset(Preset::Material3);
     let resolved = light(&theme);
     assert_eq!(style(&resolved).centre_baseline, None);
     for ppp in SCALES {

@@ -9,8 +9,8 @@ use iced_core::time::{Duration, Instant};
 use iced_core::widget::operation::Focusable as _;
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
-    Background, Clipboard, Color, Element, Event, Length, Padding, Point, Rectangle, Shell, Size,
-    Theme, Vector, image, keyboard, mouse, overlay, svg, touch, window,
+    Background, Border, Clipboard, Color, Element, Event, Length, Padding, Point, Rectangle, Shell,
+    Size, Theme, Vector, image, keyboard, mouse, overlay, svg, touch, window,
 };
 use iced_widget::button;
 use native_theme::{
@@ -24,17 +24,23 @@ use super::button::Icon;
 use super::drop_down::bounding::{NaturalWidths, label_paragraph};
 use super::mark::MarkPaint;
 use super::mnemonic::{Spot, owner};
+use super::paint_margin::PaintMargin;
 use super::row::{Dim, line_opacity, part_opacity, pointed};
 use super::scroll::{asked, reaches_disabled};
 use super::text_field::{state_mut, state_of};
-use crate::fade::{FadedPart, Fades, MIXED, faded_focus, frame_parts};
-use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box, weighted};
+use crate::fade::{FadedPart, Fades, MIXED, PartFade, PartMoves, faded_focus, frame_parts};
+use crate::focus_ring::{
+    Focus, RingLook, Stays, UnderlineLook, lines_stay, rings_stay, text_box, weighted,
+};
 use crate::opacity::{faded, ink};
 use crate::paint::{Look, aw_lined, lineless, paint_part, paint_part_layered};
 use crate::scale;
 use crate::tab_flares::FlareLook;
 use crate::tab_indicator::IndicatorLook;
 use crate::{Mapped, RingHomes, Unmapped, part_focus, part_ring_look, text_color_of};
+
+mod separators;
+use separators::Separators;
 
 /// The pointer's states a tab is asked in: at rest, hovered, pressed, which
 /// shows only while the pointer is over it.
@@ -105,14 +111,17 @@ fn index_of(selected: bool, pointer: usize, focus: usize) -> Option<usize> {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TabLook {
     pub(crate) look: Look,
+    /// How far its box is drawn from the sides of the tab's place.
+    margin: PaintMargin,
     pub(crate) label: Option<Color>,
     /// What dims a disabled bar's label.
     dim: Dim,
     pub(crate) indicator: Option<IndicatorLook>,
 }
 
-/// How a focused bar shows its focus, on its selected tab.
+/// How a focused bar shows its focus, on its selected tab. A bar holds one.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[allow(clippy::large_enum_variant)]
 pub(crate) enum TabFocus {
     /// The theme states none.
     None,
@@ -123,6 +132,17 @@ pub(crate) enum TabFocus {
     /// A line under the label ([`UnderlineLook::line`]), shown for a focus
     /// a key gave alone where it says keyboard only.
     Underline(UnderlineLook),
+}
+
+impl TabFocus {
+    /// How long it stays without a key.
+    fn stays(self) -> Stays {
+        match self {
+            Self::None => Stays::default(),
+            Self::Ring(pointer, key) => rings_stay((pointer, key)),
+            Self::Underline(line) => lines_stay([Some(line); 2]),
+        }
+    }
 }
 
 /// What a [`TabBar`] reads of the theme, once ([`tab_bar_look`]).
@@ -158,6 +178,11 @@ pub(crate) struct TabBarLook {
     pub(crate) tabs: Vec<TabLook>,
     /// The tabs' fades, where the theme states them.
     fades: Option<FadedPart>,
+    /// How a tab goes from one state's look to the next's by its transition,
+    /// where the theme states no fades, and how its indicator's line does;
+    /// `None` at once.
+    tab_moves: Option<PartMoves>,
+    line_moves: Option<PartMoves>,
     /// [`Self::tabs`] and [`Self::fades`] of a bar standing alone
     /// ([`TabBar::alone`]) where the theme states no stroke for a tab: each
     /// in the line of `iced_aw`'s own `TabBar` ([`aw_lined`]).
@@ -168,6 +193,8 @@ pub(crate) struct TabBarLook {
     pub(crate) min: [Option<f32>; 2],
     /// `tab.item_gap`: the space between neighbours.
     pub(crate) gap: f32,
+    /// `tab.separator`: the line between neighbours.
+    pub(crate) separators: Separators,
     /// The room the strip keeps at both ends for the selected tab's flares.
     pub(crate) room: f32,
     /// The selected tab's flares, where the theme states them.
@@ -193,9 +220,9 @@ pub(crate) struct TabBarLook {
     pub(crate) qt_metrics: bool,
     /// Whether the theme states `tab.interaction` `QTabBar`: with the focus
     /// Left and Right choose the next tab, stopping at the ends, swapped
-    /// right to left (K231), and the wheel's lines choose a tab (not
-    /// measured: the `[measure 0.8.3] (KDE K243)` entry, item 6); else, as
-    /// `iced_aw`'s `TabBar`, no key and no wheel chooses one.
+    /// right to left (K231), and the wheel's lines choose a tab
+    /// (kde-more.md K937); else, as `iced_aw`'s `TabBar`, no key and no
+    /// wheel chooses one.
     pub(crate) qt_keys: bool,
     /// Whether the theme states `tab.interaction` `GtkNotebook` (adwaita,
     /// gnome-black-box.md GN-81): a scroll button's press steps one tab and
@@ -245,9 +272,55 @@ pub(crate) struct ScrollButtons {
     /// In each state of [`SCROLL_STATES`]: `tab.scroll_button`, and
     /// `tab.scroll_arrow`'s paint and its size where stated.
     pub(crate) states: Vec<(Look, MarkPaint, Option<f32>)>,
+    /// How a button goes from one state's look to the next's; `None` at once.
+    moves: Option<PartMoves>,
+}
+
+impl ScrollButtons {
+    /// A button's look in `state`, one of [`SCROLL_STATES`].
+    fn look(&self, state: WidgetState) -> Option<&Look> {
+        let at = SCROLL_STATES.iter().position(|one| *one == state)?;
+        self.states.get(at).map(|(look, ..)| look)
+    }
 }
 
 impl TabBarLook {
+    /// What a tab draws in `state`, made of the flags of [`tab_states`].
+    fn tab_in(&self, state: WidgetState) -> Option<&TabLook> {
+        let at = |table: [WidgetState; 3]| {
+            (table.iter().rposition(|flags| state.contains(*flags))).unwrap_or_default()
+        };
+        let selected = state.contains(WidgetState::SELECTED);
+        self.tabs.get(index_of(selected, at(POINTER), at(FOCUS))?)
+    }
+
+    /// The indicator line of a tab in `state` on its way there by `fade`,
+    /// one that goes as thick as it was; the state's own where it is there.
+    fn line_in(&self, fade: &PartFade, state: WidgetState) -> Option<IndicatorLook> {
+        let line = |state| self.tab_in(state).and_then(|tab| tab.indicator);
+        let filled = |state| {
+            let fill = line(state).map(|line| Background::Color(line.color));
+            Look::of_style(
+                fill,
+                Border::default(),
+                Arc::from([]),
+                crate::LineAlign::Inside,
+            )
+        };
+        match fade.look(self.line_moves.as_ref(), state, filled) {
+            Some(way) => {
+                let shape = line(state)
+                    .or_else(|| line(state | WidgetState::SELECTED))
+                    .or_else(|| line(WidgetState::HOVER))?;
+                Some(IndicatorLook {
+                    color: way.fill()?,
+                    ..shape
+                })
+            }
+            None => line(state),
+        }
+    }
+
     /// The width of a tab whose label is `label` wide: the label, rounded
     /// up to a whole pixel where `whole_pixels`, inside the padding, at
     /// least the least width where stated.
@@ -363,6 +436,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
                 })?;
                 Ok(TabLook {
                     look: tab_of(flags, alone)?,
+                    margin: PaintMargin::of(&t.tab(shown(flags))),
                     label: text_color_of(&t.label(shown(flags))),
                     dim: dim.on(r, shown(flags), |state| {
                         [t.bar(state & WidgetState::DISABLED), t.tab(state)]
@@ -383,6 +457,15 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
         )?;
         Ok((states, fades))
     };
+    let flags = || tab_states().into_iter().map(|(flags, _)| flags);
+    let tab_moves = PartMoves::by_transition(r, "tab.tab(NONE).transition", flags(), |state| {
+        t.tab(shown(state))
+    });
+    let line_homes = (
+        "tab.indicator(NONE).transition",
+        "tab.indicator(NONE).fades",
+    );
+    let line_moves = PartMoves::of(r, line_homes, flags(), |state| t.indicator(shown(state)));
     let (tabs, fades) = tabs_of(false)?;
     let lines = tab_states().into_iter().map(|(flags, _)| flags);
     let alone_tabs = if lineless(lines, |state| t.tab(state)) {
@@ -406,7 +489,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
     let focus = match part_focus(r, &focused, RingHomes::TAB).filter(|_| enabled) {
         None => TabFocus::None,
         Some((f, homes)) => match f.kind {
-            FocusKind::Underline => crate::mapping::underline_look(f, &homes)?
+            FocusKind::Underline => crate::mapping::underline_look(r, f, &homes)?
                 .map_or(TabFocus::None, TabFocus::Underline),
             FocusKind::Ring => {
                 let ring = |flags: WidgetState| -> Mapped<Option<RingLook>> {
@@ -414,6 +497,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
                         part_ring_look(r, &t.tab(flags), RingHomes::TAB, 0.0)?.map(|ring| {
                             RingLook {
                                 offset: -ring.width,
+                                offset_sides: None,
                                 corners: None,
                                 ..ring
                             }
@@ -479,7 +563,18 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
                     ))
                 })
                 .collect::<Mapped<Vec<_>>>()?;
-            Some(ScrollButtons { width, states })
+            let homes = (
+                "tab.scroll_button(NONE).transition",
+                "tab.scroll_button(NONE).fades",
+            );
+            let moves = PartMoves::of(r, homes, SCROLL_STATES, |state| {
+                t.scroll_button(shown(state))
+            });
+            Some(ScrollButtons {
+                width,
+                states,
+                moves,
+            })
         }
         _ => None,
     };
@@ -497,6 +592,8 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
         as_high_as_tabs,
         tabs,
         fades,
+        tab_moves,
+        line_moves,
         alone_tabs,
         padding: crate::padding_with_sides(
             &t.tab(WidgetState::NONE),
@@ -508,6 +605,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
         ),
         min: t.tab(WidgetState::NONE).min_size,
         gap: t.item_gap.unwrap_or_default(),
+        separators: Separators::of(r, always, behaves)?,
         room,
         flares,
         open: selected.line_width() > 0.0 && foot == 0.0,
@@ -724,7 +822,10 @@ fn reveal_start(
 /// bottom the theme states none for ([`Self::page_line`]), and curves out
 /// into the bar at both feet where it states
 /// `tab.active_outward_corner_radius`, the strip keeping that room free at
-/// both ends. A tab is at least `tab.tab(NONE).min_size`, every tab as high
+/// both ends. A tab, its indicator and a scroll button go from one state's
+/// look to the next's each by the fades its part states, else by its
+/// transition; a label is in the next one's colour at once, and so are the
+/// flares. A tab is at least `tab.tab(NONE).min_size`, every tab as high
 /// as the highest, `tab.item_gap` apart. The tabs and the trailing element
 /// stand inside `tab.bar(NONE)`'s line and padding, and the bar's bottom
 /// line is open under a selected tab open to its page (kde-breeze: the
@@ -776,22 +877,22 @@ fn reveal_start(
 /// measured, and so as without the interaction: a press on a tab and a
 /// touchpad's scrolling.
 ///
-/// The wheel over the strip chooses tabs (as read of KDE's tab bar, not
-/// measured: the `[measure 0.8.3] (KDE K243)` entry, item 6, holds the
-/// probe): each whole line, either way, chooses the tab before the
+/// The wheel over the strip chooses tabs (kde-more.md K937): each whole
+/// line, either way, chooses the tab before the
 /// selected one where it turns up or left and the one after it where it
 /// turns down or right, stopping at the ends, not swapped from right to
 /// left; a wheel turned up or down is kept by the bar even at an end, one
-/// turned sideways passes on where it chose nothing. A touchpad's pixels
+/// turned sideways passes on where it chose nothing (these two as read of
+/// KDE's tab bar, not measured: the `(KDE K243)` entry). A touchpad's pixels
 /// scroll the strip where they run sideways and it can move that way
 /// (swapped from right to left), and pass on otherwise.
 ///
-/// A press on a tab chooses it at the press (not measured: the same entry,
-/// item 6). The bar is one Tab stop, which a press does not give
+/// A press on a tab chooses it at the press (kde-more.md K976). The bar is
+/// one Tab stop, which a press does not give
 /// (`QTabBar` takes the focus by Tab alone, K168); while it holds the focus
 /// Left and Right choose the neighbour of the selected tab, on every press,
-/// repeats too, stopping at the ends, swapped from right to left, and no
-/// other key is taken (K231). The
+/// repeats too (kde-more.md K975), stopping at the ends, swapped from right
+/// to left, and no other key is taken (K231). The
 /// focus shows on the selected tab as `tab.tab(SELECTED | FOCUSED)`'s
 /// indicator says, else the theme's `focus_ring`: an `Underline` as a line
 /// under the label (its box the label's bounds, each edge moved outward to
@@ -799,7 +900,8 @@ fn reveal_start(
 /// below the box, reaching half its width beyond the box's sides, its
 /// edges on whole device pixels and clipped to the bar), a `Ring`
 /// inside the tab, its stated offset and corners not drawn. Tabs do not
-/// close: no theme states a close button; nor is a label elided, each tab
+/// close: the close button a theme states (`tab.close_button`,
+/// `tab.close_icon`) is not drawn; nor is a label elided, each tab
 /// being as wide as its label asks, so the line spans the label drawn
 /// whole, as KDE's spans the whole label's text box (kde-more.md K341).
 ///
@@ -865,8 +967,10 @@ where
     /// them (`tab.layout` `GtkNotebook`): `left`, an icon pointing left, on
     /// the button at the left end and `right` on the one at the right end,
     /// in both directions of reading, so that each points to its own end;
-    /// the chosen icon set's `IconRole::NavBack` and `IconRole::NavForward`,
-    /// as a page menu's caret is its `IconRole::NavDown`. Each is drawn
+    /// the chosen icon set's `IconRole::ChevronStart` and
+    /// `IconRole::ChevronEnd` (GTK's `pan-start-symbolic` and
+    /// `pan-end-symbolic`, GN-77), as a page menu's caret is its
+    /// `IconRole::NavDown`. Each is drawn
     /// `tab.scroll_arrow`'s size square where stated, else at its own size,
     /// in the arrow's paint for the button's state as a [`Icon`] on a
     /// [`super::Button`] is in the button's. A button whose icon is `None`,
@@ -1040,6 +1144,10 @@ struct State {
     view: Rectangle,
     shown: Option<Shown>,
     fades: Vec<Fades>,
+    /// Each tab's way by its transition and its indicator's.
+    ways: Vec<[PartFade; 2]>,
+    /// The way of the scroll button back and of the one forward.
+    button_ways: [PartFade; 2],
     natural: NaturalWidths,
     mnemonic: Option<(usize, MnemonicEffect)>,
     buttons: Option<[Rectangle; 2]>,
@@ -1244,13 +1352,14 @@ impl<Message, Renderer> TabBar<'_, Message, Renderer> {
         let settled = Fades::default();
         let fades = state.fades.get(self.selected).unwrap_or(&settled);
         let flags = self.tab_state(state, self.selected, hovered);
+        let focus = state.focus;
         match self.look().focus {
             TabFocus::None => Vec::new(),
             TabFocus::Underline(line) => {
                 let Some(label) = tab.children().next().map(|label| label.bounds()) else {
                     return Vec::new();
                 };
-                let shown = |flags| Focus::of(flags).underlines(&line).then_some(line);
+                let shown = |flags| focus.shown_as(flags).underlined([Some(line); 2]);
                 faded_focus(runs, fades, flags, shown)
                     .and_then(|(line, weight)| {
                         line.quad(text_box(label), layout.bounds(), crate::scale::current())
@@ -1284,7 +1393,7 @@ impl<Message, Renderer> TabBar<'_, Message, Renderer> {
                 let bounds = tab.bounds();
                 let (pointer, key) = (rounded(pointer), rounded(key));
                 faded_focus(runs, fades, flags, |flags| {
-                    Focus::of(flags).shown(pointer, key)
+                    focus.shown_as(flags).shown(pointer, key)
                 })
                 .map(|(ring, weight)| {
                     [ring.quad(bounds), ring.inner_quad(bounds)]
@@ -1304,6 +1413,61 @@ impl<Message, Renderer> TabBar<'_, Message, Renderer> {
         self.look()
             .tabs
             .get(index_of(i == self.selected, pointer, focus)?)
+    }
+
+    /// The state, one of [`SCROLL_STATES`], of the scroll button `ahead`
+    /// (else the one back) with the pointer over the button `over`.
+    fn button_state(&self, state: &State, ahead: bool, over: Option<bool>) -> WidgetState {
+        let [rest, hovered, pressed, off] = SCROLL_STATES;
+        if !self.enabled || self.at_the_end(state, ahead) {
+            off
+        } else if state.scrolling == Some(ahead)
+            && (over == Some(ahead) || self.look().gtk_notebook)
+        {
+            // GTK's notebook keeps a held button's pressed look while the
+            // pointer is off it (GN-82b).
+            pressed
+        } else if over == Some(ahead) && state.scrolling.is_none() {
+            hovered
+        } else {
+            rest
+        }
+    }
+
+    /// The frame at `now` of the tabs, their indicators and the scroll
+    /// buttons by their transitions, the pointer over tab `hovered` or the
+    /// scroll button `over`: whether one of them still changes after it.
+    fn frame_ways(
+        &self,
+        state: &mut State,
+        hovered: Option<usize>,
+        over: Option<bool>,
+        now: Instant,
+    ) -> bool {
+        let look = self.look();
+        let mut runs = false;
+        let moves = [look.tab_moves.as_ref(), look.line_moves.as_ref()];
+        if moves.iter().any(Option::is_some) {
+            let mut ways = std::mem::take(&mut state.ways);
+            ways.resize_with(self.labels.len(), Default::default);
+            for (i, ways) in ways.iter_mut().enumerate() {
+                let flags = self.tab_state(state, i, hovered);
+                for (way, moves) in ways.iter_mut().zip(moves) {
+                    runs |= way.frame(moves, flags, now);
+                }
+            }
+            state.ways = ways;
+        } else {
+            state.ways.clear();
+        }
+        let moves = (look.notebook.as_ref()).and_then(|notebook| notebook.moves.as_ref());
+        for ahead in [false, true] {
+            let flags = self.button_state(state, ahead, over);
+            let [back, forward] = &mut state.button_ways;
+            let way = if ahead { forward } else { back };
+            runs |= way.frame(moves, flags, now);
+        }
+        runs
     }
 
     /// The flags of tab `i` in `state`, with the pointer over tab `hovered`.
@@ -1359,6 +1523,8 @@ where
             view: Rectangle::default(),
             shown: None,
             fades: Vec::new(),
+            ways: Vec::new(),
+            button_ways: Default::default(),
             natural: NaturalWidths::default(),
             mnemonic: None,
             buttons: None,
@@ -1383,6 +1549,14 @@ where
         if let Some(state) = state_mut::<State>(tree) {
             state.pressed = state.pressed.filter(|i| *i < count);
             state.shown = None;
+            // The tabs may stand at other places now: each is in its state
+            // at once.
+            if state.ways.len() != count {
+                state.ways.clear();
+            }
+            if state.fades.len() != count {
+                state.fades.clear();
+            }
         }
     }
 
@@ -1637,9 +1811,7 @@ where
             return;
         };
         let before = state.focus;
-        if let Some(key) = key_or_pointer(event) {
-            state.focus.key_last = key;
-        }
+        state.focus.see(event, &[self.look().focus.stays()], shell);
         match event {
             Event::Window(window::Event::Focused) => state.focus.window = true,
             Event::Window(window::Event::Unfocused) => {
@@ -1815,8 +1987,7 @@ where
                     shell.capture_event();
                 }
                 // A wheel's lines choose a tab, a touchpad's pixels scroll
-                // the strip (not measured: the `[measure 0.8.3] (KDE K243)`
-                // entry, item 6).
+                // the strip (kde-more.md K937).
                 Event::Mouse(mouse::Event::WheelScrolled {
                     delta: mouse::ScrollDelta::Lines { x, y },
                 }) if self.look().qt_keys && over_view => {
@@ -1906,6 +2077,7 @@ where
                 shell.request_redraw_at(next);
             }
         }
+        (state.focus).come_and_go(event, &[self.look().focus.stays()], shell);
         let shown = Shown {
             hovered: hit,
             pressed: state.pressed,
@@ -1923,14 +2095,17 @@ where
                     shell.request_redraw();
                 }
             }
+            if self.frame_ways(state, hit, at_button, *now) {
+                shell.request_redraw();
+            }
         } else if state.focus != before || state.shown.is_some_and(|last| last != shown) {
             shell.request_redraw();
         }
     }
 
-    /// The bar; the strip's tabs, the selected one last, each with its
-    /// label, the selected one's indicator and its flares, cut by the
-    /// strip's view; the trailing element; the focus on the selected tab.
+    /// The bar; the strip's tabs, the selected one last, over the separators,
+    /// each with its label, the selected one's indicator and its flares, cut
+    /// by the strip's view; the trailing element; the focus on the selected tab.
     fn draw(
         &self,
         tree: &Tree,
@@ -2001,14 +2176,20 @@ where
                         shared_sides(bounds, before, after)
                     }
                 };
-                let layered = match (&look.fades, state.fades.get(i)) {
-                    (Some(part), Some(fades)) => {
-                        let flags = self.tab_state(state, i, hovered);
-                        let faded = part.look(fades, flags, &tab.look);
-                        paint_part_layered(renderer, bounds, &faded, clip)
-                    }
-                    _ => paint_part_layered(renderer, bounds, &tab.look, clip),
+                let drawn = tab.margin.inside(bounds);
+                let flags = self.tab_state(state, i, hovered);
+                let ways = state.ways.get(i);
+                let way = match (&look.fades, state.fades.get(i)) {
+                    (Some(part), Some(fades)) => Some(part.look(fades, flags, &tab.look)),
+                    _ => ways.and_then(|[way, _]| {
+                        way.look(look.tab_moves.as_ref(), flags, |state| {
+                            look.tab_in(state).unwrap_or(tab).look.clone()
+                        })
+                    }),
                 };
+                let shown = way.as_ref().unwrap_or(&tab.look);
+                let layered = paint_part_layered(renderer, drawn, shown, clip);
+                let line = ways.map_or(tab.indicator, |[_, way]| look.line_in(way, flags));
                 let over = |renderer: &mut Renderer| {
                     if let (Some(label), Some(child), Some(placed), Some(content)) = (
                         self.labels.get(i),
@@ -2032,7 +2213,7 @@ where
                             );
                         });
                     }
-                    if let Some(line) = tab.indicator {
+                    if let Some(line) = line {
                         line.draw(renderer, bounds, &clip);
                     }
                 };
@@ -2055,15 +2236,38 @@ where
                         && (under - look.inset.bottom).abs() < 0.01
                 })
                 .map(|under| under + self.page_line);
-            let strip = (look.flares.zip(selected))
-                .and_then(|(flares, tab)| Some((flares, flares.strip(tab)?)));
+            // The flares stand at the feet of the selected tab's box as it is
+            // drawn, inside its margin.
+            let flared = (look.flares.zip(selected))
+                .zip(self.tab_look(state, self.selected, hovered))
+                .map(|((flares, tab), look)| (flares, look.margin.inside(tab)));
+            let strip = flared.and_then(|(flares, tab)| Some((flares, flares.strip(tab)?)));
             // No layer where the open tab, drawn in the next one, is the only
             // one: an empty layer can take what is drawn under another clip
             // ([`Look::draws`]).
             let any = count > usize::from(foot.is_some()) || strip.is_some();
             let tabs_drawn = |renderer: &mut Renderer| {
-                for i in (0..count).filter(|i| *i != self.selected) {
-                    draw_tab(renderer, i, 0.0, clip);
+                // One that reaches over its neighbours after them.
+                let reaches = |i: &usize| {
+                    (self.tab_look(state, *i, hovered)).is_some_and(|tab| tab.margin.reaches_out())
+                };
+                let (over, under): (Vec<usize>, Vec<usize>) = (0..count)
+                    .filter(|i| *i != self.selected)
+                    .partition(reaches);
+                let mut layered = false;
+                for i in under.into_iter().chain(over) {
+                    layered |= draw_tab(renderer, i, 0.0, clip);
+                }
+                if !look.separators.are_none() {
+                    let between = |renderer: &mut Renderer| {
+                        let state = |i: usize| self.tab_state(state, i, hovered);
+                        look.separators.paint(renderer, &tabs, state, look.rtl);
+                    };
+                    if layered {
+                        renderer.with_layer(clip, between);
+                    } else {
+                        between(renderer);
+                    }
                 }
                 let layered = foot.is_none() && draw_tab(renderer, self.selected, 0.0, clip);
                 if let Some((flares, strip)) = strip {
@@ -2100,7 +2304,7 @@ where
                     draw_tab(renderer, self.selected, foot, clip);
                 });
             }
-            if let (Some(flares), Some(tab)) = (look.flares, selected) {
+            if let Some((flares, tab)) = flared {
                 for flare in flares.flares(tab) {
                     let Some(cut) = flare.square.intersection(&clip) else {
                         continue;
@@ -2125,23 +2329,18 @@ where
             // ends goes to the layer before it, under the tabs.
             renderer.with_layer(*viewport, |renderer| {
                 for (ahead, bounds) in [(false, back), (true, forward)] {
-                    let index = if !self.enabled || self.at_the_end(state, ahead) {
-                        3
-                    } else if state.scrolling == Some(ahead)
-                        && (over == Some(ahead) || look.gtk_notebook)
-                    {
-                        // GTK's notebook keeps a held button's pressed look
-                        // while the pointer is off it (GN-82b).
-                        2
-                    } else if over == Some(ahead) && state.scrolling.is_none() {
-                        1
-                    } else {
-                        0
-                    };
-                    let Some((part, paint, size)) = notebook.states.get(index) else {
+                    let flags = self.button_state(state, ahead, over);
+                    let index = SCROLL_STATES.iter().position(|one| *one == flags);
+                    let Some((part, paint, size)) = index.and_then(|at| notebook.states.get(at))
+                    else {
                         continue;
                     };
-                    paint_part(renderer, bounds, part);
+                    let [back, forward] = &state.button_ways;
+                    let way = if ahead { forward } else { back };
+                    let way = way.look(notebook.moves.as_ref(), flags, |state| {
+                        notebook.look(state).unwrap_or(part).clone()
+                    });
+                    paint_part(renderer, bounds, way.as_ref().unwrap_or(part));
                     // Each arrow points to its own end, in both directions.
                     let [left, right] = &self.arrows;
                     let icon = if ahead == look.rtl { left } else { right };

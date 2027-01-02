@@ -96,7 +96,7 @@ pub enum IconRole {
     /// Print
     ActionPrint,
 
-    // Navigation (6)
+    // Navigation (8)
     /// Navigate backward
     NavBack,
     /// Navigate forward
@@ -109,6 +109,12 @@ pub enum IconRole {
     NavHome,
     /// Open menu / hamburger
     NavMenu,
+    /// Chevron toward the start of the line: a strip's scroll button, a
+    /// collapsed part
+    ChevronStart,
+    /// Chevron toward the end of the line: a strip's scroll button, a
+    /// submenu
+    ChevronEnd,
 
     // Files / Places (5)
     /// Generic file icon
@@ -202,13 +208,15 @@ impl IconRole {
             Self::ActionRemove => "action-remove",
             Self::ActionRefresh => "action-refresh",
             Self::ActionPrint => "action-print",
-            // Navigation (6)
+            // Navigation (8)
             Self::NavBack => "nav-back",
             Self::NavForward => "nav-forward",
             Self::NavUp => "nav-up",
             Self::NavDown => "nav-down",
             Self::NavHome => "nav-home",
             Self::NavMenu => "nav-menu",
+            Self::ChevronStart => "chevron-start",
+            Self::ChevronEnd => "chevron-end",
             // Files (5)
             Self::FileGeneric => "file-generic",
             Self::FolderClosed => "folder-closed",
@@ -252,8 +260,8 @@ impl IconRole {
 
     /// The role whose icon this role takes in an icon set that has no icon
     /// of its own read for it: a message role the dialog role of its kind
-    /// (no icon of its own read for a message yet outside freedesktop,
-    /// backlog 4148), every other role itself.
+    /// (no icon of its own read for a message yet outside freedesktop and
+    /// Segoe, backlog 4148), every other role itself.
     const fn in_other_sets(self) -> IconRole {
         match self {
             Self::MessageInfo => Self::DialogInfo,
@@ -274,6 +282,8 @@ impl IconRole {
     ///   2026-11-22); KDE's `KStandardAction` swaps Back's and Forward's
     ///   icons under right to left (`kconfigwidgets@939320a3
     ///   src/kstandardaction.cpp`);
+    /// - `ChevronStart` and `ChevronEnd`: AppKit draws `chevron.forward`
+    ///   mirrored in a right-to-left view (macos-rows.md MAC-RTL-4.1);
     /// - `ActionUndo` and `ActionRedo`: the same Google list (`undo`,
     ///   `redo`).
     ///
@@ -287,7 +297,12 @@ impl IconRole {
     pub const fn mirrors_in_rtl(self) -> bool {
         matches!(
             self,
-            Self::NavBack | Self::NavForward | Self::ActionUndo | Self::ActionRedo
+            Self::NavBack
+                | Self::NavForward
+                | Self::ChevronStart
+                | Self::ChevronEnd
+                | Self::ActionUndo
+                | Self::ActionRedo
         )
     }
 
@@ -322,13 +337,15 @@ impl IconRole {
         Self::ActionRemove,
         Self::ActionRefresh,
         Self::ActionPrint,
-        // Navigation (6)
+        // Navigation (8)
         Self::NavBack,
         Self::NavForward,
         Self::NavUp,
         Self::NavDown,
         Self::NavHome,
         Self::NavMenu,
+        Self::ChevronStart,
+        Self::ChevronEnd,
         // Files (5)
         Self::FileGeneric,
         Self::FolderClosed,
@@ -649,9 +666,8 @@ pub trait IconProvider: std::fmt::Debug {
     /// list tries no name.
     ///
     /// The default is `None`. [`IconRole`] gives its freedesktop names
-    /// where a role has several: `StatusBusy` is Breeze's
-    /// `process-working-symbolic`, then `content-loading-symbolic`, which
-    /// Adwaita has.
+    /// where a role has several: `StatusCheck` is Breeze's `dialog-ok`, then
+    /// `object-select-symbolic`, which Adwaita has.
     #[allow(unused_variables)]
     fn icon_names(&self, set: IconSet) -> Option<&[&str]> {
         None
@@ -696,10 +712,40 @@ impl IconProvider for IconRole {
 pub fn icon_name(role: IconRole, set: IconSet) -> Option<&'static str> {
     match set {
         IconSet::SfSymbols => sf_symbols_name(role.in_other_sets()),
-        IconSet::SegoeFluent => segoe_name(role.in_other_sets()),
+        IconSet::SegoeFluent => segoe_name(role),
         IconSet::Freedesktop => freedesktop_name(role),
         IconSet::Material => material_name(role.in_other_sets()),
         IconSet::Lucide => lucide_name(role.in_other_sets()),
+        _ => None,
+    }
+}
+
+/// The name in `set` of the picture that lies on an inline message's icon,
+/// where the platform draws that icon of two: in the Segoe set the symbol of
+/// `kind` that WinUI's `InfoBar` lays on its disc, which
+/// [`icon_name`] gives for the kind's
+/// [`IconRole::for_message`] (windows.md E140; the glyphs in
+/// InfoBar_themeresources.xaml at microsoft-ui-xaml 2.7.2); `None` in every
+/// other set, whose icon is one picture. Loaded by name as any icon is, and
+/// drawn as [`MessageWidget::symbol`](crate::MessageWidget::symbol) says.
+///
+/// ```
+/// use native_theme::StatusKind;
+/// use native_theme::icons::{IconSet, message_symbol_name};
+///
+/// let symbol = message_symbol_name(StatusKind::Error, IconSet::SegoeFluent);
+/// assert_eq!(symbol, Some("0xF13D"));
+/// assert_eq!(message_symbol_name(StatusKind::Error, IconSet::Freedesktop), None);
+/// ```
+#[must_use]
+pub fn message_symbol_name(kind: StatusKind, set: IconSet) -> Option<&'static str> {
+    match set {
+        IconSet::SegoeFluent => Some(match kind {
+            StatusKind::Error => "0xF13D",
+            StatusKind::Warning => "0xF13C",
+            StatusKind::Success => "0xF13E",
+            StatusKind::Information => "0xF13F",
+        }),
         _ => None,
     }
 }
@@ -746,6 +792,9 @@ fn sf_symbols_name(role: IconRole) -> Option<&'static str> {
         IconRole::NavDown => "chevron.down",
         IconRole::NavHome => "house",
         IconRole::NavMenu => "line.horizontal.3",
+        // The set's back and forward are chevrons: the same names.
+        IconRole::ChevronStart => "chevron.backward",
+        IconRole::ChevronEnd => "chevron.forward",
 
         // Files / Places
         IconRole::FileGeneric => "doc",
@@ -811,6 +860,8 @@ fn segoe_name(role: IconRole) -> Option<&'static str> {
         IconRole::NavDown => "Down",
         IconRole::NavHome => "Home",
         IconRole::NavMenu => "GlobalNavigationButton",
+        IconRole::ChevronStart => "ChevronLeft",
+        IconRole::ChevronEnd => "ChevronRight",
 
         // Files / Places (SHSTOCKICONID)
         IconRole::FileGeneric => "SIID_DOCNOASSOC",
@@ -831,23 +882,35 @@ fn segoe_name(role: IconRole) -> Option<&'static str> {
         IconRole::Help => "SIID_HELP",
         IconRole::Lock => "SIID_LOCK",
 
+        // Message: InfoBar's disc, InfoBarIconBackgroundGlyph (InfoBar_themeresources.xaml at
+        // microsoft-ui-xaml 2.7.2), on which `message_symbol_name`'s picture lies
+        IconRole::MessageInfo
+        | IconRole::MessageWarning
+        | IconRole::MessageError
+        | IconRole::MessageSuccess => "0xF136",
+
         _ => return None,
     })
 }
 
 /// The freedesktop names a role is loaded by, in order, where it has more
 /// than its [`icon_name`]: the first is that name, the later ones stand in
-/// where a theme lacks it (KDE spec §2.2). `StatusBusy`: Breeze's still cog
-/// `process-working-symbolic`, then `content-loading-symbolic`, which
-/// Adwaita has; `StatusCheck`: Breeze's `dialog-ok`, then `emblem-default`;
-/// a message role: Kirigami's `emblem-*` icon of its kind, then the dialog
-/// role's name of that kind (kde-more.md K118: templates/InlineMessage.qml
-/// at kirigami v6.33.0). The animated `process-working` is a separate path
-/// (`load_freedesktop_spinner`).
+/// where a theme lacks it (KDE spec §2.2). `StatusCheck`: Breeze's
+/// `dialog-ok`, then Adwaita's one-colour check `object-select-symbolic`
+/// (GN-83.26, measured), then `emblem-default`; a chevron role: GTK's
+/// `pan-start-symbolic` or `pan-end-symbolic` (gnome-rows.md GN-77), then the
+/// Icon Naming Specification's name whose symbolic icon KDE's menus draw as
+/// such an arrow (`go-next-symbolic`, kde-more.md K48); a message role: Kirigami's
+/// `emblem-*` icon of its kind, then the dialog role's name of that kind
+/// (kde-more.md K118: templates/InlineMessage.qml at kirigami v6.33.0).
+/// `StatusBusy` has one name, Breeze's still cog: Adwaita has no busy icon,
+/// libadwaita drawing its spinner itself (GN-83.26, GN-57). The animated
+/// `process-working` is a separate path (`load_freedesktop_spinner`).
 pub(crate) fn freedesktop_names(role: IconRole) -> Option<&'static [&'static str]> {
     match role {
-        IconRole::StatusBusy => Some(&["process-working-symbolic", "content-loading-symbolic"]),
-        IconRole::StatusCheck => Some(&["dialog-ok", "emblem-default"]),
+        IconRole::StatusCheck => Some(&["dialog-ok", "object-select-symbolic", "emblem-default"]),
+        IconRole::ChevronStart => Some(&["pan-start-symbolic", "go-previous-symbolic"]),
+        IconRole::ChevronEnd => Some(&["pan-end-symbolic", "go-next-symbolic"]),
         IconRole::MessageInfo => Some(&["emblem-information", "dialog-information"]),
         IconRole::MessageWarning => Some(&["emblem-warning", "dialog-warning"]),
         IconRole::MessageError => Some(&["emblem-error", "dialog-error"]),
@@ -899,6 +962,9 @@ fn freedesktop_name(role: IconRole) -> Option<&'static str> {
         IconRole::NavDown => "go-down",
         IconRole::NavHome => "go-home",
         IconRole::NavMenu => "open-menu",
+        // The first of `freedesktop_names`: GTK's own arrows (gnome-rows.md GN-77).
+        IconRole::ChevronStart => "pan-start-symbolic",
+        IconRole::ChevronEnd => "pan-end-symbolic",
 
         // Files / Places
         IconRole::FileGeneric => "text-x-generic",
@@ -945,8 +1011,8 @@ fn material_name(role: IconRole) -> Option<&'static str> {
         // Window Controls
         IconRole::WindowClose => "close",
         IconRole::WindowMinimize => "minimize",
-        IconRole::WindowMaximize => "open_in_full",
-        IconRole::WindowRestore => "close_fullscreen",
+        IconRole::WindowMaximize => "crop_square",
+        IconRole::WindowRestore => "filter_none",
 
         // Common Actions
         IconRole::ActionSave => "save",
@@ -971,6 +1037,8 @@ fn material_name(role: IconRole) -> Option<&'static str> {
         IconRole::NavDown => "arrow_downward",
         IconRole::NavHome => "home",
         IconRole::NavMenu => "menu",
+        IconRole::ChevronStart => "chevron_left",
+        IconRole::ChevronEnd => "chevron_right",
 
         // Files / Places
         IconRole::FileGeneric => "description",
@@ -1035,6 +1103,8 @@ fn lucide_name(role: IconRole) -> Option<&'static str> {
         IconRole::NavDown => "chevron-down",
         IconRole::NavHome => "house",
         IconRole::NavMenu => "menu",
+        IconRole::ChevronStart => "chevron-left",
+        IconRole::ChevronEnd => "chevron-right",
 
         // Files / Places
         IconRole::FileGeneric => "file",
@@ -1067,8 +1137,49 @@ mod tests {
     // === IconRole tests ===
 
     #[test]
-    fn icon_role_all_has_46_variants() {
-        assert_eq!(IconRole::ALL.len(), 46);
+    fn icon_role_all_has_48_variants() {
+        assert_eq!(IconRole::ALL.len(), 48);
+    }
+
+    /// The chevrons' names in every set, GTK's arrows first (gnome-rows.md GN-77); the back and
+    /// forward roles keep their arrows.
+    #[test]
+    fn a_chevron_has_an_icon_in_every_set() {
+        for (set, start, end) in [
+            (IconSet::SfSymbols, "chevron.backward", "chevron.forward"),
+            (IconSet::SegoeFluent, "ChevronLeft", "ChevronRight"),
+            (
+                IconSet::Freedesktop,
+                "pan-start-symbolic",
+                "pan-end-symbolic",
+            ),
+            (IconSet::Material, "chevron_left", "chevron_right"),
+            (IconSet::Lucide, "chevron-left", "chevron-right"),
+        ] {
+            assert_eq!(icon_name(IconRole::ChevronStart, set), Some(start));
+            assert_eq!(icon_name(IconRole::ChevronEnd, set), Some(end));
+        }
+        assert_eq!(
+            [IconRole::ChevronStart, IconRole::ChevronEnd].map(freedesktop_names),
+            [
+                Some(&["pan-start-symbolic", "go-previous-symbolic"][..]),
+                Some(&["pan-end-symbolic", "go-next-symbolic"][..]),
+            ]
+        );
+        for (role, arrow) in [
+            (IconRole::NavBack, ["Back", "go-previous", "arrow_back"]),
+            (
+                IconRole::NavForward,
+                ["Forward", "go-next", "arrow_forward"],
+            ),
+        ] {
+            let sets = [
+                IconSet::SegoeFluent,
+                IconSet::Freedesktop,
+                IconSet::Material,
+            ];
+            assert_eq!(sets.map(|set| icon_name(role, set)), arrow.map(Some));
+        }
     }
 
     /// Lucide draws the maximize button as one square and the restore button
@@ -1089,9 +1200,55 @@ mod tests {
         );
     }
 
+    /// Material draws the two buttons as Lucide does (backlog 5295), with its
+    /// own glyphs of one outline and of two; `open_in_full` and
+    /// `close_fullscreen` are the arrows of a full screen.
+    #[test]
+    fn material_draws_a_square_and_two_squares_for_the_window_buttons() {
+        assert_eq!(
+            icon_name(IconRole::WindowMaximize, IconSet::Material),
+            Some("crop_square")
+        );
+        assert_eq!(
+            icon_name(IconRole::WindowRestore, IconSet::Material),
+            Some("filter_none")
+        );
+    }
+
+    /// Windows' InfoBar draws its icon of two glyphs of Segoe Fluent Icons, one
+    /// disc for every kind and a symbol of the kind on it (windows.md E140); no
+    /// other set has a second picture, and an alert keeps the system's icon.
+    #[test]
+    fn an_info_bar_s_icon_is_a_disc_and_a_symbol() {
+        for (kind, symbol) in [
+            (StatusKind::Information, "0xF13F"),
+            (StatusKind::Error, "0xF13D"),
+            (StatusKind::Warning, "0xF13C"),
+            (StatusKind::Success, "0xF13E"),
+        ] {
+            let disc = icon_name(IconRole::for_message(kind), IconSet::SegoeFluent);
+            assert_eq!(disc, Some("0xF136"), "{kind:?}");
+            for set in [
+                IconSet::SfSymbols,
+                IconSet::SegoeFluent,
+                IconSet::Freedesktop,
+                IconSet::Material,
+                IconSet::Lucide,
+            ] {
+                let want = (set == IconSet::SegoeFluent).then_some(symbol);
+                assert_eq!(message_symbol_name(kind, set), want, "{kind:?} {set:?}");
+            }
+        }
+        assert_eq!(
+            icon_name(IconRole::DialogError, IconSet::SegoeFluent),
+            Some("SIID_ERROR")
+        );
+    }
+
     /// KDE spec §2.7: a message's icon is its kind's message role; from a
     /// freedesktop theme Kirigami's emblem, then the dialog role's name of
-    /// that kind; in every other set the dialog role's icon of that kind.
+    /// that kind; in every other set but Segoe the dialog role's icon of that
+    /// kind.
     #[test]
     fn a_message_role_is_kirigami_s_emblem_or_the_dialog_role_s_icon() {
         let roles = [
@@ -1127,12 +1284,7 @@ mod tests {
                 freedesktop_names(message),
                 Some(&[emblem, icon_name(dialog, IconSet::Freedesktop).unwrap()][..])
             );
-            for set in [
-                IconSet::SfSymbols,
-                IconSet::SegoeFluent,
-                IconSet::Material,
-                IconSet::Lucide,
-            ] {
+            for set in [IconSet::SfSymbols, IconSet::Material, IconSet::Lucide] {
                 assert_eq!(icon_name(message, set), icon_name(dialog, set), "{set:?}");
             }
             assert_eq!(
@@ -1156,6 +1308,8 @@ mod tests {
                 IconRole::ActionRedo,
                 IconRole::NavBack,
                 IconRole::NavForward,
+                IconRole::ChevronStart,
+                IconRole::ChevronEnd,
             ]
         );
         assert!(!IconRole::StatusCheck.mirrors_in_rtl());
@@ -1208,6 +1362,8 @@ mod tests {
             | IconRole::NavDown
             | IconRole::NavHome
             | IconRole::NavMenu
+            | IconRole::ChevronStart
+            | IconRole::ChevronEnd
             | IconRole::FileGeneric
             | IconRole::FolderClosed
             | IconRole::FolderOpen
@@ -1257,6 +1413,8 @@ mod tests {
         check(IconRole::NavDown);
         check(IconRole::NavHome);
         check(IconRole::NavMenu);
+        check(IconRole::ChevronStart);
+        check(IconRole::ChevronEnd);
         check(IconRole::FileGeneric);
         check(IconRole::FolderClosed);
         check(IconRole::FolderOpen);
@@ -1636,16 +1794,13 @@ mod tests {
 
     #[test]
     fn icon_name_freedesktop_status_busy() {
-        // Breeze's still cog first; Adwaita, which lacks it, has the
-        // three-dot `content-loading-symbolic`, the role's second name.
+        // Breeze's still cog alone: Adwaita has no busy icon (GN-83.26), its
+        // three still dots `content-loading-symbolic` not standing in for one.
         assert_eq!(
             icon_name(IconRole::StatusBusy, IconSet::Freedesktop),
             Some("process-working-symbolic")
         );
-        assert_eq!(
-            freedesktop_names(IconRole::StatusBusy),
-            Some(&["process-working-symbolic", "content-loading-symbolic"][..])
-        );
+        assert_eq!(freedesktop_names(IconRole::StatusBusy), None);
     }
 
     #[test]
@@ -1661,7 +1816,7 @@ mod tests {
         }
         assert_eq!(
             freedesktop_names(IconRole::StatusCheck),
-            Some(&["dialog-ok", "emblem-default"][..])
+            Some(&["dialog-ok", "object-select-symbolic", "emblem-default"][..])
         );
     }
 
@@ -1730,52 +1885,52 @@ mod tests {
     // Count test: verify expected Some/None count for each icon set
     #[test]
     fn icon_name_sf_symbols_expected_count() {
-        // SF Symbols: 46 - 2 None (FolderOpen, StatusBusy) = 44 Some
+        // SF Symbols: 48 - 2 None (FolderOpen, StatusBusy) = 46 Some
         let some_count = IconRole::ALL
             .iter()
             .filter(|r| icon_name(**r, IconSet::SfSymbols).is_some())
             .count();
-        assert_eq!(some_count, 44, "SF Symbols should have 44 mappings");
+        assert_eq!(some_count, 46, "SF Symbols should have 46 mappings");
     }
 
     #[test]
     fn icon_name_segoe_expected_count() {
-        // Segoe: 46 - 1 None (StatusBusy) = 45 Some
+        // Segoe: 48 - 1 None (StatusBusy) = 47 Some
         let some_count = IconRole::ALL
             .iter()
             .filter(|r| icon_name(**r, IconSet::SegoeFluent).is_some())
             .count();
-        assert_eq!(some_count, 45, "Segoe Fluent should have 45 mappings");
+        assert_eq!(some_count, 47, "Segoe Fluent should have 47 mappings");
     }
 
     #[test]
     fn icon_name_freedesktop_expected_count() {
-        // Freedesktop: all 46 roles mapped
+        // Freedesktop: all 48 roles mapped
         let some_count = IconRole::ALL
             .iter()
             .filter(|r| icon_name(**r, IconSet::Freedesktop).is_some())
             .count();
-        assert_eq!(some_count, 46, "Freedesktop should have 46 mappings");
+        assert_eq!(some_count, 48, "Freedesktop should have 48 mappings");
     }
 
     #[test]
     fn icon_name_material_expected_count() {
-        // Material: all 46 roles mapped
+        // Material: all 48 roles mapped
         let some_count = IconRole::ALL
             .iter()
             .filter(|r| icon_name(**r, IconSet::Material).is_some())
             .count();
-        assert_eq!(some_count, 46, "Material should have 46 mappings");
+        assert_eq!(some_count, 48, "Material should have 48 mappings");
     }
 
     #[test]
     fn icon_name_lucide_expected_count() {
-        // Lucide: all 46 roles mapped
+        // Lucide: all 48 roles mapped
         let some_count = IconRole::ALL
             .iter()
             .filter(|r| icon_name(**r, IconSet::Lucide).is_some())
             .count();
-        assert_eq!(some_count, 46, "Lucide should have 46 mappings");
+        assert_eq!(some_count, 48, "Lucide should have 48 mappings");
     }
 
     // === IconProvider trait tests ===
@@ -1827,9 +1982,9 @@ mod tests {
 
     #[test]
     fn icon_role_provider_all_roles() {
-        // All 46 IconRole variants implement IconProvider -- iterate and call icon_name
+        // All 48 IconRole variants implement IconProvider -- iterate and call icon_name
         for role in IconRole::ALL {
-            // All 46 roles are mapped for Material
+            // All 48 roles are mapped for Material
             let _name = IconProvider::icon_name(role, IconSet::Material);
             // Just verifying it doesn't panic
         }
@@ -1892,25 +2047,25 @@ mod tests {
         }
     }
 
-    /// Exhaustive icon_name() coverage: Material, Lucide, and Freedesktop map ALL 46,
+    /// Exhaustive icon_name() coverage: Material, Lucide, and Freedesktop map ALL 48,
     /// Segoe maps at least 41, SF Symbols maps at least 40.
     #[test]
     fn icon_name_exhaustive_all_sets() {
-        // Material: all 46
+        // Material: all 48
         for role in IconRole::ALL.iter().copied() {
             assert!(
                 icon_name(role, IconSet::Material).is_some(),
                 "Material must map {role:?} to Some"
             );
         }
-        // Lucide: all 46
+        // Lucide: all 48
         for role in IconRole::ALL.iter().copied() {
             assert!(
                 icon_name(role, IconSet::Lucide).is_some(),
                 "Lucide must map {role:?} to Some"
             );
         }
-        // Freedesktop: all 46
+        // Freedesktop: all 48
         for role in IconRole::ALL.iter().copied() {
             assert!(
                 icon_name(role, IconSet::Freedesktop).is_some(),

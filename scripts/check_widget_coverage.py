@@ -15,7 +15,8 @@ Run from the repository root:
 empty discovery and a moved upstream file each fail (exit 2 in a real run),
 and one widget found and shown passes. It also runs the gpui-base re-export
 rule on synthetic gpui-base and gpui-component roots, one case per part of
-the rule, and the free-function `GPUI_VIA` patterns.
+the rule, the iced rules on a synthetic iced_widget, and the free-function
+`GPUI_VIA` patterns.
 
 Exit 0 only when every discovered widget is either shown in the matching
 showcase or listed in docs/showcase-exceptions.toml with a non-empty reason,
@@ -93,9 +94,7 @@ is not compiled and so cannot be shown, but it stays in the universe so that
 an exception naming it does not read as stale. An `iced_aw` module is looked
 for in the showcase by the type names `widget.rs` re-exports from it (`Card`,
 `SelectionList`, ...), not by the module name: `styles::aw::card` names the
-module without rendering the widget. A type name right after `widgets::` is
-the connector's own widget of that name (`native_theme_iced::widgets::DropDown`),
-not the `iced_aw` one.
+module without rendering the widget.
 
 egui: the public types drawn by value (`impl Widget for T`, the by-value impl
 only, so the `&mut` and `&` impls of style.rs and introspection.rs do not
@@ -136,14 +135,28 @@ Matching
     `pane_grid(`. `grid` does not match `grid_rows`, and `Table` does not
     match `TableDelegate`.
 
-String literals are removed from the **iced** showcase as well, so a section
-labelled `text("Card")` no longer proves that a `Card` is rendered — the
-widget has to be constructed in code. Measured on 2026-09-21 over the
-finished iced showcase: all 28 `iced_widget` modules and all 8 `iced_aw`
-widgets still match with the literals gone, so the rule costs nothing there.
+The **iced** half asks whether the widget is *built*, by resolving each call
+through the showcase's `use` items to a path from its crate down (`called`):
 
-The gpui half keeps its literals and asks a stronger question instead
-(`shows_gpui`): not "is the name here" but "is the widget *constructed*
+  * an `iced_widget` module is shown by a call of one of its constructors,
+    which are read from iced_widget's own sources (`iced_constructors`): a
+    helper that returns its widget (`text(`, `row![`), a function of the module
+    that does (`rule::horizontal(`), or its type's `new`. An import of the
+    module, which was proof enough before, shows nothing, nor does its style
+    function (`container::bordered_box`);
+  * an `iced_aw` module by a call of an associated function of its type
+    (`Badge::new(`), on `iced_aw`'s own path: the connector's widget of the
+    same name (`native_theme_iced::widgets::DropDown`) is another.
+
+What a `#[cfg(…)]` leaves out of some build of the iced showcase is removed
+first (`compiled`): a test's code, and code behind a feature that is not among
+the example's `required-features`. Those include `iced_aw`, so its widgets
+count; were it dropped from them, the gated widgets would be missing here.
+String literals are removed as well, so a section labelled `text("Card")`
+does not prove that a `Card` is rendered.
+
+The gpui half asks the same by the name (`shows_gpui`): not "is the name
+here" but "is the widget *constructed*
 here". Three things count and nothing else —
 
   * an associated item, `W::new` or `W::horizontal`;
@@ -191,6 +204,7 @@ by `shows_ui_method`: a method counts only as a call on a receiver named `ui`
 """
 
 import argparse
+import functools
 import json
 import os
 import re
@@ -357,28 +371,57 @@ def shows(haystack, name):
     return re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", haystack) is not None
 
 
+USE_ITEM = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?use\s([^;]*);", re.M)
+# A call of a function or of a macro by its path, turbofishes admitted; a method
+# call (`.text(`) is none.
+TURBOFISH = re.compile(r"::\s*<[^;{}()]*?>\s*(?=::|\()")
+CALL = re.compile(r"(?<![\w.:])((?:\w+\s*::\s*)*\w+)\s*(?:!\s*[(\[{]|\()")
+
+
+@functools.lru_cache(maxsize=4)
+def called(src):
+    """The paths of the functions and macros the code calls, each written from
+    its crate down where a `use` brings its first segment in: `text(` after
+    `use iced::widget::{text, …}` is `iced::widget::text`. A `use` itself
+    calls nothing, and a function's own declaration (`fn overlay(`) neither."""
+    brought = {}
+    for m in USE_ITEM.finditer(src):
+        for path, name in use_tree(m.group(1)):
+            brought[name] = path
+    paths = set()
+    src = TURBOFISH.sub("", src)
+    for m in CALL.finditer(src):
+        if re.search(r"\bfn\s+$", src[max(0, m.start() - 8) : m.start()]):
+            continue
+        path = re.findall(r"\w+", m.group(1))
+        paths.add(tuple(brought.get(path[0], path[:1]) + path[1:]))
+    return paths
+
+
 def shows_aw(haystack, name):
-    # An `iced_aw` type is shown where the showcase names it, never where the
-    # name is the connector's own widget of the same name
-    # (`native_theme_iced::widgets::DropDown`, not iced_aw's `DropDown`).
-    return (
-        re.search(r"(?<!\w)(?<!widgets::)" + re.escape(name) + r"(?!\w)", haystack)
-        is not None
+    """Whether the iced showcase builds the `iced_aw` type `name`: a call of
+    one of its associated functions. An import is no proof, an enum's variant
+    (`TabLabel::Text(`) no widget, and a type of the same name from elsewhere
+    (`native_theme_iced::widgets::DropDown`) another widget."""
+    return any(
+        path[0] == "iced_aw" and path[-2] == name and path[-1][0].islower()
+        for path in called(haystack)
+        if len(path) > 2
     )
 
 
-def shows_iced(haystack, name):
-    # A module of iced_widget is shown where the showcase names it, never
-    # where a name only coincides with it: `iced::advanced::overlay` is
-    # iced_core's overlay module, and `fn overlay` / `.overlay(` are the
-    # `Widget::overlay` method a widget wrapper implements and forwards, none
-    # of them iced_widget's `overlay` module.
-    return (
-        re.search(
-            r"(?<!\w)(?<!advanced::)(?<!\.)(?<!fn )" + re.escape(name) + r"(?!\w)",
-            haystack,
-        )
-        is not None
+def shows_iced(haystack, name, constructors):
+    """Whether the iced showcase builds a widget of iced_widget's module
+    `name`: a call of one of its `constructors` (`iced_constructors`), from
+    `iced::widget` or `iced_widget`. An import is no proof, nor is what else
+    the module offers (the style function `container::bordered_box`), a method
+    of the name (`.overlay(`), or iced_core's module of the name
+    (`iced::advanced::overlay`)."""
+    return any(
+        path[len(root) :] in constructors.get(name, ())
+        for path in called(haystack)
+        for root in (("iced", "widget"), ("iced_widget",))
+        if path[: len(root)] == root
     )
 
 
@@ -493,7 +536,9 @@ def showcase_files(path, exclude=()):
     return files
 
 
-def read_showcase(path, strip_literals=False, exclude=()):
+def read_showcase(path, strip_literals=False, exclude=(), features=None):
+    """The showcase's code without its comments; with `features`, only what
+    every build that has them compiles (`compiled`)."""
     texts = []
     for file in showcase_files(path, exclude):
         try:
@@ -505,6 +550,8 @@ def read_showcase(path, strip_literals=False, exclude=()):
         # stripping the concatenation would let an unclosed one in one file
         # swallow the next.
         text = strip_comments(source)
+        if features is not None:
+            text = compiled(text, features)
         texts.append(strip_string_literals(text) if strip_literals else text)
     return "\n".join(texts)
 
@@ -1029,6 +1076,229 @@ def iced_modules(src):
     return modules
 
 
+ICED_WIDGET_OF = re.compile(
+    r"^impl\b[^{;]*?\bWidget<[^{;]*?>\s*for\s+([A-Za-z_]\w*)", re.M
+)
+ICED_REEXPORT = re.compile(r"^pub use (?:crate::)?(\w+)::(\w+);", re.M)
+# A widget of iced_widget that another one builds, so that an application shows
+# it by building the other: `PickList::overlay` opens its rows in an
+# `overlay::menu::Menu`, the one widget of its module (pick_list.rs).
+ICED_VIA = {"overlay": "pick_list"}
+ICED_FN = re.compile(r"^pub fn (\w+)\b", re.M)
+ICED_MACRO = re.compile(r"^macro_rules! (\w+)\b", re.M)
+ICED_METHOD = re.compile(r"^    pub fn (\w+)\b", re.M)
+
+
+def signature(text, at):
+    """(the parameters, the returned type's path with `crate::` left out) of
+    the function whose name ends at `at`; an empty path where it returns
+    nothing. A closure among the parameters has an arrow of its own, before the
+    function's, and one in the `where` clause stands after it."""
+    end = re.compile(r"[{;]|\bwhere\b").search(text, at)
+    head = text[at : end.start()] if end else text[at:]
+    arrows = list(re.finditer(r"\)\s*->\s*(?:crate::)?((?:\w+::)*\w+)", head))
+    if not arrows:
+        return head, []
+    return head[: arrows[-1].start()], arrows[-1].group(1).split("::")
+
+
+def iced_constructors(src, modules):
+    """What builds a widget of each module, as paths below `iced::widget`,
+    read from iced_widget's sources:
+
+      * a function of `helpers.rs` that returns the module's widget, by the
+        `pub use button::Button;` of `lib.rs` or by the type's own path
+        (`text::Rich`), and the macro of the module's name (`row!`);
+      * a module-level function of the module that returns its widget or an
+        `Element` (`rule::horizontal`, `markdown::view`);
+      * an associated function of its widget that returns `Self` or the type
+        and takes no `self`, by the type's paths (`Canvas::new`,
+        `overlay::menu::Menu::new`);
+      * what builds the widget that builds the module's (`ICED_VIA`).
+
+    A function `helpers.rs` re-exports has its own name alone too (`table`).
+    """
+
+    def read(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                return strip_comments(f.read())
+        except OSError as err:
+            raise Failure(
+                f"cannot read {path}, where iced_widget names its widgets and their "
+                f"helpers; the rules no longer match its layout: {err}"
+            ) from err
+
+    lib = read(os.path.join(src, "lib.rs"))
+    module_of = {m.group(2): m.group(1) for m in ICED_REEXPORT.finditer(lib)}
+    helpers = read(os.path.join(src, "helpers.rs"))
+    helper_reexports = {m.groups() for m in ICED_REEXPORT.finditer(helpers)}
+    found = {name: set() for name in modules}
+    for m in ICED_FN.finditer(helpers):
+        _, path = signature(helpers, m.end())
+        module = path[0] if len(path) > 1 else module_of.get("".join(path))
+        if module in found:
+            found[module].add((m.group(1),))
+    for name in modules:
+        if name in ICED_MACRO.findall(helpers):
+            found[name].add((name,))
+        paths = []
+        if os.path.isfile(os.path.join(src, name + ".rs")):
+            paths.append(os.path.join(src, name + ".rs"))
+        if os.path.isdir(os.path.join(src, name)):
+            paths += rust_files(os.path.join(src, name))
+        # Each file by its module's path: `overlay/menu.rs` is `overlay::menu`.
+        texts = {
+            tuple(os.path.splitext(os.path.relpath(path, src))[0].split(os.sep)): read(path)
+            for path in paths
+        }
+        types = {w for text in texts.values() for w in ICED_WIDGET_OF.findall(text)}
+        types |= {w for w, module in module_of.items() if module == name}
+        for place, text in texts.items():
+            for m in ICED_FN.finditer(text):
+                if signature(text, m.end())[1][-1:] in [[w] for w in types | {"Element"}]:
+                    found[name] |= {(name, m.group(1)), (*place, m.group(1))}
+                    if (name, m.group(1)) in helper_reexports:
+                        found[name].add((m.group(1),))
+            for w, body in inherent_impls(text):
+                if w not in types:
+                    continue
+                for m in ICED_METHOD.finditer(body):
+                    parameters, path = signature(body, m.end())
+                    if path in (["Self"], [w]) and not re.search(r"\bself\b", parameters):
+                        found[name] |= {(name, w, m.group(1)), (*place, w, m.group(1))}
+                        if module_of.get(w) == name:
+                            found[name].add((w, m.group(1)))
+    for name, builder in ICED_VIA.items():
+        if name in found:
+            found[name] |= found.get(builder, set())
+    if not any(found.values()):
+        raise Failure(
+            "no constructor found in iced_widget's sources; the rules no longer "
+            "match its layout"
+        )
+    return found
+
+
+def cfg_holds(predicate, features):
+    """Whether a `cfg` predicate holds in a build that has `features` for sure
+    and is no test: True, False, or None where another build may differ."""
+    predicate = predicate.strip()
+    if predicate == "test":
+        return False
+    if m := re.fullmatch(r'feature\s*=\s*"([^"]*)"', predicate):
+        return True if m.group(1) in features else None
+    if m := re.fullmatch(r"(all|any|not)\s*\((.*)\)", predicate, re.S):
+        parts, depth, part = [], 0, ""
+        for c in m.group(2) + ",":
+            if c == "," and depth == 0:
+                parts += [part] if part.strip() else []
+                part = ""
+                continue
+            depth += (c == "(") - (c == ")")
+            part += c
+        values = [cfg_holds(part, features) for part in parts]
+        if m.group(1) == "not":
+            if len(values) != 1:
+                raise Failure(f"a cfg this rule cannot read: {predicate}")
+            return None if values[0] is None else not values[0]
+        decisive = m.group(1) == "any"
+        if decisive in values:
+            return decisive
+        return None if None in values else not decisive
+    if re.fullmatch(r'\w+(?:\s*=\s*"[^"]*")?', predicate):
+        return None
+    raise Failure(f"a cfg this rule cannot read: {predicate}")
+
+
+CFG_ATTRIBUTE = re.compile(r"#\[cfg\(")
+VISIBILITY = r"(?:pub(?:\([^)]*\))?\s+)?"
+# What a `#[cfg(…)]` may stand on, by where it ends: at its `;`, or at its
+# body's `}` (or its `;`). Anything else, a field, an arm, an argument or an
+# expression, ends at its `,` too.
+ENDS_AT_SEMICOLON = re.compile(
+    VISIBILITY + r"(?:let|use|type|static|const(?!\s+(?:unsafe\s+)?fn\b))\b"
+)
+ENDS_AT_BODY = re.compile(
+    VISIBILITY + r"(?:(?:const|async|unsafe)\s+)*(?:fn|impl|struct|enum|mod|trait)\b"
+)
+
+
+def compiled(src, features):
+    """`src`, its comments gone, without what a `#[cfg(…)]` leaves out of some
+    build of the showcase that has `features`, or out of each but the tests'."""
+    blank = blank_literals(src)
+    n = len(src)
+
+    def closing(at):
+        """The offset after the bracket that closes the one before `at`."""
+        depth = 1
+        while at < n and depth:
+            depth += (blank[at] in "([{") - (blank[at] in ")]}")
+            at += 1
+        return at
+
+    def past_space(at):
+        while at < n and blank[at].isspace():
+            at += 1
+        return at
+
+    def end_of(at):
+        """The offset after the item, statement or element at `at`."""
+        at_semicolon = ENDS_AT_SEMICOLON.match(blank, at)
+        at_body = ENDS_AT_BODY.match(blank, at)
+        while at < n:
+            c = blank[at]
+            if c in ")]}":
+                return at
+            at += 1
+            if c == ";" or (c == "," and not at_semicolon and not at_body):
+                return at
+            if c not in "([{":
+                continue
+            at = closing(at)
+            if c == "{" and not at_semicolon:
+                after = past_space(at)
+                if at_body:
+                    return at
+                if blank.startswith(",", after):
+                    return after + 1
+                if not blank.startswith((".", "?", "else", "=>", "|"), after):
+                    return at
+        return at
+
+    out, kept = [], 0
+    for m in CFG_ATTRIBUTE.finditer(blank):
+        if m.start() < kept:
+            continue
+        end = closing(m.end())
+        if cfg_holds(src[m.end() : end - 1], features) is True:
+            continue
+        item = past_space(end + 1)
+        while blank.startswith("#[", item):
+            item = past_space(closing(item + 2))
+        out.append(src[kept : m.start()])
+        kept = end_of(item)
+    out.append(src[kept:])
+    return "".join(out)
+
+
+def example_features(meta, crate, example):
+    """The features every build of the crate's example has: its manifest's
+    `required-features` and those they turn on."""
+    pkg = package(meta, crate)
+    for target in pkg.get("targets", []):
+        if "example" in target.get("kind", []) and target.get("name") == example:
+            features, pending = set(), list(target.get("required-features", []))
+            while pending:
+                feature = pending.pop()
+                if feature not in features:
+                    features.add(feature)
+                    pending += pkg.get("features", {}).get(feature, [])
+            return features
+    raise Failure(f"`{crate}` has no example `{example}` in the cargo metadata")
+
+
 def aw_modules(src):
     """Every feature-gated widget module of `iced_aw`, with its type names."""
     path = os.path.join(src, "widget.rs")
@@ -1195,7 +1465,8 @@ def egui_extras_widgets(src):
 # closure the `TableBuilder` it made in the theme's scope (`src/table.rs`), and
 # the closure reaches `header` or `body` on it.
 WIDGETS_TABLE = (
-    r"\bnative_theme_egui_widgets::table::Table\b[\s\S]*?\bTable::new\s*\([^;]*?"
+    r"\bnative_theme_egui_widgets::table::(?:\{[^}]*)?\bTable\b[\s\S]*?"
+    r"\bTable::new\s*\([^;]*?"
     r"\.show\s*\(\s*(?:move\s*)?\|\s*(\w+)\b[\s\S]*?\b\1\b[^;]*?\.(?:header|body)\s*\("
 )
 
@@ -1581,6 +1852,102 @@ def self_test():
               }),
               ["Folder", "Grid", "Sty", "VList"])
 
+        # iced: what builds each module's widget, from a synthetic iced_widget,
+        # and what in a showcase counts as building it
+        iced = os.path.join(root, "iced_widget")
+        os.makedirs(os.path.join(iced, "overlay"))
+        widget_for = "impl<'a, M> Widget<M> for {0}<'a, M> {{\n}}\n"
+        for name, text in {
+            "lib.rs": "pub use row::Row;\npub use pick_list::PickList;\npub use text::Text;\n",
+            "helpers.rs": "pub use crate::table::table;\n"
+            "macro_rules! row {\n}\n"
+            "pub fn row<'a, M>(c: impl IntoIterator<Item = M>) -> Row<'a, M>\nwhere\n"
+            "    M: Fn(u8) -> u8,\n{\n}\n"
+            "pub fn pick_list<'a, M>(f: impl Fn(u8) -> M) -> PickList<'a, M> {\n}\n"
+            "pub fn rich_text<'a>() -> text::Rich<'a> {\n}\n"
+            "pub fn hover<'a, M>() -> Element<'a, M> {\n}\n",
+            "row.rs": widget_for.format("Row")
+            + "impl<'a, M> Row<'a, M> {\n    pub fn new() -> Self {\n    }\n"
+            "    pub fn push(self, e: M) -> Self {\n    }\n}\n",
+            "pick_list.rs": widget_for.format("PickList") + "pub fn default(t: &Theme) -> Style {\n}\n",
+            "table.rs": widget_for.format("Table") + "pub fn table<'a, M>() -> Table<'a, M> {\n}\n",
+            "text.rs": "pub trait Catalog {}\n",
+            "overlay/menu.rs": widget_for.format("Menu"),
+        }.items():
+            with open(os.path.join(iced, name), "w", encoding="utf-8") as f:
+                f.write(text)
+        built_by = iced_constructors(iced, iced_modules(iced))
+        expect(
+            "iced_widget: the constructors of each module",
+            {name: sorted("::".join(path) for path in paths) for name, paths in built_by.items()},
+            {
+                "overlay": ["pick_list"],
+                "pick_list": ["pick_list"],
+                "row": ["Row::new", "row", "row::Row::new"],
+                "table": ["table", "table::table"],
+                "text": ["rich_text"],
+            },
+        )
+        brought = "use iced::widget::{self, pick_list, row, rich_text as rich, table};\n"
+        for text, name, want in (
+            (brought, "row", False),
+            (brought + "let a = row![b];", "row", True),
+            (brought + "let a = row(b);", "row", True),
+            (brought + "let a = b.row(c);", "row", False),
+            (brought + "fn row(b: u8) {}", "row", False),
+            (brought + "let a = own::row(b);", "row", False),
+            ("use own::widget::row;\nlet a = row(b);", "row", False),
+            (brought + "let a = widget::Row::<M>::new();", "row", True),
+            ("let a = iced::widget::Row::new();", "row", True),
+            (brought + "let a = pick_list::default(t);", "pick_list", False),
+            (brought + "let a = pick_list::<A, B>(f);", "pick_list", True),
+            (brought + "let a = pick_list(f);", "overlay", True),
+            ("fn overlay() -> iced::advanced::overlay::Element {}", "overlay", False),
+            (brought + "let a = rich();", "text", True),
+            (brought + "let a = table::table();", "table", True),
+        ):
+            expect(f"iced: `{text}` shows {name}", shows_iced(text, name, built_by), want)
+        brought = "use iced_aw::{Badge, TabLabel, menu::{self, Menu}};\n"
+        for text, name, want in (
+            (brought, "Badge", False),
+            (brought + "let a = Badge::new(b);", "Badge", True),
+            ("let a = iced_aw::widget::Badge::new(b);", "Badge", True),
+            (brought + "let a = TabLabel::Text(b);", "TabLabel", False),
+            (brought + "let a = menu::Menu::new(b);", "Menu", True),
+            ("let a = own::widgets::Badge::new(b);", "Badge", False),
+            ("use own::widgets::Badge;\nlet a = Badge::new(b);", "Badge", False),
+        ):
+            expect(f"iced_aw: `{text}` shows {name}", shows_aw(text, name), want)
+
+        # what only some builds of the showcase compile proves nothing
+        aw = {"iced_aw", "widgets"}
+        for text, want in (
+            ('a;\n#[cfg(feature = "iced_aw")]\nfn b() { c; }\nd;', True),
+            ('a;\n#[cfg(feature = "watch")]\nfn b<T, U>() { c; }\nd;', False),
+            ('a;\n#[cfg(feature = "watch")]\n#[allow(x)]\npub(crate) mod b { c; }\nd;', False),
+            ("a;\n#[cfg(test)]\nuse b::{c};\nd;", False),
+            ("a;\n#[cfg(test)]\nlet b = C { c }.e(f);\nd;", False),
+            ("a;\n#[cfg(not(test))]\nlet b = c;\nd;", True),
+            ('a;\n#[cfg(all(feature = "iced_aw", not(test)))]\nc;\nd;', True),
+            ('a;\n#[cfg(all(target_os = "macos", not(test)))]\nc;\nd;', False),
+            ('a;\n#[cfg(any(feature = "watch", feature = "widgets"))]\nc;\nd;', True),
+            ("m { a => b,\n#[cfg(test)]\nC { x } => c,\nE => d }", False),
+            ("m { a => b,\n#[cfg(test)]\nE => { c }\nF => d }", False),
+            ("v![a,\n#[cfg(test)]\nb(c, e),\nd]", False),
+            ("f(a, d,\n#[cfg(test)]\nc)", False),
+            ("a;\n#[cfg(test)]\nconst B: &str = \"}\"; fn c2() {}\nd;", None),
+        ):
+            left = compiled(text, aw)
+            expect(f"`{text}` keeps what follows", re.search(r"\bd\b", left) is not None, True)
+            if want is not None:
+                expect(f"`{text}` keeps the gated code", re.search(r"\bc\b", left) is not None, want)
+        fails("a cfg of an unknown shape", lambda: compiled("#[cfg(a + b)]\nfn c() {}", aw))
+        meta = {"packages": [{"name": "x", "features": {"a": ["b", "dep:c"]}, "targets": [
+            {"kind": ["example"], "name": "show", "required-features": ["a"]}]}]}
+        expect("the features every build of an example has",
+               example_features(meta, "x", "show"), {"a", "b", "dep:c"})
+        fails("an example that is gone", lambda: example_features(meta, "x", "other"))
+
         # a free function that returns a widget counts through `GPUI_VIA`
         for text, name, want in (
             ('grid_layout("g", &state, cx)', "GridLayout", True),
@@ -1609,6 +1976,8 @@ def self_test():
         for text, name, want in (
             (path + built, "Table", True),
             (path + built, "TableBuilder", True),
+            (path.replace("Table;", "{Selection, Table};") + built, "TableBuilder", True),
+            (path.replace("Table;", "{Selection};") + built, "TableBuilder", False),
             (built, "Table", False),
             (built, "TableBuilder", False),
             (path + empty, "Table", False),
@@ -1666,7 +2035,11 @@ def main():
     # reported as shown by a showcase that never builds one. A panel arguing
     # *about* a widget is not a demo of it.
     gpui_show = read_showcase(args.showcase_gpui, strip_literals=True)
-    iced_show = read_showcase(args.showcase_iced, strip_literals=True)
+    iced_show = read_showcase(
+        args.showcase_iced,
+        strip_literals=True,
+        features=example_features(meta, "native-theme-iced", "showcase-iced"),
+    )
     egui_show = read_showcase(
         args.showcase_egui, strip_literals=True, exclude=SHOWCASE_EGUI_EXCLUDE
     )
@@ -1682,6 +2055,11 @@ def main():
     ):
         gpui.setdefault(w, [w])
     iced = {m: [m] for m in iced_modules(source_dir(meta, "iced_widget"))}
+    iced_built_by = iced_constructors(source_dir(meta, "iced_widget"), iced)
+
+    def shows_in_iced(haystack, name):
+        return shows_iced(haystack, name, iced_built_by)
+
     aw_all = aw_modules(source_dir(meta, "iced_aw"))
     aw = aw_enabled(meta, aw_all)
     egui = {w: [w] for w in egui_widgets(source_dir(meta, "egui"))}
@@ -1700,7 +2078,7 @@ def main():
     report, missing, stale = [], [], []
     for section, discovered, universe, showcase, matches in (
         ("gpui", gpui, gpui, gpui_show, shows_in_gpui),
-        ("iced_widget", iced, iced, iced_show, shows_iced),
+        ("iced_widget", iced, iced, iced_show, shows_in_iced),
         ("iced_aw", aw, aw_all, iced_show, shows_aw),
         ("egui", egui, egui, egui_show, shows_in_egui),
         ("egui_ui", egui_ui, egui_ui, egui_show, shows_ui_method),

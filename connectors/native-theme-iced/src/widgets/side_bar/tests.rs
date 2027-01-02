@@ -260,7 +260,8 @@ fn a_line_stated_for_every_side_alike_is_drawn_on_the_contents_edge() -> TestRes
                     let (window, _) = three(&r, 0)?;
                     let (bar, rows) = nodes(&window);
                     let first = rows.first().ok_or("no row")?.bounds();
-                    let [top, right, _, left] = inset;
+                    // Off a line narrower than a pixel by a whole one.
+                    let [top, right, _, left] = crate::widgets::row::off_the_line(inset, drawn);
                     assert!(
                         (first.y - bar.y - top).abs() < 0.01
                             && (first.x - bar.x - left).abs() < 0.01
@@ -374,7 +375,7 @@ fn the_side_bars_frame_and_rows_are_rounded_as_stated() -> TestResult {
 #[test]
 fn the_side_bar_is_the_stated_width() -> TestResult {
     let mut r = kde();
-    assert_eq!(r.sidebar.width, Some(300.0));
+    assert_eq!(r.sidebar.width, Some(SidebarWidth::Fixed(300.0)));
     let (window, _) = three(&r, 0)?;
     assert_eq!(nodes(&window).0.width, 300.0);
     let (window, _) = bar_of(
@@ -394,6 +395,53 @@ fn the_side_bar_is_the_stated_width() -> TestResult {
         .fold(0.0, f32::max);
     assert!(bar.width < 300.0, "{}", bar.width);
     assert!(bar.width >= widest, "{} {widest}", bar.width);
+    Ok(())
+}
+
+/// GNOME's side bar is a quarter of the window, no less than 180 and no
+/// more than 280 wide (measured/gnome.md R10); macOS' 15 %, no less than
+/// 140. Under a [`crate::window_scale`] it is that part of the window,
+/// wherever it stands, else of its room; `width()` sets another. Without
+/// the reader the bar is its widest row's width in every case.
+#[test]
+fn the_side_bar_is_a_part_of_the_window_wide() -> TestResult {
+    let share = |of_window, min, max| native_theme::SidebarWidth::Fraction {
+        of_window,
+        min,
+        max,
+    };
+    let bar =
+        |r: &ResolvedTheme| SideBar::new(r, LABELS.map(|t| ListRow::new(label(t))), 0, |_| ());
+    let gnome = share(0.25, 180.0, Some(280.0));
+    let mac = share(0.15, 140.0, None);
+    for (stated, window, want) in [
+        (gnome, 600.0, 180.0),
+        (gnome, 1000.0, 250.0),
+        (gnome, 1280.0, 280.0),
+        (mac, 800.0, 140.0),
+        (mac, 2000.0, 300.0),
+    ] {
+        let mut r = kde();
+        r.sidebar.width = Some(stated);
+        let size = Size::new(window, 200.0);
+        // Beside 100 of other content the window's width still holds.
+        let row: El<'_> = iced_widget::row![
+            iced_widget::Space::new().width(100.0),
+            Element::from(bar(&r)?)
+        ]
+        .into();
+        let scaled = Window::new(crate::window_scale(Some(1.0), row), size)?;
+        let widths = |window: &Window<'_>| -> Vec<f32> {
+            (Layout::new(&window.node).children())
+                .map(|child| child.bounds().width)
+                .collect()
+        };
+        assert_eq!(widths(&scaled), vec![100.0, want], "{stated:?} {window}");
+        let bare = Window::new(bar(&r)?.into(), size)?;
+        assert_eq!(nodes(&bare).0.width, want, "{stated:?} {window}, its room");
+        let set = Window::new(bar(&r)?.width(200.0).into(), size)?;
+        assert_eq!(nodes(&set).0.width, 200.0, "width()");
+    }
     Ok(())
 }
 
@@ -1192,6 +1240,49 @@ fn a_section_header_lies_between_rows() -> TestResult {
     Ok(())
 }
 
+/// A section header's text is lettered in `sidebar.section_header(NONE)`
+/// where the theme states one (adwaita's, bolder than a row's label), what
+/// it leaves unstated as the body, and as a row's label where the theme
+/// states none (macos-tahoe); it lies between the rows as a header of the
+/// caller's does.
+#[test]
+fn a_section_header_s_text_is_lettered_as_the_theme_states_it() -> TestResult {
+    let light =
+        |preset: Preset| native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
+    let r = light(Preset::Adwaita);
+    let (own, row) = (
+        r.sidebar.section_header(WidgetState::NONE),
+        r.sidebar.item_label(WidgetState::NONE),
+    );
+    let text = header_text(&r);
+    assert!(own.weight > row.weight, "precondition: adwaita's is bolder");
+    assert_eq!((text.weight, text.size_px), (own.weight, own.size_px));
+    let silent = light(Preset::MacosTahoe);
+    assert!(
+        (silent.sidebar.section_header(WidgetState::NONE).stated).is_empty(),
+        "precondition: macos-tahoe states none"
+    );
+    assert_eq!(
+        header_text(&silent),
+        silent.sidebar.item_label(WidgetState::NONE)
+    );
+    for r in [r, silent] {
+        let rows = LABELS.iter().map(|t| ListRow::new(label(t)));
+        let bar: SideBar<'_, (), iced::Renderer> =
+            SideBar::new(&r, rows, 0, |_| ())?.section_text(1, "Header");
+        let window = Window::new(bar.into(), SIZE)?;
+        let (_, nodes) = nodes(&window);
+        let (Some(first), Some(second), Some(header)) = (nodes.first(), nodes.get(1), nodes.get(3))
+        else {
+            return Err("no rows or header".into());
+        };
+        let (first, second, header) = (first.bounds(), second.bounds(), header.bounds());
+        assert!(header.y >= first.y + first.height, "after the first row");
+        assert!(second.y >= header.y + header.height, "before the second");
+    }
+    Ok(())
+}
+
 /// Each part of a disabled side bar is the theme's answer with `DISABLED`
 /// (kde-breeze, K222, K224): the panel, the rows, their labels and icons,
 /// a section header's, hovered and selected rows too; it answers no press
@@ -1255,9 +1346,11 @@ fn a_disabled_side_bar_asks_every_part_so() -> TestResult {
                 let color = crate::text_color_of(&s.item_label(flags));
                 (layer(panel, &s.item(flags))?, color)
             } else {
-                let color = crate::text_color_of(&s.section_header(disabled))
-                    .or_else(|| crate::text_color_of(&s.item_label(disabled)));
-                (panel, color)
+                // kde-breeze states a header no disabled look (K1298): it
+                // takes the theme's disabled text.
+                let [rest, off] = [WidgetState::NONE, disabled].map(|q| s.section_header(q));
+                assert_eq!(rest.color, off.color);
+                (panel, Some(crate::to_color(r.colors.disabled_text)))
             };
             let color = color.ok_or("no label colour")?;
             let got = px(&window, &shot, row.x + 3.0, row.center_y());
@@ -1335,13 +1428,7 @@ fn a_disabled_row_is_dimmed_once() -> TestResult {
                     .ok_or("no label colour")?;
                 let drawn = (&window, shot.as_slice());
                 let text = (*icon, *label);
-                // The chosen row's fill lies on the panel's, drawn dimmed.
-                let panel = crate::fill_of(&r.sidebar.container(WidgetState::DISABLED), "panel")?;
-                let under = window_under(&r, enabled).map(|window| match (i, panel, dim) {
-                    (0, Some(panel), Some(dim)) => over(window, panel.scale_alpha(dim)),
-                    _ => window,
-                });
-                let paint = (color, dim, under);
+                let paint = (color, dim, window_under(&r, enabled));
                 assert_dimmed_once(drawn, text, paint, &format!("{what}: label"))?;
                 if MarkPaint::of(&r.sidebar.item_icon(flags)) == MarkPaint::default() {
                     let paint = (Color::BLACK, dim, None);
@@ -1486,6 +1573,36 @@ fn the_current_row_is_framed_where_it_is_unselected() -> TestResult {
                 }
             }
         }
+    }
+    Ok(())
+}
+
+/// A side bar's rows go along their item's transition. Without the code the
+/// row under the pointer is red in its first frame.
+#[test]
+fn the_rows_go_along_their_transition() -> TestResult {
+    use crate::widgets::text_field::tests::{Timed, assert_between, reddened};
+
+    let hover = WidgetState::HOVER;
+    let r = reddened(Preset::KdeBreeze, hover, |patch, states, part| {
+        patch.sidebar(native_theme::SidebarRule::new().states(states).item(part))
+    });
+    let rows = LABELS.iter().map(|t| ListRow::new(label(t)));
+    let bar = SideBar::new(&r, rows, 0, |_| ())?;
+    let mut t = Timed::new(bar.into(), SIZE)?;
+    let row = nodes(&t.window).1.get(1).ok_or("no row")?.bounds();
+    // Near the row's end, off its label.
+    let inside = ((row.x + row.width) as u32 - 8, row.center_y() as u32);
+    let over = at(row.center());
+    let (white, red) = ([255; 3], [255, 0, 0]);
+    for (ms, part) in [(100, 0.0), (150, 0.5), (200, 1.0)] {
+        assert_between(
+            t.at(ms, over).px(inside),
+            white,
+            red,
+            part,
+            &format!("{ms}"),
+        );
     }
     Ok(())
 }

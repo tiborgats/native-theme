@@ -1,6 +1,6 @@
 //! [`Selection`]: what a [`Table`](super::Table) or a [`List`](crate::list::List) selects where
 //! it keeps its selection itself, and the rules its keys and presses change that selection by
-//! (kde-more.md K274, K277, K1172, K1173, K1182 to K1184; probe Q77, KQ-77.1 to KQ-77.13).
+//! (kde-more.md K274, K277, K1172, K1173, K1182 to K1184; probe Q77, K1258 to K1270).
 
 use std::collections::BTreeSet;
 
@@ -14,12 +14,12 @@ use std::collections::BTreeSet;
 pub enum Selection {
     /// One row at a time (`SelectRows`, `SingleSelection`).
     Row,
-    /// Several rows (`SelectRows`, `ExtendedSelection`; kde-more.md K1172, K1173; KQ-77.3 to
-    /// KQ-77.13).
+    /// Several rows (`SelectRows`, `ExtendedSelection`; kde-more.md K1172, K1173; K1260 to
+    /// K1270).
     Rows,
     /// One column at a time (`SelectColumns`, `SingleSelection`; K1182, K1183).
     Column,
-    /// Several columns (`SelectColumns`, `ExtendedSelection`; K1182, K1183, KQ-77.1, KQ-77.7).
+    /// Several columns (`SelectColumns`, `ExtendedSelection`; K1182, K1183, K1258, K1264).
     Columns,
     /// Nothing (`NoSelection`; K1184): no cell is ever selected, the current cell ringed
     /// whenever the view has the focus.
@@ -75,9 +75,11 @@ pub(crate) enum Act {
     Space { at: (usize, usize), ctrl: bool },
     /// Ctrl+A: every line that is not disabled.
     All,
+    /// Under GTK's view Ctrl+Shift+A: no line any more, the anchor kept (GN-89.6).
+    Clear,
     /// A press or its release on a cell chose the cell `at`, with Ctrl or Shift held; `from`
     /// the line a range starts at where no anchor is kept: the current item's before the press,
-    /// else the one at the view's top left corner, none where no item lies there (KQ-77.9).
+    /// else the one at the view's top left corner, none where no item lies there (K1266).
     Chose {
         at: (usize, usize),
         ctrl: bool,
@@ -85,7 +87,7 @@ pub(crate) enum Act {
         from: Option<usize>,
     },
     /// A left press on a column's title made `(0, column)` current, with Ctrl or Shift held
-    /// (KQ-77.7); `from` as [`Act::Chose`]'s.
+    /// (K1264); `from` as [`Act::Chose`]'s.
     Title {
         column: usize,
         ctrl: bool,
@@ -94,8 +96,19 @@ pub(crate) enum Act {
     },
     /// A right press without Ctrl or Shift on the selected line of the cell `at`, which keeps
     /// the selection: the line is the anchor a range then runs from, replacing what an earlier
-    /// Ctrl+click left (KQ-77.10).
+    /// Ctrl+click left (K1267).
     Anchor { at: (usize, usize) },
+    /// Under WinUI's model and GTK's view a click or a key with Shift goes to the cell `at`: the
+    /// range from the anchor to its line, or `from` where none is kept, the rest cleared, or kept
+    /// where `keep`, with Ctrl held too (E43; at a click alone under GTK's, GN-89.3, GN-89.8).
+    Range {
+        at: (usize, usize),
+        from: Option<usize>,
+        keep: bool,
+    },
+    /// Under WinUI's model Ctrl+A: every line that is not disabled, or none where every one is
+    /// selected already (E43).
+    AllOrNone,
 }
 
 /// The selection a [`Table`](super::Table) keeps ([`Selection`]): the lines selected, the
@@ -126,25 +139,25 @@ impl Kept {
 
     /// `act` under `mode`, of `lines` lines, `enabled` telling the lines that may be selected:
     /// a plain move, Tab, Shift+Tab or click selects its line alone and sets the anchor there
-    /// (Tab as Right, Shift+Tab as Left, KQ-77.2); one line at a time a Ctrl+click, Ctrl+Space
+    /// (Tab as Right, Shift+Tab as Left, K1259); one line at a time a Ctrl+click, Ctrl+Space
     /// or a move with Ctrl inside the current line turns the line over, deselecting it where
     /// selected (others the application selected kept) and else selecting it alone, a move
     /// with Ctrl to another line selects that alone, and Space selects the current line alone
-    /// (kde-more.md K274 (1), K277, KQ-78.1, KQ-78.2); several with Ctrl moves without
+    /// (kde-more.md K274 (1), K277, K1273, K1274); several with Ctrl moves without
     /// selecting, Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+Shift+Home and Ctrl+Shift+End too, the anchor
-    /// moved (K1173, KQ-77.1, KQ-77.11, KQ-78.2, KQ-78.3), a Ctrl+click or Ctrl+Space turns its
+    /// moved (K1173, K1258, K1268, K1274, K1275), a Ctrl+click or Ctrl+Space turns its
     /// line over, the others kept, the range then running from it, Space adds the current
-    /// line, the others and the anchor kept, a selected one changing nothing (KQ-77.1,
-    /// KQ-77.3, KQ-78.1);
+    /// line, the others and the anchor kept, a selected one changing nothing (K1258,
+    /// K1260, K1273);
     /// Shift with a move or a click selects the range from the anchor to its line besides what
-    /// a Ctrl+click left (K1172, K1173, KQ-77.1, KQ-77.11), the anchor where none is kept the
+    /// a Ctrl+click left (K1172, K1173, K1258, K1268), the anchor where none is kept the
     /// current item's line, else the line at the view's top left corner, nothing selected where
-    /// no item lies there (KQ-77.9); Shift is not read where one row is selected at a time
+    /// no item lies there (K1266); Shift is not read where one row is selected at a time
     /// (K282), and one column at a time a click with Shift or Ctrl selects its column alone
-    /// (KQ-78.4's set-up, K1276), a Ctrl+click on the selected column turning it over (not
+    /// (K1276's set-up), a Ctrl+click on the selected column turning it over (not
     /// measured; off at the press, where a row's waits for its release, K447); Ctrl+A selects every line that is not disabled, the anchor
-    /// kept (KQ-77.1, KQ-77.12). A title's press as a click on the column, Shift's range and Ctrl's turn
-    /// over in a table selecting several columns (KQ-77.7). Nothing where it selects nothing,
+    /// kept (K1258, K1269). A title's press as a click on the column, Shift's range and Ctrl's turn
+    /// over in a table selecting several columns (K1264). Nothing where it selects nothing,
     /// and nothing for what [`Kept::waits`] lists. Whether the selection changed.
     pub(crate) fn apply(
         &mut self,
@@ -220,6 +233,29 @@ impl Kept {
                     self.set = (0..lines).filter(|&line| enabled(line)).collect();
                 }
             }
+            Act::Clear => {
+                self.set.clear();
+                self.held.clear();
+            }
+            Act::Range { at, from, keep } if several => {
+                self.held = if keep {
+                    self.set.clone()
+                } else {
+                    BTreeSet::new()
+                };
+                self.range_from(from, mode.line(at), &enabled);
+            }
+            Act::Range { at, .. } => self.alone(mode.line(at)),
+            Act::AllOrNone => {
+                if several {
+                    let all: BTreeSet<usize> = (0..lines).filter(|&line| enabled(line)).collect();
+                    self.set = if self.set == all {
+                        BTreeSet::new()
+                    } else {
+                        all
+                    };
+                }
+            }
         }
         self.set.retain(|&line| enabled(line));
         self.set != before
@@ -227,14 +263,14 @@ impl Kept {
 
     /// Whether `act` under `mode` is one no measurement states, left as egui's own model leaves
     /// it, the selection and the anchor unchanged: a click with Shift and Ctrl together; in a
-    /// column-selecting table Ctrl+Shift+Home and Ctrl+Shift+End (KQ-78.3 ran rows and cells);
+    /// column-selecting table Ctrl+Shift+Home and Ctrl+Shift+End (K1275 ran rows and cells);
     /// in one selecting several columns a click on a cell with Shift (Q77 ran the keys and the
-    /// titles there; KQ-78.4's set-up a Ctrl+click, which turns the column over as a row's);
+    /// titles there; K1276's set-up a Ctrl+click, which turns the column over as a row's);
     /// in one selecting one column at a time (`SingleSelection`, which
     /// Q77 did not run) Shift with a key or a title, Ctrl with a title, and
-    /// Ctrl with a key to another row (Ctrl+Up, Ctrl+Down and the page keys; KQ-78.2 ran
+    /// Ctrl with a key to another row (Ctrl+Up, Ctrl+Down and the page keys; K1274 ran
     /// Ctrl+Left, Ctrl+Right and Ctrl+Tab, K1182 Ctrl+Home and Ctrl+End). One column at a time
-    /// a click with Shift or Ctrl is no such case: it selects its column alone (KQ-78.4's
+    /// a click with Shift or Ctrl is no such case: it selects its column alone (K1276's
     /// set-up, K1276: "Single: the same clicks give column 1 alone"); on the selected column
     /// itself a Ctrl+click turns it over and a Shift+click keeps it selected alone (not measured;
     /// the Ctrl+click off at the press, where a row's waits for its release, K447).
@@ -264,7 +300,9 @@ impl Kept {
             Act::Space { .. } => false,
             Act::Chose { ctrl, shift, .. } => ctrl && shift || mode == Selection::Columns && shift,
             Act::Title { ctrl, shift, .. } => ctrl && shift || column && (ctrl || shift),
-            Act::All | Act::Anchor { .. } => false,
+            Act::All | Act::Clear | Act::Anchor { .. } | Act::Range { .. } | Act::AllOrNone => {
+                false
+            }
         }
     }
 
@@ -276,7 +314,7 @@ impl Kept {
     }
 
     /// One line at a time: the selected line deselected, any other the application selected
-    /// kept, an unselected one selected alone (KQ-78.1).
+    /// kept, an unselected one selected alone (K1273).
     fn turn_alone(&mut self, line: usize) {
         if !self.set.remove(&line) {
             self.set = BTreeSet::from([line]);
@@ -285,7 +323,7 @@ impl Kept {
     }
 
     /// Ctrl's turn of `line`: where `several` may be selected, the line turned over, the
-    /// others kept and the range then running from it, in place of the line (KQ-78.3: after
+    /// others kept and the range then running from it, in place of the line (K1275: after
     /// click 3, Ctrl+click 5, Ctrl+Home and Shift+click 2, rows 0 to 3); else
     /// [`Kept::turn_alone`].
     fn turn(&mut self, several: bool, line: usize, enabled: &impl Fn(usize) -> bool) {
@@ -302,7 +340,7 @@ impl Kept {
     }
 
     /// The range from the anchor to `line` ([`Kept::range`]), the anchor where none is kept
-    /// `from` (KQ-77.9); where that is none too, nothing selected.
+    /// `from` (K1266); where that is none too, nothing selected.
     fn range_from(&mut self, from: Option<usize>, line: usize, enabled: &impl Fn(usize) -> bool) {
         if self.anchor.is_none() {
             self.anchor = from;
@@ -412,7 +450,7 @@ mod tests {
         assert_eq!(
             kept.set,
             set(&[2, 3, 10, 11]),
-            "Shift drops the range, keeps what the Ctrl+click left (KQ-78.3)"
+            "Shift drops the range, keeps what the Ctrl+click left (K1275)"
         );
         let mut kept = Kept::default();
         kept.apply(mode, chose((5, 0), false, false), 12, all);
@@ -481,7 +519,7 @@ mod tests {
         assert_eq!(kept.set, set(&[0]), "K274 (1): Tab in, then Space");
     }
 
-    /// KQ-65.1 (K1182): a column-selecting table is a row-selecting one with rows and columns
+    /// K1182: a column-selecting table is a row-selecting one with rows and columns
     /// traded: Down keeps the column, Right selects the next alone; one at a time Ctrl+Home inside
     /// the column deselects it, several keep it.
     #[test]
@@ -507,7 +545,7 @@ mod tests {
         assert_eq!(kept.set, set(&[1]), "extended: Ctrl+Home keeps column 1");
     }
 
-    /// KQ-77.1: a table selecting several columns, from a click on (5, 1): Shift+Right columns
+    /// K1258: a table selecting several columns, from a click on (5, 1): Shift+Right columns
     /// 1-2, Shift+Left 0-1, Shift+Down keeps column 1; the Ctrl arrows move alone; Ctrl+Space
     /// turns the column over; Space changes nothing on a selected column and adds the current
     /// one after Ctrl+Right; Ctrl+A every column, then Ctrl+Space the current one off, then
@@ -565,7 +603,7 @@ mod tests {
         }
     }
 
-    /// KQ-77.2: Tab acts as Right and Shift+Tab as Left, its target's line selected alone, the
+    /// K1259: Tab acts as Right and Shift+Tab as Left, its target's line selected alone, the
     /// wrap to the next row's first cell too.
     #[test]
     fn tab_selects_as_right_and_shift_tab_as_left() {
@@ -589,7 +627,7 @@ mod tests {
         assert_eq!(kept.set, set(&[0]), "columns: the wrap, column 0 alone");
     }
 
-    /// KQ-77.3: Space adds the current row where several are selected, a second keeping it;
+    /// K1260: Space adds the current row where several are selected, a second keeping it;
     /// Ctrl+Space turns it over.
     #[test]
     fn space_adds_and_ctrl_space_turns_over() {
@@ -608,8 +646,8 @@ mod tests {
         assert_eq!(kept.set, set(&[3, 6]), "and on again");
     }
 
-    /// KQ-77.9: with no anchor a range starts at the current item, else at the line at the
-    /// view's top left corner, and selects nothing where no item lies there; KQ-77.10: a right
+    /// K1266: with no anchor a range starts at the current item, else at the line at the
+    /// view's top left corner, and selects nothing where no item lies there; K1267: a right
     /// press on a selected row is the anchor, the range then replacing the selection.
     #[test]
     fn a_range_with_no_anchor_and_after_a_right_press() {
@@ -639,7 +677,7 @@ mod tests {
         assert_eq!(kept.set, set(&[1, 2, 3]), "Shift+click 1: rows 1-3");
     }
 
-    /// KQ-77.7: a title's press in a table selecting several columns: plain the column alone,
+    /// K1264: a title's press in a table selecting several columns: plain the column alone,
     /// Shift the range from the anchor column, Ctrl the column turned over.
     #[test]
     fn a_titles_press_takes_its_modifiers() {
@@ -689,7 +727,7 @@ mod tests {
     }
 
     /// The cases no measurement states, the selection and the anchor unchanged: a click with
-    /// Shift and Ctrl together; in a column-selecting table Ctrl+Shift+Home (KQ-78.3 ran rows
+    /// Shift and Ctrl together; in a column-selecting table Ctrl+Shift+Home (K1275 ran rows
     /// and cells); a click with Shift or Ctrl on a cell of a table selecting several columns;
     /// one column at a time, Shift with a key, Ctrl with a key to another row.
     #[test]
@@ -725,7 +763,7 @@ mod tests {
         }
     }
 
-    /// KQ-78.4's set-up (K1276): one column at a time, after a click on (5, 0), a Ctrl+click or
+    /// K1276's set-up: one column at a time, after a click on (5, 0), a Ctrl+click or
     /// a Shift+click on (5, 1) selects column 1 alone; on the selected column itself a
     /// Ctrl+click turns it over, off and on again, and a Shift+click keeps it selected alone
     /// (both not measured; the Ctrl+click off at the press, where a row's waits for its release,
@@ -747,7 +785,7 @@ mod tests {
         }
     }
 
-    /// KQ-78.1: Space and Ctrl+Space on a selected current row while others are selected:
+    /// K1273: Space and Ctrl+Space on a selected current row while others are selected:
     /// several, Space changes nothing and Ctrl+Space turns the current row alone over; one at a
     /// time, Space keeps the clicked row, Ctrl+Space turns it off and on; the column table
     /// alike, Space selecting the current column alone.
@@ -801,7 +839,7 @@ mod tests {
         assert_eq!(kept.set, set(&[0]), "Columns: Ctrl+Space");
     }
 
-    /// KQ-78.2: Ctrl+Tab and Ctrl+Shift+Tab as a Control move: several keep the selection; one
+    /// K1274: Ctrl+Tab and Ctrl+Shift+Tab as a Control move: several keep the selection; one
     /// row at a time a move inside the current row turns it over, to another row selects that
     /// alone; one column at a time the target column alone.
     #[test]
@@ -834,7 +872,7 @@ mod tests {
         assert_eq!(kept.set, set(&[2]), "Column: Ctrl+Right as Ctrl+Tab");
     }
 
-    /// KQ-78.3: Ctrl+Shift+Home and Ctrl+Shift+End act as Ctrl+Home and Ctrl+End: several keep
+    /// K1275: Ctrl+Shift+Home and Ctrl+Shift+End act as Ctrl+Home and Ctrl+End: several keep
     /// the selection and move the anchor, a Shift+click's range then running from it besides
     /// the rows an earlier Ctrl+click left, the Ctrl+clicked row dropped; one at a time the
     /// target row alone.

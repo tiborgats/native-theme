@@ -4,21 +4,22 @@
 
 use std::sync::Arc;
 
-use native_theme_egui::convert::{clamp_length, u8_from_f32_saturating};
+use native_theme_egui::convert::clamp_length;
 use native_theme_egui::egui;
 use native_theme_egui::egui::accesskit;
 use native_theme_egui::egui::epaint::MarginF32;
 use native_theme_egui::native_theme::{
-    CornerRadius, Direction, GroupPosition, PartStated, PartStyle,
-    ResolvedTheme as NtResolvedTheme, StyleQuery, TextStyle, WidgetState,
+    Direction, GroupPosition, PartStated, PartStyle, ResolvedTheme as NtResolvedTheme, StyleQuery,
+    TextStyle, WidgetState,
 };
 use native_theme_egui::{Note, disabled_label, focus_by_key, padding_of, register_focus_shape};
 
+use crate::fade::{Faded, own_disabled};
 use crate::indicator::{Outline, under_line};
 use crate::parts::Parts;
-use crate::{keys, layers, motion, reads, scope, text};
+use crate::{drawn_box, keys, layers, motion, reads, scope, text};
 
-use super::{Look, margin_of};
+use super::{Look, lines, margin_of};
 
 /// What a segment draws in at one state and place, each `None` where the theme states none, or
 /// none egui can draw.
@@ -78,7 +79,7 @@ pub(super) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) {
         let _ = reads::fill(&segment(state), home, unmapped);
     }
     let rest = segment(WidgetState::NONE);
-    if rest.stated.contains(PartStated::CORNERS) && corners_of(&rest).is_none() {
+    if rest.stated.contains(PartStated::CORNERS) && reads::corner_radii(&rest).is_none() {
         unmapped.push(Note::unmapped("segmented_control.segment(NONE).corners"));
     }
 }
@@ -89,26 +90,8 @@ fn line_of(part: &PartStyle) -> Option<egui::Stroke> {
     Some(egui::Stroke::new(width, reads::stroke_color_of(part)?))
 }
 
-/// `part`'s corners, each its own, where stated so or as one radius.
-fn corners_of(part: &PartStyle) -> Option<egui::CornerRadius> {
-    match part.corners.radius {
-        CornerRadius::PerCorner {
-            top_left,
-            top_right,
-            bottom_right,
-            bottom_left,
-        } if part.stated.contains(PartStated::CORNERS) => Some(egui::CornerRadius {
-            nw: u8_from_f32_saturating(top_left),
-            ne: u8_from_f32_saturating(top_right),
-            sw: u8_from_f32_saturating(bottom_left),
-            se: u8_from_f32_saturating(bottom_right),
-        }),
-        _ => reads::radius_of(part).map(|r| egui::CornerRadius::same(u8_from_f32_saturating(r))),
-    }
-}
-
 /// The place of segment `i` of `count` in the whole control, wrapped or not.
-fn position(i: usize, count: usize) -> GroupPosition {
+pub(super) fn position(i: usize, count: usize) -> GroupPosition {
     match (i == 0, i.saturating_add(1) == count) {
         (true, true) => GroupPosition::Single,
         (true, false) => GroupPosition::First,
@@ -222,6 +205,9 @@ impl Laying {
 
 /// One segment of a pass, as it is painted.
 struct Segment {
+    /// Where it lies, its label in the middle.
+    place: egui::Rect,
+    /// Its box, the part's margin from the place.
     rect: egui::Rect,
     corners: egui::CornerRadius,
     /// The part at its state.
@@ -234,25 +220,10 @@ struct Segment {
     text: TextStyle,
     /// Whether it lies above its neighbours, its line whole (K25).
     on_top: bool,
-}
-
-/// A control faded as one widget ([`crate::fade`]): the colour under it and how much of it is
-/// left.
-#[derive(Clone, Copy)]
-pub(super) struct Faded {
-    pub(super) ground: egui::Color32,
-    pub(super) alpha: f32,
-}
-
-impl Faded {
-    /// `colour` on `under`, which lies on the ground, as the faded control shows it.
-    fn over(self, under: egui::Color32, colour: egui::Color32) -> egui::Color32 {
-        crate::fade::faded(
-            self.ground,
-            self.ground.blend(under).blend(colour),
-            self.alpha,
-        )
-    }
+    /// The state it is drawn in.
+    state: WidgetState,
+    /// The line along its bottom, over its fill ([`lines::below`]).
+    foot: Vec<egui::Shape>,
 }
 
 /// The segments `labels` in the segmented control's scope `ui`, laid as `boxes` says, faded
@@ -340,9 +311,12 @@ pub(super) fn show(
         for (i, rect) in rects.iter().enumerate() {
             let rect = rect.translate(origin);
             let id = ui.unique_id().with(("segment", i));
-            let (response, held) = keys::add(ui, id, keys::Enter::Passes, |ui, press| {
-                (ui.interact(rect, id, egui::Sense::click()), press.held)
+            let (mut response, held) = keys::add(ui, id, keys::Enter::Presses, |ui, press| {
+                let sense = keys::sense(ui, id, keys::passed_by(r));
+                (ui.interact(rect, id, sense), press.held)
             });
+            keys::focus_at_press(&response, r);
+            let _ = keys::click_let_go(&mut response, r, false);
             if response.clicked() && i != *selected {
                 *selected = i;
                 changed = true;
@@ -350,6 +324,12 @@ pub(super) fn show(
             parts.push(format!("segment_{i}"), rect);
             answers.push((response, held));
         }
+        let off = WidgetState::DISABLED;
+        let own_track =
+            own_disabled(off, |q| reads::fill(&sc.track(q), home, &mut Vec::new())).is_some();
+        let shown = |faded: Option<Faded>, (colour, own)| {
+            faded.map_or(colour, |faded| faded.shown((colour, own)))
+        };
         let mut drawn = Vec::with_capacity(count);
         for (i, ((response, held), (text, galley))) in answers.into_iter().zip(segments).enumerate()
         {
@@ -379,7 +359,8 @@ pub(super) fn show(
             let parts_of = (&rest, &part);
             let ((fill, line), _) =
                 motion::shown(ui.ctx(), (response.id, None), r, parts_of, state, at);
-            let corners = corners_of(&part).unwrap_or_else(|| outer_corners(ui, place, laying.rtl));
+            let corners =
+                reads::corner_radii(&part).unwrap_or_else(|| outer_corners(ui, place, laying.rtl));
             register_focus_shape(ui.ctx(), response.id, response.rect, corners);
             let label = if state.contains(WidgetState::DISABLED) {
                 reads::text_color_of(&disabled_label(
@@ -401,16 +382,28 @@ pub(super) fn show(
                     v.widgets.inactive.text_color()
                 }
             });
-            let over = |under: egui::Color32, colour| match faded {
-                Some(faded) => faded.over(track_fill.blend(under), colour),
-                None => colour,
+            let own = |color: &dyn Fn(SegmentLook) -> Option<egui::Color32>| {
+                let own = own_disabled(state, |q| color(SegmentLook::of(r, q, place)));
+                faded.is_some() && own.is_some()
             };
+            let own_fill = own(&|look| look.fill);
+            let on_track = faded.map(|faded| faded.on((track_fill, own_track)));
+            let on_segment = on_track.map(|track| track.on((fill, own_fill)));
+            let own_line = own(&|look| look.line.map(|line| line.color));
+            let own_label = own(&|look| look.label);
+            let segment = (response.rect, state, place);
+            let foot = lines::below(ui.painter(), r, segment, |color| {
+                shown(on_segment, (color, false))
+            });
             drawn.push(Segment {
-                rect: response.rect,
+                place: response.rect,
+                rect: drawn_box::of(&part, response.rect),
+                state,
+                foot,
                 corners,
-                fill: over(egui::Color32::TRANSPARENT, fill),
-                line: egui::Stroke::new(line.width, over(fill, line.color)),
-                label: over(fill, label),
+                fill: shown(on_track, (fill, own_fill)),
+                line: egui::Stroke::new(line.width, shown(on_segment, (line.color, own_line))),
+                label: shown(on_segment, (label, own_label)),
                 galley,
                 text: sc.label(StyleQuery::new(state).position(place)),
                 on_top: state.intersects(
@@ -423,17 +416,24 @@ pub(super) fn show(
             });
         }
 
-        let on_ground = |colour| match faded {
-            Some(faded) => faded.over(egui::Color32::TRANSPARENT, colour),
-            None => colour,
-        };
-        Outline::Box(outer, ui.visuals().widgets.inactive.corner_radius).paint(
+        let own_line = own_disabled(off, |q| reads::stroke_color_of(&sc.track(q))).is_some();
+        let track_line_color = shown(faded, (track_line.color, own_line));
+        Outline::Box(outer, ui.visuals().widgets.inactive.corner_radius).paint_part(
             ui.painter(),
-            Some(on_ground(track_fill)),
-            egui::Stroke::new(track_line.width, on_ground(track_line.color)),
-            under_line(&track),
+            &track,
+            Some(shown(faded, (track_fill, own_track))),
+            egui::Stroke::new(track_line.width, track_line_color),
+            (under_line(&track), None),
         );
+        let places: Vec<_> = drawn.iter().map(|s| (s.place, s.state)).collect();
+        let on_track = faded.map(|faded| faded.on((track_fill, own_track)));
+        let between = lines::between(ui.painter(), r, &places, |color| {
+            shown(on_track, (color, false))
+        });
         for on_top in [false, true] {
+            if on_top {
+                ui.painter().extend(between.iter().cloned());
+            }
             for segment in drawn.iter().filter(|segment| segment.on_top == on_top) {
                 paint(ui, segment, faded.map(|faded| faded.alpha));
             }
@@ -512,17 +512,19 @@ fn paint(ui: &egui::Ui, segment: &Segment, alpha: Option<f32>) {
         .filled_to(under, crate::indicator::line_inset(&segment.part))
         .faded(alpha);
     layers::paint_outer(ui, &segment.part, drawn);
-    Outline::Box(segment.rect, segment.corners).paint(
+    Outline::Box(segment.rect, segment.corners).paint_part(
         ui.painter(),
+        &segment.part,
         Some(segment.fill),
         segment.line,
-        under,
+        (under, None),
     );
     layers::paint_inner(ui, &segment.part, drawn);
-    let middle = segment.rect.center();
+    ui.painter().extend(segment.foot.iter().cloned());
+    let middle = segment.place.center();
     let top = text::centred(ui.ctx(), &segment.galley, middle.y, Some(&segment.text));
     // started at Qt's pen across the segment where the theme states Qt's metrics (K325, K350)
-    let left = text::centred_x(ui.ctx(), &segment.galley, segment.rect);
+    let left = text::centred_x(ui.ctx(), &segment.galley, segment.place);
     ui.painter().galley(
         egui::pos2(left, top),
         Arc::clone(&segment.galley),

@@ -54,7 +54,9 @@
 //! ```
 //!
 //! The OS theme is installed the same way from `Theme::from_system_or_default()`, resolved
-//! in each scheme with the context it carries (`Theme::context`).
+//! in each scheme with the context it carries (`Theme::context`), told the window's scale and,
+//! on Linux, its display backend (`ThemeContext::with_display_scale`, `with_display_backend`),
+//! as the README's Quick start does.
 //!
 //! The crate's README covers the rest: the OS theme in both schemes, the window background
 //! under eframe, the per-widget geometry, fonts and icons, the features, accessibility, the
@@ -78,6 +80,8 @@
 
 mod accessors;
 mod atlas;
+mod caret;
+mod caret_typing;
 #[cfg(test)]
 mod compat;
 #[cfg(test)]
@@ -99,19 +103,28 @@ mod known_notes;
 mod mapping_doc;
 #[cfg(test)]
 mod mapping_tests;
+mod own_progress;
+mod own_slider;
+mod part_box;
 pub mod pixels;
 mod plugin;
 mod popups;
+mod press_focus;
 mod roles;
 mod scroll;
+mod search_match;
 mod shadow;
+mod side_panel;
+mod splitter;
 mod style;
 #[cfg(test)]
 mod style_diff;
 mod tooltip;
+mod vectors;
 #[cfg(feature = "watch")]
 mod watch;
 pub mod widgets;
+mod window_title;
 
 pub use accessors::DefaultButton;
 pub use atlas::Note;
@@ -119,17 +132,27 @@ pub use atlas::{Builder, ThemeAtlas};
 pub use ext::{NativeThemeUiExt, menu_bar_modifier, role_modifier};
 pub use fades::{Blend, FlagFades, Motion, fade, fade_from};
 pub use mapping::*;
-pub use plugin::{focus_by_key, register_focus_shape, ring_as_editable_combo_box};
-pub use popups::{
-    consume_outside_press, context_menu_place, context_menu_place_by_key, draw_layer_at,
-    place_popup, register_popup,
+pub use part_box::{PixelGrid, needs_part_box, part_box, part_fill, shadow_corners};
+pub use plugin::{
+    focus_as_before_press, focus_by_key, focus_in_time, focus_item_moved, register_focus_container,
+    register_focus_item, register_focus_shape, ring_as_editable_combo_box,
 };
+pub use popups::{
+    consume_outside_press, context_menu_place, context_menu_place_by_key, dialog_scale,
+    draw_layer_at, draw_layer_scaled_at, grow_popup_from, linger_popup, place_popup,
+    register_popup,
+};
+pub use press_focus::keep_focus_at_press;
 pub use roles::{PanelSide, Role, RoleVariant, Surface, TextRole};
 pub use scroll::{ScrollBars, press_focuses_view, scroll_bar_focuses_view};
-pub use shadow::{Under, corners_of, edge_cover, shadow_shape};
+pub use search_match::highlight_matches;
+pub use shadow::{Under, corners_of, edge_cover, inside_line, shadow_shape, shadow_shape_on};
+pub use side_panel::sidebar_panel;
+pub use splitter::splitter_grip;
 pub use tooltip::{NativeThemeResponseExt, native_tooltip};
 #[cfg(feature = "watch")]
 pub use watch::{RebuildError, ThemeWatcher};
+pub use window_title::window_title;
 #[cfg(test)]
 mod tripwires;
 

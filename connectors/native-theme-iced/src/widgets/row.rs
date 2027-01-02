@@ -10,7 +10,9 @@ use native_theme::{
 };
 
 use super::mark::MarkPaint;
+use crate::fade::{PartFades, PartMoves};
 use crate::opacity::{ink, undone};
+use crate::paint::bar::Bar;
 use crate::paint::{Look, paint_part};
 use crate::styles::{composite_over, faint_label, keeps_chosen_label};
 use crate::toolkit::styles::{Faint, faded, faded_as_one};
@@ -40,9 +42,9 @@ pub(super) fn menu_row_height(height: [Option<f32>; 2], content: f32, scale: f32
 }
 
 /// `state` as a part is asked with it: a disabled part takes the pointer's
-/// flags only where the theme says how its kind behaves (`behaves`, its
-/// widget's `interaction` stated: kde-breeze, whose disabled rows light up
-/// under the pointer); elsewhere the rules for `HOVER` and `PRESSED`, stated
+/// flags only where its kind behaves as Qt's (`behaves`, by its widget's
+/// `interaction`: kde-breeze, whose disabled rows light up under the
+/// pointer); elsewhere the rules for `HOVER` and `PRESSED`, stated
 /// for the parts that answer, would light up one that does not.
 pub(crate) fn pointed(state: WidgetState, behaves: bool) -> WidgetState {
     if behaves || !state.contains(WidgetState::DISABLED) {
@@ -69,6 +71,31 @@ pub(crate) struct RowLook {
     pub(crate) corners: bool,
     /// The label's colour, where its text style states one.
     text: Option<Color>,
+    /// The bar at its start, where it has one.
+    bar: Option<Bar>,
+}
+
+/// The bar at the start of a row asked with `state` of a widget asked with
+/// `always` beside its own flags, `part` its style by state at `home`; in a
+/// disabled widget at [`part_opacity`]'s.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] at `home` where the painter cannot draw it.
+pub(crate) fn selection_bar(
+    r: &ResolvedTheme,
+    always: WidgetState,
+    state: WidgetState,
+    part: impl Fn(WidgetState) -> PartStyle,
+    home: &'static str,
+) -> Mapped<Option<Bar>> {
+    match Bar::of(&part(state | always), home)? {
+        Some(bar) => {
+            let opacity = part_opacity(r, always, state, part, home)?;
+            Ok(Some(bar.at_opacity(opacity)))
+        }
+        None => Ok(None),
+    }
 }
 
 impl RowLook {
@@ -95,7 +122,33 @@ impl RowLook {
             ],
             corners: part.stated.contains(PartStated::CORNERS),
             text: label.and_then(text_color_of),
+            bar: None,
         })
+    }
+
+    /// This row with `bar` at its start ([`selection_bar`]).
+    pub(crate) fn with_bar(self, bar: Option<Bar>) -> Self {
+        Self { bar, ..self }
+    }
+
+    /// Whether the row has a bar at its start.
+    pub(crate) fn has_bar(&self) -> bool {
+        self.bar.is_some()
+    }
+
+    /// Draws the bar at the start of `row`, where it has one, in its
+    /// highlight ([`Self::highlight_box`]), at the right from right to left
+    /// (`rtl`): over the highlight, so after every layer that is drawn in
+    /// ([`over_the_parts`]).
+    pub(crate) fn paint_bar<Renderer: iced_core::Renderer>(
+        &self,
+        renderer: &mut Renderer,
+        row: Rectangle,
+        rtl: bool,
+    ) {
+        if let Some(bar) = &self.bar {
+            bar.paint(renderer, bar.beside(self.highlight_box(row), rtl));
+        }
     }
 
     /// This row's highlight drawn at `opacity` ([`part_opacity`]).
@@ -103,6 +156,19 @@ impl RowLook {
         Self {
             look: self.look.at_opacity(opacity),
             ..self
+        }
+    }
+
+    /// Whether the highlight draws anything.
+    pub(crate) fn draws(&self) -> bool {
+        self.look.draws()
+    }
+
+    /// The highlight alone, as a part that fills its box.
+    pub(crate) fn fitted(self) -> Fitted {
+        Fitted {
+            look: self.look,
+            corners: self.corners,
         }
     }
 
@@ -127,6 +193,18 @@ impl RowLook {
     #[cfg(test)]
     pub(crate) fn highlight(&self) -> &Look {
         &self.look
+    }
+
+    /// This row with its highlight on the whole of it, its corners square
+    /// (`list.striped_highlight_fills_row`).
+    pub(crate) fn filling_row(&self) -> Self {
+        Self {
+            look: self.look.clone().with_radii([0.0; 4]),
+            margin: [None; 4],
+            corners: false,
+            text: self.text,
+            bar: self.bar.clone(),
+        }
     }
 
     /// `row` inset by the margin on each side the part states one, as wide
@@ -155,6 +233,66 @@ impl RowLook {
     }
 }
 
+/// How the rows of a view change their highlights, or another part of theirs,
+/// from one state's look to the next's.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct RowMoves {
+    moves: PartMoves,
+    /// A row whose highlight draws something: its box and its corners are
+    /// those of a highlight on its way to one that draws nothing, which has
+    /// none of its own.
+    shape: RowLook,
+}
+
+impl RowMoves {
+    /// The changes of the rows `part`, by state, in `states`, its transition
+    /// and its fades stated at `homes` ([`PartMoves::of`]), `look` the row
+    /// drawn in a state, none where nothing is; `None` where each change is
+    /// at once, and where no state draws anything.
+    pub(crate) fn of(
+        r: &ResolvedTheme,
+        homes: (&'static str, &'static str),
+        states: &[WidgetState],
+        part: impl Fn(WidgetState) -> PartStyle,
+        look: impl Fn(WidgetState) -> Option<RowLook>,
+    ) -> Option<Self> {
+        let moves = PartMoves::of(r, homes, states.iter().copied(), part)?;
+        let drawn = |state: &WidgetState| look(*state).filter(|row| row.look.draws());
+        let shape = states.iter().find_map(drawn)?;
+        Some(Self { moves, shape })
+    }
+
+    /// The changes alone, as [`PartFades::frame`] takes them.
+    pub(crate) fn moves(&self) -> &PartMoves {
+        &self.moves
+    }
+
+    /// Row `index` at `state` with its highlight on its way as `fades` has
+    /// it, `look` the row drawn in a state, none where nothing is; `None`
+    /// where it stands.
+    pub(crate) fn between(
+        &self,
+        fades: &PartFades,
+        (index, state): (usize, WidgetState),
+        look: impl Fn(WidgetState) -> Option<RowLook>,
+    ) -> Option<RowLook> {
+        let shape = &self.shape;
+        let way = fades.look(index, Some(&self.moves), state, |state| match look(state) {
+            Some(row) => row.look,
+            None => shape.look.clone().cleared(),
+        })?;
+        Some(match look(state) {
+            Some(row) if row.look.draws() => RowLook { look: way, ..row },
+            row => RowLook {
+                look: way.in_shape_of(&shape.look),
+                margin: shape.margin,
+                corners: shape.corners,
+                ..row.unwrap_or_else(|| shape.clone())
+            },
+        })
+    }
+}
+
 /// What dims an item row's label and its icon: `colors.disabled_opacity`, a
 /// row having no opacity of its own; `None` where nothing does. A platform
 /// dims by one mechanism (platform-facts.md §2.1.6: GNOME by its opacity
@@ -170,9 +308,9 @@ impl RowLook {
 /// it: each drawn in the opaque colour it has at the opacity over what lies
 /// under the filled part. Faded over the faded fill instead they would show
 /// it through, as a platform that fades the whole widget does not
-/// (platform-facts.md §2.1.6). On no fill, on a translucent one and on one
-/// with a disabled look of its own they are at the opacity alone, as is an
-/// icon in its own colours.
+/// (platform-facts.md §2.1.6). On no fill, on a translucent one over no
+/// opaque one and on one with a disabled look of its own they are at the
+/// opacity alone, as is an icon in its own colours.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Dim {
     /// The label's.
@@ -196,10 +334,11 @@ struct DimmedFill {
 impl DimmedFill {
     /// What dims a label with the topmost fill among `layers`, the parts
     /// under it by state, the lowest first and the view's own, asked with
-    /// `state`: `None` where that fill is translucent or not dimmed
-    /// ([`part_opacity`]), where there is none, and where the theme states
-    /// no window background or a fill iced cannot draw, which the part's own
-    /// look reports. The view's own part is a disabled one's where
+    /// `state`, a translucent one together with the opaque one under it:
+    /// `None` where that fill is not dimmed ([`part_opacity`]) or is
+    /// translucent over none that is, where there is none, and where the
+    /// theme states no window background or a fill iced cannot draw, which
+    /// the part's own look reports. The view's own part is a disabled one's where
     /// `view_disabled`, else an enabled one's, which is not dimmed.
     fn of<const N: usize>(
         r: &ResolvedTheme,
@@ -223,7 +362,14 @@ impl DimmedFill {
                 continue;
             };
             let dims = !enabled && alike(rest, off, home).ok()?;
-            found = (dims && color.a >= 1.0).then_some(Self { color, ground });
+            found = match found.filter(|_| dims && color.a < 1.0) {
+                // A chosen row's translucent fill over the view's own.
+                Some(Self { color: on, ground }) => Some(Self {
+                    color: composite_over(color, on),
+                    ground,
+                }),
+                None => (dims && color.a >= 1.0).then_some(Self { color, ground }),
+            };
             let drawn = if dims { faded(color, opacity) } else { color };
             ground = composite_over(drawn, ground);
         }
@@ -448,6 +594,30 @@ pub(crate) fn inside(bounds: Rectangle, lines: [f32; 4]) -> Rectangle {
         width: (bounds.width - left - right).max(0.0),
         height: (bounds.height - top - bottom).max(0.0),
     }
+}
+
+/// `inset`, how far what lies in a frame stands in from it on each side, top,
+/// right, bottom, left, where the frame's line there is `lines` wide: off a
+/// line narrower than a logical pixel by one device pixel at least, in which
+/// the line is drawn. iced snaps each side of a fill to the nearest pixel
+/// edge (iced_wgpu 0.14.0 `shader/quad/solid.wgsl`, `solid_vs_main`), so a
+/// fill up to a line half a pixel wide (the macOS presets') covered the
+/// line's pixel at the right and at the bottom. Where no
+/// [`window_scale`](crate::widgets::window_scale) states the scale, the
+/// device pixel is scale 1's ([`crate::scale::current`]). As it is under
+/// Qt's raster rule.
+pub(crate) fn off_the_line(inset: [f32; 4], lines: [f32; 4]) -> [f32; 4] {
+    if crate::scale::qt_raster() {
+        return inset;
+    }
+    let scale = crate::scale::current();
+    let mut inset = inset;
+    for (side, line) in inset.iter_mut().zip(lines) {
+        if line > 0.0 && line < 1.0 {
+            *side = side.max(1.0 / scale);
+        }
+    }
+    inset
 }
 
 /// The least radius that keeps a corner inside a corner rounded by `radius`
@@ -917,6 +1087,17 @@ impl Fitted {
         }
     }
 
+    /// This part as a row's highlight with no margin ([`RowMoves`]).
+    pub(crate) fn as_row(&self) -> RowLook {
+        RowLook {
+            look: self.look.clone(),
+            margin: [None; 4],
+            corners: self.corners,
+            text: None,
+            bar: None,
+        }
+    }
+
     /// Whether the part is a fill alone, with no corners of its own, no
     /// line and no shadow: one [`paint_fitted`] fills in a layer of its own
     /// where the part of it shown is lower or narrower than its rounded
@@ -1096,6 +1277,9 @@ impl<P: text::Paragraph> Label<P> {
         self.shown.content()
     }
 }
+
+#[cfg(test)]
+mod bar_tests;
 
 #[cfg(test)]
 mod tests;

@@ -17,23 +17,31 @@ use iced_core::{
     Vector, keyboard, mouse, renderer, svg, text, touch, window,
 };
 use native_theme::{
-    Direction, IconStated, ListKind, ListQuery, ListVariant, ListWidget, PartStated, PartStyle,
-    ResolvedTheme, RowEdge, TitleAlign, WidgetState,
+    Direction, IconStated, ListKind, ListQuery, ListVariant, ListWidget, MarkShape, PartStated,
+    PartStyle, ResolvedTheme, RowEdge, TitleAlign, WidgetState,
 };
 
 use super::drop_down::{Reveal, moved, text_size};
 use super::list::{focus_states, frame_room, row_states as cell_row_states, row_under};
 use super::mark::{Chevron, MarkPaint, Turn, Unwritten, Written};
+use super::part_rings::{Rings, RowRing, view_rings, view_stays};
 use super::row::{
-    Dim, Fitted, RowLook, at_a_frames_corner, edge_rows, fill_inside, inside, line_opacity,
-    on_device_rows, over_the_parts, paint_cell, paint_row, part_opacity, pointed,
+    Dim, Fitted, RowLook, RowMoves, at_a_frames_corner, edge_rows, fill_inside, inside,
+    line_opacity, off_the_line, on_device_rows, over_the_parts, paint_cell, paint_row,
+    part_opacity, pointed, selection_bar,
 };
+use super::rows::layers::{
+    LayerFades, LayerMoves, RowWay, ShownRow, focus_place_of, frame_state, frame_states, place_of,
+    row_state, view_states,
+};
+use super::rows::rule::{self, Act, Laid, Led, Rule};
 use super::rows::{
     Candidate, Current, FOCUS_STATES, FrameLook, Keys, Move, POINTER, RowPaint, RowSet, STATES,
     VIEW, Waited, chooses, distinct, double_ends_the_wait, ends_a_wait, focus_frame, focus_homes,
-    focus_index, index_of, is_control_space, is_disabled, is_press, is_release, is_space,
-    keeps_press, keeps_release, key_move, key_of, moved_to, paint_ring, pairing_button,
-    reveal_wait, scrolls, span_of, toggled, view_key,
+    focus_index, index_of, is_control_space, is_disabled, is_press, is_release, is_right_press,
+    is_space, keeps_press, keeps_release, key_at, key_move, key_of, moved_to, paint_ring,
+    pairing_button, pressed_among, reveal_wait, same_rows, scrolls, span_of, toggled,
+    unfocused_flag, view_key,
 };
 use super::scroll::{
     DISABLED_VIEW, Scroll, ScrollLook, asked, offset_of, operate_disabled, reaches_disabled,
@@ -45,12 +53,26 @@ use super::selection::{
 };
 use super::text_field::{state_mut, state_of};
 use super::text_line::TextLine;
-use crate::fade::{FadedPart, Fades, MIXED, frame_parts};
-use crate::focus_ring::{Focus, RingLook, key_or_pointer};
+use crate::fade::{
+    FadedPart, Fades, MIXED, PartFade, PartFades, PartMoves, ShownPart, frame_parts,
+};
+use crate::focus_ring::Focus;
 use crate::opacity::ink;
 use crate::paint::{Look, PenAt, paint_part, pen_drawn, thin_pen};
 use crate::scale::{device_scale, span};
-use crate::{Mapped, RingHomes, Unmapped, fill_of, part_ring_look, text_color_of};
+use crate::{Mapped, RingHomes, Unmapped, fill_of, text_color_of};
+
+/// The padding of a cell and of a header on a side the theme leaves
+/// unstated: iced's own table's (`Table::new`, iced_widget 0.14.2
+/// `src/table.rs`, `padding_x` and `padding_y`), which it keeps in no
+/// constant. Up and down it is [`super::list::AW_ROW_PADDING`]'s 5, so a
+/// table's rows are as high as a list's.
+const ICED_CELL_PADDING: Padding = Padding {
+    top: 5.0,
+    right: 10.0,
+    bottom: 5.0,
+    left: 10.0,
+};
 
 /// The width of each line of a table's grid, none where that line is not
 /// drawn.
@@ -308,7 +330,7 @@ fn above_bottom_line(part: &Fitted, bottom: f32, qt: bool) -> f32 {
 /// Whether the header of column `column` stands over a selected cell in a
 /// table of `count` rows, those `disabled` never selected (K275 (1)),
 /// selecting as `mode`, the one chosen row being `one`: over any selected
-/// row's, over its own column's where columns are selected (KQ-65.1).
+/// row's, over its own column's where columns are selected (K1182).
 fn header_selected<Message>(
     mode: &Mode<'_, Message>,
     one: Option<usize>,
@@ -429,18 +451,27 @@ pub(crate) fn header_states() -> Vec<(WidgetState, String)> {
 /// The index in [`TableLook::cells`] of a cell of an alternate row or not,
 /// selected or not, in the pointer's state `pointer` and the view's `view`.
 fn cell_index(alternate: bool, selected: bool, pointer: usize, view: usize) -> Option<usize> {
+    alternate_place(alternate, STATES, index_of(selected, pointer, view)?)
+}
+
+/// The place of an alternate row's look or not in a table of `states` looks
+/// of a plain row and then as many of an alternate one, `place` its place
+/// among its own.
+fn alternate_place(alternate: bool, states: usize, place: usize) -> Option<usize> {
     usize::from(alternate)
-        .checked_mul(STATES)?
-        .checked_add(index_of(selected, pointer, view)?)
+        .checked_mul(states)?
+        .checked_add(place)
 }
 
 /// The index in [`TableLook::focus`] of the frame of a current cell of an
 /// alternate row or not, selected or not, in the pointer's state `pointer`,
 /// in a table a key gave the focus to where `key`.
 fn cell_focus_index(alternate: bool, selected: bool, pointer: usize, key: bool) -> Option<usize> {
-    usize::from(alternate)
-        .checked_mul(FOCUS_STATES)?
-        .checked_add(focus_index(selected, pointer, key)?)
+    alternate_place(
+        alternate,
+        FOCUS_STATES,
+        focus_index(selected, pointer, key)?,
+    )
 }
 
 /// The index in [`TableLook::headers`] of a header over a selected cell or
@@ -473,6 +504,15 @@ pub(crate) struct SortArrows {
     pub(crate) descending: Written,
 }
 
+impl TableLook {
+    /// A header in `state` ([`header_state`]).
+    fn header_at(&self, state: WidgetState) -> Option<&HeaderPaint> {
+        let pointer = HEADER_POINTER.iter().rposition(|at| state.contains(*at))?;
+        let selected = state.contains(WidgetState::SELECTED);
+        self.headers.get(header_index(selected, pointer)?)
+    }
+}
+
 /// What a [`Table`] reads of the theme, once ([`table_look`]).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TableLook {
@@ -493,7 +533,10 @@ pub(crate) struct TableLook {
     /// table's look, which draws a disabled row of an enabled table, asked
     /// with `DISABLED` too.
     pub(crate) focus: Vec<Option<RowLook>>,
-    /// `list.row(NONE)`'s padding, none on a side it leaves unstated.
+    /// How a cell goes from one state's look to the next's.
+    moves: LayerMoves,
+    /// `list.row(NONE)`'s padding, [`ICED_CELL_PADDING`] on a side it leaves
+    /// unstated.
     pub(crate) content: Padding,
     /// `list.row(NONE).min_size[1]`, where stated: a row's least height,
     /// its grid line included.
@@ -520,6 +563,10 @@ pub(crate) struct TableLook {
     pub(crate) rows_across: bool,
     /// Whether rows alternate: `list.alternate_rows`, else none.
     pub(crate) stripes: bool,
+    /// Whether a highlight among alternate rows or grid lines is the whole
+    /// row's box with square corners: `list.striped_highlight_fills_row`,
+    /// else as in any other table.
+    fills_rows: bool,
     /// The list, where it states the colours of a selected row's edge
     /// device rows (`list.selected_edge_fills`), which [`edge_tint`] asks.
     pub(crate) edge_fills: Option<Box<ListWidget>>,
@@ -527,9 +574,11 @@ pub(crate) struct TableLook {
     pub(crate) headers: Vec<HeaderPaint>,
     /// The headers' fades, where the theme states them.
     header_fades: Option<FadedPart>,
+    /// How a header that states none goes from one look to the next.
+    header_moves: Option<PartMoves>,
     /// The room between a header's edge and its title: `list.header(NONE)`'s
-    /// padding, on a side it leaves unstated `list.row(NONE)`'s, else none,
-    /// plus its line on each side.
+    /// padding, on a side it leaves unstated `list.row(NONE)`'s, else
+    /// [`ICED_CELL_PADDING`], plus its line on each side.
     pub(crate) header_padding: Padding,
     /// The width of the header's bottom line, `separator.thickness` for
     /// [`Self::header_foot`].
@@ -556,12 +605,16 @@ pub(crate) struct TableLook {
     /// The headers' row beyond the last section: `list.header_rest`, the
     /// header's fill and stroke at rest where it states none.
     pub(crate) rest: Fitted,
-    /// The sort arrows, where `list.ascending_arrow_up` states their way;
-    /// else the renderer's chevron, up for an ascending sort.
+    /// The sort arrows, where `list.ascending_arrow_up` states their way and
+    /// `marks.arrow` their shape; else the renderer's chevron.
     pub(crate) arrows: Option<SortArrows>,
-    /// That chevron's size, the title's text's: `list.header_label(NONE)`'s,
-    /// none where unstated, the renderer's default text size.
+    /// That chevron's size, `list.sort_arrow(NONE)`'s, else the title's
+    /// text's, `list.header_label(NONE)`'s; none where neither is stated,
+    /// the renderer's default text size.
     pub(crate) own_arrow: Option<f32>,
+    /// Whether that chevron points up for an ascending sort:
+    /// `list.ascending_arrow_up`, up where unstated.
+    pub(crate) own_arrow_up: bool,
     /// `list.sort_arrow_gap`, else `layout.widget_gap`, none where neither
     /// is stated.
     pub(crate) arrow_gap: f32,
@@ -570,7 +623,10 @@ pub(crate) struct TableLook {
     pub(crate) align: Option<TitleAlign>,
     /// The ring round the frame for a focus a pointer gave and one a key
     /// gave.
-    pub(crate) ring: (Option<RingLook>, Option<RingLook>),
+    pub(crate) ring: Rings,
+    /// The ring round the current cell's row, where the theme states the
+    /// focus of a row.
+    pub(crate) row_ring: Option<RowRing>,
     /// The context's direction is right to left: the columns are mirrored.
     pub(crate) rtl: bool,
     /// Whether the header lays its lines and its sections as
@@ -580,13 +636,22 @@ pub(crate) struct TableLook {
     /// The theme states Qt's item view model (`list.interaction`
     /// `QtItemView`): the current cell's keys, Space, Tab along the cells,
     /// the wait after a press and Qt's pairing of presses; else the table
-    /// binds no key, a press on a cell chooses its row, and a double click
-    /// is iced's own click's ([`super::rows::pairing`]).
+    /// has the keys of [`Self::rule`], and without one binds no key, a
+    /// press on a cell chooses its row, and a double click is iced's own
+    /// click's ([`super::rows::pairing`]).
     pub(crate) qt: bool,
+    /// The keys and presses of a `list.interaction` that is not Qt's.
+    pub(crate) rule: Option<Rule>,
+    /// Whether a press on a cell gives the table the focus:
+    /// `list.takes_focus_at_press`, as iced's own views where unstated.
+    pub(crate) press_focuses: bool,
+    /// `list.selects_at_press`: whether a press on a cell chooses, or its
+    /// release ([`rule::chooses_at_release`]), what is held then drawn as at
+    /// rest.
+    selects_at_press: Option<bool>,
     /// The pointer lights the cell it is on alone, as Qt's view does (K217):
-    /// where the theme states how the view behaves (`list.interaction`);
-    /// else all a press there selects, nothing in a table that selects
-    /// nothing.
+    /// where the theme states Qt's item view model; else all a press there
+    /// selects, nothing in a table that selects nothing.
     pub(crate) lights_cell: bool,
     /// The double-click interval of a press on a cell
     /// ([`super::rows::pairing`]).
@@ -611,9 +676,9 @@ pub(crate) struct TableLook {
 /// # Errors
 ///
 /// [`crate::Unmapped`] where the theme states the frame, a cell, a header
-/// or the frame's focus in a form iced cannot draw; at `marks.arrow` or
-/// `combo_box.chevron(NONE).size` where the theme states which way the
-/// sort arrow points and leaves its shape or its size unstated; at
+/// or the frame's focus in a form iced cannot draw; at
+/// `combo_box.chevron(NONE).size` where the theme states the sort arrow's
+/// shape and way and leaves its size unstated; at
 /// `list.grid_width` or `list.header_separator(NONE).min_size` where the
 /// width is not a length of 0 or more.
 pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> {
@@ -624,8 +689,8 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
     );
     let (double_click, double_distance) = super::rows::pairing(r, qt);
     let always = asked(enabled);
-    let behaves = l.interaction.is_some();
-    let at = |flags: WidgetState| pointed(flags | always, behaves);
+    let rule = Rule::of_list(l.interaction).map(Rule::of_view);
+    let at = |flags: WidgetState| pointed(flags | always, qt);
     let q = |flags: WidgetState| table_query(flags, false);
     let off = WidgetState::DISABLED;
     let (frame_homes, header_homes, separator_homes) = if enabled {
@@ -641,8 +706,11 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         r,
         always,
         frame_homes,
-        "list.container(NONE; table).fades",
-        |flags| l.container(q(pointed(flags, behaves))),
+        (
+            "list.container(NONE; table).transition",
+            "list.container(NONE; table).fades",
+        ),
+        |flags| l.container(q(pointed(flags, qt))),
     )?;
     let (inset, inner_radius) = frame_room(
         &l.container(q(WidgetState::NONE)),
@@ -681,6 +749,11 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             let under_dim = part_opacity(r, always, flags, row, row_home)?;
             let highlight = |state| l.highlight(table_query(state, alternate));
             let highlight_dim = part_opacity(r, always, flags, highlight, highlight_home)?;
+            let bar = |state| {
+                let state = pointed(state, l.interaction.is_some());
+                l.selection_indicator(table_query(state, alternate))
+            };
+            let bar = selection_bar(r, always, flags, bar, "list.selection_indicator(..; table)")?;
             let query = table_query(at(flags), alternate);
             let label = |state| l.item_label(table_query(state, alternate));
             let dim = Dim::of(r, always, label, |state| {
@@ -694,7 +767,8 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
                     highlight_home,
                     Some(&l.item_label(query)),
                 )?
-                .at_opacity(highlight_dim),
+                .at_opacity(highlight_dim)
+                .with_bar(bar),
                 dim: dim.on(r, at(flags), parts),
                 dim_in_enabled: dim.on_enabled(r, at(flags), parts),
                 icon: MarkPaint::default(),
@@ -725,6 +799,66 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
                 })
         })
         .collect::<Mapped<Vec<_>>>()?;
+    // Each part by its plain rows' transition and fades; an alternate row's
+    // alone may be the one that draws something.
+    let either = |state, looks: &dyn Fn(bool, WidgetState) -> Option<RowLook>| {
+        let drawn = |row: &RowLook| row.draws();
+        let [plain, alternate] = [false, true].map(|alternate| looks(alternate, state));
+        plain.filter(drawn).or(alternate)
+    };
+    let painted = |alternate, state| -> Option<&RowPaint> {
+        cells.get(alternate_place(alternate, STATES, place_of(state)?)?)
+    };
+    let states = view_states(always, qt);
+    let moves = LayerMoves {
+        under: RowMoves::of(
+            r,
+            (
+                "list.row(NONE; table).transition",
+                "list.row(NONE; table).fades",
+            ),
+            &states,
+            |state| l.row(q(state)),
+            |state| {
+                either(state, &|alternate, state| {
+                    painted(alternate, state)?
+                        .under
+                        .as_ref()
+                        .map(Fitted::as_row)
+                })
+            },
+        ),
+        highlight: RowMoves::of(
+            r,
+            (
+                "list.highlight(NONE; table).transition",
+                "list.highlight(NONE; table).fades",
+            ),
+            &states,
+            |state| l.highlight(q(state)),
+            |state| {
+                either(state, &|alternate, state| {
+                    Some(painted(alternate, state)?.look.clone())
+                })
+            },
+        ),
+        focus: RowMoves::of(
+            r,
+            (
+                "list.item_focus(NONE; table).transition",
+                "list.item_focus(NONE; table).fades",
+            ),
+            &frame_states(always, qt),
+            |state| l.item_focus(q(state)),
+            |state| {
+                either(state, &|alternate, state| {
+                    let place = focus_place_of(state)?;
+                    let place = alternate_place(alternate, FOCUS_STATES, place)?;
+                    focus.get(place)?.clone()
+                })
+            },
+        ),
+    };
     let separator = |state, home| fill_of(&l.header_separator(q(state)), home);
     let grid_at = |state| header_grid(l, q(state)).map(crate::to_color);
     let line_at = |state, home| Ok(separator(state, home)?.or_else(|| grid_at(state)));
@@ -735,17 +869,44 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
     let header_part = |state| l.header(q(state));
     let header_label = |state| l.header_label(q(state));
     let header_dim = Dim::of(r, always, header_label, |state| l.sort_arrow(q(state)));
+    // Over an opaque container that is dimmed itself a header is dimmed as
+    // one with it, over what lies under both.
+    let covers = |part: &PartStyle| -> Mapped<bool> {
+        Ok(fill_of(part, "a table's disabled part")?.is_some_and(|fill| fill.a >= 1.0))
+    };
+    let dimmed_under = frame.rest().opacity() < 1.0 && covers(&l.container(q(always)))?;
+    let backdrop = (r.colors.window.background)
+        .map(crate::to_color)
+        .filter(|_| dimmed_under);
+    let header_at = |look: Look, dim: f32| match backdrop {
+        Some(backdrop) => look.faded_in_group(backdrop, dim),
+        None => look.at_opacity(dim),
+    };
+    let header_fitted = |part: &PartStyle, home: &'static str, dim: f32| -> Mapped<Fitted> {
+        let Fitted { look, corners } = Fitted::of(part, home)?;
+        let look = header_at(look, dim);
+        Ok(Fitted { look, corners })
+    };
     let headers = header_states()
         .into_iter()
         .zip(header_homes.into_iter().zip(separator_homes))
         .map(|((flags, _), (home, separator_home))| {
             let dim = part_opacity(r, always, flags, header_part, home)?;
             let flags = at(flags);
+            let part = header_part(flags);
+            // What lies on a header that hides the container is faded over
+            // what the header is.
+            let hides = backdrop.is_some() && dim < 1.0 && covers(&part)?;
+            let under = |state: WidgetState| {
+                if hides {
+                    PartStyle::default()
+                } else {
+                    l.container(q(state & off))
+                }
+            };
             Ok(HeaderPaint {
-                part: Fitted::of(&header_part(flags), home)?.at_opacity(dim),
-                dim: header_dim.on(r, flags, |state| {
-                    [l.container(q(state & off)), header_part(state)]
-                }),
+                part: header_fitted(&part, home, dim)?,
+                dim: header_dim.on(r, flags, |state| [under(state), header_part(state)]),
                 text: text_color_of(&l.header_label(q(flags))),
                 arrow: MarkPaint::of(&l.sort_arrow(q(flags))),
                 line: line_at(flags, separator_home)?.map(|line| line.scale_alpha(line_dim)),
@@ -765,15 +926,24 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         Some(_) => r.separator.thickness,
         None => line_bottom,
     };
-    let stated = crate::padding_with(&header, 0.0, Padding::ZERO);
-    let arrows = match l.ascending_arrow_up {
+    let stated = crate::padding_with(&header, 0.0, ICED_CELL_PADDING);
+    let own = l.sort_arrow(q(WidgetState::NONE));
+    let own_size = own.stated.contains(IconStated::SIZE).then_some(own.size);
+    // A size with no pen (the macOS presets, MAC-CTL-11.4) draws no lines.
+    let drawn = |shape: &&MarkShape| {
+        own_size.is_none()
+            || own.stated.contains(IconStated::STROKE_WIDTH)
+            || !matches!(shape, MarkShape::Lines { .. })
+    };
+    let arrows = match l
+        .ascending_arrow_up
+        .zip(r.marks.arrow.as_ref().filter(drawn))
+    {
         None => None,
-        Some(up) => {
-            let shape = r.marks.arrow.as_ref().ok_or(Unmapped("marks.arrow"))?;
+        Some((up, shape)) => {
             // The sort arrow's own size and pen where stated (kde-breeze:
             // 10 and 1.0, K817), else the drop-down arrow's.
-            let own = l.sort_arrow(q(WidgetState::NONE));
-            let (style, home) = if own.stated.contains(IconStated::SIZE) {
+            let (style, home) = if own_size.is_some() {
                 (own, "list.sort_arrow(NONE).size")
             } else {
                 (
@@ -816,15 +986,21 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         Some(_) => return Err(Unmapped("list.grid_width")),
         None => r.separator.thickness,
     };
-    let ring =
-        |flags: WidgetState| part_ring_look(r, &l.container(q(flags)), RingHomes::LIST, radius);
+    // The rows have a current one where the theme states the table's keys.
+    let row_ring = if qt || rule.is_some() {
+        let homes = (RingHomes::LIST_ROW, "list.row");
+        RowRing::of(r, |flags| l.row(q(flags)), homes, Padding::ZERO)?
+    } else {
+        None
+    };
     Ok(TableLook {
         frame,
         inset,
         inner_radius,
         cells,
         focus,
-        content: crate::padding_with(&row, 0.0, Padding::ZERO),
+        moves,
+        content: crate::padding_with(&row, 0.0, ICED_CELL_PADDING),
         min_height: row.min_size[1],
         grid: match (l.grid_shown, l.grid_width) {
             (Some(false), _) => Grid::default(),
@@ -839,6 +1015,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         line_after_last: l.grid_line_after_last_column.unwrap_or(false),
         rows_across: l.rows_end_at_last_column != Some(true),
         stripes: l.alternate_rows.unwrap_or(false),
+        fills_rows: l.striped_highlight_fills_row == Some(true),
         edge_fills: (enabled && l.selected_edge_fills.is_some()).then(|| Box::new(l.clone())),
         headers,
         header_fades: FadedPart::of(
@@ -850,9 +1027,15 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
                 let home = "list.header(..; table)";
                 let dim = part_opacity(r, always, flags, header_part, home)?;
                 let look = Look::of(&header_part(at(flags)), home, None)?;
-                Ok(look.at_opacity(dim))
+                Ok(header_at(look, dim))
             },
         )?,
+        header_moves: PartMoves::by_transition(
+            r,
+            "list.header(NONE; table).transition",
+            header_states().into_iter().map(|(flags, _)| flags),
+            |flags| header_part(at(flags)),
+        ),
         header_padding: Padding {
             top: stated.top + line_top,
             right: stated.right + line_right,
@@ -873,25 +1056,34 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         },
         rest_line,
         header_foot,
-        rest: Fitted::of(&beside_the_header(always), rest_home)?.at_opacity(beside_dim),
+        rest: header_fitted(&beside_the_header(always), rest_home, beside_dim)?,
         arrows,
-        own_arrow: text_size(&l.header_label(q(WidgetState::NONE))),
+        own_arrow: own_size
+            .filter(|size| size.is_finite() && *size > 0.0)
+            .or_else(|| text_size(&l.header_label(q(WidgetState::NONE)))),
+        own_arrow_up: l.ascending_arrow_up.unwrap_or(true),
         arrow_gap: l.sort_arrow_gap.or(r.layout.widget_gap).unwrap_or_default(),
         align: l.header_align,
-        ring: (
-            ring(WidgetState::FOCUSED)?,
-            ring(WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE)?,
-        ),
+        ring: view_rings(
+            r,
+            |flags| l.container(q(flags)),
+            (RingHomes::LIST, radius),
+            row_ring.as_ref(),
+        )?,
+        row_ring,
         rtl: r.context.direction == Direction::Rtl,
         qt_lines: matches!(
             l.header_line_placement,
             Some(native_theme::HeaderLinePlacement::AliasedClipped)
         ),
         qt,
-        lights_cell: behaves,
+        rule,
+        press_focuses: l.takes_focus_at_press != Some(false),
+        selects_at_press: l.selects_at_press,
+        lights_cell: qt,
         double_click,
         double_distance,
-        reveal_wait: reveal_wait(r, qt),
+        reveal_wait: reveal_wait(r, qt || rule.is_some_and(Rule::waits)),
     })
 }
 
@@ -1174,33 +1366,37 @@ where
 /// `list.sort_arrow`'s colour where stated, else the title's, flush with
 /// the header's trailing padding and centred down it above its bottom line;
 /// up for an ascending sort where `list.ascending_arrow_up` is `Some(true)`,
-/// down where `Some(false)`; where unstated it is this widget's own, the
-/// renderer's chevron as a [`super::DropDown`] without a stated arrow draws
-/// it, as large as the title's text (`list.header_label(NONE)`'s size, else
-/// the renderer's default) and in its colour, up for an ascending sort. A
+/// down where `Some(false)`; where that or the arrow's shape is unstated it
+/// is this widget's own, the renderer's chevron as a [`super::DropDown`]
+/// without a stated arrow draws it, in `list.sort_arrow`'s size and colour
+/// where stated, else as large as the title's text
+/// (`list.header_label(NONE)`'s size, else the renderer's default) and in
+/// its colour, up for an ascending sort unless the theme says otherwise. A
 /// line in
 /// `list.header_separator`'s fill in the header's own state, over its fill,
 /// `list.header_separator(NONE).min_size[0]` wide where stated, else
 /// `separator.thickness`, stands on each header's last column but the
 /// last one's. Of what the theme does not state of a header, its padding is
-/// `list.row(NONE)`'s and, unless it states a padding, its least height too;
-/// its foot's line, `separator.thickness` wide, and the lines between two
+/// `list.row(NONE)`'s, and where that states none iced's own table's, 10 at
+/// the sides and 5 above and below, and, unless it states a padding, its
+/// least height the row's too; its foot's line, `separator.thickness` wide, and the lines between two
 /// titles are in the grid's colour where the theme does not hide the grid.
 /// A header is at least
 /// `list.header(NONE).min_size[1]` high where stated, else its title and
 /// padding. A click on a header, pressed and released on the same section,
 /// sends [`Table::on_sort`]'s message (KDE's header flips its sort only
-/// there, as read and not measured: the `[measure 0.8.3] (KDE K243)`
+/// there, as read and not measured: the `(KDE K243)`
 /// entry, item 7).
 ///
 /// A cell is drawn as a list's row is, by the crate's row painter, queried
 /// as a table: `list.row` where it states a fill or a line (an alternate
 /// row's stripe), then `list.highlight` in the cell's state, cell by cell
 /// (a selected row's cells each; a hovered or pressed cell alone where the
-/// theme states `list.interaction` (kde-breeze, K217), else every cell a
+/// theme states `list.interaction` `QtItemView` (K217), else every cell a
 /// press there selects, its row's or its column's); its
 /// content the caller's element in `list.item_label`'s colour, inside
-/// `list.row(NONE)`'s padding, centred down the cell. A row is at least
+/// `list.row(NONE)`'s padding (iced's own table's on a side it leaves
+/// unstated), centred down the cell. A row is at least
 /// `list.row(NONE).min_size[1]` high where stated, its grid line included.
 /// The grid, where `list.grid_shown` ([`Table::grid`] sets it), is each
 /// cell's last column and last row in `list.grid_color`, `list.grid_width`
@@ -1210,7 +1406,9 @@ where
 /// their far line where `list.grid_line_after_last_column` (kde-breeze,
 /// K256), else, as iced's own table, the lines stand between two columns
 /// alone. Every second row is striped where
-/// `list.alternate_rows` (else none; [`Table::stripes`] sets it). The width
+/// `list.alternate_rows` (else none; [`Table::stripes`] sets it). Among
+/// stripes or grid lines a highlight fills its cell, with square corners,
+/// where `list.striped_highlight_fills_row` is `true`. The width
 /// the columns leave free goes to the `Fill` columns; where there are none
 /// it is left free, as a `QTableView` leaves it (K256: a table's columns
 /// narrower than the view leave an empty part, where a tree's last column
@@ -1294,6 +1492,15 @@ where
 /// over the cell's highlight and content in the cell's box without its grid
 /// lines, inset by the part's margin and rounded by its corners where
 /// stated.
+///
+/// Those are the keys and presses of `list.interaction` `QtItemView`. Under
+/// `GtkListBox`, `NsTableView` and `WinUiListView` a table choosing rows has a
+/// [`super::List`]'s, the letters finding a row by its first text and the
+/// current cell's column kept; under `GtkListBox` it is a `GtkColumnView`'s
+/// (gnome-rows.md GN-89.2 to GN-89.9), which has the keys and presses of a
+/// list of several rows ([`super::List::selection`]), where one row can be
+/// chosen Space and Ctrl+Space choosing it; one selecting columns or nothing
+/// binds no key, which no source reads.
 pub struct Table<'a, Message, Renderer> {
     columns: Vec<Column<'a, Message, Renderer>>,
     rows: Vec<Vec<Element<'a, Message, Theme, Renderer>>>,
@@ -1370,7 +1577,7 @@ where
     /// `ItemIsEnabled` flag. Each cell of one has its row's part, highlight
     /// and label asked with `DISABLED` too, never with `SELECTED`, with
     /// `HOVER` on the cell under the pointer alone where the theme states
-    /// `list.interaction` (kde-breeze), else with none; the grid round it is
+    /// `list.interaction` `QtItemView`, else with none; the grid round it is
     /// the table's, the frame and the headers asked as the table is
     /// (kde-more.md K275 (1): KDE's disabled row keeps the view's ground,
     /// with no line, its text in the disabled colour, grey on the hovered
@@ -1441,8 +1648,8 @@ where
     /// each part it draws, the frame, the headers with their titles, lines
     /// and sort arrows, the rows, their highlights and labels and the scroll
     /// bars, with `DISABLED` too, its chosen row with `SELECTED` as ever and
-    /// what is under the pointer with `HOVER` only where the theme states
-    /// how it behaves (`list.interaction`, the handles by
+    /// what is under the pointer with `HOVER` only where the theme says it
+    /// behaves as Qt's (`list.interaction` `QtItemView`, the handles by
     /// `scrollbar.interaction`: kde-breeze), and draws its
     /// grid in `list.grid_color_disabled` where stated; it chooses nothing,
     /// sorts nothing, does not scroll and is no Tab stop, nor is a control
@@ -1519,8 +1726,8 @@ where
     /// row of [`Table::new`]; `on_change` makes the message that hands over
     /// the rows selected after a press or a key, in order. The table keeps
     /// them as a [`super::List::selection`] does, as a KDE table under
-    /// `ExtendedSelection` and `SelectRows` (kde-more.md K281, K1173; probe
-    /// Q63, KQ-63.3; probe Q77), the anchor and the rows a range keeps
+    /// `ExtendedSelection` and `SelectRows` (kde-more.md K281, K1173; probes
+    /// Q63 and Q77), the anchor and the rows a range keeps
     /// found again by their rows' keys ([`Table::row_keys`]): Shift with
     /// Left, Right, Home or End moves the current cell along its row, the
     /// selection kept, the range from the anchor to the current row;
@@ -1528,30 +1735,30 @@ where
     /// cell without extending; Tab and Shift+Tab move it as Right and Left
     /// do, in the logical order right to left too, selecting its row alone,
     /// at a row's end on to the next row's first cell and at its start back
-    /// to the last cell of the row above (KQ-77.2), with Control as Control
+    /// to the last cell of the row above (K1259), with Control as Control
     /// with a moving key, the selection kept, wrapping round inside the
-    /// table at its ends (KQ-78.2). A plain press of the left or the middle
+    /// table at its ends (K1274). A plain press of the left or the middle
     /// button on a selected row keeps the selection, the row made current
     /// and the anchor, and its release on that row selects it alone (K446,
     /// K474, K1261). A press of the right button on a selected
     /// row keeps the selection, the row made current and the anchor
-    /// (KQ-77.13, KQ-77.10), on another selects it alone, and with Shift or
-    /// Control held moves the current row alone (KQ-77.6); the middle
-    /// button acts as the left (KQ-77.4), with Shift or Control too (not
+    /// (K1270, K1267), on another selects it alone, and with Shift or
+    /// Control held moves the current row alone (K1263); the middle
+    /// button acts as the left (K1261), with Shift or Control too (not
     /// measured). Where the current row is removed, the row above it is made
     /// current, unselected, and `on_change` hands over the rows then
     /// selected, the removed row dropped and the others found again by
-    /// their keys, where they differ from `rows` (KQ-77.5). Each
+    /// their keys, where they differ from `rows` (K1262). Each
     /// selected row's cells are drawn whole, the grid line between two
     /// selected rows kept, and every header over a selected cell (K1172).
     /// Not measured: Shift+Space and Ctrl+Shift+Space, which do nothing;
     /// Space, which keeps the anchor and the rows a Control press left; the
     /// anchor after the application changes the selection, kept; after a
     /// Shift press that selects nothing for want of a cell at the view's
-    /// top left corner (KQ-77.9), no anchor set, a later range running from
+    /// top left corner (K1266), no anchor set, a later range running from
     /// the pressed cell's row.
-    /// Under `list.interaction` other than `QtItemView` every press
-    /// selects its row alone.
+    /// Under `list.interaction` other than `QtItemView` a press and a key
+    /// select as [`super::List::selection`] has them.
     #[must_use]
     pub fn selection(
         mut self,
@@ -1567,15 +1774,15 @@ where
     /// the columns selected after a press or a key, in order. Under Qt's
     /// item view model (`list.interaction` `QtItemView`) the table is a
     /// row-selecting one with rows and columns traded, as a KDE table under
-    /// `SelectColumns` (kde-more.md K1182, K1183; probe Q65, KQ-65.1,
-    /// KQ-65.2; probe Q77, KQ-77.1, KQ-77.2, KQ-77.7, KQ-77.8): a press, and
+    /// `SelectColumns` (kde-more.md K1182, K1183, probe Q65; K1258,
+    /// K1259, K1264, K1265, probe Q77): a press, and
     /// a key that moves the current cell, Tab and Shift+Tab as Right and
     /// Left, select its column alone, Up, Down and the page keys keeping
     /// it; a press on a header makes row 0's cell in that column current,
     /// from another current cell too and where row 0 is disabled, whose
     /// cell is then not drawn selected. Selecting several columns, as
     /// `ExtendedSelection`: Shift with a key, a press or a header press
-    /// selects the columns from the anchor's to the current one (KQ-77.1
+    /// selects the columns from the anchor's to the current one (K1258
     /// measured Shift with the arrows; with Home, End and the page keys not
     /// measured); a plain press on a selected column keeps the selection
     /// until its release on that column selects it alone, as on rows (not
@@ -1583,20 +1790,20 @@ where
     /// with a key moves the current cell alone; Control with a press or a
     /// header press, and Control with Space, turn the column over; Space
     /// adds the current column; Ctrl+A selects every column, the current
-    /// cell kept. Selecting one at most (KQ-65.1), a press or a key moving
+    /// cell kept. Selecting one at most (K1182), a press or a key moving
     /// with Control onto the selected column turns it off, onto another
     /// selects that alone, a header press selects its column alone, a right
     /// press, with Shift or Control too, selects its column alone
-    /// (KQ-78.4), Space selects the current column alone and Control with
+    /// (K1276), Space selects the current column alone and Control with
     /// Space turns it over, keeping other columns the application names
-    /// (KQ-78.1); there Shift with a key or a left press is not counted and
+    /// (K1273); there Shift with a key or a left press is not counted and
     /// Ctrl+A does nothing (not measured). Selecting several, a right press
     /// keeps a selection it lands in, else selects its column alone, and
-    /// with Shift or Control moves the current cell alone (KQ-78.4). The
+    /// with Shift or Control moves the current cell alone (K1276). The
     /// headers have no resize handle, so KDE's press on one, which changes
-    /// nothing (KQ-78.5, KQ-78.7), does not arise. A selected
+    /// nothing (K1277, K1279), does not arise. A selected
     /// column's cells are drawn selected, but a disabled row's, and its
-    /// header over a selected cell, the others not (KQ-65.1). Where the
+    /// header over a selected cell, the others not (K1182). Where the
     /// current row is removed, the next row is made current, as with one
     /// chosen row, the columns' selection kept and no message sent (not
     /// measured).
@@ -1613,11 +1820,11 @@ where
 
     /// Nothing selected, ever, in place of the one chosen row of
     /// [`Table::new`], as a KDE table under `NoSelection` (kde-more.md
-    /// K1184; probe Q65, KQ-65.3): no cell and no header is drawn selected;
+    /// K1184; probe Q65): no cell and no header is drawn selected;
     /// the current cell moves as in a table choosing rows, by presses and
     /// keys, and under Qt's item view model a press on a header makes row
     /// 0's cell in that column current, with Shift or Control held too
-    /// (KQ-77.7); while the table holds
+    /// (K1264); while the table holds
     /// the focus, the current cell is ringed by `list.item_focus`, as an
     /// unselected one always is (K267). Where the current row is removed,
     /// the next row is made current, as with one chosen row (not measured).
@@ -1653,8 +1860,13 @@ struct Shared {
     /// The row and the column of the cell the last press fell on, which the
     /// panel takes as the current cell.
     pressed_cell: Cell<Option<(usize, usize)>>,
-    /// The enabled cell the last release of a press on a cell fell on.
+    /// The enabled cell the last release of a press on a cell fell on, where
+    /// it is of the row or the column that press selects ([`Mode::joins`]).
     released_cell: Cell<Option<(usize, usize)>>,
+    /// The cell a press now gives the focus, choosing nothing: a right press
+    /// ([`Rule::right_press_focuses`]), or one whose release chooses its row
+    /// ([`Rule::press_makes_current`]).
+    focused_cell: Cell<Option<(usize, usize)>>,
     /// The press a second one makes a double click with now
     /// ([`Current::double_candidate`]).
     double: Cell<Option<Candidate>>,
@@ -1928,16 +2140,22 @@ struct State {
     pressed: Option<usize>,
     scrolled: f32,
     shown: Option<(Option<usize>, Option<usize>)>,
-    frame: Fades,
+    frame: PartFade,
     headers: Vec<Fades>,
+    /// The headers' ways by their transition.
+    header_ways: PartFades,
     current: Current,
+    led: Led,
     column: usize,
     modifiers: keyboard::Modifiers,
     anchor: Anchor,
-    /// The cell of a selected row or column a plain press fell on, among
-    /// several selected, whose release on its row or column selects that
-    /// alone ([`leaves_to_release`]).
-    deferred: Option<(usize, usize)>,
+    /// Whether the last press was a plain one on one of several selected
+    /// rows or columns, which its release on that one selects alone
+    /// ([`leaves_to_release`]).
+    deferred: bool,
+    /// The row the rows' ring lay round at the last frame, with its key
+    /// where the rows have keys ([`RowRing::row`]).
+    ringed: Option<(usize, Option<u64>)>,
 }
 
 impl State {
@@ -1970,7 +2188,7 @@ pub(crate) fn body(layout: Layout<'_>) -> Option<Layout<'_>> {
 /// `layout`, scrolled by `scrolled`: the first row whose bottom lies below
 /// the view's top, where a cell of it reaches the view's left edge; none
 /// where none does, as right to left with columns narrower than the view
-/// (KQ-77.9).
+/// (K1266).
 fn top_row(layout: Layout<'_>, scrolled: Vector) -> Option<usize> {
     let view = view_of(layout)?;
     let (at, row) = body(layout)?
@@ -2137,6 +2355,98 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
         self.selected.filter(|_| self.mode.is_one())
     }
 
+    /// The keys a table selecting rows has where they are not Qt's; none in
+    /// one selecting columns or nothing, which no source reads.
+    fn rule(&self) -> Option<Rule> {
+        (self.look.rule).filter(|_| matches!(self.mode, Mode::One | Mode::Rows(_)))
+    }
+
+    /// Takes in an event's outcome: [`Current::follow`], and that of a table
+    /// under a [`Rule`].
+    fn follow(&self, state: &mut State, event: (bool, bool)) {
+        let State {
+            led,
+            current,
+            focus,
+            ..
+        } = state;
+        match self.rule() {
+            Some(rule) => {
+                let rows = self.rows();
+                let chosen = match &self.mode {
+                    Mode::Rows(selection) => selection.first(rows),
+                    Mode::One | Mode::Columns(..) | Mode::Nothing => self.chosen(),
+                };
+                let rows = (self.chosen(), chosen, rows);
+                led.follow(rule, current, rows, focus, event);
+            }
+            None => current.follow(self.chosen(), self.rows(), focus, event),
+        }
+    }
+
+    /// Takes `event`, a key's, in a table under `rule` that holds the focus,
+    /// its rows lying as `laid` says ([`Led::act`]), the current cell's
+    /// column kept: the row to scroll into view, with the span to show where
+    /// that is not the row's own.
+    fn key_by(
+        &self,
+        rule: Rule,
+        state: &mut State,
+        event: &Event,
+        laid: &Laid<'_>,
+        shell: &mut Shell<'_, Message>,
+    ) -> Option<(usize, Option<(f32, f32)>)> {
+        let from = self.current(state);
+        let row = from.map(|(row, _)| row);
+        let disabled = self.shared.disabled.as_slice();
+        let (row, change) = match state.led.act(rule, event, row, laid, disabled) {
+            Act::PassOn => return None,
+            Act::Stay => {
+                shell.capture_event();
+                return None;
+            }
+            Act::Show(row) => {
+                shell.capture_event();
+                return Some((row, None));
+            }
+            Act::Rest(foot) => return Some((0, Some(laid.end(foot)))),
+            Act::Every(change) => {
+                let at = (from, from.unwrap_or_default());
+                if let Some(message) = self.select(&mut state.anchor, |_| change, at) {
+                    shell.publish(message);
+                }
+                shell.capture_event();
+                return None;
+            }
+            Act::Leave(next) => {
+                crate::scale::leave_focus(next);
+                return None;
+            }
+            Act::Focus(row) => (row, None),
+            Act::To(row) => (row, Some(Change::Alone)),
+            Act::Select(row) => (row, Some(Change::Add)),
+            Act::Toggle(row) => (row, Some(Change::Toggle)),
+            Act::Range(row, keep) => (row, Some(Change::Range(keep))),
+        };
+        if let Some(change) = change {
+            let message = if self.mode.is_one() && change == Change::Toggle {
+                let on_deselect = self.on_deselect.as_deref();
+                toggled(row, self.selected, &*self.on_select, on_deselect)
+            } else if self.mode.is_one() {
+                (self.selected != Some(row)).then(|| (self.on_select)(row))
+            } else {
+                let to = (row, state.column);
+                self.select(&mut state.anchor, |_| change, (from, to))
+            };
+            if let Some(message) = message {
+                shell.publish(message);
+            }
+        }
+        state.current.set(row);
+        shell.capture_event();
+        Some((row, laid.span(rule, event, row)))
+    }
+
     /// The selection of several rows or of columns changed as `change`
     /// says, the current cell moving from `from` to `to` (a press's cell, a
     /// key's target): the message handing over the items then selected,
@@ -2185,15 +2495,6 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
         }
     }
 
-    /// Whether the cells `a` and `b` stand in one item, a row or a column as
-    /// the table selects.
-    fn same_item(&self, a: (usize, usize), b: (usize, usize)) -> bool {
-        match &self.mode {
-            Mode::Columns(..) => a.1 == b.1,
-            Mode::One | Mode::Rows(_) | Mode::Nothing => a.0 == b.0,
-        }
-    }
-
     /// The message handing over no row selected, where the table selects
     /// several rows and holds some selected.
     fn unselected(&self) -> Option<Message> {
@@ -2223,7 +2524,10 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
     /// where none was; none in a table of no columns.
     fn current(&self, state: &State) -> Option<(usize, usize)> {
         let last = self.headers.len().checked_sub(1)?;
-        let row = if self.look.qt || !self.mode.is_one() {
+        let row = if let Some(rule) = self.rule() {
+            let rows = (self.chosen(), self.rows());
+            (state.led).row(rule, &state.current, rows, &state.focus)?
+        } else if self.look.qt || !self.mode.is_one() {
             state
                 .current
                 .row(self.chosen(), self.rows(), &state.focus)?
@@ -2231,6 +2535,28 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
             self.selected.filter(|row| *row < self.count)?
         };
         Some((row, state.column.min(last)))
+    }
+
+    /// [`Self::current`] of a table that holds the focus in `state`, its row
+    /// and its column, and whether a key gave it: the cell whose frame is
+    /// drawn.
+    fn current_shown(&self, state: &State) -> Option<(usize, usize, bool)> {
+        if !(state.focus.field && state.focus.window) {
+            return None;
+        }
+        let (row, column) = self.current(state)?;
+        Some((row, column, state.focus.by_key))
+    }
+
+    /// The row the rows' ring lies round in `state` ([`RowRing::row`]), with
+    /// its key where the rows have keys.
+    fn ringed(&self, state: &State) -> Option<(usize, Option<u64>)> {
+        let ring = self.look.row_ring.as_ref()?;
+        let keys = self.shared.keys.as_deref();
+        let last = (state.ringed).and_then(|last| pressed_among(last, keys, self.count));
+        let current = self.current(state).map(|(row, _)| row);
+        let row = ring.row(&state.focus, current, last)?;
+        Some((row, key_at(keys, row)))
     }
 
     /// What the table's [`Current`] is told of its rows.
@@ -2370,13 +2696,16 @@ where
             pressed: None,
             scrolled: 0.0,
             shown: None,
-            frame: Fades::default(),
+            frame: PartFade::default(),
             headers: Vec::new(),
+            header_ways: PartFades::default(),
             current: Current::default(),
+            led: Led::default(),
             column: 0,
             modifiers: keyboard::Modifiers::default(),
             anchor: Anchor::default(),
-            deferred: None,
+            deferred: false,
+            ringed: None,
         })
     }
 
@@ -2416,7 +2745,7 @@ where
         limits: &layout::Limits,
     ) -> layout::Node {
         let look = Arc::clone(&self.look);
-        let [top, right, bottom, left] = look.inset;
+        let [top, right, bottom, left] = off_the_line(look.inset, look.frame.rest().line_sides());
         let limits = limits.width(Length::Fill).height(self.height);
         let count = self.headers.len();
         let split = count.min(tree.children.len());
@@ -2571,8 +2900,7 @@ where
             && let Some(state) = state_mut::<State>(tree)
         {
             operation.focusable(self.id.as_ref(), layout.bounds(), &mut state.focus);
-            let rows = self.rows();
-            (state.current).follow(self.chosen(), rows, &state.focus, (false, false));
+            self.follow(state, (false, false));
             state.anchor.follow(self.anchor_keys());
             if state.current.is_none() {
                 state.column = 0;
@@ -2637,9 +2965,9 @@ where
             return;
         };
         let before = state.focus;
-        if let Some(key) = key_or_pointer(event) {
-            state.focus.key_last = key;
-        }
+        let stays = view_stays(self.look.ring, self.look.row_ring.as_ref());
+        state.focus.see(event, &stays, shell);
+        state.led.see(event);
         match event {
             Event::Window(window::Event::Focused) => state.focus.window = true,
             Event::Window(window::Event::Unfocused) => state.focus.window = false,
@@ -2667,8 +2995,12 @@ where
         self.shared
             .focused
             .set(state.focus.field && state.focus.window);
+        if let Event::Window(window::Event::RedrawRequested(_)) = event {
+            self.shared.current.set(self.current_shown(state));
+        }
         self.shared.hit.set(false);
         self.shared.released_cell.set(None);
+        self.shared.focused_cell.set(None);
         self.shared.doubled.set(false);
         let candidate = state.current.double_candidate(
             self.look.double_click,
@@ -2717,6 +3049,24 @@ where
         }
         let moved_by_user =
             scrolls(event) && tree.children.get(count).and_then(offset_of) != offset;
+        // Where the table has a rule, its rows, read at a key alone.
+        let key = matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. }));
+        let ruled: Vec<Rectangle> = (body(layout).filter(|_| key && self.look.rule.is_some()))
+            .map(|rows| {
+                (rows.children().take(self.count))
+                    .map(|row| row.bounds())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let labels = rule::labels(self.rule(), event, &ruled, |texts| {
+            if let (Some(child), Some(area)) =
+                (tree.children.get_mut(count), layout.children().last())
+            {
+                self.area
+                    .as_widget_mut()
+                    .operate(child, area, renderer, texts);
+            }
+        });
         let Some(state) = state_mut::<State>(tree) else {
             return;
         };
@@ -2734,7 +3084,7 @@ where
         // rows or on a scroll bar (K273 (2)).
         let mut empty_press = false;
         // The column whose header a press made current, where the table
-        // selects columns or nothing (KQ-65.2, KQ-65.3).
+        // selects columns or nothing (K1183, K1184).
         let mut header_cell = None;
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
@@ -2753,12 +3103,16 @@ where
                     state.focus.unfocus();
                 } else if self.shared.hit.get() || !shell.is_event_captured() {
                     empty_press = pressed_cell.is_none() && !doubled;
-                    state.focus.focus();
+                    let at_release = self.look.rule.is_some_and(Rule::focuses_at_release);
+                    if self.look.press_focuses && !(at_release && self.shared.hit.get()) {
+                        state.focus.focus();
+                    }
+                    state.led.pressed();
                     shell.capture_event();
                 }
             }
             // The right and the middle button give the focus as the left one
-            // off the header (K293, K300, KQ-77.4, KQ-77.6) and go on to the
+            // off the header (K293, K300, K1261, K1263) and go on to the
             // application, as KDE's
             // view sends its context menu event; outside the table they
             // leave its focus (not measured).
@@ -2782,7 +3136,7 @@ where
                 if state.pressed.is_some() =>
             {
                 // The sort flips only where the release falls on the
-                // section pressed (the `[measure 0.8.3] (KDE K243)` entry,
+                // section pressed (the `(KDE K243)` entry,
                 // item 7).
                 let released = !matches!(event, Event::Touch(touch::Event::FingerLost { .. }));
                 if released
@@ -2801,7 +3155,7 @@ where
         // The rows' keys are followed before a pressed cell is taken, whose
         // row's number is the new rows'.
         let rows = self.rows();
-        (state.current).follow(self.chosen(), rows, &state.focus, (empty_press, activated));
+        self.follow(state, (empty_press, activated));
         state.anchor.follow(self.anchor_keys());
         if state.current.is_none() {
             // The first column where a cell is next made current (T1).
@@ -2815,7 +3169,7 @@ where
             // no chosen row and no cell is pressed, in a disabled table too
             // (K288), under Qt's item view model alone; not where the table
             // selects several rows, whose row above is made current
-            // unselected (KQ-77.5), nor where it selects columns or nothing
+            // unselected (K1262), nor where it selects columns or nothing
             // (not measured).
             if self.look.qt
                 && self.mode.is_one()
@@ -2830,7 +3184,7 @@ where
         if let Mode::Rows(selection) = &self.mode {
             // Several rows selected: the rows selected after the current
             // row's removal, followed by their keys, where the application
-            // left its own as they were (KQ-77.5: `selectionChanged`
+            // left its own as they were (K1262: `selectionChanged`
             // fires).
             if removed && self.look.qt {
                 state.anchor.removed(&selection.items);
@@ -2846,11 +3200,10 @@ where
                     | Event::Touch(touch::Event::FingerLost { .. })
             )
         {
-            state.deferred = None;
+            state.deferred = false;
         } else if is_release(event)
-            && let Some(cell) = state.deferred.take()
-            && let Some(released) = self.shared.released_cell.take()
-            && self.same_item(cell, released)
+            && std::mem::take(&mut state.deferred)
+            && let Some(cell) = self.shared.released_cell.take()
             && let Some(message) =
                 self.select(&mut state.anchor, |_| Change::Alone, (Some(cell), cell))
         {
@@ -2863,10 +3216,10 @@ where
         {
             // A press on a header makes row 0's cell in its column current,
             // from another current cell too, a disabled row 0 too, whose
-            // cell is not selected (KQ-65.2, KQ-65.3, KQ-77.7, KQ-77.8);
+            // cell is not selected (K1183, K1184, K1264, K1265);
             // selecting several columns, it selects that column alone, with
             // Shift the columns from the anchor's, with Control turns it
-            // over (KQ-77.7: Extended selection); selecting one, that
+            // over (K1264: Extended selection); selecting one, that
             // column (Shift or Control there not measured).
             let row = 0;
             let modifiers = state.modifiers;
@@ -2890,17 +3243,19 @@ where
             }
             shell.request_redraw();
         } else if let Some((row, column)) = pressed_cell {
-            // Shift and Control count under Qt's item view model alone.
-            let modifiers = if self.look.qt {
-                state.modifiers
-            } else {
-                keyboard::Modifiers::default()
+            // Shift and Control count under Qt's item view model, and as a
+            // rule reads them.
+            let rule = self.rule();
+            let modifiers = match rule {
+                Some(rule) => rule.press_modifiers(state.modifiers),
+                None if self.look.qt => state.modifiers,
+                None => keyboard::Modifiers::default(),
             };
             let single = self.single();
             // With no row current a range of rows runs from the row of the
             // cell at the view's top left corner, and where no cell lies
             // there, right to left with the columns narrower than the view,
-            // nothing is selected (KQ-77.9, K1266), no anchor set (not
+            // nothing is selected (K1266), no anchor set (not
             // measured); of columns, from the current one (not measured).
             let rows_from_corner = matches!(self.mode, Mode::Rows(_)) && none_current;
             let from = if rows_from_corner {
@@ -2909,18 +3264,17 @@ where
                 self.current(state)
             };
             // A plain press on a selected row or column keeps the selection
-            // until its release (K446, K474, K1261).
-            let qt = self.look.qt;
+            // until its release (K446, K474, K1261), one that chooses at its
+            // release has none to keep.
+            let qt = self.look.qt && !is_release(event);
             let defers = |selected| qt && leaves_to_release(event, modifiers, selected, single);
-            let change = |selected| {
-                if defers(selected) {
-                    Change::Move
-                } else {
-                    press_change(event, modifiers, selected, single)
-                }
+            let change = |selected| match rule {
+                _ if defers(selected) => Change::Move,
+                Some(rule) => rule.press_change(event, modifiers, selected),
+                None => press_change(event, modifiers, selected, single),
             };
             let selected = self.item_selected(&state.anchor, (row, column));
-            state.deferred = defers(selected).then_some((row, column));
+            state.deferred = defers(selected);
             let message = if rows_from_corner && from.is_none() && change(false) == Change::Extend {
                 let _ = state.anchor.take_handed();
                 self.unselected()
@@ -2934,6 +3288,21 @@ where
             state.column = column;
             let timed = self.look.double_click.is_some() && self.look.reveal_wait.is_some();
             state.current.press(timed);
+            if self.look.rule.is_some_and(Rule::reveals_at_once) {
+                reveal = Some((row, None));
+            }
+            if self.look.press_focuses && self.look.rule.is_some_and(Rule::focuses_at_release) {
+                state.focus.focus();
+            }
+            shell.request_redraw();
+        } else if let Some((row, column)) = self.shared.focused_cell.get() {
+            state.current.set(row);
+            state.column = column;
+            if self.look.press_focuses {
+                state.focus.focus();
+            }
+            // A row chosen at its release is shown whole then.
+            reveal = is_right_press(event).then_some((row, None));
             shell.request_redraw();
         }
         // Qt pairs every press the view hears, in it or out of it; iced's
@@ -2955,8 +3324,12 @@ where
         // The Menu key opens the context menu round the table at the
         // current cell's centre, as it lies in the view, also out of view,
         // whatever the pointer's place; with none current at the view's
-        // middle (kde-more.md K1185; probe Q72, KQ-72.1 to KQ-72.3).
-        if held && self.look.qt && crate::scale::is_menu_key(event) {
+        // middle (kde-more.md K1185; probe Q72, K1218 to K1220); WinUI's Menu
+        // key's release and Shift+F10 at the current cell too (windows.md
+        // E44).
+        let qt = self.look.qt;
+        let asked = self.rule().is_some_and(|rule| rule.asks_for_menu(event));
+        if held && (asked || (qt && crate::scale::is_menu_key(event))) {
             let centre = match self.current(state) {
                 Some((row, column)) => body(layout)
                     .and_then(|body| body.children().nth(row))
@@ -2970,7 +3343,9 @@ where
                         )
                     }),
                 None => {
-                    state.current.menu_key_none();
+                    if qt {
+                        state.current.menu_key_none();
+                    }
                     Some(crate::scale::menu_key_view_point(layout.bounds()))
                 }
             };
@@ -2985,8 +3360,8 @@ where
         };
         if held && self.look.qt && self.mode.extended() && is_select_all(event) {
             // Ctrl+A selects every row not disabled, or every column, the
-            // current cell and the anchor kept (KQ-63.3, KQ-77.1), with no
-            // cell current none made current (KQ-77.12).
+            // current cell and the anchor kept (K1173, K1258), with no
+            // cell current none made current (K1269).
             let cell = self.current(state).unwrap_or_default();
             if let Some(message) =
                 self.select(&mut state.anchor, |_| Change::All, (Some(cell), cell))
@@ -3005,10 +3380,10 @@ where
                     moved_to(row, self.selected, control, &*self.on_select, on_deselect)
                 } else {
                     // Several rows or columns by Shift and Control
-                    // (KQ-63.3, KQ-77.1, KQ-77.11), one column at most as
-                    // one row (KQ-65.1); Space adds the current one
-                    // (KQ-77.1, KQ-77.3); Tab and Shift+Tab move as plain
-                    // Right and Left (KQ-77.2), with Control as Control
+                    // (K1173, K1258, K1268), one column at most as
+                    // one row (K1182); Space adds the current one
+                    // (K1258, K1260); Tab and Shift+Tab move as plain
+                    // Right and Left (K1259), with Control as Control
                     // with a moving key (K277).
                     let modifiers = if tab_key(event).is_some() && !control {
                         keyboard::Modifiers::default()
@@ -3057,12 +3432,31 @@ where
         if step != Step::Pass {
             shell.capture_event();
         }
+        if let Some(rule) = self.rule().filter(|_| held && key)
+            && let Some(rows) = body(layout)
+        {
+            let laid = Laid {
+                rows: &ruled,
+                content: rows.bounds(),
+                view: view_of(layout)
+                    .map(|view| super::drop_down::moved(view, offset.unwrap_or(Vector::ZERO))),
+                labels: &labels,
+                several: !self.mode.is_one(),
+            };
+            reveal = self.key_by(rule, state, event, &laid, shell);
+        }
         // The rows a removal hands over that no press or key acted on.
         if let Mode::Rows(selection) = &self.mode
             && let Some(rows) = state.anchor.take_handed()
             && let Some(message) = selection.changed(&rows)
         {
             shell.publish(message);
+        }
+        if self.look.row_ring.is_some() {
+            let by_press = doubled
+                || header_cell.is_some()
+                || pressed_cell.or(self.shared.focused_cell.get()).is_some();
+            RowRing::reached(&mut state.focus, event, by_press, reveal.is_some());
         }
         let focus = state.focus;
         self.shared.focused.set(focus.field && focus.window);
@@ -3072,6 +3466,7 @@ where
         }
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.shown = Some(shown);
+            state.ringed = self.ringed(state);
             let held = (focus.field && focus.window, over);
             self.look.frame.frame(&mut state.frame, held, *now, shell);
             match (self.look.double_click, self.look.reveal_wait) {
@@ -3094,12 +3489,23 @@ where
                 // A theme that states no interval ends a wait another started.
                 (None, _) => state.current.unwait(),
             }
-            if let Some(part) = &self.look.header_fades {
+            let (fades, moves) = (&self.look.header_fades, self.look.header_moves.as_ref());
+            if fades.is_some() || moves.is_some() {
                 let states: Vec<WidgetState> = (0..count)
                     .map(|i| header_state(self.has_selection(i), state.header_pointer(i, hovered)))
                     .collect();
-                state.headers.resize_with(count, Fades::default);
-                if frame_parts(&mut state.headers, &part.runs, &states, *now) {
+                if let Some(part) = fades {
+                    state.headers.resize_with(count, Fades::default);
+                    if frame_parts(&mut state.headers, &part.runs, &states, *now) {
+                        shell.request_redraw();
+                    }
+                }
+                let parts = (states.iter().enumerate()).map(|(index, state)| ShownPart {
+                    index,
+                    state: *state,
+                    moves,
+                });
+                if state.header_ways.frame(WidgetState::NONE, parts, *now) {
                     shell.request_redraw();
                 }
             }
@@ -3107,6 +3513,7 @@ where
             shell.request_redraw();
         }
         state.over = over;
+        (state.focus).come_and_go(event, &stays, shell);
         let taken = !was_captured && shell.is_event_captured();
         if let Some(ending) = ends_a_wait(event, state.focus.field && state.focus.window, taken) {
             state.current.end_by(ending);
@@ -3173,11 +3580,7 @@ where
         let bounds = layout.bounds();
         let focused = state.focus.field && state.focus.window;
         self.shared.focused.set(focused);
-        self.shared.current.set(
-            self.current(state)
-                .filter(|_| focused)
-                .map(|(row, column)| (row, column, state.focus.by_key)),
-        );
+        self.shared.current.set(self.current_shown(state));
         crate::scale::with_widget(bounds, || {
             paint_part(
                 renderer,
@@ -3186,7 +3589,8 @@ where
             );
         });
         let count = self.headers.len();
-        let frame = inside(bounds, look.frame.rest().line_sides());
+        let lines = look.frame.rest().line_sides();
+        let frame = inside(bounds, off_the_line(lines, lines));
         if let (Some(child), Some(area)) = (tree.children.get(count), layout.children().last()) {
             self.shared.frame.set(frame);
             self.shared
@@ -3282,17 +3686,23 @@ where
                             continue;
                         };
                         let section = node.bounds();
-                        let part = match (&look.header_fades, state.headers.get(i)) {
-                            (Some(part), Some(fades)) => &Fitted {
-                                look: part.look(
-                                    fades,
-                                    header_state(selected, pointer),
-                                    &paint.part.look,
-                                ),
-                                corners: paint.part.corners,
-                            },
-                            _ => &paint.part,
+                        let flags = header_state(selected, pointer);
+                        let way = match (&look.header_fades, state.headers.get(i)) {
+                            (Some(part), Some(fades)) => {
+                                Some(part.look(fades, flags, &paint.part.look))
+                            }
+                            _ => {
+                                let moves = look.header_moves.as_ref();
+                                (state.header_ways).look(i, moves, flags, |flags| {
+                                    look.header_at(flags).unwrap_or(paint).part.look.clone()
+                                })
+                            }
                         };
+                        let way = way.map(|look| Fitted {
+                            look,
+                            corners: paint.part.corners,
+                        });
+                        let part = way.as_ref().unwrap_or(&paint.part);
                         let shift = one_right;
                         let drawn = Rectangle {
                             x: section.x + shift,
@@ -3337,8 +3747,13 @@ where
                         let arrow = sort.map(|sort| match (sort, &look.arrows) {
                             (Sort::Ascending, Some(arrows)) => Ok(&arrows.ascending),
                             (Sort::Descending, Some(arrows)) => Ok(&arrows.descending),
-                            (Sort::Ascending, None) => Err(Turn::Up),
-                            (Sort::Descending, None) => Err(Turn::Down),
+                            (sort, None) => {
+                                Err(if (sort == Sort::Ascending) == look.own_arrow_up {
+                                    Turn::Up
+                                } else {
+                                    Turn::Down
+                                })
+                            }
                         });
                         // What stands over the section's fill in a layer of
                         // its own: a section lower than its rounded corner
@@ -3419,7 +3834,11 @@ where
                                             Point::new(x - half, y - half),
                                             Size::new(size, size),
                                         ),
-                                        text,
+                                        arrow_paint.color.map_or(text, |_| {
+                                            let color = arrow_paint.over(undimmed);
+                                            (arrow_paint.opacity)
+                                                .map_or(color, |own| color.scale_alpha(own))
+                                        }),
                                         clip,
                                     ),
                                 }
@@ -3447,6 +3866,26 @@ where
             });
         }
         paint_ring(renderer, &state.focus, look.ring, bounds, *viewport);
+        if let Some(ring) = &look.row_ring
+            && let Some(whole) = view_of(layout)
+            && let Some(view) = whole.intersection(viewport)
+            && let Some((row, _)) = self.ringed(state)
+            && let Some(node) = body(layout).and_then(|rows| rows.children().nth(row))
+        {
+            let Vector { x, y } = self.shared.scrolled.get();
+            let cells = moved(node.bounds(), Vector::new(-x, -y));
+            // The row goes on past its last column to the view's side.
+            let row = if look.rows_across {
+                cells.union(&Rectangle {
+                    y: cells.y,
+                    height: cells.height,
+                    ..whole
+                })
+            } else {
+                cells
+            };
+            ring.paint(renderer, &state.focus, (row, view));
+        }
     }
 
     fn mouse_interaction(
@@ -3511,13 +3950,18 @@ struct Body<'a, Message, Renderer> {
 /// A cell's row and column.
 type CellAt = (usize, usize);
 
-/// The body's own state: the cell the pointer holds pressed, the chosen row
-/// a Control press fell on, whose choice its release on that row clears,
-/// and what was shown at the last redraw.
+/// The body's own state: the cell the pointer holds pressed, with its row's
+/// key where the rows have keys, the chosen row a Control press fell on,
+/// whose choice its release on that row clears, what was shown at the last
+/// redraw, and the cells' changes of look under way.
 struct BodyState {
     pressed: Option<(usize, usize)>,
+    pressed_key: Option<u64>,
     toggles: Option<usize>,
     shown: Option<(Option<CellAt>, Option<CellAt>)>,
+    fades: LayerFades,
+    /// The cells [`Self::fades`] are of ([`same_rows`]).
+    of: Option<(usize, u64)>,
 }
 
 impl<Message, Renderer> Body<'_, Message, Renderer> {
@@ -3549,10 +3993,132 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
         })
     }
 
+    /// Chooses `cell`, which a press or the release that ends one fell on:
+    /// in a table of one chosen row its row; where that is the chosen one
+    /// already, Control with the click clears WinUI's choice (windows.md
+    /// E40).
+    fn choose(&self, cell: CellAt, shell: &mut Shell<'_, Message>) {
+        if self.mode.is_one() {
+            if Some(cell.0) != self.selected {
+                shell.publish((self.on_select)(cell.0));
+            } else if self.look.rule.is_some_and(Rule::turns_over)
+                && self.shared.modifiers.get().control()
+                && let Some(deselect) = &self.on_deselect
+            {
+                shell.publish(deselect());
+            }
+        }
+        self.shared.pressed_cell.set(Some(cell));
+    }
+
     /// The cell under `cursor` where its row is enabled.
     fn enabled_cell_at(&self, layout: Layout<'_>, cursor: mouse::Cursor) -> Option<(usize, usize)> {
         self.cell_at(layout, cursor)
             .filter(|(row, _)| !is_disabled(&self.shared.disabled, *row))
+    }
+
+    /// The pointer's state on `cell` in `state`, an index into [`POINTER`],
+    /// with the pointer over the cell `hovered`.
+    fn pointer_on(&self, state: &BodyState, hovered: Option<CellAt>, cell: CellAt) -> usize {
+        let look = &*self.look;
+        let lit = |from: Option<CellAt>| {
+            from.is_some_and(|from| {
+                if look.lights_cell {
+                    from == cell
+                } else {
+                    !is_disabled(&self.shared.disabled, from.0) && self.mode.joins(from, cell)
+                }
+            })
+        };
+        match (lit(hovered), state.pressed) {
+            (true, None) => 1,
+            // What is held and chosen at its release is at rest.
+            _ if look.selects_at_press == Some(false) => 0,
+            (true, pressed) if lit(pressed) => 2,
+            _ => 0,
+        }
+    }
+
+    /// The pointer's state on the part of row `row` beside its last column,
+    /// which is lit with the row alone.
+    fn pointer_beside(&self, state: &BodyState, hovered: Option<CellAt>, row: usize) -> usize {
+        if !self.look.lights_cell && matches!(self.mode, Mode::One | Mode::Rows(_)) {
+            self.pointer_on(state, hovered, (row, 0))
+        } else {
+            0
+        }
+    }
+
+    /// Whether the part of row `row` beside its last column is drawn chosen:
+    /// with the row alone.
+    fn chosen_beside(&self, row: usize) -> bool {
+        !matches!(self.mode, Mode::Columns(..)) && self.selects((row, 0))
+    }
+
+    /// Whether `cell` is drawn chosen, by its row, or by its column (K1182),
+    /// a disabled row's never (K275 (1)).
+    fn selects(&self, cell: CellAt) -> bool {
+        !is_disabled(&self.shared.disabled, cell.0) && self.mode.selects(self.selected, cell)
+    }
+
+    /// The state `cell` is drawn in and its changes of look, or that of the
+    /// part of its row beside its last column, whose column is
+    /// [`Self::columns`].
+    fn shown_cell(&self, state: &BodyState, hovered: Option<CellAt>, cell: CellAt) -> ShownRow<'_> {
+        let (row, column) = cell;
+        let beside = column >= self.columns;
+        let (chosen, pointer) = if beside {
+            let pointer = self.pointer_beside(state, hovered, row);
+            (self.chosen_beside(row), pointer)
+        } else {
+            (self.selects(cell), self.pointer_on(state, hovered, cell))
+        };
+        let off = is_disabled(&self.shared.disabled, row);
+        let look = if off { &*self.off } else { &*self.look };
+        let always = asked(self.shared.enabled && !off);
+        let flags = row_state(chosen, pointer, always, look.qt);
+        let current =
+            (self.shared.current.get()).filter(|(row, column, _)| (*row, *column) == cell);
+        ShownRow {
+            index: row
+                .saturating_mul(self.columns.saturating_add(1))
+                .saturating_add(column),
+            state: flags | unfocused_flag(self.shared.focused.get()),
+            focus: frame_state(flags, always, current.map(|(_, _, key)| key)),
+            moves: &look.moves,
+        }
+    }
+
+    /// The parts of `cell`, or of the part of its row beside its last
+    /// column, on their way ([`Self::shown_cell`]).
+    fn way(&self, state: &BodyState, hovered: Option<CellAt>, cell: CellAt) -> RowWay {
+        let alternate = self.stripes && cell.0 % 2 == 1;
+        let look = |state: WidgetState| {
+            if state.contains(WidgetState::DISABLED) {
+                &*self.off
+            } else {
+                &*self.look
+            }
+        };
+        state.fades.way(
+            self.shown_cell(state, hovered, cell),
+            |state| {
+                let place = alternate_place(alternate, STATES, place_of(state)?)?;
+                look(state).cells.get(place)
+            },
+            |state| {
+                let place = alternate_place(alternate, FOCUS_STATES, focus_place_of(state)?)?;
+                look(state).focus.get(place)?.as_ref()
+            },
+        )
+    }
+
+    /// What tells these cells from others, where they change their looks by
+    /// more than a step.
+    fn same(&self) -> Option<(usize, u64)> {
+        let (cells, keys) = (self.rows.len(), self.shared.keys.as_deref());
+        (self.look.moves.any() || self.off.moves.any())
+            .then(|| same_rows(cells.saturating_mul(self.columns), keys))
     }
 
     /// The box of the cell laid out at `cell`: inside its grid lines, the
@@ -3582,8 +4148,10 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
             .then(|| Rectangle::new(Point::new(from, last.y), Size::new(to - from, last.height)))
     }
 
-    /// A cell's row's own part (a stripe) and its highlight in `paint` on
-    /// `inside`, inside the view `clip` and the frame's inside `frame`. With
+    /// A cell's row's own part (a stripe), `under`, and its `highlight` on
+    /// `inside`, inside the view `clip` and the frame's inside `frame`, the
+    /// highlight square and over the whole of `inside` among stripes or grid
+    /// lines where the theme says so ([`TableLook::fills_rows`]). With
     /// no grid drawn, under Qt's raster rule (`layout.raster_rule`,
     /// [`crate::scale::qt_raster`]) above scale 1 on the device rows
     /// `inside` holds the centres of ([`on_device_rows`]; probe Q32, K751:
@@ -3600,7 +4168,7 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
         renderer: &mut Renderer,
         inside: Rectangle,
         (clip, frame): (Rectangle, Rectangle),
-        paint: &RowPaint,
+        (under, highlight): (Option<&Fitted>, &RowLook),
         chosen: Option<Chosen>,
     ) -> bool
     where
@@ -3614,10 +4182,17 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
         } else {
             inside
         };
-        if let Some(under) = &paint.under {
+        if let Some(under) = under {
             under.paint(renderer, laid, clip, frame, look.inner_radius);
         }
-        paint_cell(renderer, laid, clip, frame, look.inner_radius, &paint.look);
+        let whole;
+        let highlight = if look.fills_rows && (self.stripes || self.grid != Grid::default()) {
+            whole = highlight.filling_row();
+            &whole
+        } else {
+            highlight
+        };
+        paint_cell(renderer, laid, clip, frame, look.inner_radius, highlight);
         let cornered = at_a_frames_corner(laid, clip, frame, look.inner_radius);
         if let (Some(chosen), true, Some(view)) = (chosen, edges, clip.intersection(&frame)) {
             let rows = edge_rows(inside, view, scale, |edge, cover| {
@@ -3632,7 +4207,7 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
         cornered
     }
 
-    /// The part of a row beside its last column, `rest`, drawn in `paint`,
+    /// The part of a row beside its last column, `rest`, drawn in `parts`,
     /// its cells' at rest or, in a row the pointer lights whole, its lit
     /// cells' ([`Self::paint_cell_parts`], a selected row's in the state
     /// `chosen`), then the grid's line at its foot, inside the view `clip`
@@ -3642,7 +4217,7 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
         renderer: &mut Renderer,
         rest: Rectangle,
         (clip, frame): (Rectangle, Rectangle),
-        paint: &RowPaint,
+        parts: (Option<&Fitted>, &RowLook),
         chosen: Option<Chosen>,
     ) where
         Renderer: iced_core::Renderer,
@@ -3653,7 +4228,7 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
             height: (rest.height - line).max(0.0),
             ..rest
         };
-        let cornered = self.paint_cell_parts(renderer, inside, (clip, frame), paint, chosen);
+        let cornered = self.paint_cell_parts(renderer, inside, (clip, frame), parts, chosen);
         if let Some(line) = self.grid.foot {
             let foot = Rectangle::new(
                 Point::new(rest.x, rest.y + rest.height - line),
@@ -3678,8 +4253,11 @@ where
     fn state(&self) -> tree::State {
         tree::State::new(BodyState {
             pressed: None,
+            pressed_key: None,
             toggles: None,
             shown: None,
+            fades: LayerFades::default(),
+            of: self.same(),
         })
     }
 
@@ -3693,8 +4271,17 @@ where
         tree.diff_children(&children);
         let count = self.rows.len();
         if let Some(state) = state_mut::<BodyState>(tree) {
-            state.pressed = state.pressed.filter(|(r, _)| *r < count);
+            let keys = self.shared.keys.as_deref();
+            let key = state.pressed_key;
+            state.pressed = (state.pressed)
+                .and_then(|(r, c)| pressed_among((r, key), keys, count).map(|r| (r, c)));
+            state.toggles = state.toggles.and(state.pressed.map(|(r, _)| r));
             state.shown = None;
+            let of = self.same();
+            if of != state.of {
+                state.fades.clear();
+                state.of = of;
+            }
         }
     }
 
@@ -3874,17 +4461,26 @@ where
         let hovered = self.cell_at(layout, cursor);
         // A press on a disabled row falls on no cell (K274 (6)).
         let hit = self.enabled_cell_at(layout, cursor);
+        let at_release = rule::chooses_at_release(self.look.selects_at_press, self.look.rule);
+        // Read of a view that selects rows alone.
+        let press_makes_current = at_release
+            && matches!(self.mode, Mode::One | Mode::Rows(_))
+            && self.look.rule.is_some_and(Rule::press_makes_current);
         let Some(state) = state_mut::<BodyState>(tree) else {
             return;
         };
-        if !self.shared.enabled {
+        let presses = chooses(event, self.look.qt);
+        if !self.shared.enabled || presses {
+            // A press anywhere ends the one before, whose release a menu
+            // opened meanwhile may have had.
             state.pressed = None;
             state.toggles = None;
-        } else if !shell.is_event_captured() {
-            if chooses(event, self.look.qt) {
+        }
+        if self.shared.enabled && !shell.is_event_captured() {
+            if presses {
+                state.pressed_key = hit.and_then(|(r, _)| key_at(self.shared.keys.as_deref(), r));
                 let double = (hit.zip(self.shared.double.get()))
                     .is_some_and(|(cell, first)| first.takes(cell));
-                state.toggles = None;
                 if let Some(cell) = hit.filter(|_| double) {
                     // A double click: the current cell and the choice stay
                     // where they are (probe Q6, K501, K504).
@@ -3896,11 +4492,12 @@ where
                     }
                 } else if let Some((r, c)) = hit {
                     state.pressed = Some((r, c));
-                    self.shared.pressed_cell.set(Some((r, c)));
                     let control = self.shared.modifiers.get().control();
                     let one = self.mode.is_one();
-                    if Some(r) != self.selected && one {
-                        shell.publish((self.on_select)(r));
+                    if !(at_release && keeps_press(event)) {
+                        self.choose((r, c), shell);
+                    } else if press_makes_current {
+                        self.shared.focused_cell.set(Some((r, c)));
                     }
                     // Ctrl+click clears the chosen row's choice and leaves
                     // the cell current (K271 (3)), at the release on the
@@ -3914,13 +4511,31 @@ where
                         shell.capture_event();
                     }
                 }
+            } else if is_right_press(event) && self.look.rule.is_some_and(Rule::right_press_focuses)
+            {
+                self.shared.focused_cell.set(hit);
             } else if is_release(event) && state.pressed.is_some() {
-                state.pressed = None;
-                self.shared.released_cell.set(hit);
+                let pressed = state.pressed.take();
+                let joined = (hit.zip(pressed))
+                    .filter(|(cell, pressed)| self.mode.joins(*pressed, *cell))
+                    .map(|(cell, _)| cell);
+                self.shared.released_cell.set(joined);
                 let released = hit.map(|(r, _)| r);
                 // A cancelled touch is no release: it clears no choice (not
                 // measured).
                 let lost = matches!(event, Event::Touch(touch::Event::FingerLost { .. }));
+                // GTK's column view chooses the row pressed wherever it is let
+                // go of (gnome-rows.md GN-89.9).
+                let over = if press_makes_current { pressed } else { hit };
+                let chosen = (over.zip(pressed))
+                    .filter(|(cell, pressed)| cell.0 == pressed.0)
+                    .filter(|_| at_release && !lost && keeps_release(event));
+                if let Some((cell, _)) = chosen {
+                    // GTK's row and WinUI's are chosen at the release (GN-29,
+                    // windows.md E40), and macOS 27's (macos-rows.md
+                    // MAC-57.22).
+                    self.choose(cell, shell);
+                }
                 if state.toggles.take().is_some_and(|r| released == Some(r))
                     && !lost
                     && let Some(deselect) = &self.on_deselect
@@ -3933,8 +4548,21 @@ where
             }
         }
         let shown = (hovered, state.pressed);
-        if let Event::Window(window::Event::RedrawRequested(_)) = event {
+        if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.shown = Some(shown);
+            if self.look.moves.any() || self.off.moves.any() {
+                let cells: Vec<ShownRow<'_>> = (layout.children().enumerate())
+                    .filter(|(_, row)| row.bounds().intersection(viewport).is_some())
+                    .flat_map(|(r, _)| (0..=self.columns).map(move |c| (r, c)))
+                    .map(|cell| self.shown_cell(state, hovered, cell))
+                    .collect();
+                let rest = unfocused_flag(self.shared.focused.get());
+                if state.fades.frame(rest, &cells, *now) {
+                    shell.request_redraw();
+                }
+            } else {
+                state.fades.clear();
+            }
         } else if state.shown.is_some_and(|last| last != shown) {
             shell.request_redraw();
         }
@@ -3964,20 +4592,6 @@ where
         let hovered = self.cell_at(layout, cursor);
         let view = usize::from(!self.shared.focused.get());
         let current = self.shared.current.get();
-        let lit = |from: Option<CellAt>, cell: CellAt| {
-            from.is_some_and(|from| {
-                if look.lights_cell {
-                    from == cell
-                } else {
-                    !is_disabled(&self.shared.disabled, from.0) && self.mode.joins(from, cell)
-                }
-            })
-        };
-        let pointer_on = |cell: CellAt| match (lit(hovered, cell), state.pressed) {
-            (true, None) => 1,
-            (true, pressed) if lit(pressed, cell) => 2,
-            _ => 0,
-        };
         let mut children = tree.children.iter();
         for (r, (row, node)) in self.rows.iter().zip(layout.children()).enumerate() {
             let shown = node.bounds().intersection(&clip).is_some();
@@ -3986,11 +4600,8 @@ where
             // (K275 (1)).
             let off = is_disabled(&self.shared.disabled, r);
             let row_look = if off { &*self.off } else { look };
-            // A cell selected by its row, or by its column (KQ-65.1).
-            let selects = |c: usize| !off && self.mode.selects(self.selected, (r, c));
-            // The part of the row beside its last column: chosen with the
-            // row alone.
-            let chosen = !matches!(self.mode, Mode::Columns(..)) && selects(0);
+            // The part of the row beside its last column.
+            let chosen = self.chosen_beside(r);
             let cells_look = &row_look.cells;
             let mut cells = row.iter();
             let last = node.children().count().saturating_sub(1);
@@ -4002,12 +4613,12 @@ where
             let mut lines = Vec::new();
             let mut lines_cornered = false;
             for (c, column) in node.children().enumerate() {
-                let chosen = selects(c);
+                let chosen = self.selects((r, c));
                 let content = cells.next().and_then(|cell| Some((cell, children.next()?)));
                 if !shown {
                     continue;
                 }
-                let pointer = pointer_on((r, c));
+                let pointer = self.pointer_on(state, hovered, (r, c));
                 let Some(paint) =
                     cell_index(alternate, chosen, pointer, view).and_then(|i| cells_look.get(i))
                 else {
@@ -4016,18 +4627,22 @@ where
                 let cell = column.bounds();
                 let lined = c != last || look.line_after_last;
                 let inside = self.cell_box(cell, lined);
-                let selected = chosen.then_some(Chosen {
+                let way = self.way(state, hovered, (r, c));
+                let parts = way.parts(paint);
+                // The edge rows are the selected look's as it stands.
+                let selected = (chosen && way.highlight.is_none()).then_some(Chosen {
                     alternate,
                     pointer,
                     view,
                 });
                 let cornered =
-                    self.paint_cell_parts(renderer, inside, (clip, frame), paint, selected);
+                    self.paint_cell_parts(renderer, inside, (clip, frame), parts, selected);
                 let content = content.zip(column.children().next());
                 let focus = current
                     .filter(|(row, at, _)| (*row, *at) == (r, c))
                     .and_then(|(_, _, key)| cell_focus_index(alternate, chosen, pointer, key))
                     .and_then(|i| row_look.focus.get(i)?.as_ref());
+                let focus = way.focus.as_ref().or(focus);
                 let far = self.grid.side.filter(|_| lined).map(|line| {
                     let side = if look.rtl {
                         cell.x
@@ -4067,8 +4682,18 @@ where
                 } else {
                     far
                 };
-                let any = content.is_some() || focus.is_some() || far.is_some() || foot.is_some();
+                // A selected row's bar stands in its first cell.
+                let barred =
+                    c == 0 && paint.look.has_bar() && !matches!(self.mode, Mode::Columns(..));
+                let any = content.is_some()
+                    || focus.is_some()
+                    || far.is_some()
+                    || foot.is_some()
+                    || barred;
                 over_the_parts(renderer, cornered && any, clip, |renderer| {
+                    if barred {
+                        paint.look.paint_bar(renderer, inside, look.rtl);
+                    }
                     if let Some(((element, child), content)) = content {
                         element.as_widget().draw(
                             child,
@@ -4096,20 +4721,17 @@ where
                 .filter(|_| shown && look.rows_across)
                 .and_then(|cell| self.rest_of_row(cell.bounds(), frame));
             // It is lit with the row alone too.
-            let pointer = if !look.lights_cell && matches!(self.mode, Mode::One | Mode::Rows(_)) {
-                pointer_on((r, 0))
-            } else {
-                0
-            };
+            let pointer = self.pointer_beside(state, hovered, r);
             let paint =
                 cell_index(alternate, chosen, pointer, view).and_then(|i| cells_look.get(i));
             if let (Some(rest), Some(paint)) = (rest, paint) {
-                let selected = chosen.then_some(Chosen {
+                let way = self.way(state, hovered, (r, self.columns));
+                let selected = (chosen && way.highlight.is_none()).then_some(Chosen {
                     alternate,
                     pointer,
                     view,
                 });
-                self.draw_rest(renderer, rest, (clip, frame), paint, selected);
+                self.draw_rest(renderer, rest, (clip, frame), way.parts(paint), selected);
             }
             if !lines.is_empty() {
                 over_the_parts(renderer, lines_cornered, clip, |renderer| {

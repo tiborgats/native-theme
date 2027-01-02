@@ -290,13 +290,16 @@ fn query_menus_tabs_and_bars(theme: &ResolvedTheme, state: WidgetState) {
 }
 
 /// Every getter and `parts` of the ruled parts of the switch, the combo box,
-/// the segmented control, the card and the expander for `state`, each
+/// the segmented control, the card, the expander and the tree for `state`, each
 /// result kept from the optimiser.
 fn query_controls(theme: &ResolvedTheme, state: WidgetState) {
     let q = StyleQuery::<()>::new(state);
     black_box(theme.switch.track(q));
     black_box(theme.switch.thumb(q));
     black_box(theme.switch.label(q));
+    black_box(theme.switch.container(q));
+    black_box(theme.switch.on_mark(q));
+    black_box(theme.switch.off_mark(q));
     black_box(theme.switch.parts(q));
     black_box(theme.combo_box.field(q));
     black_box(theme.combo_box.label(q));
@@ -313,7 +316,15 @@ fn query_controls(theme: &ResolvedTheme, state: WidgetState) {
     black_box(theme.expander.header(q));
     black_box(theme.expander.header_label(q));
     black_box(theme.expander.arrow(q));
+    black_box(theme.expander.content(q));
     black_box(theme.expander.parts(q));
+    black_box(theme.tree.row(q));
+    black_box(theme.tree.highlight(q));
+    black_box(theme.tree.selection_indicator(q));
+    black_box(theme.tree.item_label(q));
+    black_box(theme.tree.arrow(q));
+    black_box(theme.tree.arrow_button(q));
+    black_box(theme.tree.parts(q));
 }
 
 #[test]

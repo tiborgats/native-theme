@@ -61,10 +61,11 @@
 use std::str::FromStr as _;
 
 use native_theme::{
-    ButtonKind, ButtonQuery, ButtonShape, ButtonVariant, Color, ControlSize, FontStyle,
-    GroupPosition, IconStyle, InputQuery, InputVariant, ListKind, ListQuery, ListVariant,
-    Orientation, Paint, PartStated, PartStyle, ResolvedTheme, StatusKind, StatusQuery, Stroke,
-    StyleQuery, Surface, TabQuery, TabVariant, TextStated, TextStyle, WidgetState, WindowState,
+    ButtonKind, ButtonQuery, ButtonShape, ButtonVariant, CalendarDay, CalendarQuery, Color,
+    ControlSize, FontStyle, GroupPosition, IconStyle, InputQuery, InputVariant, ListKind,
+    ListQuery, ListVariant, Orientation, Paint, PartStated, PartStyle, ResolvedTheme, StatusKind,
+    StatusQuery, Stroke, StyleQuery, Surface, TabQuery, TabVariant, TextStated, TextStyle,
+    WidgetState, WindowState,
 };
 
 pub use leaf::*;
@@ -393,26 +394,32 @@ pub fn ruled_style(
         ("list", "item_focus") => Styled::Part(theme.list.item_focus(q.list()?)),
         ("list", "item_check") => Styled::Part(theme.list.item_check(q.list()?)),
         ("list", "drop_indicator") => Styled::Part(theme.list.drop_indicator(q.list()?)),
+        ("list", "selection_indicator") => Styled::Part(theme.list.selection_indicator(q.list()?)),
         ("input", "field") => Styled::Part(theme.input.field(q.input()?)),
         ("input", "text") => Styled::Text(theme.input.text(q.input()?)),
         ("input", "placeholder") => Styled::Text(theme.input.placeholder(q.input()?)),
         ("input", "helper_text") => Styled::Text(theme.input.helper_text(q.input()?)),
         ("input", "step_arrow") => Styled::Icon(theme.input.step_arrow(q.input()?)),
+        ("input", "step_button") => Styled::Part(theme.input.step_button(q.input()?)),
         ("text_area", "field") => Styled::Part(theme.text_area.field(q.input()?)),
         ("text_area", "text") => Styled::Text(theme.text_area.text(q.input()?)),
         ("text_area", "placeholder") => Styled::Text(theme.text_area.placeholder(q.input()?)),
         ("text_area", "helper_text") => Styled::Text(theme.text_area.helper_text(q.input()?)),
         ("text_area", "step_arrow") => Styled::Icon(theme.text_area.step_arrow(q.input()?)),
+        ("text_area", "step_button") => Styled::Part(theme.text_area.step_button(q.input()?)),
         ("link", "container") => Styled::Part(theme.link.container(q.style()?)),
         ("link", "label") => Styled::Text(theme.link.label(q.style()?)),
         ("slider", "track") => Styled::Part(theme.slider.track(q.style()?)),
         ("slider", "active_track") => Styled::Part(theme.slider.active_track(q.style()?)),
         ("slider", "thumb") => Styled::Part(theme.slider.thumb(q.style()?)),
+        ("slider", "thumb_dot") => Styled::Part(theme.slider.thumb_dot(q.style()?)),
         ("slider", "tick") => Styled::Part(theme.slider.tick(q.style()?)),
+        ("slider", "container") => Styled::Part(theme.slider.container(q.style()?)),
         ("progress_bar", "track") => Styled::Part(theme.progress_bar.track(q.style()?)),
         ("progress_bar", "fill") => Styled::Part(theme.progress_bar.fill(q.style()?)),
         ("progress_bar", "label") => Styled::Text(theme.progress_bar.label(q.style()?)),
         ("splitter", "handle") => Styled::Part(theme.splitter.handle(q.style()?)),
+        ("splitter", "grip") => Styled::Part(theme.splitter.grip(q.style()?)),
         ("tab", "bar") => Styled::Part(theme.tab.bar(q.tab()?)),
         ("tab", "tab") => Styled::Part(theme.tab.tab(q.tab()?)),
         ("tab", "label") => Styled::Text(theme.tab.label(q.tab()?)),
@@ -421,11 +428,13 @@ pub fn ruled_style(
         ("tab", "close_icon") => Styled::Icon(theme.tab.close_icon(q.tab()?)),
         ("tab", "scroll_button") => Styled::Part(theme.tab.scroll_button(q.tab()?)),
         ("tab", "scroll_arrow") => Styled::Icon(theme.tab.scroll_arrow(q.tab()?)),
+        ("tab", "separator") => Styled::Part(theme.tab.separator(q.tab()?)),
         ("menu", "panel") => Styled::Part(theme.menu.panel(q.style()?)),
         ("menu", "item") => Styled::Part(theme.menu.item(q.style()?)),
         ("menu", "item_label") => Styled::Text(theme.menu.item_label(q.style()?)),
         ("menu", "shortcut") => Styled::Text(theme.menu.shortcut(q.style()?)),
         ("menu", "icon") => Styled::Icon(theme.menu.icon(q.style()?)),
+        ("menu", "check") => Styled::Icon(theme.menu.check(q.style()?)),
         ("menu", "submenu_arrow") => Styled::Icon(theme.menu.submenu_arrow(q.style()?)),
         ("menu", "separator") => Styled::Part(theme.menu.separator(q.style()?)),
         ("menu", "scroller") => Styled::Part(theme.menu.scroller(q.style()?)),
@@ -433,12 +442,21 @@ pub fn ruled_style(
         ("menu_bar", "bar") => Styled::Part(theme.menu_bar.bar(q.style()?)),
         ("menu_bar", "item") => Styled::Part(theme.menu_bar.item(q.style()?)),
         ("menu_bar", "item_label") => Styled::Text(theme.menu_bar.item_label(q.style()?)),
+        ("tree", "row") => Styled::Part(theme.tree.row(q.style()?)),
+        ("tree", "highlight") => Styled::Part(theme.tree.highlight(q.style()?)),
+        ("tree", "selection_indicator") => Styled::Part(theme.tree.selection_indicator(q.style()?)),
+        ("tree", "item_label") => Styled::Text(theme.tree.item_label(q.style()?)),
+        ("tree", "arrow") => Styled::Icon(theme.tree.arrow(q.style()?)),
+        ("tree", "arrow_button") => Styled::Part(theme.tree.arrow_button(q.style()?)),
         ("sidebar", "container") => Styled::Part(theme.sidebar.container(q.style()?)),
         ("sidebar", "item") => Styled::Part(theme.sidebar.item(q.style()?)),
         ("sidebar", "item_label") => Styled::Text(theme.sidebar.item_label(q.style()?)),
         ("sidebar", "item_icon") => Styled::Icon(theme.sidebar.item_icon(q.style()?)),
         ("sidebar", "section_header") => Styled::Text(theme.sidebar.section_header(q.style()?)),
         ("sidebar", "item_focus") => Styled::Part(theme.sidebar.item_focus(q.style()?)),
+        ("sidebar", "selection_indicator") => {
+            Styled::Part(theme.sidebar.selection_indicator(q.style()?))
+        }
         ("toolbar", "bar") => Styled::Part(theme.toolbar.bar(q.style()?)),
         ("toolbar", "button") => Styled::Part(theme.toolbar.button(q.style()?)),
         ("toolbar", "button_label") => Styled::Text(theme.toolbar.button_label(q.style()?)),
@@ -450,7 +468,11 @@ pub fn ruled_style(
         ("switch", "track") => Styled::Part(theme.switch.track(q.style()?)),
         ("switch", "thumb") => Styled::Part(theme.switch.thumb(q.style()?)),
         ("switch", "label") => Styled::Text(theme.switch.label(q.style()?)),
+        ("switch", "container") => Styled::Part(theme.switch.container(q.style()?)),
+        ("switch", "on_mark") => Styled::Part(theme.switch.on_mark(q.style()?)),
+        ("switch", "off_mark") => Styled::Part(theme.switch.off_mark(q.style()?)),
         ("combo_box", "field") => Styled::Part(theme.combo_box.field(q.style()?)),
+        ("combo_box", "edit_field") => Styled::Part(theme.combo_box.edit_field(q.style()?)),
         ("combo_box", "label") => Styled::Text(theme.combo_box.label(q.style()?)),
         ("combo_box", "chevron") => Styled::Icon(theme.combo_box.chevron(q.style()?)),
         ("combo_box", "list") => Styled::Part(theme.combo_box.list(q.style()?)),
@@ -458,6 +480,15 @@ pub fn ruled_style(
         ("combo_box", "item_label") => Styled::Text(theme.combo_box.item_label(q.style()?)),
         ("combo_box", "edit_chevron") => Styled::Icon(theme.combo_box.edit_chevron(q.style()?)),
         ("combo_box", "placeholder") => Styled::Text(theme.combo_box.placeholder(q.style()?)),
+        ("combo_box", "arrow_button") => Styled::Part(theme.combo_box.arrow_button(q.style()?)),
+        ("combo_box", "edit_arrow_button") => {
+            Styled::Part(theme.combo_box.edit_arrow_button(q.style()?))
+        }
+        ("combo_box", "item_icon") => Styled::Icon(theme.combo_box.item_icon(q.style()?)),
+        ("combo_box", "item_check") => Styled::Icon(theme.combo_box.item_check(q.style()?)),
+        ("combo_box", "selection_indicator") => {
+            Styled::Part(theme.combo_box.selection_indicator(q.style()?))
+        }
         ("segmented_control", "track") => Styled::Part(theme.segmented_control.track(q.style()?)),
         ("segmented_control", "segment") => {
             Styled::Part(theme.segmented_control.segment(q.style()?))
@@ -466,16 +497,22 @@ pub fn ruled_style(
         ("segmented_control", "separator") => {
             Styled::Part(theme.segmented_control.separator(q.style()?))
         }
+        ("segmented_control", "indicator") => {
+            Styled::Part(theme.segmented_control.indicator(q.style()?))
+        }
         ("card", "container") => Styled::Part(theme.card.container(q.style()?)),
         ("expander", "container") => Styled::Part(theme.expander.container(q.style()?)),
         ("expander", "header") => Styled::Part(theme.expander.header(q.style()?)),
         ("expander", "header_label") => Styled::Text(theme.expander.header_label(q.style()?)),
         ("expander", "arrow") => Styled::Icon(theme.expander.arrow(q.style()?)),
+        ("expander", "arrow_button") => Styled::Part(theme.expander.arrow_button(q.style()?)),
+        ("expander", "content") => Styled::Part(theme.expander.content(q.style()?)),
         ("group_box", "container") => Styled::Part(theme.group_box.container(q.style()?)),
         ("group_box", "title") => Styled::Text(theme.group_box.title(q.style()?)),
         ("message", "container") => Styled::Part(theme.message.container(q.status()?)),
         ("message", "label") => Styled::Text(theme.message.label(q.status()?)),
         ("message", "icon") => Styled::Icon(theme.message.icon(q.status()?)),
+        ("message", "symbol") => Styled::Icon(theme.message.symbol(q.status()?)),
         ("tag", "container") => Styled::Part(theme.tag.container(q.style()?)),
         ("tag", "label") => Styled::Text(theme.tag.label(q.style()?)),
         ("badge", "container") => Styled::Part(theme.badge.container(q.status()?)),
@@ -483,6 +520,8 @@ pub fn ruled_style(
         ("breadcrumb", "container") => Styled::Part(theme.breadcrumb.container(q.style()?)),
         ("breadcrumb", "item") => Styled::Part(theme.breadcrumb.item(q.style()?)),
         ("breadcrumb", "item_label") => Styled::Text(theme.breadcrumb.item_label(q.style()?)),
+        ("calendar", "day") => Styled::Part(theme.calendar.day(q.calendar()?)),
+        ("calendar", "day_label") => Styled::Text(theme.calendar.day_label(q.calendar()?)),
         _ => return Ok(None),
     };
     Ok(Some((style, q.state)))
@@ -823,9 +862,23 @@ fn continuous_radius<'a>(
 /// The properties and fields measured in logical pixels (docs/archive/v0.8.0-spec.md
 /// §§2, 4-5; `PartStyle`, `TextStyle`, `IconStyle` and the widgets' metrics
 /// document each "in logical pixels"), by their last segment.
-const LENGTHS: [&str; 80] = [
+const LENGTHS: [&str; 95] = [
+    "indent",
+    "arrow_icon_gap",
+    "branch_line_arrow_room",
+    "track_painted_width",
+    "button_stack_gap",
+    "button_stack_cancel_gap",
+    "area_line_shade",
+    "max_diameter",
+    "line_inset",
+    "offset_sides",
+    "grab_width",
+    "item_icon_text_gap",
+    "item_icon_room",
     "arrow_room",
-    "step_column",
+    "button_width",
+    "button_height",
     "arrow_column",
     "label_inset",
     "tick_length_above_only",
@@ -904,19 +957,48 @@ const LENGTHS: [&str; 80] = [
     "thumb_inset",
     "header_min_section_size",
     "menu_arrow_room",
+    "image_button_width",
+];
+
+/// The fields that hold a mark's shape beside `marks`, its numbers in a square
+/// of one by one.
+const MARK_SHAPES: [&str; 4] = [
+    "chevron_shape",
+    "arrow_shape",
+    "check_shape",
+    "submenu_arrow_shape",
 ];
 
 /// The properties and fields shown without a unit: an opacity, a weight or
 /// width class, a factor, a dots-per-inch count, a count of rows
-/// (`combo_box.max_rows`), of characters
+/// (`combo_box.max_rows`), of buttons (`dialog.button_row_max`), of
+/// characters
 /// (`timings.tooltip_hide_per_char.after_chars`) or of a curve's steps
 /// (`Timing::Steps`), a timing curve's control points
-/// (`Timing::CubicBezier`, in its square of one by one), a share of a
+/// (`Timing::CubicBezier`, in its square of one by one), a spring's numbers
+/// (`Timing::Spring`), the levels of DirectWrite's correction
+/// (`TextCoverage::DirectWrite`, thousandths and hundredths), a share of a
 /// colour's alpha or of its brightest channel, a width in advances of the
 /// body font's "x" (`calendar.year_field_chars`) or of a label font's space
 /// (`toolbar.button_label_spaces`), a display scale and a share of a device
-/// row (`list.selected_edge_fills`' `scale` and `cover`).
-const UNITLESS: [&str; 19] = [
+/// row (`list.selected_edge_fills`' `scale` and `cover`), a part of a menu's
+/// view (`menu.page_scroll`) or of a panel's height (`PanelUnroll::hidden`),
+/// a count of text lines (`dialog.text_align`'s `body_lines`) or a length in
+/// font sizes (`DayStrike::side_em`).
+const UNITLESS: [&str; 32] = [
+    "page_scroll",
+    "hidden",
+    "body_lines",
+    "side_em",
+    "mass",
+    "stiffness",
+    "damping",
+    "gamma_level",
+    "contrast_level",
+    "inactive_content_opacity",
+    "button_row_max",
+    "entrance_scale",
+    "x11_font_text_scale",
     "cubic_bezier",
     "opacity",
     "disabled_opacity",
@@ -943,12 +1025,19 @@ const UNITLESS: [&str; 19] = [
 /// in the unit it names (`defined_size.pt`); `px` for an icon size
 /// (`icons.sizes.*`), a padding's, a margin's or a window frame border's
 /// side (`frame_borders`, in logical pixels), a stroke's width, a
-/// caret's width, the radius of corners in the serialised form's `{ radius,
+/// caret's width, the width of a refused day's line (`DayStrike`), the edges
+/// of a focus ring's way in (`FocusTravel`), the radius of corners in the serialised form's `{ radius,
 /// curve }` (`CornerRadius`, in logical pixels), a shadow layer's offsets,
 /// blur and spread (`ShadowLayer`, in logical pixels) and every name in
 /// `LENGTHS`; `ms` for a tooltip's time per character
-/// (`TooltipCharTime::ms`); none for a mark's numbers (`MarkShape`, in a
-/// square of one by one) and the names in `UNITLESS`. An error for any other
+/// (`TooltipCharTime::ms`); `deg` for a spinner arc's lengths
+/// (`ArcMotion`); `px` for a side bar's width and its bounds
+/// (`SidebarWidth`) and for a number field's column of step buttons
+/// (`StepButtons::Column`); none for a mark's numbers (`MarkShape`, in a square of
+/// one by one), for a spinner's spokes and a busy bar's segments, parts of
+/// the spinner's diameter and of the bar's width (`SpinnerSpokes`,
+/// `IndeterminateMotion`), for a side bar's part of the window and for the names in
+/// `UNITLESS`. An error for any other
 /// name.
 pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
     let named: Vec<&str> = segments
@@ -956,7 +1045,7 @@ pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
         .copied()
         .filter(|segment| segment.parse::<usize>().is_err())
         .collect();
-    if named.first() == Some(&"marks") {
+    if named.first() == Some(&"marks") || named.iter().any(|name| MARK_SHAPES.contains(name)) {
         return Ok(None);
     }
     let (last, parent) = match named.as_slice() {
@@ -981,8 +1070,31 @@ pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
         ) => Some("px"),
         (Some("swatch"), "radius") => Some("px"),
         (Some("shadows"), "offset_x" | "offset_y" | "blur" | "spread") => Some("px"),
-        (Some("stroke" | "caret"), "width") => Some("px"),
+        (
+            Some(
+                "stroke"
+                | "inner_stroke"
+                | "text_button_stroke"
+                | "line"
+                | "area_line"
+                | "branch_line"
+                | "branch_line_disabled"
+                | "indeterminate_stripes"
+                | "caret"
+                | "refused_day_strike",
+            ),
+            "width",
+        ) => Some("px"),
+        (Some("travel"), "outer" | "inner") => Some("px"),
+        (Some("column"), "width" | "height") => Some("px"),
+        (Some("equal"), "min_shares") => None,
         (Some("corners"), "radius") => Some("px"),
+        (Some("arc_motion"), "min_degrees" | "max_degrees") => Some("deg"),
+        (Some("width"), "fixed") => Some("px"),
+        (Some("fraction"), "min" | "max") => Some("px"),
+        (Some("spokes"), "length" | "width" | "opacities")
+        | (Some("fraction"), "of_window")
+        | (Some("slide" | "segments"), "length" | "from" | "to") => None,
         (_, name) if LENGTHS.contains(&name) => Some("px"),
         (_, name) if UNITLESS.contains(&name) => None,
         _ => {
@@ -1253,6 +1365,25 @@ impl<'a> Query<'a> {
             kind.alternate = named("alternate", a, &[("true", true), ("false", false)])?;
         }
         Ok(self.base().variant(kind))
+    }
+
+    fn calendar(&self) -> Result<CalendarQuery, String> {
+        if self.shape.is_some() || self.alternate.is_some() {
+            return Err("a calendar day's query has no axis but `variant`".to_owned());
+        }
+        let mut day = CalendarDay::default();
+        if let Some(v) = self.variant {
+            day = named(
+                "variant",
+                v,
+                &[
+                    ("InMonth", CalendarDay::InMonth),
+                    ("Today", CalendarDay::Today),
+                    ("OtherMonth", CalendarDay::OtherMonth),
+                ],
+            )?;
+        }
+        Ok(self.base().variant(day))
     }
 
     fn tab(&self) -> Result<TabQuery, String> {
@@ -1792,18 +1923,18 @@ mod tests {
             NOT_STATED
         );
         // a side of a field the theme leaves unstated is not stated; a path past it, no home
-        let adwaita = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-        let adwaita_json = theme_json(&adwaita)?;
-        assert_eq!(adwaita.combo_box.row_padding, None);
+        let windows = Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
+        let windows_json = theme_json(&windows)?;
+        assert_eq!(windows.combo_box.row_padding, None);
         assert_eq!(
-            text(&adwaita, &adwaita_json, "combo_box.row_padding.bottom")?,
+            text(&windows, &windows_json, "combo_box.row_padding.bottom")?,
             NOT_STATED
         );
         assert!(
             home_value(
                 "combo_box.row_padding.bottom.x",
-                &adwaita,
-                &adwaita_json,
+                &windows,
+                &windows_json,
                 &as_stated
             )
             .is_err()
@@ -1849,10 +1980,11 @@ mod tests {
     }
 
     /// The presets the tests below resolve.
-    const PRESETS: [Preset; 7] = [
+    const PRESETS: [Preset; 8] = [
         Preset::KdeBreeze,
         Preset::Adwaita,
         Preset::Windows11,
+        Preset::MacosGoldenGate,
         Preset::MacosTahoe,
         Preset::MacosMonterey,
         Preset::Material3,
@@ -1955,6 +2087,66 @@ mod tests {
             unit_of(&["timings", "tooltip_hide_per_char", "ms"]),
             Ok(Some("ms"))
         );
+        // The numbers of 0.8.4's fields no preset states yet, by their paths.
+        for (path, unit) in [
+            ("focus_ring.offset_sides", Some("px")),
+            ("focus_ring.timeout_ms", Some("ms")),
+            ("focus_ring.travel.outer", Some("px")),
+            ("focus_ring.travel.inner", Some("px")),
+            ("menu.scroll_step_ms", Some("ms")),
+            ("menu.page_scroll", None),
+            ("menu.unroll.hidden", None),
+            ("menu.unroll.transition.duration_ms", Some("ms")),
+            ("calendar.refused_day_strike.width", Some("px")),
+            ("calendar.refused_day_strike.side_em", None),
+            ("dialog.button_stack_cancel_gap", Some("px")),
+            ("dialog.area_line_shade", Some("px")),
+            ("dialog.text_align.start_with_content.body_lines", None),
+            ("splitter.grab_width", Some("px")),
+            ("tree.branch_line.width", Some("px")),
+            ("tree.branch_line_disabled.width", Some("px")),
+            ("focus_ring.inner_stroke.width", Some("px")),
+            ("toolbar.text_button_stroke.width", Some("px")),
+            ("dialog.area_line.width", Some("px")),
+            ("progress_bar.indeterminate_stripes.width", Some("px")),
+            ("list.item_label.width", None),
+            ("combo_box.item_icon_room", Some("px")),
+            ("combo_box.chevron_shape.polyline.points.0.0", None),
+            ("expander.arrow_shape.lines.lines.0.0.0", None),
+            ("menu.check_shape.lines.lines.0.0.0", None),
+            ("menu.submenu_arrow_shape.lines.lines.0.0.0", None),
+            ("scrollbar.track_painted_width", Some("px")),
+            ("dialog.entrance_scale", None),
+            ("dialog.button_row_max", None),
+            ("dialog.button_row_shares.equal.min_shares", None),
+            ("dialog.button_stack_gap", Some("px")),
+            ("combo_box.item_check_placement.leading.inset", Some("px")),
+            ("combo_box.item_check_placement.leading.room", Some("px")),
+            ("input.step_buttons.column.inset", Some("px")),
+            ("input.step_buttons.column.width", Some("px")),
+            ("input.step_buttons.row.button_width", Some("px")),
+            ("spinner.max_diameter", Some("px")),
+            ("window.inactive_content_opacity", None),
+            ("window.tiled.line.width", Some("px")),
+            ("window.tiled.line_inset", Some("px")),
+            ("sidebar.width.fixed", Some("px")),
+            ("sidebar.width.fraction.of_window", None),
+            ("sidebar.width.fraction.min", Some("px")),
+            ("sidebar.width.fraction.max", Some("px")),
+            ("spinner.arc_motion.min_degrees", Some("deg")),
+            ("spinner.arc_motion.grow_ms", Some("ms")),
+            ("spinner.spokes.length", None),
+            ("spinner.spokes.opacities.0", None),
+            ("progress_bar.indeterminate_motion.slide.length", None),
+            ("progress_bar.indeterminate_motion.segments.0.from", None),
+            (
+                "progress_bar.indeterminate_motion.segments.0.end_ms",
+                Some("ms"),
+            ),
+        ] {
+            let segments: Vec<&str> = path.split('.').collect();
+            assert_eq!(unit_of(&segments), Ok(unit), "{path}");
+        }
         Ok(())
     }
 }

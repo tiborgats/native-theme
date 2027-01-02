@@ -1397,12 +1397,13 @@ fn a_disabled_view_hands_on_the_focus(cx: &mut TestAppContext) {
     assert_eq!(set(cx, [false; 4]), Some(2));
 }
 
-/// Without `list.interaction` (adwaita) a disabled view is the kit's, which
-/// has no disabled state: it keeps the focus it has and stays a Tab stop.
+/// Without `list.interaction`, taken out of adwaita, a disabled view is the
+/// kit's, which has no disabled state: it keeps the focus it has and stays a
+/// Tab stop.
 #[gpui::test]
 fn without_qtitemview_a_disabled_view_keeps_its_tab_stop(cx: &mut TestAppContext) {
-    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
-    assert!(r.list.interaction.is_none(), "precondition");
+    let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    r.list.interaction = None;
     let handles: Vec<gpui::FocusHandle> =
         cx.update(|cx| (0..2).map(|_| cx.focus_handle().tab_stop(true)).collect());
     let held = handles.clone();

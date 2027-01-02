@@ -10,8 +10,8 @@ license.workspace = true
 # still come from it), both with E0658 (unstable `trim_prefix_suffix`) on
 # str::trim_prefix (src/derive_inspector_reflection.rs:169). GPUI Fast alone
 # stopped there too on 2026-12-09 at gpui-fast 0.1.22 (`drop_guard`,
-# src/app.rs:10), which gpui-fast 0.1.23 and 0.1.24 use at the same line.
-# Not yet re-measured on the 1.1.0 closure (none of its crates declares a
+# src/app.rs:10), which gpui-fast 0.1.23 to 0.1.25 use at the same line.
+# Not yet re-measured on the 1.2.0 closure (none of its crates declares a
 # rust-version).
 rust-version = "1.100.0"
 repository.workspace = true
@@ -42,16 +42,18 @@ widgets = ["dep:jiff", "dep:unicode-bidi", "svg-rasterize"]
 material-icons = ["native-theme/material-icons"]
 lucide-icons = ["native-theme/lucide-icons"]
 system-icons = ["native-theme/system-icons"]
-svg-rasterize = ["native-theme/svg-rasterize"]
+svg-rasterize = ["native-theme/svg-rasterize", "image/png"]
 # `system-fonts`: a theme font family the system lacks is drawn in the family
 # the platform substitutes for it (`native_theme::fonts::substitute_family_cached`,
 # fontconfig on Linux), not in gpui's own fallback list; on Linux and
 # FreeBSD a drop-down sized to its rows measures them as KDE's Qt does
-# (K251), from the system's face.
-system-fonts = ["native-theme/system-fonts", "native-theme/text-width", "dep:harfrust"]
+# (K251), from the system's face, and official GPUI is given the bold faces of
+# an interface family the system has as a variable font file
+# (src/bold_faces.rs).
+system-fonts = ["native-theme/system-fonts", "native-theme/text-width", "dep:harfrust", "dep:ttf-parser"]
 # `gpui-pre`: the default engine, official GPUI 0.3.0 (the feature keeps the
 # name gpui-kit gives it). Turn the default features off and enable `gpui-fast`
-# to build without it; with both on, GPUI Fast is the engine (gpui-kit 1.1.0
+# to build without it; with both on, GPUI Fast is the engine (gpui-kit 1.2.0
 # src/lib.rs:103-106).
 gpui-pre = ["dep:gpui", "gpui-kit/gpui-pre", "gpui-component/gpui-pre"]
 # `gpui-fast`: build on GPUI Kit's GPUI Fast engine, and without official GPUI
@@ -67,8 +69,8 @@ gpui-fast = [
     "dep:gpui-fast-scheduler",
 ]
 # The OS readers, off by default as in native-theme: without one,
-# `Theme::from_system()` returns `Error::FeatureDisabled` on KDE, GNOME,
-# macOS and Windows, and the `adwaita` preset on another Linux desktop.
+# `Theme::from_system()` returns `Error::FeatureDisabled` on KDE, macOS and
+# Windows, and the `adwaita` preset on GNOME, Budgie and another Linux desktop.
 # native-theme's finer `kde`, `portal`, `macos` and `windows` pick one.
 native = ["native-theme/native"]
 watch = ["native-theme/watch", "dep:futures"]  # enables `on_theme_change`
@@ -81,7 +83,7 @@ toml = ["native-theme/toml"]
 
 [dependencies]
 # Official GPUI, the package gpui-component uses, so both edges unify.
-# gpui-component 1.1.0 depends on `gpui = "=0.3.0"` (an exact pin), so
+# gpui-component 1.2.0 depends on `gpui = "=0.3.0"` (an exact pin), so
 # 0.3.0 is the only version that resolves with it. gpui-component does not
 # re-export gpui. The crate roots name GPUI through gpui-kit (below); this
 # dependency states the gpui floor the README and src/compat.rs hold, and
@@ -89,47 +91,48 @@ toml = ["native-theme/toml"]
 # would conflict with any consumer whose other dependencies want a later
 # snapshot.
 gpui = { version = "0.3.0", optional = true }
-# Exactly GPUI Kit 1.1.0, as gpui-base and gpui-kit below: the code and tests
-# are of 1.1.0, and on 1.2.0 (released 2026-12-28) ten of the connector's
-# tests fail (the segmented control's Enter and Space, its focus line, the
-# number field's page step, the icon list, the cited lines), so a fresh
-# resolve of `^1.1.0` would build a connector that misbehaves. 0.8.4 moves to
-# 1.2.0 (the maintainer's ruling, 2026-12-28). A citation of upstream lines
-# names the version it was read at. No default features: the engine comes
-# from this crate's `gpui-pre` and `gpui-fast` features.
-gpui-component = { version = "=1.1.0", default-features = false }
+# Exactly GPUI Kit 1.2.0, as gpui-base and gpui-kit below: the code and tests
+# are of 1.2.0, and a minor release of GPUI Kit changes how its controls
+# behave (1.2.0 made a toggle group one Tab stop), so a fresh resolve of
+# `^1.2.0` could build a connector that misbehaves. A citation of upstream
+# lines names the version it was read at. No default features: the engine
+# comes from this crate's `gpui-pre` and `gpui-fast` features.
+gpui-component = { version = "=1.2.0", default-features = false }
 # For gpui_base::Theme, ScrollbarTheme, ResizableTheme and
 # apply_system_reduce_motion (not re-exported), and the headless primitives
 # the `widgets` feature builds on (Tabs, the slider and progress parts).
 # No default features: the engine comes from gpui-kit and gpui-component.
-gpui-base = { version = "=1.1.0", default-features = false }
+gpui-base = { version = "=1.2.0", default-features = false }
 # The crate roots name GPUI through gpui-kit (`extern crate gpui_kit as gpui;`),
 # which re-exports whichever engine it is built on; the engine comes from this
 # crate's `gpui-pre` and `gpui-fast` features, which turn on gpui-kit's and
 # gpui-component's. No default features: the library needs neither gpui-kit's
 # component layer nor its assets, and leaves `x11` and `web-threads` to the
 # application's own gpui-kit dependency.
-gpui-kit = { version = "=1.1.0", default-features = false }
-# GPUI Fast exactly at 0.1.24, the release GPUI Kit 1.1.0 was built with and
-# the connector tested on: gpui-kit, gpui-component and gpui-base 1.1.0 ask
-# for `^0.1.24`, which a fresh resolve takes to 0.1.25 (GPUI Kit 1.2.0's).
+gpui-kit = { version = "=1.2.0", default-features = false }
+# GPUI Fast exactly at 0.1.25, the release GPUI Kit 1.2.0 was built with and
+# the connector tested on: gpui-kit, gpui-component and gpui-base 1.2.0 ask
+# for `^0.1.25`, which a fresh resolve would take to a later 0.1 release.
 # Unused by the code; on only with the `gpui-fast` feature. Each of GPUI
 # Fast's platform crates asks for its own `gpui-fast` release, so this pin
 # holds them; its macros and scheduler ask for none, so they are pinned too.
-gpui-fast = { version = "=0.1.24", optional = true, default-features = false }
-gpui-fast-macros = { version = "=0.1.24", optional = true, default-features = false }
-gpui-fast-scheduler = { version = "=0.1.24", optional = true, default-features = false }
+gpui-fast = { version = "=0.1.25", optional = true, default-features = false }
+gpui-fast-macros = { version = "=0.1.25", optional = true, default-features = false }
+gpui-fast-scheduler = { version = "=0.1.25", optional = true, default-features = false }
 # `gpui::RenderImage::new` takes `image::Frame`s, so an icon can be handed to
 # gpui already decoded instead of as bytes gpui decodes again in the
 # background. Pinned to the version both GPUI engines resolve (gpui 0.3.0
-# and gpui-fast 0.1.24 each ask for `image` 0.25.1 and up, which resolves
+# and gpui-fast 0.1.25 each ask for `image` 0.25.1 and up, which resolves
 # to 0.25.10), because the connector's `image` and GPUI's have to be the same
-# for the `Frame` type to match; no default features, since the connector
-# encodes and decodes nothing itself.
+# for the `Frame` type to match; no default features: the one format the
+# connector writes is the PNG of a symbol's or a glyph's pixels inside an SVG
+# (`icons::mask_svg`), for which `svg-rasterize` turns on `png`.
 image = { version = "0.25.10", default-features = false }
-native-theme = { workspace = true }
+# `text-search`: the letters typed in a drop-down under WinUI 3's rules find a
+# row as `ComboBox`'s do (`native_theme::win_ui_search_key`).
+native-theme = { workspace = true, features = ["text-search"] }
 # The date field's `civil::Date`, which neither gpui-base nor gpui-component
-# re-exports: the version both 1.1.0s require, with their own features, so the
+# re-exports: the version both 1.2.0s require, with their own features, so the
 # lock holds one copy.
 jiff = { version = "1.0", optional = true, default-features = false, features = ["std"] }
 # A field's text keeps to its own direction (`widgets::TextField`): the
@@ -153,6 +156,10 @@ serde_json = "1.0.151"
 # in the system's face of its family: the version both engines' cosmic-text
 # 0.19 shapes with, so the lock holds no other copy for it.
 harfrust = { version = "0.5.2", optional = true }
+# The outlines of a variable font file at one weight (src/bold_faces.rs): the
+# version and features native-theme reads a face's tables with, so the lock
+# holds one copy.
+ttf-parser = { version = "0.25", optional = true, default-features = false, features = ["std", "variable-fonts"] }
 
 [dev-dependencies]
 # The freedesktop icon-theme fixture the tests run in a child process
@@ -170,12 +177,12 @@ native-theme-showcase-support = { path = "../../tools/showcase-support" }
 # test-support: `#[gpui::test]` and TestAppContext through the alias.
 # Its default features stay, so the showcase and every test build keep both
 # `x11` and the `gpui-pre` engine.
-gpui-kit = { version = "=1.1.0", features =["tree-sitter-rust", "test-support"] }
-# The icon list of gpui-kit 1.1.0's assets, which the icon list's test
-# compares with the connector's: gpui-kit asks for `^1.1.0`, and 1.2.0's list
-# adds `icons/regex.svg`. The tests' alone; an application's assets are its
-# own gpui-kit dependency's.
-gpui-kit-assets = "=1.1.0"
+gpui-kit = { version = "=1.2.0", features =["tree-sitter-rust", "test-support"] }
+# The icon list of gpui-kit 1.2.0's assets, which the icon list's test
+# compares with the connector's: gpui-kit asks for `^1.2.0`, and a later
+# release can add icons, as 1.2.0 added `icons/regex.svg`. The tests' alone;
+# an application's assets are its own gpui-kit dependency's.
+gpui-kit-assets = "=1.2.0"
 # The OS readers and the watcher, so the showcase, tests/seams.rs and every
 # test build read the OS theme without the `native` feature named. The private
 # `__reader-cases` gives `src/mapping/every_theme.rs` the readers' test data
@@ -188,8 +195,12 @@ toml = { workspace = true }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 # The showcase's inlay provider returns `lsp_types::InlayHint`, which
 # gpui-component does not re-export; the version gpui-base and gpui-component
-# 1.1.0 require, so the lock holds one copy.
+# 1.2.0 require, so the lock holds one copy.
 lsp-types = "0.97.0"
+# The README's title bar example, compiled as a doctest: gpui gives a window's
+# handle in this crate's types and does not re-export it. The version gpui
+# requires, already in Cargo.lock.
+raw-window-handle = "0.6.2"
 
 [[example]]
 name = "showcase-gpui"

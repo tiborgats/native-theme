@@ -5,6 +5,7 @@
 //! Requires the `iced_aw` feature.
 
 use super::{Line, in_state, painted};
+use crate::opacity::{current, ink};
 use iced_aw::style::Status;
 use iced_core::border::Radius;
 use iced_core::theme::Theme;
@@ -525,13 +526,33 @@ pub(crate) fn labeled_frame_from(
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct DatePickerSource {
     pub panel: BoxSource,
+    /// The fill of a day at rest, where the theme states one.
+    pub day: Option<Color>,
     pub label: Option<Color>,
     pub attenuated: Option<Color>,
     pub selected: (Option<Color>, Option<Color>),
     pub hovered: (Option<Color>, Option<Color>),
 }
 
-/// [`crate::styles::aw::date_picker`] of what it reads.
+impl DatePickerSource {
+    /// Its days' fills and colours at the opacity drawn at now.
+    fn inked(self) -> Self {
+        let at = |color: Option<Color>| color.map(ink);
+        let pair = |(fill, label)| (at(fill), at(label));
+        Self {
+            panel: self.panel,
+            day: at(self.day),
+            label: at(self.label),
+            attenuated: at(self.attenuated),
+            selected: pair(self.selected),
+            hovered: pair(self.hovered),
+        }
+    }
+}
+
+/// [`crate::styles::aw::date_picker`] of what it reads. While the calendar
+/// fades in ([`crate::widgets::date_picker`]) what the source states is at
+/// the opacity drawn at, as is the theme `iced_aw`'s own style reads.
 pub(crate) fn date_picker_from(
     d: &DatePickerSource,
 ) -> impl Fn(&Theme, Status) -> iced_aw::style::date_picker::Style + Clone + use<> {
@@ -540,6 +561,7 @@ pub(crate) fn date_picker_from(
     let d = *d;
 
     move |theme, status| {
+        let d = d.inked();
         let iced = primary(theme, status);
         let rest = primary(theme, Status::Active);
         let (background, border_color, border_width, border_radius) = d.panel.or((
@@ -548,11 +570,20 @@ pub(crate) fn date_picker_from(
             iced.border_width,
             iced.border_radius,
         ));
+        let background = match d.panel.background {
+            Some(_) => background.scale_alpha(current()),
+            None => background,
+        };
+        let border_color = match d.panel.line {
+            Some(_) => ink(border_color),
+            None => border_color,
+        };
         // The panel shows under a day at rest: `iced_aw` fills each day over
         // it (src/widget/overlay/date_picker.rs, fn day_table).
-        let day = match d.panel.background {
-            Some(_) => Background::Color(Color::TRANSPARENT),
-            None => rest.day_background,
+        let day = match (d.day, d.panel.background) {
+            (Some(fill), _) => Background::Color(fill),
+            (None, Some(_)) => Background::Color(Color::TRANSPARENT),
+            (None, None) => rest.day_background,
         };
         let label = d.label.unwrap_or(rest.text_color);
         let (day_background, text_color) = match status {
@@ -571,7 +602,8 @@ pub(crate) fn date_picker_from(
             _ => (day, label),
         };
         let (border_color, border_width) = match status {
-            Status::Focused => (iced.border_color, iced.border_width),
+            // `iced_aw`'s own grey, which it reads from no theme.
+            Status::Focused => (ink(iced.border_color), iced.border_width),
             _ => (border_color, border_width),
         };
         Style {

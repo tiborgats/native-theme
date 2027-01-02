@@ -9,7 +9,8 @@
 //! reader derives from these settings the `kde-breeze` builder derives.
 //! Beside `kdeglobals`, [`read`] reads `kwinrc`'s window border size
 //! ([`decoration_border_size`]), `breezerc`'s animations and busy bars
-//! ([`breeze_style`]), with `system-fonts`, the face a font
+//! ([`breeze_style`]), `kcminputrc`'s pointer ([`pointer`]), with
+//! `system-fonts`, the face a font
 //! string's style name names ([`name_faces`]) and each font's face's line
 //! metrics ([`measure_faces`]), and the colour scheme files:
 //! the one in use and, with the automatic switch of global themes on, the
@@ -35,7 +36,7 @@ use crate::icons::IconSizes;
 use crate::kde::colors::{get_color, kconfig_bool, kconfig_colour};
 use crate::kde::{
     caret_blink, create_kde_parser, icon_theme, parse_icon_sizes_from_index_theme, read_breezerc,
-    read_kcmfonts, read_kconfig, read_kdeglobals, read_kwinrc,
+    read_kcmfonts, read_kcminputrc, read_kconfig, read_kdeglobals, read_kwinrc,
 };
 use crate::platform::KdeRoleKind;
 use crate::platform::kde_accent::DEFAULT_TINT_FACTOR;
@@ -68,8 +69,10 @@ const UNNAMED_SCHEME: &str = "KDE";
 /// ([`caption_layout`]); `breezerc` as KConfig cascades it
 /// (`kde::read_breezerc`), the decoration's button size
 /// ([`decoration_button_size`]), Breeze's animations and busy bars
-/// ([`breeze_style`]); the environment's session type and Qt's double-click
-/// distance ([`lay_environment`]); fontconfig's hint style for the UI
+/// ([`breeze_style`]); `kcminputrc` as KConfig cascades it
+/// (`kde::read_kcminputrc`), the pointer's theme and size ([`pointer`]); the
+/// environment's session type and Qt's double-click distance
+/// ([`lay_environment`]); fontconfig's hint style for the UI
 /// font ([`fontconfig_hinting`]); with `system-fonts`, the system font
 /// database's face of each font string's style name ([`name_faces`],
 /// `fonts::face_by_style_name`) and each font's face's line metrics
@@ -121,6 +124,9 @@ pub(crate) fn read(with_portal_accent: bool) -> Result<SystemSnapshot, Error> {
     }
     if let Some(kcmfonts) = read_kcmfonts() {
         snapshot.overrides.kde_forced_font_dpi = forced_font_dpi(&kcmfonts);
+    }
+    if let Some(kcminputrc) = read_kcminputrc() {
+        pointer(&kcminputrc, &mut snapshot.overrides);
     }
     lay_environment(&mut snapshot.overrides, |name| std::env::var_os(name));
     let data_dirs = data_dirs();
@@ -1108,6 +1114,7 @@ fn text_rendering(ini: &Ini) -> Option<TextRendering> {
         antialiasing,
         hinting,
         subpixel_order,
+        None,
         None,
     ))
 }
@@ -2228,6 +2235,38 @@ pub(crate) fn forced_font_dpi(kcmfonts: &Ini) -> Option<Arc<str>> {
         .get("General", "forceFontDPI")
         .map(|value| Arc::from(value.trim()))
 }
+
+/// The pointer `kcminputrc` states, `[Mouse]` `cursorTheme` and `cursorSize`,
+/// the size in logical pixels, each by itself (kde-more.md K1291, measured
+/// under KWin: a theme named alone is drawn at the size 24, a size written
+/// beside it, 36, at that). Where a key is not written nothing is stated (the
+/// preset's own applies). A theme's name is read as written, trimmed, and a
+/// whole number above 0, spaces around it allowed, as the size
+/// ([`start_drag_distance`]). An empty name and any other size state nothing
+/// and are reported: what KWin draws for them was not measured.
+pub(crate) fn pointer(kcminputrc: &Ini, overrides: &mut SystemOverrides) {
+    let report = |message: String| DiagnosticEntry::new(KCMINPUTRC_SOURCE, message);
+    if let Some(theme) = kcminputrc.get("Mouse", "cursorTheme") {
+        match theme.trim() {
+            "" => overrides.diagnostics.push(report(
+                "[Mouse] cursorTheme is empty; the pointer's theme is not read".into(),
+            )),
+            name => overrides.cursor_theme = Some(Arc::from(name)),
+        }
+    }
+    if let Some(size) = kcminputrc.get("Mouse", "cursorSize") {
+        match size.trim().parse::<i32>() {
+            Ok(px) if px > 0 => overrides.cursor_size_px = Some(f64::from(px) as f32),
+            _ => overrides.diagnostics.push(report(format!(
+                "[Mouse] cursorSize {size:?} is not a whole number of pixels above 0; the \
+                 pointer's size is not read"
+            ))),
+        }
+    }
+}
+
+/// The source of the reports [`pointer`] makes.
+const KCMINPUTRC_SOURCE: &str = "kcminputrc";
 
 /// The source of the reports [`caption_layout`] makes.
 const KWINRC_SOURCE: &str = "kwinrc";

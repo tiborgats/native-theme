@@ -5,6 +5,7 @@
 use crate::app::OldAtlas;
 use native_theme::{Color, ResolvedTheme, WidgetState};
 use native_theme_egui_widgets::button::ButtonKind;
+use native_theme_showcase_support::homes::names;
 use native_theme_showcase_support::info::ListedInfo;
 use native_theme_showcase_support::values::{StatedFont, home_value};
 use native_theme_showcase_support::{
@@ -59,6 +60,8 @@ pub(crate) struct Row {
     pub only_on: Vec<String>,
     /// The row's `not_on`: the presets it does not hold on.
     pub not_on: Vec<String>,
+    /// The row's `also`: the homes of the same property its sinks carry with its own.
+    pub also: Vec<String>,
     pub verdict: Verdict,
     pub sinks: Vec<Sink>,
     pub tested_by: Option<String>,
@@ -88,9 +91,9 @@ impl Row {
         }
     }
 
-    /// Whether the row is `home`'s, on any preset.
+    /// Whether the row is `home`'s, its own or one beside it (`also`), on any preset.
     fn holds(&self, home: &str) -> bool {
-        self.home == home
+        self.home == home || self.also.iter().any(|also| also == home)
     }
 
     /// Whether the row is `home`'s or a field's of it, a text style's (`button.label(NONE).size_px`
@@ -216,10 +219,31 @@ fn clause_tests<'a>(source: &'a str, prefix: &str, doc: &str) -> Vec<&'a str> {
     names
 }
 
+/// The homes no row holds, many of one route together (`mapping.toml`'s `[[groups]]`).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Group {
+    /// The homes, each a name or a pattern (`native_theme_showcase_support::homes::names`).
+    pub patterns: Vec<String>,
+    /// What becomes of them, read as a row is; its `home` is the group's first pattern.
+    pub row: Row,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Manifest {
     pub rows: Vec<Row>,
+    pub groups: Vec<Group>,
     pub unwritten: Vec<(String, String)>,
+}
+
+/// The strings of a list, none where `value` is no list.
+fn strings(value: Option<&toml::Value>) -> Vec<String> {
+    value
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(toml::Value::as_str)
+        .map(str::to_string)
+        .collect()
 }
 
 impl Manifest {
@@ -227,8 +251,25 @@ impl Manifest {
     pub(crate) fn parse(text: &str) -> Result<Manifest, String> {
         let table: toml::Table = toml::from_str(text).map_err(|e| e.to_string())?;
         let mut rows = Vec::new();
+        let mut groups = Vec::new();
         let mut unwritten = Vec::new();
         for (key, value) in table {
+            if key == "groups" {
+                for group in value.as_array().into_iter().flatten() {
+                    let Some(entry) = group.as_table() else {
+                        return Err(format!("{key}: not a table"));
+                    };
+                    let patterns = strings(entry.get("homes"));
+                    let Some(first) = patterns.first().cloned() else {
+                        return Err(format!("{key}: a group names no homes"));
+                    };
+                    groups.push(Group {
+                        row: Self::row(first, entry)?,
+                        patterns,
+                    });
+                }
+                continue;
+            }
             let Some(entry) = value.as_table() else {
                 return Err(format!("{key}: not a table"));
             };
@@ -241,93 +282,7 @@ impl Manifest {
                 }
                 continue;
             }
-            let verdict = match entry.get("verdict").and_then(toml::Value::as_str) {
-                Some("direct") => Verdict::Direct,
-                Some("scoped") => Verdict::Scoped,
-                Some("derived") => Verdict::Derived,
-                Some("unmappable") => Verdict::Unmappable,
-                other => return Err(format!("{key}: verdict {other:?}")),
-            };
-            let string = |name: &str| {
-                entry
-                    .get(name)
-                    .and_then(toml::Value::as_str)
-                    .map(str::to_string)
-            };
-            let strings = |value: Option<&toml::Value>| -> Vec<String> {
-                value
-                    .and_then(toml::Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(toml::Value::as_str)
-                    .map(str::to_string)
-                    .collect()
-            };
-            let sinks = entry
-                .get("sinks")
-                .and_then(toml::Value::as_array)
-                .map(|sinks| {
-                    sinks
-                        .iter()
-                        .filter_map(toml::Value::as_table)
-                        .map(|s| {
-                            let field = |name: &str| {
-                                s.get(name)
-                                    .and_then(toml::Value::as_str)
-                                    .map(str::to_string)
-                            };
-                            Sink {
-                                path: field("path").unwrap_or_default(),
-                                scope: field("scope"),
-                                variant: field("variant"),
-                                surface: field("surface"),
-                                when: field("when"),
-                            }
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            let exceptions = entry
-                .get("exceptions")
-                .and_then(toml::Value::as_array)
-                .map(|list| {
-                    list.iter()
-                        .filter_map(toml::Value::as_array)
-                        .map(|pair| {
-                            (
-                                pair.first()
-                                    .and_then(toml::Value::as_str)
-                                    .unwrap_or_default()
-                                    .to_string(),
-                                pair.get(1)
-                                    .and_then(toml::Value::as_str)
-                                    .unwrap_or_default()
-                                    .to_string(),
-                            )
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            let tested_by = string("tested_by");
-            let leaves = match entry.get("leaf") {
-                Some(toml::Value::String(one)) => vec![one.clone()],
-                many => strings(many),
-            };
-            rows.push(Row {
-                home: key,
-                leaves,
-                leaf_homes: Vec::new(),
-                only_on: strings(entry.get("only_on")),
-                not_on: strings(entry.get("not_on")),
-                verdict,
-                sinks,
-                checked_by: tested_by.as_deref().map(checked_by),
-                tested_by,
-                sub_tag: string("sub_tag"),
-                upstream: string("upstream"),
-                exceptions,
-                note: string("note"),
-            });
+            rows.push(Self::row(key, entry)?);
         }
         rows.sort_by(|a, b| a.home.cmp(&b.home));
         let leaf_homes: Vec<Vec<String>> = rows
@@ -342,7 +297,110 @@ impl Manifest {
         for (row, homes) in rows.iter_mut().zip(leaf_homes) {
             row.leaf_homes = homes;
         }
-        Ok(Manifest { rows, unwritten })
+        Ok(Manifest {
+            rows,
+            groups,
+            unwritten,
+        })
+    }
+
+    /// The row of `home`, as `entry` states it.
+    fn row(home: String, entry: &toml::Table) -> Result<Row, String> {
+        let verdict = match entry.get("verdict").and_then(toml::Value::as_str) {
+            Some("direct") => Verdict::Direct,
+            Some("scoped") => Verdict::Scoped,
+            Some("derived") => Verdict::Derived,
+            Some("unmappable") => Verdict::Unmappable,
+            other => return Err(format!("{home}: verdict {other:?}")),
+        };
+        let string = |name: &str| {
+            entry
+                .get(name)
+                .and_then(toml::Value::as_str)
+                .map(str::to_string)
+        };
+        let sinks = entry
+            .get("sinks")
+            .and_then(toml::Value::as_array)
+            .map(|sinks| {
+                sinks
+                    .iter()
+                    .filter_map(toml::Value::as_table)
+                    .map(|s| {
+                        let field = |name: &str| {
+                            s.get(name)
+                                .and_then(toml::Value::as_str)
+                                .map(str::to_string)
+                        };
+                        Sink {
+                            path: field("path").unwrap_or_default(),
+                            scope: field("scope"),
+                            variant: field("variant"),
+                            surface: field("surface"),
+                            when: field("when"),
+                        }
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let exceptions = entry
+            .get("exceptions")
+            .and_then(toml::Value::as_array)
+            .map(|list| {
+                list.iter()
+                    .filter_map(toml::Value::as_array)
+                    .map(|pair| {
+                        (
+                            pair.first()
+                                .and_then(toml::Value::as_str)
+                                .unwrap_or_default()
+                                .to_string(),
+                            pair.get(1)
+                                .and_then(toml::Value::as_str)
+                                .unwrap_or_default()
+                                .to_string(),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let tested_by = string("tested_by");
+        let leaves = match entry.get("leaf") {
+            Some(toml::Value::String(one)) => vec![one.clone()],
+            many => strings(many),
+        };
+        Ok(Row {
+            home,
+            leaves,
+            leaf_homes: Vec::new(),
+            only_on: strings(entry.get("only_on")),
+            not_on: strings(entry.get("not_on")),
+            also: strings(entry.get("also")),
+            verdict,
+            sinks,
+            checked_by: tested_by.as_deref().map(checked_by),
+            tested_by,
+            sub_tag: string("sub_tag"),
+            upstream: string("upstream"),
+            exceptions,
+            note: string("note"),
+        })
+    }
+
+    /// What holds `home` where neither it nor a field of it has a row of its own: the row of the
+    /// entry it is a field of (`dialog.header_padding` of its `.top`), else the first group one
+    /// of whose patterns names it, or the size of the text style it is.
+    fn held_elsewhere(&self, home: &str) -> Option<&Row> {
+        let entry = self.rows.iter().find(|row| {
+            home.strip_prefix(&row.home)
+                .is_some_and(|rest| rest.starts_with(['.', '[']))
+        });
+        let size = format!("{home}.size_px");
+        entry.or_else(|| {
+            let held = |p: &String| names(p, home) || names(p, &size);
+            let group = self.groups.iter().find(|g| g.patterns.iter().any(held));
+            group.map(|group| &group.row)
+        })
     }
 
     fn base_rows(&self) -> impl Iterator<Item = &Row> {
@@ -440,12 +498,17 @@ pub(crate) fn info_theme(atlas: &OldAtlas, ctx: &egui::Context) -> Result<InfoTh
 }
 
 /// [`info_theme`] for each scheme, for an active and an inactive window, made on first use and
-/// kept until the next install: Widget Info and the Theme Map read it on every pass.
+/// kept until the next install: Widget Info and the Theme Map read it on every pass. Each is on
+/// the heap: an [`InfoTheme`] holds a whole theme, and the application would be too large for
+/// the stack.
 #[derive(Default)]
 pub(crate) struct JsonCache {
     /// `[light, dark]`, each `[active, inactive]`.
-    cells: [[std::cell::OnceCell<Result<InfoTheme, String>>; 2]; 2],
+    cells: [[KeptTheme; 2]; 2],
 }
+
+/// One of a [`JsonCache`]'s, made on first use.
+type KeptTheme = std::cell::OnceCell<Box<Result<InfoTheme, String>>>;
 
 impl JsonCache {
     /// [`info_theme`] of the theme the pages draw in `ctx`.
@@ -460,7 +523,7 @@ impl JsonCache {
         } else {
             active
         };
-        cell.get_or_init(|| info_theme(atlas, ctx))
+        cell.get_or_init(|| Box::new(info_theme(atlas, ctx)))
     }
 }
 
@@ -517,6 +580,9 @@ enum Route {
     PerCall(String),
     /// The companion crate paints it.
     Widgets(String),
+    /// The connector applies it through a call of its own, no `Style` field: which, and what egui
+    /// has instead.
+    Connector(String),
     /// Not reachable: why.
     Lost(String),
 }
@@ -549,6 +615,9 @@ impl Route {
             if let Some(widget) = upstream.strip_prefix("native-theme-egui-widgets: ") {
                 let widget = widget.split(';').next().unwrap_or(widget);
                 return Route::Widgets(widget.to_string());
+            }
+            if let Some(call) = upstream.strip_prefix("native-theme-egui: ") {
+                return Route::Connector(call.to_string());
             }
             let why = if let Some(rest) = upstream.strip_prefix("none: ") {
                 rest.to_string()
@@ -630,6 +699,7 @@ impl Route {
             Route::Sink(sink) => format!("egui: {sink}"),
             Route::PerCall(check) => format!("egui: per call, no Style field; {check}"),
             Route::Widgets(widget) => format!("egui: native-theme-egui-widgets {widget} paints it"),
+            Route::Connector(call) => format!("egui: no Style field; native-theme-egui's {call}"),
             Route::Lost(why) => format!("not reachable: {why}"),
         }
     }
@@ -640,6 +710,7 @@ impl Route {
             Route::Sink(sink) => sink.clone(),
             Route::PerCall(_) => "per call".to_string(),
             Route::Widgets(_) => "native-theme-egui-widgets".to_string(),
+            Route::Connector(_) => "native-theme-egui".to_string(),
             Route::Lost(_) => "not reachable".to_string(),
         }
     }
@@ -647,7 +718,8 @@ impl Route {
 
 /// The line under a row: how egui applies `home` to an instance drawn with `seams`, from the
 /// `mapping.toml` row of the home; a text style named
-/// whole by its size's route, then the fields whose route differs; the icon homes, which no
+/// whole by its size's route, then the fields whose route differs; a home no row is for by what
+/// holds it else ([`Manifest::held_elsewhere`]); the icon homes, which no
 /// `Style` field carries, by the showcase's loader.
 pub(crate) fn how_line(manifest: &Manifest, home: &str, seams: &[Seam]) -> String {
     how_line_with(manifest, home, seams, &[])
@@ -683,7 +755,10 @@ fn how_line_with(
         .into_iter()
         .filter_map(part);
     let Some((_, main, main_short)) = parts.next() else {
-        return "not reachable: no mapping.toml row holds it".to_string();
+        return manifest.held_elsewhere(home).map_or_else(
+            || "not reachable: no mapping.toml row holds it".to_string(),
+            |row| Route::of(row, home, seams).line(),
+        );
     };
     let mut rest: Vec<(String, Vec<&str>)> = Vec::new();
     for (name, _, short) in parts {
@@ -702,12 +777,9 @@ fn how_line_with(
     line
 }
 
-/// The route of `layout.border_width` on a list row or frame: the hovered row's outline takes
-/// its width from the highlight, per call in `pages::basic::RowLook::of`.
-const HOVERED_ROW_EDGE: &str = "egui: per call, not this: the hovered row's outline is \
-     list.highlight(HOVER).stroke, its width included (pages::basic::RowLook::of)";
-/// The route of `layout.border_width` on a table row or frame: the hovered row's outline takes
-/// its width from the highlight, per call in the widget crate's table.
+/// The route of `layout.border_width` on a list's or a table's row or frame: the hovered row's
+/// outline takes its width from the highlight, per call in the widget crate's table, which its
+/// list is one of.
 const TABLE_ROW_EDGE: &str = "egui: per call, not this: the hovered row's outline is \
      list.highlight(HOVER).stroke, its width included (native-theme-egui-widgets \
      table::Rows::row)";
@@ -721,13 +793,13 @@ const TABLE_ROW_HEIGHT: &str = "egui: per call, the row's height where \
 /// The route of a list row's top and bottom padding.
 const ROW_PADDING_HEIGHT: &str = "egui: per call, the row's height, above and below its line \
      box, where list.row(NONE).min_size[1] is unstated or the text scale is above 1 \
-     (pages::basic::row_metrics)";
+     (native-theme-egui-widgets table::Look::row_height)";
 /// The route of a list row's left padding.
-const LIST_ROW_INSET: &str =
-    "egui: per call, how far in the row's text begins (pages::basic::row_metrics)";
+const LIST_ROW_INSET: &str = "egui: per call, how far in the row's text begins \
+     (native-theme-egui-widgets list::List)";
 /// The route of a list row's right padding.
-const LIST_ROW_NO_RIGHT: &str =
-    "not drawn: a list row's text is not cut short at its right (pages::basic::list_row)";
+const LIST_ROW_RIGHT: &str = "egui: per call, how far from the row's right edge the room of its \
+     text ends (native-theme-egui-widgets list::List)";
 /// The route of a row's top and bottom padding on the table's header: the row's padding is the
 /// cell margin, which the header takes where it states no side of its own.
 const TABLE_HEADER_HEIGHT: &str = "egui: per call, the header's height where \
@@ -744,20 +816,20 @@ const TABLE_TITLE_LINE: &str = "egui: per call, the line between two titles, \
      list.header_separator(NONE).min_size[0] wide, from the header's top to the line under it \
      (native-theme-egui-widgets table::Look::title)";
 
-/// The route of a selected list row's `colors.selection.unfocused_background`, per call in
-/// `pages::basic::RowLook::of`.
+/// The route of a selected list row's `colors.selection.unfocused_background`, per call in the
+/// widget crate's `table::Rows::row`, which its list's rows are.
 const SELECTED_ROW_UNFOCUSED_FILL: &str = "egui: per call, the selected row's highlight while \
      the list or its window is not focused, where the theme states no list.interaction while \
      another widget has the focus or the window is not active, list.highlight's query with \
-     UNFOCUSED_VIEW where a rule states it for that state (pages::basic::RowLook::of, \
-     demo::rows_focused)";
+     UNFOCUSED_VIEW where a rule states it for that state (native-theme-egui-widgets \
+     table::Rows::row)";
 /// The route of a selected list row's `colors.selection.unfocused_foreground`, as
 /// [`SELECTED_ROW_UNFOCUSED_FILL`].
 const SELECTED_ROW_UNFOCUSED_TEXT: &str = "egui: per call, the selected row's text colour while \
      the list or its window is not focused, where the theme states no list.interaction while \
      another widget has the focus or the window is not active, list.item_label's query with \
-     UNFOCUSED_VIEW where a rule states it for that state (pages::basic::RowLook::of, \
-     demo::rows_focused)";
+     UNFOCUSED_VIEW where a rule states it for that state (native-theme-egui-widgets \
+     table::Look::body)";
 /// The route of a selected table row's `colors.selection.unfocused_background`: the table is
 /// focused while a widget inside it has the focus in an active window, and where the theme states
 /// no `list.interaction` while none outside it has it (`table::Table::focused`).
@@ -910,11 +982,12 @@ pub(crate) const MENU_ICON_LABEL: &str = "not drawn: the caret loads in the flat
      colour of the button's state where stated (chrome::toggle_icon_colour), else in the text \
      colour of the Ui it is laid out in, visuals.text_color(), never in the flat button's label \
      (demo::role_image; chrome::page_tabs)";
-/// The route of the side-panel toggle's label colours on its icon, which loads in an icon
-/// colour or the bar's text, not in the toggle's label.
-pub(crate) const TOGGLE_ICON_LABEL: &str = "not drawn: the toggle's icon loads in the flat button's icon \
-     colour of the toggle's state where stated (chrome::toggle_icon_colour), else in the status \
-     bar's text, never in the toggle's label (chrome::status_bar)";
+/// The route of the side-panel toggle's label colours on its icon, which loads in the toggle's
+/// label where the theme states no icon colour.
+pub(crate) const TOGGLE_ICON_LABEL: &str = "egui: per call, the colour the toggle's icon loads in \
+     where the theme states no button.icon colour for the toggle's state: the closed toggle's \
+     label's, or the open one's where a rule states it for CHECKED, else egui's own selected \
+     button's (chrome::toggle_icon_colour, chrome::toggle_label_colour)";
 
 /// The route of Widget Info's Copy box's corners, which `info::widget_tab` takes from the push
 /// button.
@@ -1353,12 +1426,42 @@ pub(crate) const TOOL_REST_EDGE: &str = "not drawn: egui's toolbar scope reads n
      at rest, only its rest capsule's fill and corners (native-theme-egui next/build.rs, \
      ToolbarCell rest); a stated hovered or pressed outline is drawn at its own width";
 
+/// The route of a tool button's own top and bottom padding.
+pub(crate) const TOOL_OWN_PAD_TOP: &str = "egui: the toolbar scope's spacing.button_padding.y, \
+     above and below the icon or label: the mean of toolbar.button(NONE).padding.top and .bottom, \
+     each where stated, plus the button's line width, the padding lying inside the line \
+     (native-theme-egui style/roles.rs, the toolbar cell; style/base.rs, button_padding_of); \
+     where the theme states none of the four, the push button's (button::in_tool_margin)";
+/// As [`TOOL_OWN_PAD_TOP`], of the left and right sides.
+pub(crate) const TOOL_OWN_PAD_LEFT: &str = "egui: the toolbar scope's spacing.button_padding.x, \
+     left and right of the icon or label: the mean of toolbar.button(NONE).padding.left and \
+     .right, each where stated, plus the button's line width, the padding lying inside the line \
+     (native-theme-egui style/roles.rs, the toolbar cell; style/base.rs, button_padding_of); \
+     where the theme states none of the four, the push button's (button::in_tool_margin)";
+/// The route of a tool button's least width and height.
+pub(crate) const TOOL_LEAST_SIZE: &str = "egui: per call, egui::Button::min_size each way the \
+     theme states it (demo::tool_least_size), and on a button the widgets crate draws its own \
+     least size (native-theme-egui-widgets button.rs, Button::ui)";
+/// The route of the width of a tool button that shows its icon alone.
+pub(crate) const TOOL_IMAGE_WIDTH: &str = "egui: per call, the least width of the button where \
+     it shows its icon alone, no padding beside the icon then (demo::tool_least_size), and on a \
+     button the widgets crate draws its own (native-theme-egui-widgets button.rs, Button::ui); \
+     where the theme states none, and beside a label, the padding holds";
+
 /// The homes of a toolbar button the toolbar scope or the showcase applies from the installed
-/// 0.8.0 theme, which no `mapping.toml` row holds, each with its route: the rest capsule, the
+/// 0.8.0 theme, each with its route, in place of a `mapping.toml` row's where one holds it: its
+/// own padding and least sizes, the rest capsule, the
 /// hovered and pressed outline widths and labels, the edit switch's checked looks
 /// (`pages::basic::edit_look`) and the icon's colour (`demo::tool_icon_color`). Only the tool
 /// buttons and their icons ([`TOOL_BUTTONS`]) take them.
-pub(crate) const TOOL_BUTTON_ROUTES: [(&str, &str); 19] = [
+pub(crate) const TOOL_BUTTON_ROUTES: [(&str, &str); 26] = [
+    ("toolbar.button(NONE).padding.top", TOOL_OWN_PAD_TOP),
+    ("toolbar.button(NONE).padding.right", TOOL_OWN_PAD_LEFT),
+    ("toolbar.button(NONE).padding.bottom", TOOL_OWN_PAD_TOP),
+    ("toolbar.button(NONE).padding.left", TOOL_OWN_PAD_LEFT),
+    ("toolbar.button(NONE).min_size[0]", TOOL_LEAST_SIZE),
+    ("toolbar.button(NONE).min_size[1]", TOOL_LEAST_SIZE),
+    ("toolbar.image_button_width", TOOL_IMAGE_WIDTH),
     ("toolbar.button(NONE).stroke.color", TOOL_REST_EDGE),
     ("toolbar.button(NONE).stroke.width", TOOL_REST_EDGE),
     ("toolbar.button(HOVER).stroke.width", TOOL_HOVER_WIDTH),
@@ -1428,7 +1531,9 @@ pub(crate) const TOOL_PAD_LEFT: &str = "egui: the scope's spacing.button_padding
      where stated, plus the button's line width, the padding lying inside the line \
      (native-theme-egui style/base.rs, button_padding_of), or on a tool bar's button, which has \
      no line, .left alone where toolbar.button(NONE) states no padding \
-     (native-theme-egui-widgets button::in_tool_margin); else egui's own";
+     (native-theme-egui-widgets button::in_tool_margin); else egui's own; none beside the icon \
+     of a tool bar's button that shows its icon alone where the theme states \
+     toolbar.image_button_width, the button's width then (demo::tool_least_size)";
 /// The route of a tool button's bottom padding, which pads with the top side.
 pub(crate) const TOOL_PAD_BOTTOM: &str = TOOL_PAD_TOP;
 /// The route of a tool button's right padding, which pads with the left side.
@@ -1517,8 +1622,8 @@ pub(crate) const TOGGLE_ICON_PRESSED: &str = "egui: per call, the colour the tog
 /// The route of the closed toggle's icon colour.
 pub(crate) const TOGGLE_ICON_REST: &str = "egui: per call, the colour the toggle's icon loads in \
      while the side panel is closed, where stated, a colour stated at rest holding under the \
-     pointer and pressed, as egui changes an image in no state; else the colour it loads in \
-     (chrome::toggle_icon_colour)";
+     pointer and pressed, as egui changes an image in no state; else the toggle's label's \
+     (chrome::toggle_icon_colour, chrome::toggle_label_colour)";
 /// The route of the closed toggle's icon colour under the pointer.
 pub(crate) const TOGGLE_ICON_CLOSED_HOVER: &str = "egui: per call, the colour the toggle's icon \
      loads in under the pointer while the side panel is closed, in the state of its previous \
@@ -1533,19 +1638,16 @@ pub(crate) const TOGGLE_ICON_OPEN: &str = "egui: per call, the colour the toggle
      while the side panel is open, where stated, a colour stated at rest holding there too; \
      in the state of the toggle's previous response, under the pointer \
      button.icon(HOVER|CHECKED; variant=Flat).color and pressed \
-     button.icon(PRESSED|CHECKED; variant=Flat).color, where stated; else the colour it \
-     loads in \
-     (chrome::toggle_icon_colour)";
+     button.icon(PRESSED|CHECKED; variant=Flat).color, where stated; else the toggle's label's \
+     (chrome::toggle_icon_colour, chrome::toggle_label_colour)";
 
 /// The homes a page applies per call where `mapping.toml`'s row names a style field the
-/// connector writes, or none, by element id (a prefix, for the rows) and home: the List's frame,
-/// which `pages::basic::list_frame` paints, the List's rows whose fills
-/// `pages::basic::inner_corners` rounds where they meet the frame, the List rows' padding, which
-/// `pages::basic::row_metrics` takes, the selected List row's unfocused look and a hovered List
-/// row's outline, which `pages::basic::RowLook::of` takes; the table's frame, its corners and the
-/// corners of the fills that meet it, its rows' and header's heights, its titles' sides and the
+/// connector writes, or none, by element id (a prefix, for the rows) and home: the List's and the
+/// table's frames, their corners and the corners of the fills that meet them, the List rows'
+/// padding, the table's rows' and header's heights, its titles' sides and the
 /// line between two titles, a hovered row's outline, the selected row's unfocused look and where
-/// its rows and its grid end, which the widget crate's `table::Table` takes (the cell margin, the
+/// the table's rows and its grid end, which the widget crate's `table::Table` takes, its
+/// `list::List` being one (the table's cell margin, the
 /// header's fill and the grid's lines are the list scope's table style, which egui_extras reads);
 /// the menu bar's fill, which `chrome::menu_panel` paints, the edit switch's and the
 /// side-panel toggle's icon colours, which their icons load in, the Pages menu button's hovered
@@ -1621,8 +1723,10 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
         "basic.icons.save",
         "colors.disabled_opacity",
         "egui: the toolbar scope's visuals.disabled_alpha, the base style's, by which egui \
-         multiplies the disabled button's painter opacity, its fill, label and icon \
-         (native-theme-egui style/base.rs; egui-0.37.0 src/ui.rs:523-529, Ui::disable)",
+         multiplies the disabled button's painter opacity, its fill, label and icon; not drawn, \
+         the alpha 1, where toolbar.button_label(DISABLED).color is another colour than the \
+         label's at rest (native-theme-egui style/base.rs; style/variants.rs, own_text; \
+         egui-0.37.0 src/ui.rs:523-529, Ui::disable)",
     ),
     (
         "basic.icons.save",
@@ -1650,12 +1754,12 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
     (
         "basic.list.frame",
         "list.container(NONE).corners",
-        "egui: per call, the frame's corner radius (pages::basic::list_frame)",
+        TABLE_FRAME_CORNERS,
     ),
     (
         "basic.list.frame",
         "list.container(NONE).stroke.width",
-        "egui: per call, the frame's line width (pages::basic::list_frame)",
+        TABLE_FRAME_LINE,
     ),
     (
         "basic.table.frame",
@@ -1690,14 +1794,12 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
     (
         "basic.list.row_",
         "list.container(NONE).corners",
-        "egui: per call, a fill's corners where it meets the frame at the frame's inner \
-         radius, this less list.container(NONE).stroke.width (pages::basic::inner_corners)",
+        TABLE_FILL_CORNERS,
     ),
     (
         "basic.list.row_",
         "list.container(NONE).stroke.width",
-        "egui: per call, taken off the frame's radius for a fill's corners where it meets the \
-         frame (pages::basic::inner_corners)",
+        TABLE_FILL_LINE,
     ),
     (
         "basic.table.row_",
@@ -1719,8 +1821,8 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
         "colors.selection.unfocused_foreground",
         SELECTED_ROW_UNFOCUSED_TEXT,
     ),
-    ("basic.list.row_", "layout.border_width", HOVERED_ROW_EDGE),
-    ("basic.list.frame", "layout.border_width", HOVERED_ROW_EDGE),
+    ("basic.list.row_", "layout.border_width", TABLE_ROW_EDGE),
+    ("basic.list.frame", "layout.border_width", TABLE_ROW_EDGE),
     (
         "basic.list.frame",
         "list.row(NONE).padding.top",
@@ -1739,7 +1841,7 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
     (
         "basic.list.frame",
         "list.row(NONE).padding.right",
-        LIST_ROW_NO_RIGHT,
+        LIST_ROW_RIGHT,
     ),
     (
         "basic.list.row_",
@@ -1759,7 +1861,7 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
     (
         "basic.list.row_",
         "list.row(NONE).padding.right",
-        LIST_ROW_NO_RIGHT,
+        LIST_ROW_RIGHT,
     ),
     (
         "basic.table.frame",
@@ -1901,12 +2003,12 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
     (
         "chrome.page_tabs.rule",
         "tab.bar(NONE).stroke.color",
-        "egui: per call, the rule's fill, open under the selected tab (chrome::page_rule)",
+        "egui: per call, the rule's fill, open under the selected tab (demo::tab_bar)",
     ),
     (
         "chrome.page_tabs.rule",
         "tab.bar(NONE).stroke.width",
-        "egui: per call, the rule's height (chrome::page_rule)",
+        "egui: per call, the rule's height (demo::tab_bar)",
     ),
     // The push button's states on the flat buttons, which flat_button replaces.
     (
@@ -1939,7 +2041,8 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
         "button.label(PRESSED).color",
         FLAT_PUSH_LABEL,
     ),
-    // The flat buttons' icons, which load in no colour of the flat button's label.
+    // The flat buttons' icons: the caret loads in no colour of the flat button's label, the
+    // toggle's in it where the theme states none for the icon.
     (
         "chrome.page_tabs.menu.icon",
         "button.label(NONE; variant=Flat).color",
@@ -2135,7 +2238,7 @@ pub(crate) const SAVE_REST_CORNERS: &str = "egui: where no rule states \
 /// Save's label disabled, which the Disabled cell writes where a rule states it.
 pub(crate) const SAVE_DISABLED_LABEL: &str = "egui: the toolbar scope's Disabled cell's label \
      colour, visuals.widgets.inactive.fg_stroke and noninteractive.fg_stroke, where a rule \
-     states it for DISABLED, faded by disabled_alpha: the label's where the set has no icon for \
+     states it for DISABLED, as stated, disabled_alpha then being 1 (own_text): the label's where the set has no icon for \
      the button, and the colour the icon loads in where no rule states \
      toolbar.button_icon(DISABLED).color, the scope's text colour (native-theme-egui \
      style/variants.rs, disabled_cell; demo::disabled_tool_icon_color, demo::role_image; \
@@ -2152,7 +2255,8 @@ pub(crate) const SAVE_ICON_DISABLED: &str = "egui: per call, at the icon's state
      states none, the colour the icon loads in where a rule states it for DISABLED; else the icon loads in the scope's text colour, \
      toolbar.button_label(DISABLED).color where a rule states it, else \
      toolbar.button_label(NONE).color where stated; faded with the button by the scope's \
-     disabled_alpha (demo::disabled_tool_icon_color, demo::loaded_in; egui-0.37.0 \
+     disabled_alpha, 1 where the theme states a disabled label of its own colour \
+     (demo::disabled_tool_icon_color, demo::loaded_in; egui-0.37.0 \
      src/ui.rs:523-529, Ui::disable); an OS icon theme's icon is drawn in the disabled colour \
      a rule states over a colour its own stylesheet sets (demo::disabled_tool_tint, \
      demo::role_image_in)";
@@ -2348,7 +2452,8 @@ pub(crate) fn listed_how(manifest: &Manifest, element: &str, home: &str, seams: 
 /// The line under a listed home of a toolbar's button of a label alone that the theme draws as a
 /// push button (`toolbar.text_button_as_push_button`; `demo::InstanceInfo::pushed`), as the iced
 /// showcase routes one: a home of the tool button's own parts (`toolbar.button`,
-/// `.button_label`, `.button_icon`) and the flat variant's padding not drawn; a push button's
+/// `.button_label`, `.button_icon`), the width of one of an icon alone and the flat variant's
+/// padding not drawn; a push button's
 /// home the widgets crate's push button's ([`kind_route`] of `ButtonKind::Push`, held as the
 /// button is: Edit switched, Save disabled, the others off); any other home by its
 /// `mapping.toml` row on `seams`, the push button's scope the widget opens ([`how_line`]).
@@ -2362,6 +2467,7 @@ pub(crate) fn pushed_tool_how(
         "toolbar.button(",
         "toolbar.button_label(",
         "toolbar.button_icon(",
+        "toolbar.image_button_width",
     ]
     .iter()
     .any(|part| home.starts_with(part));
@@ -2788,7 +2894,8 @@ pub(crate) fn copy_padding(own: egui::Vec2, r: Option<&ResolvedTheme>) -> [f32; 
 /// then each row `layout.widget_gap` below the one before — a colour's swatch, a square one line
 /// tall, `layout.widget_gap` before the text `<leaf> <value>`, and under the text the muted line
 /// of how egui applies it — and, `layout.section_gap` below, "Not themeable" and its lines. A
-/// gap the theme leaves unstated is none. Copy is a flat button, padded by
+/// section gap the theme leaves unstated is the showcase's own ([`crate::demo::section_gap`]), a
+/// widget gap none. Copy is a flat button, padded by
 /// `button.body(NONE).padding` ([`copy_padding`]) and rounded by its corners, unframed at rest, and under the
 /// pointer and while pressed or focused filled, outlined and lettered as
 /// `button.body(HOVER|PRESSED; variant=Flat)` and its label state, the outline focused
@@ -2822,7 +2929,7 @@ pub(crate) fn widget_tab(
         Some(Ok(view)) => view,
     };
     let widget_gap = r.and_then(|r| r.layout.widget_gap).unwrap_or_default();
-    let section_gap = r.and_then(|r| r.layout.section_gap).unwrap_or_default();
+    let section_gap = r.map(crate::demo::section_gap).unwrap_or_default();
 
     // The title row: the title and Copy, centred on each other.
     let title = text.galley(ui, &view.title, &text.semibold, text.colour);
@@ -2835,12 +2942,16 @@ pub(crate) fn widget_tab(
         egui::Sense::hover(),
     );
     title_row.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &view.title));
+    // A title wider than the room before Copy is clipped at its end, as the lines below it are.
+    let title_room = (row.width() - copy_size.x - widget_gap).max(0.0);
     let title_rect = egui::Rect::from_min_size(
         egui::pos2(row.left(), row.center().y - 0.5 * text.line),
-        egui::vec2(title.size().x, text.line),
+        egui::vec2(title.size().x.min(title_room), text.line),
     );
     let title_shown = painted(ui, title_rect, &title);
-    ui.painter().galley(title_rect.min, title, text.colour);
+    ui.painter()
+        .with_clip_rect(title_rect.intersect(ui.clip_rect()))
+        .galley(title_rect.min, title, text.colour);
     reg.place(ui, "chrome.info.title", title_shown);
     let copy_rect = egui::Rect::from_min_size(
         egui::pos2(

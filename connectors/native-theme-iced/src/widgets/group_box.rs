@@ -7,14 +7,17 @@ use iced_core::layout::{self, Layout};
 use iced_core::widget::{Operation, Tree};
 use iced_core::{
     Clipboard, Element, Event, Length, Padding, Point, Rectangle, Shell, Size, Theme, Vector,
-    Widget, mouse, overlay, renderer, text,
+    Widget, mouse, overlay, renderer, svg, text,
 };
 use native_theme::fonts::{MnemonicControl, MnemonicControlKind};
-use native_theme::{Direction, GroupBoxWidget, ResolvedTheme, TitleAlign, WidgetState};
+use native_theme::{
+    Direction, GroupBoxWidget, ResolvedTheme, TitleAlign, TitlePlacement, WidgetState,
+};
 #[cfg(feature = "iced_aw")]
 use native_theme::{PartStated, TextStated};
 
 use super::MnemonicLine;
+use super::checkbox::{Checkbox, Checked};
 use super::mnemonic::Owner;
 use super::row::{label_color, part_opacity};
 use super::text_line::TextLine;
@@ -36,6 +39,11 @@ use crate::{Mapped, Unmapped};
 /// `title_padding.bottom` under the title, in the container's padding at its
 /// other sides. Without a title the container's padding goes round all four
 /// sides. From right to left the title stands mirrored.
+///
+/// Where `group_box.title_placement` is `Above` the title stands on top of
+/// the box, `title_padding`'s left or right in from the box's side, and the
+/// box begins `title_padding.bottom` under it (over it where that is
+/// negative), the content in the container's padding on all four sides.
 ///
 /// Where the theme states no side the title stands where reading starts;
 /// where it states no padding for it, it is the first line inside the
@@ -88,8 +96,8 @@ where
 /// focus, where the child is this crate's push button, check box, radio
 /// button or text field; another disabled widget is passed over, or
 /// focused, as iced's operations meet it. A disabled box (`state`
-/// `DISABLED`) takes no letter. A group box that can be checked is not
-/// built.
+/// `DISABLED`) takes no letter. One that can be checked is
+/// [`group_box_checkable`].
 ///
 /// # Errors
 ///
@@ -104,12 +112,7 @@ where
     Message: 'a,
     Renderer: text::Renderer<Font = iced_core::Font> + 'a,
 {
-    let style = r.typography.over_body(Some(&r.group_box.title(state)));
-    let line = MnemonicLine::new(r, &style, title);
-    let line = match label_color(r, state, |state| r.group_box.title(state)) {
-        Some(color) => line.color(color),
-        None => line,
-    };
+    let line = mnemonic_title(r, state, title);
     let enabled = !state.contains(WidgetState::DISABLED);
     let control = MnemonicControl::new(line.key(), enabled, true, MnemonicControlKind::GroupBox);
     let inner = titled(r, state, Some(line.into()), content.into())?;
@@ -118,6 +121,75 @@ where
         buddy: None,
         inner,
     }))
+}
+
+/// A group box that can be checked, as Qt's `QGroupBox` is where it is
+/// checkable: [`group_box`] whose title is a check box of the theme
+/// ([`Checkbox`]) in `group_box.title`'s letters, `checked` or not, which
+/// asks `on_toggle` for the other state. `content` is given whether its
+/// controls are enabled, and builds them so: while the box is checked, and
+/// not while it is unchecked or has no message (K1177); the box and its
+/// title stay enabled while it is unchecked, and are disabled without a
+/// message.
+///
+/// The check box takes the focus, before what is inside the box in the Tab
+/// order (K1177), and toggles by a click and by Space as [`Checkbox`] has
+/// it. The title is read as Qt reads a label with mnemonics
+/// ([`MnemonicLine`], `&&` for a literal `&`): under a
+/// [`super::window_scale`] Alt and its letter toggle the box and give it the
+/// focus, on its turn too where controls share the letter (K619, K650,
+/// K657).
+///
+/// ```rust,no_run
+/// use native_theme_iced::native_theme::ResolvedTheme;
+/// use native_theme_iced::widgets::{Checkbox, Checked, group_box_checkable};
+///
+/// # #[derive(Clone)] enum Message { Backup(bool), Hourly(bool) }
+/// # fn f(r: &ResolvedTheme, on: bool) -> native_theme_iced::Mapped<iced::Element<'static, Message>> {
+/// let hourly = Checkbox::new(r, iced::widget::text("Hourly"), Checked::Off)?;
+/// group_box_checkable(r, "&Back up", on, Some(Message::Backup), |enabled| {
+///     hourly.on_toggle_maybe(enabled.then_some(Message::Hourly))
+/// })
+/// # }
+/// ```
+///
+/// # Errors
+///
+/// As [`group_box`] and [`Checkbox::new`].
+pub fn group_box_checkable<'a, Message, Renderer, Content>(
+    r: &ResolvedTheme,
+    title: &str,
+    checked: bool,
+    on_toggle: Option<impl Fn(bool) -> Message + 'a>,
+    content: impl FnOnce(bool) -> Content,
+) -> Mapped<Element<'a, Message, Theme, Renderer>>
+where
+    Message: Clone + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font> + svg::Renderer + 'a,
+    Content: Into<Element<'a, Message, Theme, Renderer>>,
+{
+    let enabled = on_toggle.is_some();
+    let state = if enabled {
+        WidgetState::NONE
+    } else {
+        WidgetState::DISABLED
+    };
+    let checked_now = if checked { Checked::On } else { Checked::Off };
+    let title = Checkbox::mnemonic(r, mnemonic_title(r, state, title), checked_now)?
+        .on_toggle_maybe(on_toggle)
+        .in_a_title();
+    let content = content(enabled && checked).into();
+    titled(r, state, Some(title.into()), content)
+}
+
+/// `title` read with mnemonics, in `group_box.title(state)`'s letters.
+fn mnemonic_title(r: &ResolvedTheme, state: WidgetState, title: &str) -> MnemonicLine {
+    let style = r.typography.over_body(Some(&r.group_box.title(state)));
+    let line = MnemonicLine::new(r, &style, title);
+    match label_color(r, state, |state| r.group_box.title(state)) {
+        Some(color) => line.color(color),
+        None => line,
+    }
 }
 
 /// `content` in the theme's group box under `label` ([`group_box`]).
@@ -159,6 +231,7 @@ where
     }
     let line = line_width(&part);
     let padding = padding_inside(&part, Padding::new(line));
+    let above = is_above(g)?;
     let title = match label {
         Some(label) => Some(Title {
             label,
@@ -169,13 +242,21 @@ where
                         Direction::Rtl => (own.right, own.left),
                         _ => (own.left, own.right),
                     };
+                    // Above the frame its distances count from the frame's
+                    // sides, and its own top is the widget's.
+                    let (top, line) = if above {
+                        (0.0, 0.0)
+                    } else {
+                        (own.top + line, line)
+                    };
                     Padding {
-                        top: own.top + line,
+                        top,
                         right: right + line,
                         bottom: own.bottom,
                         left: left + line,
                     }
                 }
+                None if above => Padding::ZERO,
                 None => Padding {
                     bottom: 0.0,
                     ..padding
@@ -184,6 +265,7 @@ where
         }),
         None => None,
     };
+    let (title, over) = if above { (None, title) } else { (title, None) };
     let laid = Element::new(Titled {
         title,
         content,
@@ -195,7 +277,25 @@ where
         "group_box.container(NONE)"
     };
     let dim = part_opacity(r, state, state, |state| g.container(state), home)?;
-    Ok(look_box(Look::of(&part, home, None)?.at_opacity(dim), laid))
+    let framed = look_box(Look::of(&part, home, None)?.at_opacity(dim), laid);
+    Ok(match over {
+        None => framed,
+        title => Element::new(Titled {
+            title,
+            content: framed,
+            padding: Padding::ZERO,
+        }),
+    })
+}
+
+/// Whether the title stands on top of the frame
+/// (`group_box.title_placement`): inside where the theme states none.
+fn is_above(g: &GroupBoxWidget) -> Mapped<bool> {
+    match g.title_placement {
+        None | Some(TitlePlacement::Inside) => Ok(false),
+        Some(TitlePlacement::Above) => Ok(true),
+        Some(_) => Err(Unmapped("group_box.title_placement")),
+    }
 }
 
 /// Whether the theme states nothing of its group box.
@@ -205,6 +305,7 @@ fn is_unstated(g: &GroupBoxWidget) -> bool {
         && g.title(WidgetState::NONE).stated == TextStated::default()
         && g.title_align.is_none()
         && g.title_padding.is_none()
+        && g.title_placement.is_none()
 }
 
 /// Where the title stands on the screen: left, middle or right.
@@ -290,7 +391,9 @@ where
             (node, title.align, title.padding)
         });
         let top = match &title {
-            Some((node, _, padding)) => padding.top + node.size().height + padding.bottom,
+            Some((node, _, padding)) => {
+                (padding.top + node.size().height + padding.bottom).max(0.0)
+            }
             None => self.padding.top,
         };
         let inner = Padding {
@@ -333,11 +436,14 @@ where
     ) {
         operation.container(None, layout.bounds());
         operation.traverse(&mut |operation| {
-            for ((element, tree), layout) in self
+            let laid: Vec<_> = self
                 .elements_mut()
                 .zip(&mut tree.children)
                 .zip(layout.children())
-            {
+                .collect();
+            // The title first: a check box in it is before the content in
+            // the Tab order (K1177).
+            for ((element, tree), layout) in laid.into_iter().rev() {
                 element
                     .as_widget_mut()
                     .operate(tree, layout, renderer, operation);
@@ -356,8 +462,12 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
-        if let (Some(tree), Some(layout)) = (tree.children.first_mut(), layout.children().next()) {
-            self.content.as_widget_mut().update(
+        for ((element, tree), layout) in self
+            .elements_mut()
+            .zip(&mut tree.children)
+            .zip(layout.children())
+        {
+            element.as_widget_mut().update(
                 tree, event, layout, cursor, renderer, clipboard, shell, viewport,
             );
         }
@@ -371,13 +481,14 @@ where
         viewport: &Rectangle,
         renderer: &Renderer,
     ) -> mouse::Interaction {
-        match (tree.children.first(), layout.children().next()) {
-            (Some(tree), Some(layout)) => self
-                .content
-                .as_widget()
-                .mouse_interaction(tree, layout, cursor, viewport, renderer),
-            _ => mouse::Interaction::default(),
-        }
+        (self.elements().zip(&tree.children).zip(layout.children()))
+            .map(|((element, tree), layout)| {
+                element
+                    .as_widget()
+                    .mouse_interaction(tree, layout, cursor, viewport, renderer)
+            })
+            .max()
+            .unwrap_or_default()
     }
 
     fn draw(

@@ -1,11 +1,17 @@
 //! The caret's blink as the theme states it (`caret.blink_on_ms`,
 //! `blink_off_ms`, `blink_timeout_ms`), on a clock of its own that starts
-//! at the last change of text or cursor, and what typing does to it
+//! at the last change of text or cursor, its fade at each edge
+//! (`caret.fade_ms`, [`fade`]), and what typing does to it
 //! (`input.caret_typing`, `text_area.caret_typing`).
 
 use iced_core::keyboard;
 use iced_core::time::{Duration, Instant};
 use native_theme::{CaretSpec, CaretTyping};
+
+mod fade;
+mod keys;
+
+pub(crate) use keys::places_the_caret;
 
 /// How long iced shows its caret in a blink and hides it, 500 ms each
 /// (iced_widget 0.14.2 `src/text_input.rs`, `CURSOR_BLINK_INTERVAL_MILLIS`;
@@ -23,22 +29,34 @@ pub(crate) struct Blink {
     on: u32,
     off: u32,
     timeout: Option<u32>,
+    /// How long each edge of the blink fades, in ms, within `on` and `off`;
+    /// 0 where the caret goes and comes at once.
+    fade: u32,
 }
 
 impl Blink {
     /// The blink `caret` states; a phase it leaves unstated is iced's own,
-    /// 500 ms.
+    /// 500 ms, and its fade is read only where it states both.
     pub(crate) fn of(caret: &CaretSpec) -> Self {
+        let stated = caret.blink_on_ms.and(caret.blink_off_ms).is_some();
         Self {
             on: caret.blink_on_ms.unwrap_or(ICED_PHASE_MS),
             off: caret.blink_off_ms.unwrap_or(ICED_PHASE_MS),
             timeout: caret.blink_timeout_ms,
+            fade: caret.fade_ms.filter(|_| stated).unwrap_or_default(),
         }
     }
 
     /// Whether the caret shows `since` the last change of text or cursor.
-    pub(crate) fn shown(self, since: Duration) -> bool {
-        match self.cycle(since, since) {
+    #[cfg(test)]
+    fn shown(self, since: Duration) -> bool {
+        self.shown_quiet(since, since)
+    }
+
+    /// Whether the caret shows `since` its clock's start, the time-out
+    /// counted over `quiet`.
+    fn shown_quiet(self, since: Duration, quiet: Duration) -> bool {
+        match self.cycle(since, quiet) {
             None => true,
             Some((phase, _)) => phase < u128::from(self.on),
         }
@@ -74,50 +92,51 @@ impl Blink {
     /// Whether the caret shows at `now`, its clock started at `started` and
     /// typed in since as `typed` holds.
     pub(crate) fn shown_at(self, started: Instant, typed: Typed, now: Instant) -> bool {
-        let since = now.saturating_duration_since(started);
+        let since = self.since(started, typed, now);
         match typed.pressed.filter(|at| *at >= started) {
-            None => self.shown(since),
+            None => self.shown_quiet(since, typed.quiet(started, now)),
             Some(at) => self.shown_after_press(since, now.saturating_duration_since(at)),
         }
     }
 
-    /// How long after `now` the caret next shows or hides, its clock
-    /// started at `started` and typed in since as `typed` holds; `None`
-    /// where it never changes again by itself (a steady caret, or one past
-    /// its time-out). The time-out counts from the later of the clock's
-    /// start and the last press that left it running.
-    pub(crate) fn next_change_at(
-        self,
-        started: Instant,
-        typed: Typed,
-        now: Instant,
-    ) -> Option<Duration> {
-        let since = now.saturating_duration_since(started);
-        let quiet = typed
-            .pressed
-            .filter(|at| *at >= started)
-            .map_or(since, |at| now.saturating_duration_since(at));
-        self.next_change_quiet(since, quiet)
+    /// How long after `now` the caret next shows, hides or starts to fade,
+    /// 0 while it fades, its clock started at `started` and typed in since
+    /// as `typed` holds; `None` where it never changes again by itself (a
+    /// steady caret, or one past its time-out).
+    fn next_change_at(self, started: Instant, typed: Typed, now: Instant) -> Option<Duration> {
+        let left = self
+            .wait(typed)
+            .saturating_sub(now.saturating_duration_since(started));
+        let since = self.since(started, typed, now);
+        self.next_change_quiet(since, typed.quiet(started, now), left)
+    }
+
+    /// How long its blink ran at `now`, its clock started at `started` and
+    /// typed in since as `typed` holds ([`Blink::wait`]).
+    fn since(self, started: Instant, typed: Typed, now: Instant) -> Duration {
+        now.saturating_duration_since(started)
+            .saturating_sub(self.wait(typed))
     }
 
     /// How long after `since` the caret next shows or hides; `None` where
     /// it never changes again (a steady caret, or one past its time-out).
     #[cfg(test)]
     fn next_change(self, since: Duration) -> Option<Duration> {
-        self.next_change_quiet(since, since)
+        self.next_change_quiet(since, since, Duration::ZERO)
     }
 
-    /// How long after `since` the caret next shows or hides, the time-out
+    /// How long after `since` the caret next shows, hides or starts to fade,
+    /// 0 while it fades, the blink beginning only after `wait`, the time-out
     /// counted `quiet` back from `since`'s end; `None` where it never
     /// changes again.
-    fn next_change_quiet(self, since: Duration, quiet: Duration) -> Option<Duration> {
-        let (phase, cycle) = self.cycle(since, quiet)?;
-        let on = u128::from(self.on);
-        let to_edge = if phase < on {
-            on.saturating_sub(phase)
-        } else {
-            cycle.saturating_sub(phase)
-        };
+    fn next_change_quiet(
+        self,
+        since: Duration,
+        quiet: Duration,
+        wait: Duration,
+    ) -> Option<Duration> {
+        let (left, fade) = self.to_edge(since, quiet)?;
+        let to_edge = left.saturating_sub(fade).saturating_add(wait.as_millis());
         let to_timeout = self.timeout.map(|timeout| {
             u128::from(timeout)
                 .saturating_sub(quiet.as_millis())
@@ -155,6 +174,13 @@ pub(crate) struct Typed {
     /// The last key's press that showed the caret and left its clock
     /// running ([`CaretTyping::ShownAtPress`]).
     pressed: Option<Instant>,
+    /// The last press of the pointer that left the blink as it was
+    /// ([`Typed::keeps_at_a_click`]), for the time-out alone.
+    kept: Option<Instant>,
+    /// Whether the clock was started by a key that holds the caret shown a
+    /// whole cycle less one fade ([`CaretTyping::RestartsAtKey`],
+    /// [`Blink::wait`]).
+    late: bool,
 }
 
 /// Whether `key` is a modifier: one of the modifier keys of iced's keys,
@@ -195,13 +221,13 @@ impl Typed {
     /// starting it again (kde-more.md K806: no hide between presses 150 ms
     /// apart, the first hide 479 to 652 ms after the release; K954: the
     /// first hide 490 to 623 ms after a held key's press, none after its
-    /// first repeat; K955: Shift's press keeps the phase).
-    pub(crate) fn key(
-        &mut self,
-        typing: Option<CaretTyping>,
-        event: &keyboard::Event,
-        now: Instant,
-    ) -> bool {
+    /// first repeat; K955: Shift's press keeps the phase). Under
+    /// [`CaretTyping::RestartsAtKey`] at each key's press, under
+    /// [`CaretTyping::Unaffected`] at an arrow's, the blink beginning
+    /// [late](Typed::late) after it (gnome-rows.md GN-86.7); a modifier's,
+    /// which no row measured there, starts nothing. What a letter does to a
+    /// blink that has ended, [`Blink::key`] adds.
+    fn key(&mut self, typing: Option<CaretTyping>, event: &keyboard::Event, now: Instant) -> bool {
         match (typing, event) {
             (Some(CaretTyping::SolidUntilRelease), keyboard::Event::KeyPressed { key, .. }) => {
                 !is_modifier(key)
@@ -211,18 +237,59 @@ impl Typed {
                 self.pressed = Some(now);
                 false
             }
+            (
+                Some(CaretTyping::Unaffected | CaretTyping::RestartsAtKey),
+                keyboard::Event::KeyPressed { key, .. },
+            ) => {
+                let all = typing == Some(CaretTyping::RestartsAtKey) && !is_modifier(key);
+                let restarts = all || keys::is_arrow(key);
+                if restarts {
+                    *self = Self {
+                        late: true,
+                        ..Self::default()
+                    };
+                }
+                restarts
+            }
             _ => false,
         }
     }
 
     /// Whether the change a key's press made restarts the clock under
     /// `typing`: not under [`CaretTyping::ShownAtPress`], whose blink keeps
-    /// its own phase while keys come (K807).
-    pub(crate) fn restarts_at_press(typing: Option<CaretTyping>) -> bool {
-        typing != Some(CaretTyping::ShownAtPress)
+    /// its own phase while keys come (K807), nor under
+    /// [`CaretTyping::Unaffected`] and [`CaretTyping::RestartsAtKey`],
+    /// where the key itself does or does not ([`Typed::key`]).
+    pub(crate) fn restarts_at_change(typing: Option<CaretTyping>) -> bool {
+        !matches!(
+            typing,
+            Some(CaretTyping::ShownAtPress | CaretTyping::Unaffected | CaretTyping::RestartsAtKey)
+        )
     }
 
-    /// Forgets the typing: the field lost the focus.
+    /// Whether the blink goes on in its phase through a press of the pointer
+    /// that places the caret under `typing`, as GTK's does
+    /// ([`Blink::click`]).
+    pub(crate) fn keeps_at_a_click(typing: Option<CaretTyping>) -> bool {
+        matches!(
+            typing,
+            Some(CaretTyping::Unaffected | CaretTyping::RestartsAtKey)
+        )
+    }
+
+    /// How long at `now` nothing has changed the caret, for its time-out:
+    /// from the later of its clock's start, `started`, and the last press
+    /// that left it running and put its end off.
+    fn quiet(self, started: Instant, now: Instant) -> Duration {
+        let last = [self.pressed, self.kept]
+            .into_iter()
+            .flatten()
+            .fold(started, Instant::max);
+        now.saturating_duration_since(last)
+    }
+
+    /// Forgets the typing: the field lost the focus, or its clock starts
+    /// again.
     pub(crate) fn clear(&mut self) {
         *self = Self::default();
     }
@@ -345,7 +412,7 @@ mod tests {
             assert_eq!(kde.shown_at(start, typed, at(t)), shown, "at {t}");
         }
         assert_eq!(kde.next_change_at(start, typed, at(600)), Some(ms(400)));
-        assert!(!Typed::restarts_at_press(Some(CaretTyping::ShownAtPress)));
+        assert!(!Typed::restarts_at_change(Some(CaretTyping::ShownAtPress)));
 
         let mut typed = Typed::default();
         let _ = typed.key(Some(CaretTyping::ShownAtPress), &press(), at(200));
@@ -429,7 +496,7 @@ mod tests {
         );
         assert!(typed.key(solid, &shift(false), now), "its release restarts");
         assert_eq!(typed, Typed::default(), "no state of its own");
-        assert!(Typed::restarts_at_press(solid));
+        assert!(Typed::restarts_at_change(solid));
 
         // A key held from 0 on KDE's 500/500, its first repeat at 660 ms
         // (K954's auto-repeat delay), then every 40: the caret hides at 500,
@@ -461,7 +528,7 @@ mod tests {
         assert!(!typed.key(None, &press(), start + ms(600)));
         assert_eq!(typed, Typed::default());
         assert!(!kde.shown_at(start, typed, start + ms(700)));
-        assert!(Typed::restarts_at_press(None));
+        assert!(Typed::restarts_at_change(None));
     }
 
     /// A time-out under `ShownAtPress` counts from the last press: shown

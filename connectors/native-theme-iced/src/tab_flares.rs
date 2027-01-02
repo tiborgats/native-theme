@@ -1,5 +1,6 @@
-//! The widget [`crate::tab_flares()`] returns: the selected tab's
-//! outward bottom corners, drawn over a row of tabs after the row.
+//! The widget [`crate::tab_flares()`] and [`crate::tab_selected_line()`]
+//! return: the selected tab's outward bottom corners, or its line, drawn
+//! over a row of tabs after the row.
 
 use iced_core::layout::{self, Layout};
 use iced_core::renderer::Quad;
@@ -8,6 +9,9 @@ use iced_core::{
     Background, Border, Clipboard, Color, Element, Event, Length, Point, Rectangle, Shell, Size,
     Theme, Vector, mouse, overlay, renderer,
 };
+
+use crate::paint::{Look, paint_part};
+use crate::tab_indicator::IndicatorLook;
 
 /// What [`crate::tab_flares()`] draws, read from the tab theme
 /// ([`crate::tab_flares_look`]).
@@ -171,20 +175,54 @@ fn node_at<'l>(layout: Layout<'l>, path: &[usize]) -> Option<Layout<'l>> {
         .try_fold(layout, |node, &index| node.children().nth(index))
 }
 
-/// `content`, and over it, about the node at `selected` in its layout, the
-/// strip and the flares of `look` ([`crate::tab_flares()`]). It hands every
+/// What [`crate::tab_selected_line()`] draws on the selected tab.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct LineLook {
+    /// Its outline alone, where that is on some of its sides.
+    pub(crate) outline: Option<Look>,
+    pub(crate) indicator: Option<IndicatorLook>,
+}
+
+impl LineLook {
+    fn draw<Renderer: iced_core::Renderer>(
+        &self,
+        renderer: &mut Renderer,
+        tab: Rectangle,
+        viewport: &Rectangle,
+    ) {
+        if let Some(outline) = &self.outline {
+            paint_part(renderer, tab, outline);
+        }
+        if let Some(indicator) = &self.indicator {
+            indicator.draw(renderer, tab, viewport);
+        }
+    }
+}
+
+/// What a [`TabFlares`] draws over the selected tab.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum OverTab {
+    /// [`crate::tab_flares()`]'s.
+    Flares(FlareLook),
+    /// [`crate::tab_selected_line()`]'s.
+    Line(Box<LineLook>),
+}
+
+/// `content`, and over it, about the node at `selected` in its layout, what
+/// `look` says: the strip and the flares ([`crate::tab_flares()`]) or the
+/// selected tab's line ([`crate::tab_selected_line()`]). It hands every
 /// method but `draw` to `content`, its tree state and its layout included,
 /// so wrapping changes neither.
 pub(crate) struct TabFlares<'a, Message, Renderer> {
     content: Element<'a, Message, Theme, Renderer>,
-    look: FlareLook,
+    look: OverTab,
     selected: Vec<usize>,
 }
 
 impl<'a, Message, Renderer> TabFlares<'a, Message, Renderer> {
     pub(crate) fn new(
         content: Element<'a, Message, Theme, Renderer>,
-        look: FlareLook,
+        look: OverTab,
         selected: &[usize],
     ) -> Self {
         Self {
@@ -233,8 +271,9 @@ where
         self.content.as_widget_mut().layout(tree, renderer, limits)
     }
 
-    /// `content`, then the strip in the layer `content` is drawn in, then
-    /// each flare in a layer of its own, clipped to its square cut by
+    /// `content`, then the selected tab's line in the layer `content` is
+    /// drawn in; or the strip in that layer, then each flare in a layer of
+    /// its own, clipped to its square cut by
     /// `viewport`: iced's layers do not nest their clips (iced_graphics
     /// 0.14.0 `src/layer.rs:85-98`), so the cut keeps a flare inside a
     /// scrollable's visible area, and a flare whose square lies outside it is
@@ -255,16 +294,20 @@ where
         let Some(tab) = node_at(layout, &self.selected).map(|node| node.bounds()) else {
             return;
         };
-        if let Some(strip) = self.look.strip(tab) {
+        let look = match &self.look {
+            OverTab::Flares(look) => look,
+            OverTab::Line(look) => return look.draw(renderer, tab, viewport),
+        };
+        if let Some(strip) = look.strip(tab) {
             renderer.fill_quad(
                 Quad {
                     bounds: strip,
                     ..Quad::default()
                 },
-                crate::opacity::ink(self.look.fill),
+                crate::opacity::ink(look.fill),
             );
         }
-        for flare in self.look.flares(tab) {
+        for flare in look.flares(tab) {
             let Some(clip) = flare.square.intersection(viewport) else {
                 continue;
             };
@@ -358,10 +401,16 @@ mod tests {
 
     /// `windows-11` light, resolved with `patch` laid over it, and
     /// `tab.active_outward_corner_radius` set to 4 on it, as the preset
-    /// states it (G3 T15): GPUI Kit 0.8.0 spec §12.2's theme, whatever the
+    /// states it (G3 T15), the selected tab's outline 1 wide on every side:
+    /// GPUI Kit 0.8.0 spec §12.2's theme, whatever the
     /// preset says.
     fn curving_out_with(patch: ThemePatch) -> ResolvedTheme {
+        let gray = native_theme::Color::rgb(0.8, 0.8, 0.8);
+        let outlined = TabRule::new()
+            .states(WidgetState::SELECTED)
+            .tab(PartPatch::new().stroke(Stroke::uniform(1.0, gray)));
         let mut r = Model::preset(Preset::Windows11)
+            .with_patch(ThemePatch::new().tab(outlined))
             .with_patch(patch)
             .resolve(&ThemeContext::light());
         r.tab.active_outward_corner_radius = Some(4.0);
@@ -504,6 +553,74 @@ mod tests {
         height: 100.0,
     };
 
+    /// `iced_aw`'s tab bar in `styles::aw::tab_bar` shows its selected tab as
+    /// the theme states it: adwaita's by the accent line along its foot,
+    /// kde-breeze's by the outline on three sides and the line along its
+    /// top, the other tab and the selected one's middle as they were. Under
+    /// macos-tahoe, which states its fill alone, nothing is laid over it.
+    /// Without [`crate::tab_selected_line()`] no pixel would differ.
+    #[cfg(feature = "iced_aw")]
+    #[test]
+    fn iced_aws_selected_tab_has_its_line() -> TestResult {
+        use crate::widgets::{El, Window};
+        use iced_core::time::Instant;
+
+        for (preset, want) in [
+            (Preset::Adwaita, [false, false, true]),
+            (Preset::KdeBreeze, [true, true, false]),
+            (Preset::MacosTahoe, [false; 3]),
+        ] {
+            let r = Model::preset(preset).resolve(&ThemeContext::light());
+            let window = |lined: bool| -> Result<Window<'_>, Box<dyn std::error::Error>> {
+                let bar = iced_aw::TabBar::new(|_: usize| ())
+                    .push(0, iced_aw::TabLabel::Text(String::new()))
+                    .push(1, iced_aw::TabLabel::Text(String::new()))
+                    .set_active_tab(&0)
+                    .tab_width(iced_core::Length::Fixed(80.0))
+                    .height(iced_core::Length::Fixed(32.0))
+                    .style(crate::styles::aw::tab_bar(&r)?);
+                let bar: El<'_> = if lined {
+                    crate::tab_selected_line(&r, bar, &[0])?
+                } else {
+                    bar.into()
+                };
+                let size = Size::new(220.0, 80.0);
+                let mut window = Window::new(container(bar).padding(20.0).into(), size)?;
+                let _ = window.redraw_at(Instant::now());
+                Ok(window)
+            };
+            // The outline's sides are drawn where the window's scale is stated.
+            let shot =
+                |window: &mut Window<'_>| crate::scale::with_scale(Some(1.0), || window.shot(1.0));
+            let plain = shot(&mut window(false)?);
+            let mut window = window(true)?;
+            let marked = shot(&mut window);
+            let layout = Layout::new(&window.node);
+            let bar = layout.children().next().ok_or("no bar")?;
+            let tabs: Vec<Rectangle> = bar.children().map(|tab| tab.bounds()).collect();
+            let [first, second] = tabs.as_slice() else {
+                return Err(format!("{} tabs", tabs.len()).into());
+            };
+            let differs = |x: f32, y: f32| {
+                let (x, y) = (x.floor() as u32, y.floor() as u32);
+                window.pixel(&plain, 1.0, x, y) != window.pixel(&marked, 1.0, x, y)
+            };
+            let middle = first.center();
+            let edges = [
+                differs(first.x - 0.5, middle.y) || differs(first.x + 0.5, middle.y),
+                differs(middle.x, first.y + 0.5),
+                differs(middle.x, first.y + first.height - 0.5),
+            ];
+            assert_eq!(edges, want, "{preset:?}: its left, its top and its foot");
+            assert!(!differs(middle.x, middle.y), "{preset:?}: its middle");
+            let other = second.center();
+            for y in [second.y + 0.5, other.y, second.y + second.height - 0.5] {
+                assert!(!differs(other.x, y), "{preset:?}: the other tab");
+            }
+        }
+        Ok(())
+    }
+
     /// The bounds a quad of `drawn` fills, in order.
     fn tab_quads(drawn: &[Drawn]) -> Vec<Rectangle> {
         drawn
@@ -563,6 +680,28 @@ mod tests {
             "bottom"
         );
         assert!(flares_of(&indicated(TabIndicatorSide::Top))?.strip, "top");
+        Ok(())
+    }
+
+    /// An outline with no bottom side, windows-11's own, goes on down the
+    /// flares as its left and right sides are, and has no edge for the strip
+    /// to cover.
+    #[test]
+    fn an_outline_open_at_the_foot_goes_on_down_the_flares() -> TestResult {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let mut r = Model::preset(Preset::Windows11).resolve(&context);
+            r.tab.active_outward_corner_radius = Some(4.0);
+            let Stroke::Complex(sides) = r.tab.tab(WidgetState::SELECTED).stroke else {
+                return Err("windows-11 states each side of a selected tab".into());
+            };
+            let Paint::Solid(color) = sides.left.paint else {
+                return Err("a solid line".into());
+            };
+            assert_eq!((sides.bottom.width, sides.left.width), (0.0, 1.0));
+            let look = flares_of(&r)?;
+            assert_eq!((look.width, look.outline), (1.0, to_color(color)));
+            assert!(!look.strip);
+        }
         Ok(())
     }
 

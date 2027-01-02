@@ -7,11 +7,7 @@ use native_theme_egui::native_theme::{
 };
 use native_theme_egui::{ThemeAtlas, fill_of};
 
-use crate::{marks, reads, scope};
-
-/// How often the pointer resting on a scroller scrolls the rows a step: about every 50 ms
-/// (kde-more.md K1005, read under load), in seconds.
-const STEP_EVERY: f64 = 0.050;
+use crate::{keyboard, marks, reads, scope};
 
 /// How far short of an edge a row's edge still counts as at it: egui's layout grid, which rows'
 /// places are on (`emath::GUI_ROUNDING`).
@@ -42,6 +38,9 @@ struct Look {
     pen: Option<f32>,
     /// The arrow's colour, where `menu.scroller_arrow` states it.
     colour: Option<egui::Color32>,
+    /// How often the pointer resting on a scroller scrolls the rows a step
+    /// (`menu.scroll_step_ms`), in seconds; `None`, never.
+    step_every: Option<f64>,
 }
 
 impl Look {
@@ -78,6 +77,9 @@ impl Look {
                 .flatten()
                 .and_then(scope::length),
             colour: reads::icon(&arrow),
+            step_every: (r.menu.scroll_step_ms)
+                .filter(|ms| *ms > 0)
+                .map(|ms| std::time::Duration::from_millis(u64::from(ms)).as_secs_f64()),
         })
     }
 
@@ -172,14 +174,56 @@ impl Kept {
 #[derive(Clone, Debug, Default)]
 struct Laid(Vec<(egui::Id, egui::Rect, bool)>);
 
+/// How far a key asked the rows in egui's area to be scrolled, for the next pass to lay them.
+#[derive(Clone, Copy, Debug, Default)]
+struct Asked(f32);
+
+/// The id the state of the [`scrolled`] menu is kept under in whose rows `ui` lies.
+fn key_of(ui: &egui::Ui) -> Option<egui::Id> {
+    ui.stack()
+        .iter()
+        .find_map(|frame| frame.tags().get_downcast::<egui::Id>(TAG).copied())
+}
+
+/// Scrolls GTK's menu whose row lies in `ui` by the keys among `keys`, where it is longer than its
+/// window: End to its end and Home to its start, Page Down and Page Up by `menu.page_scroll` of
+/// what shows, where the theme states it. The current row stays (GN-89.15).
+///
+/// The rows are laid there by the next pass ([`Asked`]): egui's area lays its rows before it takes
+/// up what `Ui::scroll_with_delta` asked for, a pass late, and asks for no pass that would show it.
+pub(super) fn by_keys(ui: &egui::Ui, keys: &[egui::Event]) {
+    let Some(key) = key_of(ui) else {
+        return;
+    };
+    let kept = ui.data(|d| d.get_temp::<Kept>(key));
+    let Some((kept, view, natural)) =
+        kept.and_then(|kept| Some((kept.offset, kept.view?.height(), kept.natural?)))
+    else {
+        return;
+    };
+    let page = ThemeAtlas::from_ctx(ui.ctx())
+        .and_then(|atlas| atlas.resolved(ui.ctx())?.menu.page_scroll)
+        .and_then(scope::length)
+        .map(|part| part * view);
+    let to = [
+        (egui::Key::Home, Some(0.0)),
+        (egui::Key::End, Some(natural)),
+        (egui::Key::PageUp, page.map(|page| kept - page)),
+        (egui::Key::PageDown, page.map(|page| kept + page)),
+    ]
+    .into_iter()
+    .find(|(key, _)| keyboard::presses(keys, *key));
+    if let Some((_, Some(to))) = to {
+        let to = to.clamp(0.0, (natural - view).max(0.0));
+        ui.data_mut(|d| d.insert_temp(key, Asked(to)));
+        ui.request_repaint();
+    }
+}
+
 /// Records a row of a menu drawn in `ui`, at `rect`, `enabled` or not, where `ui` lies in the
 /// rows of a [`scrolled`] menu: the steps of its scrollers and keys go by them.
 pub(super) fn record(ui: &egui::Ui, id: egui::Id, rect: egui::Rect, enabled: bool) {
-    let Some(key) = ui
-        .stack()
-        .iter()
-        .find_map(|frame| frame.tags().get_downcast::<egui::Id>(TAG).copied())
-    else {
+    let Some(key) = key_of(ui) else {
         return;
     };
     ui.ctx().data_mut(|d| {
@@ -202,7 +246,7 @@ pub(super) fn record(ui: &egui::Ui, id: egui::Id, rect: egui::Rect, enabled: boo
 /// in it. A step brings the next hidden row's edge to the scroller's height from the menu's
 /// outer edge, the panel's margin not counted (K1005: a row then ends 10 above the menu's
 /// bottom edge), the first step only as far as that line; the pointer resting on a scroller
-/// scrolls a step every 50 ms, and a wheel notch a step (a wheel that turns by points, a
+/// scrolls a step every `menu.scroll_step_ms` (none where the theme states none), and a wheel notch a step (a wheel that turns by points, a
 /// touchpad's, scrolls by its points, not measured); a press on a scroller goes to no row. A
 /// key that moves the highlight to a row past the view (Down, Up, Home, End) scrolls it to
 /// that line (K1092); Page Down makes the row under the bottom scroller's first pixel row the
@@ -216,9 +260,17 @@ pub(super) fn record(ui: &egui::Ui, id: egui::Id, rect: egui::Rect, enabled: boo
 /// [`section`](super::section)), each of which records itself; where the last pass recorded
 /// none (a menu of egui's own buttons alone), the menu scrolls in egui's own `ScrollArea`, as
 /// where the theme states no such scrollers or no atlas is installed: a menu taller than the
-/// window is as high as it, its scroll bar shown beside the rows, in a room of its own. A menu
-/// that fits is laid as it is.
+/// window is as high as it, its scroll bar shown beside the rows, in a room of its own. Where the
+/// theme states `GtkPopoverMenu` Home, End and the page keys scroll it there, the current row left
+/// as it is (GN-89.15). A menu that fits is laid as it is.
 pub fn scrolled<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let ctx = ui.ctx().clone();
+    let add = |ui: &mut egui::Ui| keyboard::apart(&ctx, || add(ui));
+    keyboard::given(&ctx, || with_its_keys(ui, add))
+}
+
+/// [`scrolled`], the menu's keys in the input ([`keyboard::given`]).
+fn with_its_keys<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let look = atlas
         .as_ref()
@@ -233,8 +285,10 @@ pub fn scrolled<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R
     // a pass between the last one that laid the menu and this one, or the menu opened at
     // another point: the menu was closed
     let opened_at = egui::Popup::position_of_id(ui.ctx(), ui.layer_id().id);
+    let mut asked = ui.ctx().data_mut(|d| d.remove_temp::<Asked>(key));
     if kept.pass.saturating_add(1) < now || kept.opened_at != opened_at {
         kept = kept.reopened();
+        asked = None;
     }
     kept.pass = now;
     kept.opened_at = opened_at;
@@ -248,14 +302,18 @@ pub fn scrolled<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R
         room -= SHORT_OF_SCREEN;
     }
     let room = room.max(0.0);
+    scope::stated_edge_fade(ui);
     let Some(look) = look else {
-        let out = egui::ScrollArea::vertical()
+        let mut area = egui::ScrollArea::vertical()
             .id_salt(key)
             .max_height(room)
             // egui sizes a new popup in a room of its own (`Spacing::default_area_size`), which
             // the area would keep to
-            .min_scrolled_height(room)
-            .show(ui, |ui| ui.scope_builder(tagged, add));
+            .min_scrolled_height(room);
+        if let Some(Asked(to)) = asked {
+            area = area.vertical_scroll_offset(to);
+        }
+        let out = area.show(ui, |ui| ui.scope_builder(tagged, add));
         // that pass lays no scroll bar, so the room the bar takes is added to the rows' width,
         // which else would break to give it up; in whole pixels, to which the area rounds its
         // room, down too
@@ -269,7 +327,9 @@ pub fn scrolled<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R
             ui.set_min_width(((out.content_size.x + bar) * scale).ceil() / scale);
         }
         let first = out.inner.response.rect.top();
+        kept.offset = out.state.clamped_offset().y;
         kept.natural = Some(out.content_size.y);
+        kept.view = Some(out.inner_rect);
         kept.rows = laid_rows(ui, key, first);
         ui.ctx().data_mut(|d| d.insert_temp(key, kept));
         return out.inner.inner;
@@ -456,8 +516,8 @@ fn wheel(ui: &egui::Ui, kept: &mut Kept, reach: Reach, (view, end): (f32, f32)) 
     }
 }
 
-/// The pointer resting on a scroller shown at the last pass: a step every [`STEP_EVERY`] from
-/// when it came there, and a pass asked for at the next.
+/// The pointer resting on a scroller shown at the last pass: a step every [`Look::step_every`]
+/// from when it came there, and a pass asked for at the next.
 fn hover(ui: &egui::Ui, kept: &mut Kept, look: &Look, reach: Reach, (view, end): (f32, f32)) {
     let on = kept.view.and_then(|rect| {
         let at = ui
@@ -471,7 +531,7 @@ fn hover(ui: &egui::Ui, kept: &mut Kept, look: &Look, reach: Reach, (view, end):
             None
         }
     });
-    let Some(down) = on else {
+    let Some((down, every)) = on.zip(look.step_every) else {
         kept.hover = None;
         return;
     };
@@ -480,7 +540,7 @@ fn hover(ui: &egui::Ui, kept: &mut Kept, look: &Look, reach: Reach, (view, end):
         Some((was, since, done)) if was == down => (since, done),
         _ => (now, 0),
     };
-    let due = ((now - since) / STEP_EVERY).floor();
+    let due = ((now - since) / every).floor();
     while f64::from(done) < due {
         if !step_kept(kept, reach, (view, end), down) {
             break;
@@ -488,7 +548,7 @@ fn hover(ui: &egui::Ui, kept: &mut Kept, look: &Look, reach: Reach, (view, end):
         done = done.saturating_add(1);
     }
     kept.hover = Some((down, since, done));
-    let next = since + f64::from(done.saturating_add(1)) * STEP_EVERY;
+    let next = since + f64::from(done.saturating_add(1)) * every;
     ui.ctx()
         .request_repaint_after(std::time::Duration::from_secs_f64((next - now).max(0.0)));
 }

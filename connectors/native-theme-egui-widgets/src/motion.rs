@@ -87,7 +87,16 @@ pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
     };
     for (transition, home) in [
         (r.dialog.entrance_transition, "dialog.entrance_transition"),
+        (
+            r.dialog.entrance_fade_transition,
+            "dialog.entrance_fade_transition",
+        ),
+        (r.dialog.scrim_transition, "dialog.scrim_transition"),
         (r.dialog.exit_transition, "dialog.exit_transition"),
+        (
+            r.checkbox.check_reveal_transition,
+            crate::check_box::CHECK_REVEAL,
+        ),
         (r.spinner.fade, "spinner.fade"),
     ] {
         if Motion::of(r, transition, home).is_err() {
@@ -106,9 +115,20 @@ pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
             transitions: homes!(
                 "switch.thumb",
                 "",
-                [HOVER, PRESSED, FOCUSED, FOCUS_VISIBLE, CHECKED, DISABLED]
+                [HOVER, FOCUSED, FOCUS_VISIBLE, CHECKED, DISABLED]
             ),
             fades: "switch.thumb(NONE).fades",
+            drawn: PartStated::default(),
+            with_fades: true,
+        },
+        Part {
+            at: &|state| r.switch.track(state),
+            transitions: homes!(
+                "switch.track",
+                "",
+                [HOVER, PRESSED, FOCUSED, FOCUS_VISIBLE, CHECKED, DISABLED]
+            ),
+            fades: "switch.track(NONE).fades",
             drawn: PartStated::default(),
             with_fades: true,
         },
@@ -218,6 +238,13 @@ pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
                 [HOVER, PRESSED, FOCUSED, FOCUS_VISIBLE, OPEN, DISABLED]
             ),
             fades: "combo_box.field(NONE).fades",
+            drawn: fill | line,
+            with_fades: false,
+        },
+        Part {
+            at: &|state| r.input.step_button(state),
+            transitions: homes!("input.step_button", "", [HOVER, PRESSED, DISABLED]),
+            fades: "input.step_button(NONE).fades",
             drawn: fill | line,
             with_fades: false,
         },

@@ -12,12 +12,11 @@ use gpui::{
 use gpui_component::{
     ActiveTheme, Sizable as _, StyledExt,
     button::{Button, ButtonVariants as _},
-    h_flex,
     label::Label,
     v_flex, window_paddings,
 };
 use native_theme_gpui::ActiveNativeTheme as _;
-use native_theme_showcase_support::info::ListedInfo;
+use native_theme_showcase_support::info::{InfoRow, ListedInfo};
 use native_theme_showcase_support::status::{DrawnFamily, defined_size};
 use native_theme_showcase_support::{info as support_info, values as support_values};
 use std::borrow::Cow;
@@ -28,7 +27,8 @@ use crate::demo::TabBarKind;
 use crate::elements::{self, ListedExt as _};
 use crate::info::{InfoRegistry, Note, WidgetInfo, as_rgba, leaves, stated};
 use crate::support::{
-    NativeStyled, frame_drawer, geometry, ghost_variant, metric, refined, with_gap, with_padding,
+    NativeStyled, frame_drawer, geometry, ghost_variant, h_row, metric, refined, with_gap,
+    with_padding,
 };
 use crate::{
     INSPECTOR_COPY, INSPECTOR_HINT, INSPECTOR_INFO, INSPECTOR_PANEL, INSPECTOR_TABS,
@@ -145,7 +145,7 @@ impl Inspector {
                         "chrome.info.hint",
                         INFO_HINT,
                     ));
-                return v_flex().items_start().child(match look {
+                return v_flex().items_start_dir(cx).child(match look {
                     Some(look) => look.text(hint).whitespace_normal().text_color(look.muted),
                     None => hint.text_sm().text_color(muted),
                 });
@@ -156,11 +156,12 @@ impl Inspector {
         with_gap(v_flex(), gap)
             .debug_selector(|| INSPECTOR_INFO.into())
             .child(
-                h_flex()
+                h_row(cx)
                     .justify_between()
                     .items_center()
                     .child(
                         div()
+                            .min_w_0()
                             .debug_selector(|| INSPECTOR_TITLE.into())
                             .child(Label::new(title).text_sm().font_semibold()),
                     )
@@ -323,7 +324,7 @@ pub(crate) const OFFICIAL_GPUI_FALLBACK_STACK: [&str; 10] = [
     "Arial",
 ];
 
-/// GPUI Fast's fallback stack (gpui-fast 0.1.24 `src/text_system.rs:330-341`, private), which
+/// GPUI Fast's fallback stack (gpui-fast 0.1.25 `src/text_system.rs:330-341`, private), which
 /// names Lilex and IBM Plex Sans themselves: its `gpui::font_name_with_fallbacks` maps
 /// `.SystemUIFont` alone (`:1453-1458`). Held against the engine's lines by
 /// `tests::the_fallback_stack_copy_is_gpuis`.
@@ -554,9 +555,9 @@ pub(crate) fn window_rows(
     // gpui-component's `WindowState` root plugin wraps everything the window
     // holds in `window_border()` (gpui-component 0.9.1 root.rs:734-742,
     // `WindowState::decorate`). Its client-side arm alone sets the client
-    // inset (window_border.rs:195), lays hit zones and draws a frame; under
+    // inset (window_border.rs:236), lays hit zones and draws a frame; under
     // server-side decorations it hands back the content in a plain backdrop
-    // that draws nothing (window_border.rs:169-179).
+    // that draws nothing (window_border.rs:210-220).
     let inset = match inset {
         Some(inset) => format!("{}px, set by the WindowBorder", inset.as_f32()),
         None => "none: nothing has called set_client_inset".to_string(),
@@ -658,9 +659,14 @@ pub(crate) const SWATCH_GAP: gpui::Rems = gpui::rems(0.5);
 /// A colour swatch labelled `name` and the colour's hex value, its square
 /// in `frame`, the showcase's frame, built once by the caller. The label
 /// breaks where the panel ends, the square keeps its size.
-fn swatch(name: &str, color: gpui::Hsla, frame: &gpui::StyleRefinement) -> gpui::Div {
+fn swatch(
+    name: &str,
+    color: gpui::Hsla,
+    frame: &gpui::StyleRefinement,
+    cx: &gpui::App,
+) -> gpui::Div {
     let label = SharedString::from(format!("{name} {}", as_rgba(color)));
-    h_flex()
+    h_row(cx)
         .gap(SWATCH_GAP)
         .items_center()
         .child(
@@ -711,8 +717,8 @@ pub(crate) const COPY_HEIGHT: gpui::Rems = gpui::rems(1.5);
 /// `line_height`, else its size by `typography.line_height_multiplier`), in
 /// its colour (else upstream's `sidebar_foreground`, sidebar/mod.rs), a route
 /// in `colors.window.foreground_muted` (else `muted_foreground`);
-/// `layout.widget_gap` before each row and `layout.section_gap` before each
-/// section, none where the layout states none; a swatch framed in
+/// `layout.widget_gap` before each row, none where the layout states none, and
+/// `support::section_gap_of` before each section; a swatch framed in
 /// `colors.window.border` (else `border`), `layout.border_width` wide and
 /// rounded by `layout.corner_radius`; the Copy button the flat `Button` the
 /// unlisted info's Copy is, [`COPY_HEIGHT`] tall ([`listed_info`]).
@@ -727,7 +733,7 @@ pub(crate) struct PanelLook {
     text: gpui::Hsla,
     pub(crate) muted: gpui::Hsla,
     row_gap: Option<gpui::Pixels>,
-    section_gap: Option<gpui::Pixels>,
+    section_gap: gpui::Pixels,
     frame: (gpui::Hsla, gpui::Pixels, gpui::Pixels),
     /// The Copy button's height, [`COPY_HEIGHT`] at upstream's rem,
     /// `Theme::font_size` (gpui-component 0.10.0 `root.rs`,
@@ -795,7 +801,7 @@ impl PanelLook {
                 .foreground_muted
                 .map_or(theme.muted_foreground, crate::info::stated),
             row_gap: gap(native_theme_gpui::geometry::widget_gap),
-            section_gap: gap(native_theme_gpui::geometry::section_gap),
+            section_gap: crate::support::section_gap_of(r),
             frame: (
                 r.colors
                     .window
@@ -817,10 +823,10 @@ impl PanelLook {
     /// `margin`, the content's padding (`demo::side_panel_content_margin`):
     /// the top margin; the title row, as tall as the Copy button
     /// ([`COPY_HEIGHT`]), and never shorter than the title's line;
-    /// `layout.section_gap` and the "Theme"
+    /// the section gap (`support::section_gap_of`) and the "Theme"
     /// section's name, one line; then `layout.widget_gap` and the first row's
     /// two lines, its home and value, and how gpui applies it. A margin,
-    /// padding or gap the theme leaves unstated is none, and adds nothing.
+    /// padding or row's gap the theme leaves unstated is none, and adds nothing.
     /// gpui lays each box out with its edges at whole device pixels of
     /// `scale`, the window's scale factor, so each part is counted taken up
     /// to the next device pixel, the most room its box can take: a line box
@@ -839,7 +845,8 @@ impl PanelLook {
         };
         let line = self.line.as_f32();
         let title_row = laid(self.copy_height.as_f32().max(line));
-        gpui::px(added(&[margin, self.section_gap, self.row_gap]) + title_row + laid(line) * 3.)
+        let gaps = added(&[margin, Some(self.section_gap), self.row_gap]);
+        gpui::px(gaps + title_row + laid(line) * 3.)
     }
 
     /// `text` in the panel's type: `sidebar.item_label(NONE)` at its line
@@ -904,8 +911,34 @@ pub(crate) fn listed(
     )
 }
 
+/// The parts of the panel for `element` ([`listed`]): its own and, where the
+/// showcase builds its tooltip, the bubble's, which no pointer can rest on
+/// ([`elements::bubble_under`]). The notes are the last part's: the info of
+/// such a Button is its tooltip's.
+pub(crate) fn listed_parts(
+    look: &PanelLook,
+    element: &elements::ShowcaseElement,
+    info: &WidgetInfo,
+) -> Vec<ListedInfo<native_theme::Color>> {
+    let mut own = listed(look, element, info);
+    let bubble = elements::bubble_under(element).map(|bubble| {
+        let rows = listed(look, bubble, info);
+        own.not_themeable.clear();
+        rows
+    });
+    [own].into_iter().chain(bubble).collect()
+}
+
+/// The text Copy copies of `parts`: each part's (`ListedInfo::copy_text`),
+/// a blank line before the next.
+pub(crate) fn parts_text(parts: &[ListedInfo<native_theme::Color>]) -> String {
+    let texts: Vec<String> = parts.iter().map(ListedInfo::copy_text).collect();
+    texts.join("\n")
+}
+
 /// Widget Info for `element` of docs/showcase-elements.toml, whose widget
-/// reported `info`, in the list's form (the shared crate's `ListedInfo`): the
+/// reported `info`, in the list's form (the shared crate's `ListedInfo`), a
+/// part after another where there are two ([`listed_parts`]): the
 /// title row -- its name and state, Copy at the end -- then the "Theme"
 /// section, a row per home the list names: a swatch where the value is a
 /// colour, `<home> <value>`, and under it how gpui applies the home
@@ -922,84 +955,109 @@ fn listed_info(
     info: &WidgetInfo,
     cx: &gpui::App,
 ) -> (gpui::Div, SharedString) {
-    let listed = listed(look, element, info);
-    let title = SharedString::from(listed.title.clone());
-    let rows: Vec<gpui::AnyElement> = listed
-        .rows
+    let parts = listed_parts(look, element, info);
+    let title = SharedString::from(element.title());
+    // Left to right the panel cuts a line too long for it at its end. Right to
+    // left the cut would be at the line's start, the texts being English, so
+    // there a long line breaks instead, its pieces at the right.
+    let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
+    let long = |text: gpui::Div| match rtl {
+        true => text.max_w_full().whitespace_normal().text_right(),
+        false => text,
+    };
+    let drawn_row = |first: bool, row: &InfoRow<native_theme::Color>| {
+        let recorded = |id: &'static str| first.then(|| elements::record(ui, id));
+        // Each line its own width, clipped at the row's end left to right.
+        let lines = v_flex()
+            .flex_1()
+            .min_w_0()
+            .items_start_dir(cx)
+            .child(
+                long(look.text(div().relative()))
+                    .max_w_full()
+                    .overflow_hidden()
+                    .child(format!("{} {}", row.leaf, row.value))
+                    .children(recorded("chrome.info.row_1.text")),
+            )
+            .child(
+                long(look.text(div().relative()))
+                    .max_w_full()
+                    .overflow_hidden()
+                    .text_color(look.muted)
+                    .child(row.how.clone())
+                    .children(recorded("chrome.info.row_1.how")),
+            );
+        let (frame, width, radius) = look.frame;
+        let swatch = row.colour.map(|colour| {
+            div()
+                .relative()
+                .flex_none()
+                .size(look.line)
+                .bg(stated(colour))
+                .border(width)
+                .border_color(frame)
+                .rounded(radius)
+        });
+        // The row is the panel's text column.
+        h_row(cx)
+            .relative()
+            .w_full()
+            .items_start()
+            .when_some(look.row_gap, |row, gap| row.gap(gap).mt(gap))
+            .when_some(swatch, |row, swatch| {
+                row.child(swatch.children(first.then(|| {
+                    // Out over the swatch's frame: an absolute child is
+                    // laid out inside it.
+                    let out = gpui::px(-f32::from(width));
+                    div()
+                        .absolute()
+                        .top(out)
+                        .left(out)
+                        .right(out)
+                        .bottom(out)
+                        .child(elements::record(ui, "chrome.info.row_1.swatch"))
+                })))
+            })
+            .child(lines)
+            .children(recorded("chrome.info.row_1"))
+            .into_any_element()
+    };
+    let drawn_note = |note: &String| {
+        long(look.text(div()))
+            .text_color(look.muted)
+            .when_some(look.row_gap, |note, gap| note.mt(gap))
+            .child(note.clone())
+            .into_any_element()
+    };
+    // The name of a section, and of a part after the first.
+    let name = |name: String| {
+        look.text(div().relative())
+            .font_weight(SEMIBOLD)
+            .mt(look.section_gap)
+            .child(name)
+    };
+    let sections: Vec<gpui::AnyElement> = parts
         .iter()
         .enumerate()
-        .map(|(ix, row)| {
-            let first = ix == 0;
-            let recorded = |id: &'static str| first.then(|| elements::record(ui, id));
-            // Each line its own width, clipped at the row's end.
-            let lines = v_flex()
-                .flex_1()
-                .min_w_0()
-                .items_start()
-                .child(
-                    look.text(div().relative())
-                        .max_w_full()
-                        .overflow_hidden()
-                        .child(format!("{} {}", row.leaf, row.value))
-                        .children(recorded("chrome.info.row_1.text")),
-                )
-                .child(
-                    look.text(div().relative())
-                        .max_w_full()
-                        .overflow_hidden()
-                        .text_color(look.muted)
-                        .child(row.how.clone())
-                        .children(recorded("chrome.info.row_1.how")),
-                );
-            let (frame, width, radius) = look.frame;
-            let swatch = row.colour.map(|colour| {
-                div()
-                    .relative()
-                    .flex_none()
-                    .size(look.line)
-                    .bg(stated(colour))
-                    .border(width)
-                    .border_color(frame)
-                    .rounded(radius)
-            });
-            // The row is the panel's text column; a line longer than it runs
-            // on under the panel's clip.
-            h_flex()
-                .relative()
-                .w_full()
-                .items_start()
-                .when_some(look.row_gap, |row, gap| row.gap(gap).mt(gap))
-                .when_some(swatch, |row, swatch| {
-                    row.child(swatch.children(first.then(|| {
-                        // Out over the swatch's frame: an absolute child is
-                        // laid out inside it.
-                        let out = gpui::px(-f32::from(width));
-                        div()
-                            .absolute()
-                            .top(out)
-                            .left(out)
-                            .right(out)
-                            .bottom(out)
-                            .child(elements::record(ui, "chrome.info.row_1.swatch"))
-                    })))
-                })
-                .child(lines)
-                .children(recorded("chrome.info.row_1"))
-                .into_any_element()
+        .flat_map(|(part, listed)| {
+            let first = part == 0;
+            let mut drawn = Vec::new();
+            if !first {
+                drawn.push(name(listed.title.clone()).into_any_element());
+            }
+            let theme = name("Theme".to_string())
+                .children(first.then(|| elements::record(ui, "chrome.info.section.theme")));
+            drawn.push(theme.into_any_element());
+            let rows = listed.rows.iter().enumerate();
+            drawn.extend(rows.map(|(ix, row)| drawn_row(first && ix == 0, row)));
+            if !listed.not_themeable.is_empty() {
+                drawn.push(name("Not themeable".to_string()).into_any_element());
+                drawn.extend(listed.not_themeable.iter().map(&drawn_note));
+            }
+            drawn
         })
         .collect();
-    let not_themeable: Vec<gpui::AnyElement> = listed
-        .not_themeable
-        .iter()
-        .map(|note| {
-            look.text(div())
-                .text_color(look.muted)
-                .when_some(look.row_gap, |note, gap| note.mt(gap))
-                .child(note.clone())
-                .into_any_element()
-        })
-        .collect();
-    let copy_text = listed.copy_text();
+    let copy_text = parts_text(&parts);
     // The label in the panel's text, its colour in every state, as the
     // other showcases letter it at rest; the Button is the unlisted Copy's.
     let label = look.text(div()).child("Copy");
@@ -1020,18 +1078,23 @@ fn listed_info(
     .custom(ghost_variant(cx))
     .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(copy_text.clone())))
     .listed(ui, "chrome.info.copy");
-    // Every text its own width, the title row the panel's.
+    // Every text its own width, the title row the panel's: a title too long
+    // for it is cut short with an ellipsis, so Copy stays in the panel and
+    // the title one line, as `PanelLook::body_min_height` counts it.
     let panel = v_flex()
         .w_full()
-        .items_start()
+        .items_start_dir(cx)
+        .text_left()
         .overflow_hidden()
         .child(
-            h_flex()
+            h_row(cx)
                 .w_full()
                 .justify_between()
                 .items_center()
                 .child(
                     look.text(div().relative())
+                        .min_w_0()
+                        .truncate()
                         .font_weight(SEMIBOLD)
                         .debug_selector(|| INSPECTOR_TITLE.into())
                         .child(title.clone())
@@ -1039,24 +1102,7 @@ fn listed_info(
                 )
                 .child(probe(INSPECTOR_COPY, copy)),
         )
-        .child(
-            look.text(div().relative())
-                .font_weight(SEMIBOLD)
-                .when_some(look.section_gap, |name, gap| name.mt(gap))
-                .child("Theme")
-                .child(elements::record(ui, "chrome.info.section.theme")),
-        )
-        .children(rows)
-        .when(!not_themeable.is_empty(), |panel| {
-            panel
-                .child(
-                    look.text(div())
-                        .font_weight(SEMIBOLD)
-                        .when_some(look.section_gap, |name, gap| name.mt(gap))
-                        .child("Not themeable"),
-                )
-                .children(not_themeable)
-        });
+        .children(sections);
     (panel, title)
 }
 
@@ -1070,7 +1116,12 @@ fn info_sections(info: &WidgetInfo, gap: Option<gpui::Pixels>, cx: &gpui::App) -
     let colors = info.colors.iter().enumerate().map(|(ix, c)| {
         v_flex()
             .id(("inspector-colour", ix))
-            .child(swatch(&format!("{}: {}", c.role, c.field), c.value, &frame))
+            .child(swatch(
+                &format!("{}: {}", c.role, c.field),
+                c.value,
+                &frame,
+                cx,
+            ))
             .child(Label::new(c.cited_at).text_xs().text_color(muted))
     });
     let notes = |title: &'static str, notes: &[Note]| {
@@ -1154,8 +1205,8 @@ impl Render for Inspector {
                     .flex_basis(gpui::px(0.))
                     .min_h(body_min.unwrap_or_default())
                     .child(
-                        // The bar is drawn over the right edge of the scroll
-                        // area, as on the content panel (`gutter_scroll`).
+                        // The bar is drawn over the edge of the scroll area a
+                        // line ends at, as on the content panel (`gutter_scroll`).
                         crate::support::gutter_scroll(
                             "inspector-scroll",
                             &self.scroll,

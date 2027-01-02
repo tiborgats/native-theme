@@ -2,7 +2,8 @@
 //! theme's look that take the keyboard focus: the indicator, its mark or
 //! dot and the label as `checkbox.*` and `radio.*` state them at rest,
 //! hovered, pressed, focused and disabled, and the focus ring round the
-//! indicator where its part states one, else round the whole control.
+//! indicator where its part states one and round the whole control where its
+//! container does, else the theme's own round the whole control.
 
 use std::sync::Arc;
 
@@ -16,22 +17,32 @@ use iced_core::{
 };
 use native_theme::fonts::{MnemonicControl, MnemonicControlKind, MnemonicEffect};
 use native_theme::{
-    Direction, IconStated, IndicatorPass, Paint, PartStated, PartStyle, ResolvedTheme, StyleQuery,
-    TextStated, TextStyle, WidgetState, indicator_passes,
+    Direction, FocusKind, IconStated, IndicatorPass, Paint, PartStated, PartStyle, ResolvedTheme,
+    StyleQuery, TextStated, TextStyle, WidgetState, indicator_passes,
 };
 
+use super::button::{AnswerRule, ButtonAnswers, KeyPress};
 use super::mark::{MarkPaint, Turn, Written};
-use super::mnemonic::{Disabled, MnemonicLine, Spot, owner, publishes};
+use super::mnemonic::{Disabled, MnemonicLine, Spot, focuses, owner, publishes};
 use super::row::PASSING;
 use super::text_field::{state_mut, state_of};
-use crate::fade::{Crossing, Fades, FlagRuns, MIXED, Motion, faded_focus, faded_look};
-use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box, weighted};
+use crate::fade::{
+    Crossing, Fades, FlagRuns, MIXED, Motion, PartFade, PartMoves, faded_focus, faded_look,
+};
+use crate::focus_ring::{
+    Focus, RingLook, UnderlineLook, lines_stay, rings_stay, text_box, weighted,
+};
 use crate::opacity::ink;
+use crate::paint::bar::Bar;
 use crate::paint::{Look, paint_indicator, paint_part, paint_part_at, rounded_or};
 use crate::scale::on_pixels;
 use crate::toolkit::styles::{composite_over, faded_as_one};
 use crate::undrawn::Undrawn;
 use crate::{Mapped, RingHomes, part_ring_look, text_color_of, to_color};
+
+mod reveal;
+
+use reveal::{Drawn, MarkComes};
 
 /// A check box's state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,7 +115,7 @@ pub(crate) struct StateLook {
     /// The check box's mark: its colour and opacity where stated.
     pub(crate) mark: MarkPaint,
     /// The radio button's dot, drawn while selected.
-    pub(crate) dot: Option<Look>,
+    pub(crate) dot: Option<Bar>,
     /// The label's colour, where stated.
     pub(crate) label: Option<Color>,
     /// The box of the whole control, `checkbox.container` or
@@ -161,7 +172,10 @@ impl StateLook {
                 self.mark
             },
             dot: match (&self.dot, &rest.dot) {
-                (Some(dot), Some(rest)) => Some(dot.clone().dimmed_over(rest, on_box, opacity)),
+                (Some(dot), Some(rest)) => {
+                    let look = dot.look().clone();
+                    Some(dot.in_look(look.dimmed_over(rest.look(), on_box, opacity)))
+                }
                 (dot, _) => dot.clone(),
             },
             label: if self.label == rest.label {
@@ -187,11 +201,16 @@ fn check_of(state: WidgetState) -> WidgetState {
 }
 
 /// What an indicator keeps of its motion in its widget's tree: its fades,
-/// and the change of its check.
+/// its way from state to state where it states none, the change of its check,
+/// and its dot's way.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct IndicatorFades {
     pub(crate) flags: Fades,
+    way: PartFade,
     check: Option<CheckFade>,
+    dot: PartFade,
+    /// How far the mark is drawn, where it comes by a motion of its own.
+    drawn: Drawn,
 }
 
 /// The change of a check between off and on or partial, made at the first
@@ -207,16 +226,20 @@ struct CheckFade {
 
 impl IndicatorFades {
     /// The frame at `now` of `toggle`'s indicator showing `state`: its
-    /// fades' ([`Fades::frame`]) and its check's, which sets off from where
+    /// fades' ([`Fades::frame`]), or its way's to the state, its dot's, and
+    /// its check's, which sets off from where
     /// it stands towards off or on over the state's transition; between
     /// checked and partially checked the mark changes at once (K178), a
     /// change still running going on with the new one. Whether anything
-    /// still changes after it.
+    /// drawn still changes after it.
     pub(crate) fn frame(&mut self, toggle: &ToggleLook, state: WidgetState, now: Instant) -> bool {
-        let fading = match &toggle.fades {
+        let mut fading = match &toggle.fades {
             Some(runs) => self.flags.frame(runs, state, now).1,
             None => false,
         };
+        fading |= self.way.frame(toggle.moves.as_ref(), state, now);
+        fading |= self.dot.frame(toggle.dot_moves.as_ref(), state, now)
+            && state.contains(WidgetState::CHECKED);
         let to = check_of(state);
         let on = to != WidgetState::NONE;
         let check = self.check.get_or_insert_with(|| CheckFade {
@@ -229,8 +252,17 @@ impl IndicatorFades {
         if on {
             check.flag = to;
         }
+        let drawing = (self.drawn).frame(toggle.mark_comes, (check.shown.0, to), now);
         check.shown = (to, now);
-        fading || check.progress.running(now).is_some()
+        fading || drawing || check.progress.running(now).is_some()
+    }
+
+    /// The share of its lines a mark that comes by a motion of its own is
+    /// drawn to at the last frame; `None` whole, and where `state`'s check is
+    /// not the last frame's.
+    fn drawn(&self, state: WidgetState) -> Option<f32> {
+        let (shown, now) = self.check.as_ref()?.shown;
+        self.drawn.share(now).filter(|_| shown == check_of(state))
     }
 
     /// While the check changes between off and on, the flag it runs to or
@@ -258,6 +290,14 @@ pub(crate) struct ToggleLook {
     pub(crate) disabled: Vec<StateLook>,
     /// The indicator's fades, where the theme states them.
     fades: Option<FlagRuns>,
+    /// How the box or the circle goes from one state's look to the next's by
+    /// its transition, its check's change with it: where the theme states
+    /// neither its fades nor lines laid one over the other
+    /// ([`Self::lines`]), by which the check's change then goes alone.
+    moves: Option<PartMoves>,
+    /// How the radio button's dot goes from one state's look and size to the
+    /// next's while it is selected, but where it grows ([`Self::dot_grows`]).
+    dot_moves: Option<PartMoves>,
     /// How the platform lays the indicator's lines: `checked_fill_alpha`
     /// and `hover_line_over`, as stated
     /// ([`native_theme::indicator_passes`]).
@@ -268,17 +308,12 @@ pub(crate) struct ToggleLook {
     pub(crate) size: f32,
     /// The space between the indicator and the label.
     pub(crate) gap: f32,
-    /// The radio button's dot's side.
-    pub(crate) dot: f32,
     /// The check box's marks, on and mixed, where the theme states a shape
     /// [`super::mark()`] draws; else none on, where iced's own check stands
     /// ([`iced_check`]), and [`minus`] mixed.
     pub(crate) marks: [Option<Written>; 2],
-    /// `checkbox.check_reveal` `DrawnAlong`: a check box's mark is drawn
-    /// along its lines while the check changes, the partial mark only at
-    /// the end (K178); else either mark shows whole, at the change's share
-    /// of its opacity.
-    pub(crate) drawn_along: bool,
+    /// How a check box's mark comes as the box is checked.
+    pub(crate) mark_comes: MarkComes,
     /// The focus ring at `FOCUSED` and at `FOCUS_VISIBLE`.
     pub(crate) rings: (Option<RingLook>, Option<RingLook>),
     /// The rings go round the indicator, whose part states its own focus;
@@ -295,12 +330,13 @@ pub(crate) struct ToggleLook {
     /// fades in and out with the check's change (K179); else it is whole,
     /// or gone, from the change's first frame.
     pub(crate) dot_grows: bool,
-    /// Whether the theme states `button.interaction` `QAbstractButton`:
-    /// the control toggles at the pointer's release, Space and Select
-    /// toggle it at the key's release and a press gives it the focus
-    /// (K177); else it answers as iced's own `checkbox` and `radio`: at a
-    /// left press, no key, no focus at a press.
-    pub(crate) qt: bool,
+    /// `button.interaction` and `button.takes_tab`. Under `QAbstractButton`,
+    /// `GtkButton` and `WinUiButton` the control toggles at the pointer's
+    /// release and a press gives it the focus; the keys toggle it as
+    /// [`ButtonAnswers::key`] says (K177, gnome-rows.md GN-89.25, GN-89.26).
+    /// Else it answers as iced's own `checkbox` and `radio`, at a left
+    /// press that gives no focus. Held, it is drawn pressed either way.
+    pub(crate) answers: ButtonAnswers,
 }
 
 impl ToggleLook {
@@ -355,7 +391,8 @@ impl ToggleLook {
     }
 
     /// The passes that paint the indicator's fill and line at `state`, its
-    /// fades and its check where `fades` left them.
+    /// fades and its check where `fades` left them; those of `state` alone
+    /// where the check goes with them ([`Self::moves`]).
     pub(crate) fn passes(&self, fades: &IndicatorFades, state: WidgetState) -> Vec<IndicatorPass> {
         let (runs, drawn) = match &self.fades {
             Some(runs) => (runs.fades(), fades.flags.drawn(runs, state)),
@@ -365,7 +402,7 @@ impl ToggleLook {
         indicator_passes(
             runs,
             state,
-            fades.check(state),
+            fades.check(state).filter(|_| self.moves.is_none()),
             &drawn,
             checked_fill_alpha,
             hover_line_over,
@@ -375,8 +412,8 @@ impl ToggleLook {
 
 /// The box of a whole check box or radio button, as `checkbox.container`
 /// and `radio.container` state it: the indicator and the label stand inside
-/// its line and its padding, and a focus draws a line under the label; what
-/// it paints is in each [`StateLook`].
+/// its line and its padding, and a focus draws a line under the label or a
+/// ring round the whole; what it paints is in each [`StateLook`].
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ContainerLook {
     /// The room between its edge and its content: its line at rest plus its
@@ -386,8 +423,42 @@ pub(crate) struct ContainerLook {
     min_size: Size,
     /// The line at `FOCUSED` and at `FOCUS_VISIBLE`.
     underlines: [Option<UnderlineLook>; 2],
+    /// The ring round it at `FOCUSED` and at `FOCUS_VISIBLE`, where it
+    /// states one.
+    pub(crate) rings: (Option<RingLook>, Option<RingLook>),
+    /// Whether at `FOCUSED` and at `FOCUS_VISIBLE` it states a focus, a
+    /// line, a ring or none: the theme's `focus_ring` does not go round the
+    /// whole control then.
+    rings_itself: [bool; 2],
     /// Its fades, where the theme states them.
     fades: Option<FlagRuns>,
+}
+
+/// What a container states for a focus.
+#[derive(Clone, Copy)]
+enum ContainerFocus {
+    /// Nothing.
+    Unstated,
+    /// A line under the label; `None` where it draws none.
+    Line(Option<UnderlineLook>),
+    /// A ring round the whole control, or that it shows no focus.
+    Ring(Option<RingLook>),
+}
+
+impl ContainerFocus {
+    fn line(self) -> Option<UnderlineLook> {
+        match self {
+            Self::Line(line) => line,
+            Self::Unstated | Self::Ring(_) => None,
+        }
+    }
+
+    fn ring(self) -> Option<RingLook> {
+        match self {
+            Self::Ring(ring) => ring,
+            Self::Unstated | Self::Line(_) => None,
+        }
+    }
 }
 
 impl ContainerLook {
@@ -395,8 +466,8 @@ impl ContainerLook {
     ///
     /// # Errors
     ///
-    /// [`crate::Unmapped`] where it states a focus of another kind than a
-    /// line under the label.
+    /// [`crate::Unmapped`] where it states a focus that is neither a line
+    /// under the label nor a ring, or a ring in a form iced cannot draw.
     fn of(r: &ResolvedTheme, control: Control) -> Mapped<Self> {
         let part = |q: WidgetState| container(r, control, q);
         let (homes, fades_home) = match control {
@@ -406,15 +477,25 @@ impl ContainerLook {
             ),
             Control::Radio => (RingHomes::RADIO_CONTAINER, "radio.container(NONE).fades"),
         };
-        let underline = |q: WidgetState| {
+        let focus = |q: WidgetState| -> Mapped<ContainerFocus> {
             let part = part(q);
+            if !part.stated.contains(PartStated::FOCUS) {
+                return Ok(ContainerFocus::Unstated);
+            }
             match part.focus.as_deref() {
-                Some(focus) if part.stated.contains(PartStated::FOCUS) => {
-                    crate::mapping::underline_look(focus, &homes)
+                Some(line) if line.kind == FocusKind::Underline => {
+                    crate::mapping::underline_look(r, line, &homes).map(ContainerFocus::Line)
                 }
-                _ => Ok(None),
+                _ => {
+                    let radius = container_look(r, control, q)?.radius();
+                    part_ring_look(r, &part, homes, radius).map(ContainerFocus::Ring)
+                }
             }
         };
+        let (pointer, key) = (
+            focus(WidgetState::FOCUSED)?,
+            focus(WidgetState::FOCUS_VISIBLE)?,
+        );
         let rest = part(WidgetState::NONE);
         let stated = crate::padding_with(&rest, 0.0, Padding::ZERO);
         let [top, right, bottom, left] =
@@ -428,10 +509,9 @@ impl ContainerLook {
                 left: stated.left + left,
             },
             min_size: Size::new(width, height),
-            underlines: [
-                underline(WidgetState::FOCUSED)?,
-                underline(WidgetState::FOCUS_VISIBLE)?,
-            ],
+            underlines: [pointer.line(), key.line()],
+            rings: (pointer.ring(), key.ring()),
+            rings_itself: [pointer, key].map(|focus| !matches!(focus, ContainerFocus::Unstated)),
             fades: FlagRuns::of(
                 r,
                 rest.stated_fades(),
@@ -439,14 +519,6 @@ impl ContainerLook {
                 MIXED.union(PartStated::FOCUS),
             ),
         })
-    }
-
-    /// The line a container at `state` shows.
-    fn underline(&self, state: WidgetState) -> Option<UnderlineLook> {
-        let [pointer, key] = self.underlines;
-        let focus = Focus::of(state);
-        let line = if focus.by_key { key } else { pointer };
-        line.filter(|line| focus.underlines(line))
     }
 }
 
@@ -525,15 +597,16 @@ fn container_look(r: &ResolvedTheme, control: Control, q: WidgetState) -> Mapped
 /// own, a check box's iced's `checkbox::primary`'s, a radio button's
 /// round), the check box's mark colour and opacity (`checkbox.checkmark`),
 /// the radio button's dot (`radio.dot`, round where its corners are
-/// unstated) and the label's colour; the indicator's least size, iced's
-/// own where unstated, and the dot's, iced's half of the circle where
-/// unstated; the label gap; the marks `marks.check` and `marks.mixed` in
+/// unstated, the state's least size across, else the one at rest, else
+/// iced's half of the circle) and the label's colour; the indicator's least
+/// size, iced's own where unstated; the label gap; the marks `marks.check` and `marks.mixed` in
 /// `checkbox.checkmark(CHECKED)` and `(INDETERMINATE)`, the mixed one
 /// [`minus`] where the theme states none, all of a mixed box in `CHECKED`
 /// where the theme states no mixed box ([`drawn_at`]); the indicator's
 /// focus ring where its part states one, else the global ring round the
-/// whole control ([`part_ring_look`]); the indicator's fades and how its
-/// lines are laid; the container ([`ContainerLook`]); and the disabled
+/// whole control ([`part_ring_look`]) where the container states none of
+/// its own; the indicator's fades, how it and the dot go by their
+/// transitions, and how its lines are laid; the container ([`ContainerLook`]); and the disabled
 /// opacity.
 ///
 /// # Errors
@@ -602,7 +675,10 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
                         own.fill = Paint::solid(label.color);
                         own.stated |= PartStated::FILL;
                     }
-                    Some(Look::of(&rounded_or(own, dot / 2.0), "radio.dot", None)?)
+                    let [side, _] = own.min_size;
+                    let side = side.unwrap_or(dot);
+                    let look = Look::of(&rounded_or(own, side / 2.0), "radio.dot", None)?;
+                    Some(Bar::square(look, side))
                 }
             },
             label: text_color_of(&label),
@@ -631,10 +707,19 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
     } else {
         0.0
     };
-    let ring = |flags: WidgetState| {
+    let container = ContainerLook::of(r, control)?;
+    let ring = |flags: WidgetState, container_rings: bool| {
         let (part, _) = parts(r, control, flags);
+        if container_rings && !part.stated.contains(PartStated::FOCUS) {
+            return Ok(None);
+        }
         part_ring_look(r, &part, ring_homes, ring_radius)
     };
+    let [pointer, by_key] = container.rings_itself;
+    let rings = (
+        ring(WidgetState::FOCUSED, pointer)?,
+        ring(WidgetState::FOCUS_VISIBLE, by_key)?,
+    );
     let mark = |shape: &Option<native_theme::MarkShape>, q: WidgetState| {
         shape
             .as_ref()
@@ -666,9 +751,36 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
     let fade = opacity
         .filter(|opacity| opacity.is_finite() && *opacity < 1.0)
         .map(|opacity| (opacity, r.colors.window.background.map(to_color)));
+    let shown = || {
+        control.checks().iter().flat_map(|&check| {
+            let enabled = POINTER
+                .into_iter()
+                .flat_map(move |pointer| FOCUSED.map(|focus| check | pointer | focus));
+            enabled.chain([check | WidgetState::DISABLED])
+        })
+    };
+    let (_, lines_over) = lines;
+    let moves = if lines.0.is_some() || lines_over == Some(true) {
+        None
+    } else {
+        PartMoves::by_transition(r, check_home, shown(), |q| parts(r, control, asked(q)).0)
+    };
+    let dot_grows = control == Control::Radio
+        && matches!(
+            r.radio.dot_reveal,
+            Some(native_theme::DotReveal::BreezeGrow)
+        );
+    let dot_moves = if control == Control::Radio && !dot_grows {
+        let homes = ("radio.dot(NONE).transition", "radio.dot(NONE).fades");
+        PartMoves::of(r, homes, shown(), |q| r.radio.dot(q))
+    } else {
+        None
+    };
     Ok(ToggleLook {
         states,
         disabled,
+        moves,
+        dot_moves,
         fades: FlagRuns::of(
             r,
             rest.stated_fades(),
@@ -676,29 +788,17 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
             MIXED.union(PartStated::FOCUS),
         ),
         lines,
-        container: ContainerLook::of(r, control)?,
+        container,
         size,
         gap,
-        dot,
         marks,
-        drawn_along: control == Control::Checkbox
-            && matches!(
-                r.checkbox.check_reveal,
-                Some(native_theme::MarkReveal::DrawnAlong)
-            ),
-        rings: (
-            ring(WidgetState::FOCUSED)?,
-            ring(WidgetState::FOCUS_VISIBLE)?,
-        ),
+        mark_comes: MarkComes::of(r, control),
+        rings,
         ring_on_indicator,
         fade,
         rtl: r.context.direction == Direction::Rtl,
-        dot_grows: control == Control::Radio
-            && matches!(
-                r.radio.dot_reveal,
-                Some(native_theme::DotReveal::BreezeGrow)
-            ),
-        qt: super::button::states_qt_buttons(r),
+        dot_grows,
+        answers: ButtonAnswers::of(r),
     })
 }
 
@@ -727,7 +827,7 @@ fn minus(style: &native_theme::IconStyle, side: f32) -> Option<Written> {
         .unwrap_or(size * MINUS_STROKE);
     let shape = native_theme::MarkShape::Lines {
         lines: Arc::from([Arc::from(MINUS)]),
-        round_ends: true,
+        round: true,
     };
     Written::at(&shape, size, Some(stroke), Turn::Down).ok()
 }
@@ -762,8 +862,9 @@ pub(crate) fn fade_needs_window(look: &ToggleLook) -> Mapped<()> {
 /// the theme states no shape, or one the mark cannot be drawn from, the
 /// mark is iced's own check glyph, and a mixed box's, for which iced has
 /// none, Lucide's `minus`. The focus ring goes round the box where
-/// `checkbox.indicator` states a focus, else round the whole control
-/// (`focus_ring`).
+/// `checkbox.indicator` states a focus, and round the box with its label
+/// where `checkbox.container` states a ring; where neither does, round the
+/// whole control (`focus_ring`).
 ///
 /// A left press anywhere on it gives it the focus and a press elsewhere
 /// takes it away; a click toggles it, and so do Space and Select while it
@@ -771,7 +872,14 @@ pub(crate) fn fade_needs_window(look: &ToggleLook) -> Mapped<()> {
 /// Qt's buttons, the box drawn pressed while the key is held and let go
 /// untoggled by Escape or the focus leaving; Enter is left to the
 /// application (a dialog's default
-/// button): off and mixed ask
+/// button). Where the theme states `button.interaction` `GtkButton`, Space
+/// and Return toggle it at the key's press and the release does nothing
+/// (gnome-rows.md GN-89.26); where `WinUiButton`, Space alone toggles it at
+/// its release, another key pressed meanwhile letting it go, and the
+/// keypad's `+` checks it and `-` unchecks it at the key's press, neither on
+/// a mixed one; where `NsButton`, a press toggles it and gives no focus, and
+/// the keys are those above, as no source gives macOS'. Under
+/// `button.takes_tab` `false` Tab passes it by. Off and mixed ask
 /// `true`, on asks `false`. A check box with no message is disabled: no
 /// Tab stop, no focus. A disabled box is faded as one over the window
 /// where `checkbox.disabled_opacity` is below 1 ([`Checkbox::backdrop`]),
@@ -780,7 +888,8 @@ pub(crate) fn fade_needs_window(look: &ToggleLook) -> Mapped<()> {
 /// Between off and on or mixed, the checked fill and line fade by
 /// `checkbox.indicator`'s `transition`, `marks.mixed` standing at its end
 /// alone; `marks.check` stands from the first frame and goes at once, and on
-/// and mixed change at once into each other.
+/// and mixed change at once into each other. Where the theme states no fades
+/// of the box, they go by it under the pointer, pressed and focused too.
 ///
 /// Requires the `widgets` feature (on by default) and a renderer that draws
 /// svgs (iced's `svg` feature).
@@ -793,6 +902,8 @@ pub struct Checkbox<'a, Message, Renderer> {
     look: Arc<ToggleLook>,
     /// The letter its label marks ([`Self::mnemonic`]).
     mnemonic: Option<char>,
+    /// It is the title of a group box ([`Self::in_a_title`]).
+    titles_group: bool,
 }
 
 impl<'a, Message, Renderer> Checkbox<'a, Message, Renderer> {
@@ -820,6 +931,7 @@ impl<'a, Message, Renderer> Checkbox<'a, Message, Renderer> {
             id: None,
             look: Arc::new(look),
             mnemonic: None,
+            titles_group: false,
         })
     }
 
@@ -862,6 +974,17 @@ impl<'a, Message, Renderer> Checkbox<'a, Message, Renderer> {
         self
     }
 
+    /// As the title of a group box that can be checked: no larger than the
+    /// box and the label, and its letter that of the group box, which it
+    /// toggles on its turn too where controls share it (kde-more.md K650).
+    pub(super) fn in_a_title(mut self) -> Self {
+        let container = &mut Arc::make_mut(&mut self.look).container;
+        container.padding = Padding::ZERO;
+        container.min_size = Size::ZERO;
+        self.titles_group = true;
+        self
+    }
+
     /// The opaque colour under the box, over which a disabled box is faded
     /// where `checkbox.disabled_opacity` is below 1; the window's,
     /// `colors.window.background`, where unset.
@@ -881,23 +1004,35 @@ impl<'a, Message, Renderer> Checkbox<'a, Message, Renderer> {
 
 /// A radio button of the theme's look, which takes the keyboard focus.
 ///
-/// Its circle (`radio.indicator`), its dot (`radio.dot`, while selected,
-/// as large as its least size, half the circle where unstated, centred)
+/// Its circle (`radio.indicator`), its dot (`radio.dot`, while selected, as
+/// large as its least size in the state, half the circle where unstated,
+/// centred)
 /// and its label are drawn as the theme states them for its state
 /// (`CHECKED` selected) at rest, hovered, pressed, focused and disabled;
 /// the circle is `radio.indicator`'s least size, `radio.label_gap` from the
 /// label. The focus ring goes round the circle where `radio.indicator`
-/// states a focus, else round the whole control.
+/// states a focus, and round the circle with its label where
+/// `radio.container` states a ring; where neither does, round the whole
+/// control (`focus_ring`).
 ///
 /// A left press anywhere on it gives it the focus and a press elsewhere
 /// takes it away; a click sends its message, and so do Space and Select
 /// while it holds the focus, once for each press of the key, at its
-/// release; Enter is left to the application. A radio
+/// release; Enter is left to the application. Where the theme states
+/// `button.interaction` `GtkButton`, Space and Return send it at the key's
+/// press, and nothing while it is selected, and the arrow keys go through
+/// the buttons of a [`super::radio_group`] (gnome-rows.md GN-89.26); where
+/// `WinUiButton`, Space alone sends it, at its release, and the group's
+/// arrows too; where `NsButton`, a press sends it and gives no focus. Under
+/// `button.takes_tab` `false` Tab passes it by. A radio
 /// button with no message is disabled: drawn in `radio.*(DISABLED)`, no
 /// Tab stop, no focus.
 ///
 /// Selected or let go, its fill and line fade by `radio.indicator`'s
-/// `transition`, the dot growing from the centre and fading with them.
+/// `transition`, as they do from any state to the next where the theme
+/// states no fades of the circle; where the theme states `radio.dot_reveal`
+/// the dot grows from the centre and fades with them, else it goes from
+/// state to state by its own transition while the button is selected.
 ///
 /// Requires the `widgets` feature (on by default) and a renderer that draws
 /// svgs (iced's `svg` feature), as the check box it shares its widget with.
@@ -996,6 +1131,8 @@ struct Toggle<'a, Message, Renderer> {
     look: Arc<ToggleLook>,
     /// The letter its label marks, which takes Alt and it across the window.
     mnemonic: Option<char>,
+    /// It is the title of a group box ([`Checkbox::in_a_title`]).
+    titles_group: bool,
 }
 
 /// The control's own state: pressed, its focus, the pointer's index at the
@@ -1012,23 +1149,51 @@ struct State {
     /// What Alt and the label's letter does to it, marked by the window
     /// (`super::mnemonic::dispatch`) and taken on the same key press.
     mnemonic: Option<MnemonicEffect>,
+    /// An arrow brought the focus from another radio button of the group,
+    /// marked by [`super::RadioGroup`] and taken on the same key press.
+    arrived: Option<Arrival>,
+    /// Another radio button of its group is the group's Tab stop, as
+    /// [`super::RadioGroup`] said last.
+    passed_by: bool,
 }
 
-/// Whether `named` clicks a focused check box, radio button or switch:
-/// Space and Select, Qt's `ButtonPressKeys`, as KDE's platform theme
-/// gives them, on which `QAbstractButton` acts at the key's release
-/// (K177). Enter is not one: it goes
-/// on to the dialog's default button.
-pub(crate) fn is_click_key(named: keyboard::key::Named) -> bool {
-    matches!(
-        named,
-        keyboard::key::Named::Space | keyboard::key::Named::Select
-    )
+/// What an arrow does that brings the focus to a radio button.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Arrival {
+    /// It chooses the button too.
+    Chooses,
+    /// It moves the focus alone.
+    Alone,
+}
+
+/// What an enabled radio button of GTK's or WinUI's hands an operation
+/// (`Operation::custom`), for the group it stands in
+/// ([`super::RadioGroup`]): whether it is the chosen one, whether it holds
+/// the focus, which the operation may take from it, whether the operation
+/// gives it the focus, and whether the Tab key passes it by.
+pub(crate) struct RadioSpot {
+    pub(crate) chosen: bool,
+    pub(crate) focused: bool,
+    pub(crate) goes_here: Option<Arrival>,
+    pub(crate) passed_by: bool,
 }
 
 impl<Message, Renderer> Toggle<'_, Message, Renderer> {
     fn enabled(&self) -> bool {
         self.message.is_some()
+    }
+
+    /// Whether the Tab key reaches the control, or the group it stands in
+    /// where another radio button is the group's Tab stop.
+    fn is_tab_stop(&self) -> bool {
+        self.enabled() && self.look.answers.is_tab_stop()
+    }
+
+    /// Whether it says to the group it stands in that it is a radio button
+    /// of it, for the arrows.
+    fn goes_by_arrows(&self) -> bool {
+        self.control == Control::Radio
+            && matches!(self.look.answers.rule, AnswerRule::Gtk | AnswerRule::WinUi)
     }
 
     /// The pointer's state, an index of [`POINTER`]: pressed while Space or
@@ -1085,16 +1250,13 @@ where
         tree::State::new(State {
             pressed: false,
             key_held: false,
-            focus: Focus {
-                field: false,
-                window: true,
-                key_last: false,
-                by_key: false,
-            },
+            focus: Focus::default(),
             pointer: None,
             indicator: IndicatorFades::default(),
             container: Fades::default(),
             mnemonic: None,
+            arrived: None,
+            passed_by: false,
         })
     }
 
@@ -1170,28 +1332,53 @@ where
         let bounds = layout.bounds();
         if let Some(mark) = self.mnemonic {
             let kind = match self.control {
+                Control::Checkbox if self.titles_group => MnemonicControlKind::CheckableGroupBox,
                 Control::Checkbox => MnemonicControlKind::CheckBox,
                 Control::Radio => MnemonicControlKind::Radio {
                     checked: self.check > 0,
                 },
             };
             let control = MnemonicControl::new(Some(mark), self.enabled(), true, kind);
-            let mut spot = Spot::new(control, self.enabled() && self.look.qt, owner(tree, 0));
+            let takes_focus = self.is_tab_stop();
+            let mut spot = Spot::new(control, takes_focus, owner(tree, 0));
             operation.custom(self.id.as_ref(), bounds, &mut spot);
             if spot.set
                 && let Some(state) = state_mut::<State>(tree)
             {
                 state.mnemonic = spot.effect;
+                // A button its group passes by hands its focus to no
+                // operation ([`super::RadioGroup`]) until it has it.
+                if takes_focus && state.passed_by && spot.effect.is_some_and(focuses) {
+                    state.focus.focus();
+                }
             }
         }
         if !self.enabled() {
             operation.custom(self.id.as_ref(), bounds, &mut Disabled(self.id.clone()));
-        } else if self.look.qt
-            && let Some(state) = state_mut::<State>(tree)
-        {
+        } else if let Some(state) = state_mut::<State>(tree) {
             // iced 0.14's own `checkbox` and `radio` take no focus
             // (iced_widget 0.14.2 `src/checkbox.rs`, `src/radio.rs`).
-            operation.focusable(self.id.as_ref(), bounds, &mut state.focus);
+            if self.look.answers.reports(state.focus) && (state.focus.field || !state.passed_by) {
+                operation.focusable(self.id.as_ref(), bounds, &mut state.focus);
+            }
+            if self.goes_by_arrows() {
+                let mut spot = RadioSpot {
+                    chosen: self.check > 0,
+                    focused: state.focus.field,
+                    goes_here: None,
+                    passed_by: state.passed_by,
+                };
+                operation.custom(self.id.as_ref(), bounds, &mut spot);
+                state.passed_by = spot.passed_by;
+                if spot.goes_here.is_some() {
+                    state.arrived = spot.goes_here;
+                    state.focus.focus();
+                } else if !spot.focused {
+                    state.focus.unfocus();
+                }
+            } else {
+                state.passed_by = false;
+            }
         }
         operation.container(self.id.as_ref(), bounds);
         let (Some(child), Some(label)) = (tree.children.first_mut(), layout.children().nth(1))
@@ -1222,9 +1409,14 @@ where
             return;
         };
         let before = state.focus;
-        if let Some(key) = key_or_pointer(event) {
-            state.focus.key_last = key;
-        }
+        let stays = [
+            rings_stay(self.look.rings),
+            rings_stay(self.look.container.rings),
+            lines_stay(self.look.container.underlines),
+        ];
+        // How the indicators come and go is taken in below, once this event
+        // has changed the focus.
+        state.focus.see(event, &stays, shell);
         // Alt and the label's letter, as the window marked it: toggled,
         // checked or focused, the focus shown as a key's (K617, K618).
         if let Event::Keyboard(keyboard::Event::KeyPressed { .. }) = event
@@ -1261,8 +1453,26 @@ where
         }
         // A theme switched to one that states no interaction leaves no
         // focus, as the box takes none there.
-        if !self.look.qt {
+        let answers = self.look.answers;
+        if !answers.holds_focus() {
             state.focus.unfocus();
+        }
+        // The focus an arrow brought from another radio button of the group
+        // chooses this one where the arrow does, which that press of the key
+        // tells ([`super::RadioGroup`]).
+        if let Event::Keyboard(keyboard::Event::KeyPressed { .. }) = event
+            && let Some(arrived) = state.arrived.take()
+        {
+            if self.check == 0
+                && arrived == Arrival::Chooses
+                && let Some(message) = &self.message
+            {
+                shell.publish(message.clone());
+            }
+            state.focus.by_key = true;
+            shell.capture_event();
+            shell.request_redraw();
+            return;
         }
         if let (Some(child), Some(label)) = (tree.children.first_mut(), layout.children().nth(1)) {
             self.label.as_widget_mut().update(
@@ -1284,16 +1494,28 @@ where
         // Where the theme states no `button.interaction`, iced's own
         // `checkbox`'s and `radio`'s: toggled at a left press, no key, no
         // focus at a press (iced_widget 0.14.2 `src/checkbox.rs`,
-        // `src/radio.rs`, `update`).
-        let qt = self.look.qt;
+        // `src/radio.rs`, `update`); under `NsButton` the pointer's are
+        // these too. The release then only ends the pressed look, whoever
+        // captured it.
+        if !answers.press_focuses()
+            && matches!(
+                event,
+                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+                    | Event::Touch(
+                        touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. }
+                    )
+            )
+        {
+            state.pressed = false;
+        }
         if enabled && !shell.is_event_captured() {
             match event {
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                 | Event::Touch(touch::Event::FingerPressed { .. }) => {
                     if cursor.is_over(bounds) {
-                        if qt {
+                        state.pressed = true;
+                        if answers.press_focuses() {
                             state.focus.focus();
-                            state.pressed = true;
                         } else if let Some(message) = &self.message {
                             shell.publish(message.clone());
                         }
@@ -1317,7 +1539,21 @@ where
                     key: keyboard::Key::Named(named),
                     repeat,
                     ..
-                }) if qt && state.focus.field && is_click_key(*named) => {
+                }) if state.focus.field && answers.key(*named, false) == Some(KeyPress::Acts) => {
+                    let chosen = self.control == Control::Radio && self.check > 0;
+                    if !repeat
+                        && !chosen
+                        && let Some(message) = &self.message
+                    {
+                        shell.publish(message.clone());
+                    }
+                    shell.capture_event();
+                }
+                Event::Keyboard(keyboard::Event::KeyPressed {
+                    key: keyboard::Key::Named(named),
+                    repeat,
+                    ..
+                }) if state.focus.field && answers.key(*named, false) == Some(KeyPress::Holds) => {
                     if !repeat {
                         state.key_held = true;
                     }
@@ -1326,7 +1562,7 @@ where
                 Event::Keyboard(keyboard::Event::KeyReleased {
                     key: keyboard::Key::Named(named),
                     ..
-                }) if state.key_held && is_click_key(*named) => {
+                }) if state.key_held && answers.key(*named, false) == Some(KeyPress::Holds) => {
                     state.key_held = false;
                     if state.focus.field
                         && let Some(message) = &self.message
@@ -1334,6 +1570,27 @@ where
                         shell.publish(message.clone());
                     }
                     shell.capture_event();
+                }
+                // The keypad's `+` checks a check box that is not mixed and
+                // `-` unchecks it, each at its press.
+                Event::Keyboard(keyboard::Event::KeyPressed { .. })
+                    if state.focus.field
+                        && self.control == Control::Checkbox
+                        && self.check < 2
+                        && answers.keypad_checks(event).is_some() =>
+                {
+                    state.key_held = false;
+                    if answers.keypad_checks(event) != Some(self.check > 0)
+                        && let Some(message) = &self.message
+                    {
+                        shell.publish(message.clone());
+                    }
+                    shell.capture_event();
+                }
+                Event::Keyboard(keyboard::Event::KeyPressed { .. })
+                    if state.key_held && answers.another_key_drops() =>
+                {
+                    state.key_held = false;
                 }
                 // Escape while the key holds the control pressed lets it go
                 // without toggling it, as `QAbstractButton` does.
@@ -1353,6 +1610,7 @@ where
             state.key_held = false;
         }
         let pointer = self.pointer(state, bounds, cursor);
+        state.focus.come_and_go(event, &stays, shell);
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.pointer = Some(pointer);
             let shown = self.shown(state);
@@ -1371,7 +1629,7 @@ where
     /// The container; the indicator in its passes; the check box's mark, or the radio
     /// button's dot, centred on it; the label in the state's colour, the
     /// container's line under it; the focus ring round the indicator or the
-    /// whole control.
+    /// whole control, and the container's own round the whole.
     fn draw(
         &self,
         tree: &Tree,
@@ -1385,7 +1643,7 @@ where
         let Some(state) = state_of::<State>(tree) else {
             return;
         };
-        let shown = self.shown(state);
+        let (shown, focus) = (self.shown(state), state.focus);
         let (Some(look), Some(indicator)) = (self.look_at(shown), layout.children().next()) else {
             return;
         };
@@ -1437,7 +1695,7 @@ where
             };
             if let Some((line, weight)) =
                 faded_focus(container.fades.as_ref(), &state.container, shown, |state| {
-                    container.underline(state)
+                    focus.shown_as(state).underlined(container.underlines)
                 })
                 && let Some(quad) = line.quad(text, clip, crate::scale::current())
             {
@@ -1445,18 +1703,29 @@ where
                 renderer.fill_quad(quad, background);
             }
         }
-        let rings = self.look.rings;
-        if let Some((ring, weight)) = faded_focus(
+        let whole = layout.bounds();
+        let drawn = |rings: (Option<RingLook>, Option<RingLook>), runs, fades: &Fades| {
+            faded_focus(runs, fades, shown, |state| {
+                focus.shown_as(state).shown(rings.0, rings.1)
+            })
+        };
+        let ring = drawn(
+            self.look.rings,
             self.look.fades.as_ref(),
             &state.indicator.flags,
-            shown,
-            |state| Focus::of(state).shown(rings.0, rings.1),
-        ) {
-            let around = if self.look.ring_on_indicator {
-                bounds
-            } else {
-                layout.bounds()
-            };
+        );
+        let container = &self.look.container;
+        let round_whole = drawn(container.rings, container.fades.as_ref(), &state.container);
+        let around = if self.look.ring_on_indicator {
+            bounds
+        } else {
+            whole
+        };
+        for ((ring, weight), around) in ring
+            .map(|ring| (ring, around))
+            .into_iter()
+            .chain(round_whole.map(|ring| (ring, whole)))
+        {
             for quad in [ring.quad(around), ring.inner_quad(around)]
                 .into_iter()
                 .flatten()
@@ -1509,11 +1778,15 @@ where
 /// `checkbox.check_reveal` `DrawnAlong`, towards checked the mark is drawn
 /// along its lines ([`Written::drawn_along`]) at `c` of its opacity
 /// (iced's own glyph, whole, at `c` of its colour's alpha) and towards
-/// partially checked there is no mark yet (K178); where it states none,
-/// either mark is drawn whole at `c` of its opacity; towards off there is
-/// none; where the theme states `radio.dot_reveal` `BreezeGrow` the dot is
+/// partially checked there is no mark yet (K178); where it states
+/// `checkbox.check_reveal_transition` too, the mark is drawn from unchecked
+/// to checked by that, at its whole opacity, iced's glyph and the partial
+/// mark whole at once (windows.md E146); where it states no reveal,
+/// either mark is whole at once (gnome-rows.md GN-92.9); towards off there
+/// is none; where the theme states `radio.dot_reveal` `BreezeGrow` the dot is
 /// `c` of its size at opacity `c` both ways (K179), else whole towards
-/// checked and gone towards off.
+/// checked and gone towards off, and of the size and look on its way from
+/// state to state by its own transition (WinUI's grows under the pointer).
 pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
@@ -1527,13 +1800,15 @@ pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
         return;
     };
     let bounds = on_pixels(bounds);
-    paint_indicator(
-        renderer,
-        bounds,
-        &look.indicator,
-        &toggle.passes(fades, state),
-        |state| look_at(state).map_or_else(|| look.indicator.clone(), |look| look.indicator),
-    );
+    let indicator =
+        |state| look_at(state).map_or_else(|| look.indicator.clone(), |look| look.indicator);
+    match fades.way.look(toggle.moves.as_ref(), state, indicator) {
+        Some(way) => paint_part(renderer, bounds, &way),
+        None => {
+            let passes = toggle.passes(fades, state);
+            paint_indicator(renderer, bounds, &look.indicator, &passes, indicator);
+        }
+    }
     let check = if state.contains(WidgetState::INDETERMINATE) {
         2
     } else {
@@ -1543,20 +1818,16 @@ pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
     match (control, check) {
         (Control::Checkbox, 1) => {
             let color = look.mark.over(text_color);
-            match (toggle.marks.first().and_then(Option::as_ref), changing) {
+            let coming = changing.filter(|_| toggle.mark_comes == MarkComes::WithFade);
+            let mark = toggle.marks.first().and_then(Option::as_ref);
+            let in_part = fades
+                .drawn(state)
+                .and_then(|share| mark.map(|mark| mark.drawn_to(share)));
+            match (in_part.as_ref().or(mark), coming) {
                 (Some(mark), Some(c)) => {
                     let opacity = Some(look.mark.opacity.map_or(c, |own| own * c));
-                    if toggle.drawn_along {
-                        mark.drawn_along(c).draw(
-                            renderer,
-                            bounds.center(),
-                            color,
-                            opacity,
-                            *viewport,
-                        );
-                    } else {
-                        mark.draw(renderer, bounds.center(), color, opacity, *viewport);
-                    }
+                    mark.drawn_along(c)
+                        .draw(renderer, bounds.center(), color, opacity, *viewport);
                 }
                 (Some(mark), None) => {
                     mark.draw(
@@ -1572,23 +1843,32 @@ pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
             }
         }
         (Control::Checkbox, 2) => {
-            let opacity = match changing {
-                None => Some(look.mark.opacity),
-                Some(_) if toggle.drawn_along => None,
-                Some(c) => Some(Some(look.mark.opacity.map_or(c, |own| own * c))),
-            };
-            if let Some(opacity) = opacity
-                && let Some(mark) = toggle.marks.get(1).and_then(Option::as_ref)
+            let is_coming = changing.is_some() && toggle.mark_comes == MarkComes::WithFade;
+            if let Some(mark) = toggle.marks.get(1).and_then(Option::as_ref)
+                && !is_coming
             {
                 let color = look.mark.over(text_color);
-                mark.draw(renderer, bounds.center(), color, opacity, *viewport);
+                mark.draw(
+                    renderer,
+                    bounds.center(),
+                    color,
+                    look.mark.opacity,
+                    *viewport,
+                );
             }
         }
         (Control::Radio, _) => {
-            let selected = look_at(state | WidgetState::CHECKED).and_then(|look| look.dot);
+            let selected =
+                |at: WidgetState| look_at(at | WidgetState::CHECKED).and_then(|look| look.dot);
             let dot = match changing.filter(|_| toggle.dot_grows) {
-                Some(c) => selected.map(|dot| (dot.grown_to(c), toggle.dot * c)),
-                None => selected.filter(|_| check == 1).map(|dot| (dot, toggle.dot)),
+                Some(c) => {
+                    selected(state).map(|dot| (dot.look().clone().grown_to(c), dot.width() * c))
+                }
+                None => selected(state).filter(|_| check == 1).map(|dot| {
+                    let moves = toggle.dot_moves.as_ref();
+                    let dot = dot.on_its_way(&fades.dot, moves, state, selected);
+                    (dot.look().clone(), dot.width())
+                }),
             };
             if let Some((dot, side)) = dot.filter(|(_, side)| *side > 0.0) {
                 let centre = bounds.center();
@@ -1652,6 +1932,7 @@ where
             id: checkbox.id,
             look: checkbox.look,
             mnemonic: checkbox.mnemonic,
+            titles_group: checkbox.titles_group,
         })
     }
 }
@@ -1672,6 +1953,7 @@ where
             id: radio.id,
             look: radio.look,
             mnemonic: radio.mnemonic,
+            titles_group: false,
         })
     }
 }

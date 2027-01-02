@@ -1,0 +1,604 @@
+# macOS run E (0.8.4): the NSColors AppKit reports under each accent, straight sRGB #rrggbbaa.
+# Read from `[macos.button_pass.specimens.colors.<appearance>]` of `accents/<accent>/probe.toml` in the artifacts of the runs
+# 53052267363 (macOS 15.8.3 and 26.7.3) and 53059862067 (27.0.1). Every NSColor that differs between two accents is here but
+# `scrubberTexturedBackgroundColor`, a pattern image without a colour. Nothing here is fitted.
+
+[macos-15.blue.aqua]
+selectedContentBackgroundColor = "#0064e1ff"
+textInsertionPointColor = "#007affff"
+selectedTextBackgroundColor = "#b3d7ffff"
+selectedControlColor = "#b3d7ffff"
+keyboardFocusIndicatorColor = "#0067f47f"
+controlAccentColor = "#007affff"
+alternateSelectedControlColor = "#0064e1ff"
+NSTextView_insertionPointColor = "#007affff"
+
+[macos-15.graphite.aqua]
+selectedContentBackgroundColor = "#808080ff"
+textInsertionPointColor = "#989898ff"
+selectedTextBackgroundColor = "#e0e0e0ff"
+selectedControlColor = "#e0e0e0ff"
+keyboardFocusIndicatorColor = "#99999eff"
+controlAccentColor = "#989898ff"
+alternateSelectedControlColor = "#808080ff"
+NSTextView_insertionPointColor = "#989898ff"
+
+[macos-15.green.aqua]
+selectedContentBackgroundColor = "#4da033ff"
+textInsertionPointColor = "#62ba46ff"
+selectedTextBackgroundColor = "#d0eac8ff"
+selectedControlColor = "#d0eac8ff"
+keyboardFocusIndicatorColor = "#4eab307f"
+controlAccentColor = "#62ba46ff"
+alternateSelectedControlColor = "#4da033ff"
+NSTextView_insertionPointColor = "#62ba46ff"
+
+[macos-15.highlight-red.aqua]
+selectedContentBackgroundColor = "#0064e1ff"
+textInsertionPointColor = "#e0383eff"
+selectedTextBackgroundColor = "#f6c4c5ff"
+selectedControlColor = "#f6c4c5ff"
+keyboardFocusIndicatorColor = "#0067f47f"
+controlAccentColor = "#007affff"
+alternateSelectedControlColor = "#0064e1ff"
+NSTextView_insertionPointColor = "#e0383eff"
+
+[macos-15.multicolour.aqua]
+selectedContentBackgroundColor = "#0064e1ff"
+textInsertionPointColor = "#007affff"
+selectedTextBackgroundColor = "#b3d7ffff"
+selectedControlColor = "#b3d7ffff"
+keyboardFocusIndicatorColor = "#0067f47f"
+controlAccentColor = "#007affff"
+alternateSelectedControlColor = "#0064e1ff"
+NSTextView_insertionPointColor = "#007affff"
+
+[macos-15.orange.aqua]
+selectedContentBackgroundColor = "#d96b0aff"
+textInsertionPointColor = "#f7821bff"
+selectedTextBackgroundColor = "#fddabbff"
+selectedControlColor = "#fddabbff"
+keyboardFocusIndicatorColor = "#ec70027f"
+controlAccentColor = "#f7821bff"
+alternateSelectedControlColor = "#d96b0aff"
+NSTextView_insertionPointColor = "#f7821bff"
+
+[macos-15.pink.aqua]
+selectedContentBackgroundColor = "#d93b86ff"
+textInsertionPointColor = "#f74f9eff"
+selectedTextBackgroundColor = "#fdcbe2ff"
+selectedControlColor = "#fdcbe2ff"
+keyboardFocusIndicatorColor = "#ec398d7f"
+controlAccentColor = "#f74f9eff"
+alternateSelectedControlColor = "#d93b86ff"
+NSTextView_insertionPointColor = "#f74f9eff"
+
+[macos-15.purple.aqua]
+selectedContentBackgroundColor = "#7d2a7eff"
+textInsertionPointColor = "#953d96ff"
+selectedTextBackgroundColor = "#dfc5e0ff"
+selectedControlColor = "#dfc5e0ff"
+keyboardFocusIndicatorColor = "#8426857f"
+controlAccentColor = "#953d96ff"
+alternateSelectedControlColor = "#7d2a7eff"
+NSTextView_insertionPointColor = "#953d96ff"
+
+[macos-15.red.aqua]
+selectedContentBackgroundColor = "#c4262bff"
+textInsertionPointColor = "#e0383eff"
+selectedTextBackgroundColor = "#f6c4c5ff"
+selectedControlColor = "#f6c4c5ff"
+keyboardFocusIndicatorColor = "#d321277f"
+controlAccentColor = "#e0383eff"
+alternateSelectedControlColor = "#c4262bff"
+NSTextView_insertionPointColor = "#e0383eff"
+
+[macos-15.yellow.aqua]
+selectedContentBackgroundColor = "#e1ac15ff"
+textInsertionPointColor = "#ffc726ff"
+selectedTextBackgroundColor = "#ffeebeff"
+selectedControlColor = "#ffeebeff"
+keyboardFocusIndicatorColor = "#f4b90e7f"
+controlAccentColor = "#ffc726ff"
+alternateSelectedControlColor = "#e1ac15ff"
+NSTextView_insertionPointColor = "#ffc726ff"
+
+[macos-15.blue.darkAqua]
+selectedContentBackgroundColor = "#0059d1ff"
+textInsertionPointColor = "#007affff"
+selectedTextBackgroundColor = "#3f638bff"
+selectedControlColor = "#3f638bff"
+keyboardFocusIndicatorColor = "#1aa9ff7f"
+controlAccentColor = "#007affff"
+alternateSelectedControlColor = "#0059d1ff"
+NSTextView_insertionPointColor = "#007affff"
+
+[macos-15.graphite.darkAqua]
+selectedContentBackgroundColor = "#696969ff"
+textInsertionPointColor = "#8c8c8cff"
+selectedTextBackgroundColor = "#696969ff"
+selectedControlColor = "#696969ff"
+keyboardFocusIndicatorColor = "#c3c3c37f"
+controlAccentColor = "#8c8c8cff"
+alternateSelectedControlColor = "#696969ff"
+NSTextView_insertionPointColor = "#8c8c8cff"
+
+[macos-15.green.darkAqua]
+selectedContentBackgroundColor = "#43932aff"
+textInsertionPointColor = "#62ba46ff"
+selectedTextBackgroundColor = "#5c7654ff"
+selectedControlColor = "#5c7654ff"
+keyboardFocusIndicatorColor = "#8df56c7f"
+controlAccentColor = "#62ba46ff"
+alternateSelectedControlColor = "#43932aff"
+NSTextView_insertionPointColor = "#62ba46ff"
+
+[macos-15.highlight-red.darkAqua]
+selectedContentBackgroundColor = "#0059d1ff"
+textInsertionPointColor = "#ff5257ff"
+selectedTextBackgroundColor = "#8b5759ff"
+selectedControlColor = "#8b5759ff"
+keyboardFocusIndicatorColor = "#1aa9ff7f"
+controlAccentColor = "#007affff"
+alternateSelectedControlColor = "#0059d1ff"
+NSTextView_insertionPointColor = "#ff5257ff"
+
+[macos-15.multicolour.darkAqua]
+selectedContentBackgroundColor = "#0059d1ff"
+textInsertionPointColor = "#007affff"
+selectedTextBackgroundColor = "#3f638bff"
+selectedControlColor = "#3f638bff"
+keyboardFocusIndicatorColor = "#1aa9ff7f"
+controlAccentColor = "#007affff"
+alternateSelectedControlColor = "#0059d1ff"
+NSTextView_insertionPointColor = "#007affff"
+
+[macos-15.orange.darkAqua]
+selectedContentBackgroundColor = "#c96003ff"
+textInsertionPointColor = "#f7821bff"
+selectedTextBackgroundColor = "#896647ff"
+selectedControlColor = "#896647ff"
+keyboardFocusIndicatorColor = "#ffb33a7f"
+controlAccentColor = "#f7821bff"
+alternateSelectedControlColor = "#c96003ff"
+NSTextView_insertionPointColor = "#f7821bff"
+
+[macos-15.pink.darkAqua]
+selectedContentBackgroundColor = "#c93379ff"
+textInsertionPointColor = "#f74f9eff"
+selectedTextBackgroundColor = "#89576eff"
+selectedControlColor = "#89576eff"
+keyboardFocusIndicatorColor = "#ff77d47f"
+controlAccentColor = "#f74f9eff"
+alternateSelectedControlColor = "#c93379ff"
+NSTextView_insertionPointColor = "#f74f9eff"
+
+[macos-15.purple.darkAqua]
+selectedContentBackgroundColor = "#803482ff"
+textInsertionPointColor = "#a550a7ff"
+selectedTextBackgroundColor = "#705771ff"
+selectedControlColor = "#705771ff"
+keyboardFocusIndicatorColor = "#dc78de7f"
+controlAccentColor = "#a550a7ff"
+alternateSelectedControlColor = "#803482ff"
+NSTextView_insertionPointColor = "#a550a7ff"
+
+[macos-15.red.darkAqua]
+selectedContentBackgroundColor = "#d13539ff"
+textInsertionPointColor = "#ff5257ff"
+selectedTextBackgroundColor = "#8b5759ff"
+selectedControlColor = "#8b5759ff"
+keyboardFocusIndicatorColor = "#ff7a807f"
+controlAccentColor = "#ff5257ff"
+alternateSelectedControlColor = "#d13539ff"
+NSTextView_insertionPointColor = "#ff5257ff"
+
+[macos-15.yellow.darkAqua]
+selectedContentBackgroundColor = "#d19e00ff"
+textInsertionPointColor = "#ffc600ff"
+selectedTextBackgroundColor = "#8b7a3fff"
+selectedControlColor = "#8b7a3fff"
+keyboardFocusIndicatorColor = "#ffff1a7f"
+controlAccentColor = "#ffc600ff"
+alternateSelectedControlColor = "#d19e00ff"
+NSTextView_insertionPointColor = "#ffc600ff"
+
+[macos-26.blue.aqua]
+selectedContentBackgroundColor = "#0064e1ff"
+textInsertionPointColor = "#007affff"
+selectedTextBackgroundColor = "#b3d7ffff"
+selectedControlColor = "#b3d7ffff"
+keyboardFocusIndicatorColor = "#0067f47f"
+controlAccentColor = "#007affff"
+alternateSelectedControlColor = "#0064e1ff"
+NSTextView_insertionPointColor = "#007affff"
+
+[macos-26.graphite.aqua]
+selectedContentBackgroundColor = "#808080ff"
+textInsertionPointColor = "#989898ff"
+selectedTextBackgroundColor = "#e0e0e0ff"
+selectedControlColor = "#e0e0e0ff"
+keyboardFocusIndicatorColor = "#99999eff"
+controlAccentColor = "#989898ff"
+alternateSelectedControlColor = "#808080ff"
+NSTextView_insertionPointColor = "#989898ff"
+
+[macos-26.green.aqua]
+selectedContentBackgroundColor = "#4da033ff"
+textInsertionPointColor = "#62ba46ff"
+selectedTextBackgroundColor = "#d0eac8ff"
+selectedControlColor = "#d0eac8ff"
+keyboardFocusIndicatorColor = "#4eab307f"
+controlAccentColor = "#62ba46ff"
+alternateSelectedControlColor = "#4da033ff"
+NSTextView_insertionPointColor = "#62ba46ff"
+
+[macos-26.highlight-red.aqua]
+selectedContentBackgroundColor = "#0064e1ff"
+textInsertionPointColor = "#e0383eff"
+selectedTextBackgroundColor = "#f6c4c5ff"
+selectedControlColor = "#f6c4c5ff"
+keyboardFocusIndicatorColor = "#0067f47f"
+controlAccentColor = "#007affff"
+alternateSelectedControlColor = "#0064e1ff"
+NSTextView_insertionPointColor = "#e0383eff"
+
+[macos-26.multicolour.aqua]
+selectedContentBackgroundColor = "#0064e1ff"
+textInsertionPointColor = "#007affff"
+selectedTextBackgroundColor = "#b3d7ffff"
+selectedControlColor = "#b3d7ffff"
+keyboardFocusIndicatorColor = "#0067f47f"
+controlAccentColor = "#007affff"
+alternateSelectedControlColor = "#0064e1ff"
+NSTextView_insertionPointColor = "#007affff"
+
+[macos-26.orange.aqua]
+selectedContentBackgroundColor = "#d96b0aff"
+textInsertionPointColor = "#f7821bff"
+selectedTextBackgroundColor = "#fddabbff"
+selectedControlColor = "#fddabbff"
+keyboardFocusIndicatorColor = "#ec70027f"
+controlAccentColor = "#f7821bff"
+alternateSelectedControlColor = "#d96b0aff"
+NSTextView_insertionPointColor = "#f7821bff"
+
+[macos-26.pink.aqua]
+selectedContentBackgroundColor = "#d93b86ff"
+textInsertionPointColor = "#f74f9eff"
+selectedTextBackgroundColor = "#fdcbe2ff"
+selectedControlColor = "#fdcbe2ff"
+keyboardFocusIndicatorColor = "#ec398d7f"
+controlAccentColor = "#f74f9eff"
+alternateSelectedControlColor = "#d93b86ff"
+NSTextView_insertionPointColor = "#f74f9eff"
+
+[macos-26.purple.aqua]
+selectedContentBackgroundColor = "#7d2a7eff"
+textInsertionPointColor = "#953d96ff"
+selectedTextBackgroundColor = "#dfc5e0ff"
+selectedControlColor = "#dfc5e0ff"
+keyboardFocusIndicatorColor = "#8426857f"
+controlAccentColor = "#953d96ff"
+alternateSelectedControlColor = "#7d2a7eff"
+NSTextView_insertionPointColor = "#953d96ff"
+
+[macos-26.red.aqua]
+selectedContentBackgroundColor = "#c4262bff"
+textInsertionPointColor = "#e0383eff"
+selectedTextBackgroundColor = "#f6c4c5ff"
+selectedControlColor = "#f6c4c5ff"
+keyboardFocusIndicatorColor = "#d321277f"
+controlAccentColor = "#e0383eff"
+alternateSelectedControlColor = "#c4262bff"
+NSTextView_insertionPointColor = "#e0383eff"
+
+[macos-26.yellow.aqua]
+selectedContentBackgroundColor = "#e1ac15ff"
+textInsertionPointColor = "#ffc726ff"
+selectedTextBackgroundColor = "#ffeebeff"
+selectedControlColor = "#ffeebeff"
+keyboardFocusIndicatorColor = "#f4b90e7f"
+controlAccentColor = "#ffc726ff"
+alternateSelectedControlColor = "#e1ac15ff"
+NSTextView_insertionPointColor = "#ffc726ff"
+
+[macos-26.blue.darkAqua]
+selectedContentBackgroundColor = "#0059d1ff"
+textInsertionPointColor = "#007affff"
+selectedTextBackgroundColor = "#3f638bff"
+selectedControlColor = "#3f638bff"
+keyboardFocusIndicatorColor = "#1aa9ff7f"
+controlAccentColor = "#007affff"
+alternateSelectedControlColor = "#0059d1ff"
+NSTextView_insertionPointColor = "#007affff"
+
+[macos-26.graphite.darkAqua]
+selectedContentBackgroundColor = "#696969ff"
+textInsertionPointColor = "#8c8c8cff"
+selectedTextBackgroundColor = "#696969ff"
+selectedControlColor = "#696969ff"
+keyboardFocusIndicatorColor = "#c3c3c37f"
+controlAccentColor = "#8c8c8cff"
+alternateSelectedControlColor = "#696969ff"
+NSTextView_insertionPointColor = "#8c8c8cff"
+
+[macos-26.green.darkAqua]
+selectedContentBackgroundColor = "#43932aff"
+textInsertionPointColor = "#62ba46ff"
+selectedTextBackgroundColor = "#5c7654ff"
+selectedControlColor = "#5c7654ff"
+keyboardFocusIndicatorColor = "#8df56c7f"
+controlAccentColor = "#62ba46ff"
+alternateSelectedControlColor = "#43932aff"
+NSTextView_insertionPointColor = "#62ba46ff"
+
+[macos-26.highlight-red.darkAqua]
+selectedContentBackgroundColor = "#0059d1ff"
+textInsertionPointColor = "#ff5257ff"
+selectedTextBackgroundColor = "#8b5759ff"
+selectedControlColor = "#8b5759ff"
+keyboardFocusIndicatorColor = "#1aa9ff7f"
+controlAccentColor = "#007affff"
+alternateSelectedControlColor = "#0059d1ff"
+NSTextView_insertionPointColor = "#ff5257ff"
+
+[macos-26.multicolour.darkAqua]
+selectedContentBackgroundColor = "#0059d1ff"
+textInsertionPointColor = "#007affff"
+selectedTextBackgroundColor = "#3f638bff"
+selectedControlColor = "#3f638bff"
+keyboardFocusIndicatorColor = "#1aa9ff7f"
+controlAccentColor = "#007affff"
+alternateSelectedControlColor = "#0059d1ff"
+NSTextView_insertionPointColor = "#007affff"
+
+[macos-26.orange.darkAqua]
+selectedContentBackgroundColor = "#c96003ff"
+textInsertionPointColor = "#f7821bff"
+selectedTextBackgroundColor = "#896647ff"
+selectedControlColor = "#896647ff"
+keyboardFocusIndicatorColor = "#ffb33a7f"
+controlAccentColor = "#f7821bff"
+alternateSelectedControlColor = "#c96003ff"
+NSTextView_insertionPointColor = "#f7821bff"
+
+[macos-26.pink.darkAqua]
+selectedContentBackgroundColor = "#c93379ff"
+textInsertionPointColor = "#f74f9eff"
+selectedTextBackgroundColor = "#89576eff"
+selectedControlColor = "#89576eff"
+keyboardFocusIndicatorColor = "#ff77d47f"
+controlAccentColor = "#f74f9eff"
+alternateSelectedControlColor = "#c93379ff"
+NSTextView_insertionPointColor = "#f74f9eff"
+
+[macos-26.purple.darkAqua]
+selectedContentBackgroundColor = "#803482ff"
+textInsertionPointColor = "#a550a7ff"
+selectedTextBackgroundColor = "#705771ff"
+selectedControlColor = "#705771ff"
+keyboardFocusIndicatorColor = "#dc78de7f"
+controlAccentColor = "#a550a7ff"
+alternateSelectedControlColor = "#803482ff"
+NSTextView_insertionPointColor = "#a550a7ff"
+
+[macos-26.red.darkAqua]
+selectedContentBackgroundColor = "#d13539ff"
+textInsertionPointColor = "#ff5257ff"
+selectedTextBackgroundColor = "#8b5759ff"
+selectedControlColor = "#8b5759ff"
+keyboardFocusIndicatorColor = "#ff7a807f"
+controlAccentColor = "#ff5257ff"
+alternateSelectedControlColor = "#d13539ff"
+NSTextView_insertionPointColor = "#ff5257ff"
+
+[macos-26.yellow.darkAqua]
+selectedContentBackgroundColor = "#d19e00ff"
+textInsertionPointColor = "#ffc600ff"
+selectedTextBackgroundColor = "#8b7a3fff"
+selectedControlColor = "#8b7a3fff"
+keyboardFocusIndicatorColor = "#ffff1a7f"
+controlAccentColor = "#ffc600ff"
+alternateSelectedControlColor = "#d19e00ff"
+NSTextView_insertionPointColor = "#ffc600ff"
+
+[macos-27.blue.aqua]
+selectedContentBackgroundColor = "#0064e1ff"
+textInsertionPointColor = "#007affff"
+selectedTextBackgroundColor = "#b3d7ffff"
+selectedControlColor = "#b3d7ffff"
+keyboardFocusIndicatorColor = "#0067f47f"
+controlAccentColor = "#007affff"
+alternateSelectedControlColor = "#0064e1ff"
+NSTextView_insertionPointColor = "#007affff"
+
+[macos-27.graphite.aqua]
+selectedContentBackgroundColor = "#808080ff"
+textInsertionPointColor = "#989898ff"
+selectedTextBackgroundColor = "#e0e0e0ff"
+selectedControlColor = "#e0e0e0ff"
+keyboardFocusIndicatorColor = "#99999eff"
+controlAccentColor = "#989898ff"
+alternateSelectedControlColor = "#808080ff"
+NSTextView_insertionPointColor = "#989898ff"
+
+[macos-27.green.aqua]
+selectedContentBackgroundColor = "#4da033ff"
+textInsertionPointColor = "#62ba46ff"
+selectedTextBackgroundColor = "#d0eac8ff"
+selectedControlColor = "#d0eac8ff"
+keyboardFocusIndicatorColor = "#4eab307f"
+controlAccentColor = "#62ba46ff"
+alternateSelectedControlColor = "#4da033ff"
+NSTextView_insertionPointColor = "#62ba46ff"
+
+[macos-27.highlight-red.aqua]
+selectedContentBackgroundColor = "#0064e1ff"
+textInsertionPointColor = "#e0383eff"
+selectedTextBackgroundColor = "#f6c4c5ff"
+selectedControlColor = "#f6c4c5ff"
+keyboardFocusIndicatorColor = "#0067f47f"
+controlAccentColor = "#007affff"
+alternateSelectedControlColor = "#0064e1ff"
+NSTextView_insertionPointColor = "#e0383eff"
+
+[macos-27.multicolour.aqua]
+selectedContentBackgroundColor = "#0064e1ff"
+textInsertionPointColor = "#007affff"
+selectedTextBackgroundColor = "#b3d7ffff"
+selectedControlColor = "#b3d7ffff"
+keyboardFocusIndicatorColor = "#0067f47f"
+controlAccentColor = "#007affff"
+alternateSelectedControlColor = "#0064e1ff"
+NSTextView_insertionPointColor = "#007affff"
+
+[macos-27.orange.aqua]
+selectedContentBackgroundColor = "#d96b0aff"
+textInsertionPointColor = "#f7821bff"
+selectedTextBackgroundColor = "#fddabbff"
+selectedControlColor = "#fddabbff"
+keyboardFocusIndicatorColor = "#ec70027f"
+controlAccentColor = "#f7821bff"
+alternateSelectedControlColor = "#d96b0aff"
+NSTextView_insertionPointColor = "#f7821bff"
+
+[macos-27.pink.aqua]
+selectedContentBackgroundColor = "#d93b86ff"
+textInsertionPointColor = "#f74f9eff"
+selectedTextBackgroundColor = "#fdcbe2ff"
+selectedControlColor = "#fdcbe2ff"
+keyboardFocusIndicatorColor = "#ec398d7f"
+controlAccentColor = "#f74f9eff"
+alternateSelectedControlColor = "#d93b86ff"
+NSTextView_insertionPointColor = "#f74f9eff"
+
+[macos-27.purple.aqua]
+selectedContentBackgroundColor = "#7d2a7eff"
+textInsertionPointColor = "#953d96ff"
+selectedTextBackgroundColor = "#dfc5e0ff"
+selectedControlColor = "#dfc5e0ff"
+keyboardFocusIndicatorColor = "#8426857f"
+controlAccentColor = "#953d96ff"
+alternateSelectedControlColor = "#7d2a7eff"
+NSTextView_insertionPointColor = "#953d96ff"
+
+[macos-27.red.aqua]
+selectedContentBackgroundColor = "#c4262bff"
+textInsertionPointColor = "#e0383eff"
+selectedTextBackgroundColor = "#f6c4c5ff"
+selectedControlColor = "#f6c4c5ff"
+keyboardFocusIndicatorColor = "#d321277f"
+controlAccentColor = "#e0383eff"
+alternateSelectedControlColor = "#c4262bff"
+NSTextView_insertionPointColor = "#e0383eff"
+
+[macos-27.yellow.aqua]
+selectedContentBackgroundColor = "#e1ac15ff"
+textInsertionPointColor = "#ffc726ff"
+selectedTextBackgroundColor = "#ffeebeff"
+selectedControlColor = "#ffeebeff"
+keyboardFocusIndicatorColor = "#f4b90e7f"
+controlAccentColor = "#ffc726ff"
+alternateSelectedControlColor = "#e1ac15ff"
+NSTextView_insertionPointColor = "#ffc726ff"
+
+[macos-27.blue.darkAqua]
+selectedContentBackgroundColor = "#0059d1ff"
+textInsertionPointColor = "#007affff"
+selectedTextBackgroundColor = "#3f638bff"
+selectedControlColor = "#3f638bff"
+keyboardFocusIndicatorColor = "#1aa9ff7f"
+controlAccentColor = "#007affff"
+alternateSelectedControlColor = "#0059d1ff"
+NSTextView_insertionPointColor = "#007affff"
+
+[macos-27.graphite.darkAqua]
+selectedContentBackgroundColor = "#696969ff"
+textInsertionPointColor = "#8c8c8cff"
+selectedTextBackgroundColor = "#696969ff"
+selectedControlColor = "#696969ff"
+keyboardFocusIndicatorColor = "#c3c3c37f"
+controlAccentColor = "#8c8c8cff"
+alternateSelectedControlColor = "#696969ff"
+NSTextView_insertionPointColor = "#8c8c8cff"
+
+[macos-27.green.darkAqua]
+selectedContentBackgroundColor = "#43932aff"
+textInsertionPointColor = "#62ba46ff"
+selectedTextBackgroundColor = "#5c7654ff"
+selectedControlColor = "#5c7654ff"
+keyboardFocusIndicatorColor = "#8df56c7f"
+controlAccentColor = "#62ba46ff"
+alternateSelectedControlColor = "#43932aff"
+NSTextView_insertionPointColor = "#62ba46ff"
+
+[macos-27.highlight-red.darkAqua]
+selectedContentBackgroundColor = "#0059d1ff"
+textInsertionPointColor = "#ff5257ff"
+selectedTextBackgroundColor = "#8b5759ff"
+selectedControlColor = "#8b5759ff"
+keyboardFocusIndicatorColor = "#1aa9ff7f"
+controlAccentColor = "#007affff"
+alternateSelectedControlColor = "#0059d1ff"
+NSTextView_insertionPointColor = "#ff5257ff"
+
+[macos-27.multicolour.darkAqua]
+selectedContentBackgroundColor = "#0059d1ff"
+textInsertionPointColor = "#007affff"
+selectedTextBackgroundColor = "#3f638bff"
+selectedControlColor = "#3f638bff"
+keyboardFocusIndicatorColor = "#1aa9ff7f"
+controlAccentColor = "#007affff"
+alternateSelectedControlColor = "#0059d1ff"
+NSTextView_insertionPointColor = "#007affff"
+
+[macos-27.orange.darkAqua]
+selectedContentBackgroundColor = "#c96003ff"
+textInsertionPointColor = "#f7821bff"
+selectedTextBackgroundColor = "#896647ff"
+selectedControlColor = "#896647ff"
+keyboardFocusIndicatorColor = "#ffb33a7f"
+controlAccentColor = "#f7821bff"
+alternateSelectedControlColor = "#c96003ff"
+NSTextView_insertionPointColor = "#f7821bff"
+
+[macos-27.pink.darkAqua]
+selectedContentBackgroundColor = "#c93379ff"
+textInsertionPointColor = "#f74f9eff"
+selectedTextBackgroundColor = "#89576eff"
+selectedControlColor = "#89576eff"
+keyboardFocusIndicatorColor = "#ff77d47f"
+controlAccentColor = "#f74f9eff"
+alternateSelectedControlColor = "#c93379ff"
+NSTextView_insertionPointColor = "#f74f9eff"
+
+[macos-27.purple.darkAqua]
+selectedContentBackgroundColor = "#803482ff"
+textInsertionPointColor = "#a550a7ff"
+selectedTextBackgroundColor = "#705771ff"
+selectedControlColor = "#705771ff"
+keyboardFocusIndicatorColor = "#dc78de7f"
+controlAccentColor = "#a550a7ff"
+alternateSelectedControlColor = "#803482ff"
+NSTextView_insertionPointColor = "#a550a7ff"
+
+[macos-27.red.darkAqua]
+selectedContentBackgroundColor = "#d13539ff"
+textInsertionPointColor = "#ff5257ff"
+selectedTextBackgroundColor = "#8b5759ff"
+selectedControlColor = "#8b5759ff"
+keyboardFocusIndicatorColor = "#ff7a807f"
+controlAccentColor = "#ff5257ff"
+alternateSelectedControlColor = "#d13539ff"
+NSTextView_insertionPointColor = "#ff5257ff"
+
+[macos-27.yellow.darkAqua]
+selectedContentBackgroundColor = "#d19e00ff"
+textInsertionPointColor = "#ffc600ff"
+selectedTextBackgroundColor = "#8b7a3fff"
+selectedControlColor = "#8b7a3fff"
+keyboardFocusIndicatorColor = "#ffff1a7f"
+controlAccentColor = "#ffc600ff"
+alternateSelectedControlColor = "#d19e00ff"
+NSTextView_insertionPointColor = "#ffc600ff"

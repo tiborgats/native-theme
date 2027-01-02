@@ -1,8 +1,9 @@
 //! Labels written with Qt's `&` marks, which [`Item::mnemonic`], [`SubMenu::mnemonic`] and
 //! [`BarTitle::mnemonic`] opt in to (the mnemonics ruling, slice 1), and the labelled controls
-//! [`Button::mnemonic`], [`CheckBox::mnemonic`] and [`RadioButton::mnemonic`] (slice 2): the text
-//! they show, the line under the characters they mark, and the keys that reach them, by core's
-//! shared rules (`native_theme::fonts`, kde-more.md K171, K580, K588 to K646, K707 to K709).
+//! [`Button::mnemonic`], [`CheckBox::mnemonic`], [`RadioButton::mnemonic`] and
+//! [`group_box_mnemonic`] (slice 2): the text they show, the line under the characters they mark,
+//! and the keys that reach them, by core's shared rules (`native_theme::fonts`, kde-more.md K171,
+//! K580, K588 to K646, K707 to K709).
 //! One answer a pass for the whole window ([`window_key`]): its controls, its bar's titles and
 //! the shortcuts handed in, as core's `fonts::mnemonic_in_window` takes them, worked out before
 //! the pass by a plugin ([`MnemonicKeys`]) that takes the key it answers from the input, so no
@@ -14,9 +15,11 @@
 //! [`Button::mnemonic`]: crate::button::Button::mnemonic
 //! [`CheckBox::mnemonic`]: crate::check_box::CheckBox::mnemonic
 //! [`RadioButton::mnemonic`]: crate::radio_button::RadioButton::mnemonic
+//! [`group_box_mnemonic`]: crate::group_box::group_box_mnemonic
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use native_theme_egui::ThemeAtlas;
 use native_theme_egui::egui::layers::ShapeIdx;
@@ -58,7 +61,7 @@ impl Marked {
     }
 
     /// The text it shows: its marks stripped (`fonts::qt_strip_mnemonics`).
-    pub(super) fn shown(&self) -> String {
+    pub(crate) fn shown(&self) -> String {
         fonts::qt_strip_mnemonics(self.0.text()).into_owned()
     }
 
@@ -272,8 +275,15 @@ impl Marked {
         let (Some(row), Some(section)) = (galley.rows.first(), galley.job.sections.first()) else {
             return;
         };
+        // a label cut with an ellipsis draws the characters before it alone
+        let drawn_chars = row.row.glyphs.len().saturating_sub(1);
+        let mut marks = fonts::qt_mnemonic_underlines(self.0.text());
+        marks.retain(|range| {
+            let before = shown.get(..range.start).map(|s| s.chars().count());
+            !galley.elided || before.is_some_and(|before| before < drawn_chars)
+        });
         if r.typography.mnemonic_line != Some(MnemonicLinePlacement::QtBand) {
-            Self::own_underline(ui, (pos, colour), row, &shown, self.0.text());
+            Self::own_underline(ui, (pos, colour), row, &shown, marks);
             return;
         }
         let (lead, font) = (section.leading_space, &section.format.font_id);
@@ -318,7 +328,7 @@ impl Marked {
             return;
         };
         let baseline = pos.y + row.pos.y + ascent;
-        for range in fonts::qt_mnemonic_underlines(self.0.text()) {
+        for range in marks {
             let (Some(from), Some(count)) = (
                 shown.get(..range.start).map(|s| s.chars().count()),
                 shown.get(range.clone()).map(|s| s.chars().count()),
@@ -388,24 +398,24 @@ impl Marked {
         }
     }
 
-    /// egui's own underline under each character `text` marks, the galley's `row` painted at
-    /// `pos` in `colour`, `shown` its text without the marks: as epaint's `add_row_hline` lays
-    /// an underlined section's (`epaint::text::text_layout`), a line of one point from the first
-    /// marked glyph's place to the last one's advance, at the first one's face's bottom, its
-    /// centre on a device pixel's, the galley moved to whole device pixels as the tessellator
-    /// moves it.
+    /// egui's own underline under each of the characters `marks` of `shown`, the label's text
+    /// without its marks, the galley's `row` painted at `pos` in `colour`: as epaint's
+    /// `add_row_hline` lays an underlined section's (`epaint::text::text_layout`), a line of one
+    /// point from the first marked glyph's place to the last one's advance, at the first one's
+    /// face's bottom, its centre on a device pixel's, the galley moved to whole device pixels as
+    /// the tessellator moves it.
     fn own_underline(
         ui: &egui::Ui,
         (pos, colour): (egui::Pos2, egui::Color32),
         row: &egui::epaint::text::PlacedRow,
         shown: &str,
-        text: &str,
+        marks: Vec<std::ops::Range<usize>>,
     ) {
         let ppp = ui.ctx().pixels_per_point();
         let whole = |v: f32| (v * ppp).round() / ppp;
         let corner = egui::vec2(whole(pos.x), whole(pos.y));
         let stroke = egui::Stroke::new(1.0, colour);
-        for range in fonts::qt_mnemonic_underlines(text) {
+        for range in marks {
             let (Some(from), Some(count)) = (
                 shown.get(..range.start).map(|s| s.chars().count()),
                 shown.get(range.clone()).map(|s| s.chars().count()),
@@ -478,10 +488,44 @@ pub(super) fn keys(r: &ResolvedTheme) -> bool {
 }
 
 /// Whether the mnemonic's line shows in `ui` under the theme `r`: by its mode and Alt held
-/// (`fonts::mnemonic_line_shown`; K593: on the titles and an open menu's entries alike).
+/// (`fonts::mnemonic_line_shown`; K593: on the titles and an open menu's entries alike), for
+/// `typography.mnemonic_delay_ms` where the theme states it (GN-84.14), a pass asked for at the
+/// end of that time.
 pub(crate) fn line_shown(ui: &egui::Ui, r: &ResolvedTheme) -> bool {
+    let mode = r.typography.mnemonic_underline;
     let alt = ui.input(|i| i.modifiers.alt);
-    fonts::mnemonic_line_shown(r.typography.mnemonic_underline, alt)
+    let waits = r.typography.mnemonic_delay_ms.filter(|_| {
+        alt && fonts::mnemonic_line_shown(mode, true) && !fonts::mnemonic_line_shown(mode, false)
+    });
+    let Some(ms) = waits else {
+        return fonts::mnemonic_line_shown(mode, alt);
+    };
+    let now = ui.input(|i| i.time);
+    let since = alt_since(ui.ctx()).unwrap_or(now);
+    let due = since + Duration::from_millis(u64::from(ms)).as_secs_f64();
+    if now < due {
+        ui.ctx().request_repaint_after_secs((due - now) as f32);
+    }
+    now >= due
+}
+
+/// When the Alt held in this pass went down in the window of `ctx`, as its passes saw it; `None`
+/// where it is up. Kept from pass to pass, and begun by [`MnemonicKeys`] as the pass begins, so
+/// that a label first laid while Alt is held waits for no time of its own.
+fn alt_since(ctx: &egui::Context) -> Option<f64> {
+    let key = Id::unique((
+        "native_theme_egui_widgets::menu::mnemonic::alt_since",
+        ctx.viewport_id(),
+    ));
+    let (alt, now) = ctx.input(|i| (i.modifiers.alt, i.time));
+    ctx.data_mut(|d| {
+        if alt {
+            Some(*d.get_temp_mut_or_insert_with(key, || now))
+        } else {
+            d.remove::<f64>(key);
+            None
+        }
+    })
 }
 
 /// An item of a menu or a title of a bar, as the keys see it: its id (a row's, a title's menu's),
@@ -551,7 +595,7 @@ pub(super) fn lay_title(
 /// Records the item `id` of `holder`, a bar where `bar_off` is `Some` (disabled whole where it
 /// is `true`). A bar hidden (not laid) or disabled whole takes no key ([`before`]), so no press
 /// moves a letter's turn meanwhile (K692, K693) and the turns are kept through it as they were,
-/// as Qt keeps a turn taken before the hide or the disable (probe Q29, KQ-29.19).
+/// as Qt keeps a turn taken before the hide or the disable (probe Q29, K733).
 fn lay_in(
     ctx: &egui::Context,
     (holder, bar_off): (Id, Option<bool>),
@@ -821,8 +865,9 @@ fn pressed_key(viewport: egui::ViewportId) -> Id {
 /// application's own test does not see it, and says what it did ([`alt_shortcut_press`])
 /// (kde-more.md K688, K690, K691, K696 to K700). A press the window does not take, where the
 /// theme gives no letters, no title or control read with mnemonics is shown, a modal dialog
-/// stands over the window (K622, K625) or a menu is open (whose own keys take the letter, K694),
-/// is left in the input for the application's test.
+/// stands over the window (K622, K625) or a popup is open, is left in the input for the
+/// application's test, but for a menu's: its own keys take the letter (K694), and no test sees it
+/// (K1300).
 pub fn alt_shortcuts(ctx: &egui::Context, shortcuts: &[AltShortcut]) {
     let key = handed_key(ctx.viewport_id());
     let pass = ctx.cumulative_pass_nr();
@@ -1003,6 +1048,11 @@ pub(crate) struct MnemonicKeys {
 impl egui::Plugin for MnemonicKeys {
     fn debug_name(&self) -> &'static str {
         "native-theme-egui-widgets::mnemonics"
+    }
+
+    /// Keeps since when Alt is held ([`line_shown`]), in a pass that lays no label too.
+    fn on_begin_pass(&mut self, ui: &mut egui::Ui) {
+        let _ = alt_since(ui.ctx());
     }
 
     fn on_end_pass(&mut self, ui: &mut egui::Ui) {

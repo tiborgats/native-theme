@@ -63,7 +63,7 @@
 
 use iced_core::border::Radius;
 use iced_core::theme::Theme;
-use iced_core::{Padding, Shadow, Vector};
+use iced_core::{Background, Padding, Shadow, Vector};
 use native_theme::{
     ButtonQuery, IconStated, Orientation, Paint, PartStated, PartStyle, ResolvedTheme, StatusKind,
     Stroke, StyleQuery, TextStated, TextStyle, WidgetState, WindowState,
@@ -75,15 +75,16 @@ use super::borders::{
 };
 use super::{
     Mapped, Unmapped, border_stroke, bottom_side, fill, fill_of, padding_of, state_fill_of,
-    state_text_color, stated, text_color_of, to_color,
+    state_text_color, state_text_color_of, stated, text_color_of, to_color,
 };
 use crate::toolkit::styles::{
     self as old, ButtonSource, CheckFills, CheckboxSource, CheckedBorders, CheckedStates,
-    ExpanderSource, Faint, InputSource, Layer, Line, LinkSource, MenuSource, PartOutline,
-    PickListSource, ScrollbarSource, SegmentedSource, SliderSource, StateLine, SwitchEdges,
-    SwitchSource, ToolbarButtonSource, ToolbarLabels, ToolbarOutline,
+    DisabledHint, ExpanderSource, Faint, InputSource, Layer, Line, LinkSource, MenuSource,
+    PartOutline, PickListSource, ScrollbarSource, SegmentedSource, SliderSource, StateLine,
+    SwitchEdges, SwitchSource, ToolbarButtonSource, ToolbarLabels, ToolbarOutline,
 };
 pub use crate::toolkit::styles::{SegmentPosition, composite_over};
+use shown::{ButtonShown, CheckShown, FieldShown, Shown, other_gradient};
 
 /// A part's fill, where stated, as the state's whole fill (spec §6, step
 /// 2): its colour as [`fill`] reads it, or, for a stated `Paint::None`, no
@@ -128,6 +129,7 @@ fn button_source(r: &ResolvedTheme) -> Mapped<ButtonSource> {
     let pressed = b.body(WidgetState::PRESSED);
     let default = b.body(WidgetState::DEFAULT);
     let primary = b.body(ButtonQuery::primary());
+    let primary_off = b.body(ButtonQuery::primary().state(WidgetState::DISABLED));
     let c = &r.colors;
     let checked_background =
         state_fill_of(&b.body(WidgetState::CHECKED), "button.body(CHECKED).fill")?;
@@ -135,7 +137,10 @@ fn button_source(r: &ResolvedTheme) -> Mapped<ButtonSource> {
         &b.label(WidgetState::CHECKED),
         "button.label(CHECKED).color",
     )?;
+    let [checked_off, checked_rest] = ButtonShown::toggle_parts(r);
     Ok(ButtonSource {
+        other_disabled_gradient: other_gradient(&b.body(WidgetState::DISABLED), &rest),
+        other_checked_disabled_gradient: other_gradient(&checked_off, &checked_rest),
         background: fill_of(&rest, "button.body(NONE).fill")?,
         hover_background: state_layer(&hover, "button.body(HOVER).fill")?,
         active_background: state_layer(&pressed, "button.body(PRESSED).fill")?,
@@ -191,7 +196,7 @@ fn button_source(r: &ResolvedTheme) -> Mapped<ButtonSource> {
             "button.body(DISABLED).stroke.color",
         )?,
         primary_disabled_border_color: state_line(
-            &b.body(ButtonQuery::primary().state(WidgetState::DISABLED)),
+            &primary_off,
             "button.body(DISABLED; variant=Primary).stroke.color",
         )?,
         // A checked toggle's own strokes, which [`button_toggle`] reads alone.
@@ -214,6 +219,15 @@ fn button_source(r: &ResolvedTheme) -> Mapped<ButtonSource> {
             &b.label(ButtonQuery::primary().state(WidgetState::PRESSED)),
             "button.label(PRESSED; variant=Primary).color",
         )?,
+        primary_disabled_background: state_fill_of(
+            &primary_off,
+            "button.body(DISABLED; variant=Primary).fill",
+        )?,
+        primary_disabled_label: state_text_color(
+            &b.label(ButtonQuery::primary().state(WidgetState::DISABLED)),
+            "button.label(DISABLED; variant=Primary).color",
+        )?,
+        primary_other_disabled_gradient: other_gradient(&primary_off, &primary),
         default_background: state_fill_of(&default, "button.body(DEFAULT).fill")?,
         default_label: state_text_color(
             &b.label(WidgetState::DEFAULT),
@@ -223,6 +237,72 @@ fn button_source(r: &ResolvedTheme) -> Mapped<ButtonSource> {
         window_background: to_color(stated(c.window.background, "colors.window.background")?),
         window_text: to_color(stated(c.window.foreground, "colors.window.foreground")?),
     })
+}
+
+/// What [`old::button_destructive_from`] reads: [`button_source`] with the
+/// destructive button's fills, labels and strokes (`variant=Destructive`)
+/// in place of the push button's and the primary one's; `None`
+/// where the theme states no destructive button of its own, its body and its
+/// label being the push button's at rest, under the pointer and pressed.
+fn destructive_source(r: &ResolvedTheme) -> Mapped<Option<ButtonSource>> {
+    let b = &r.button;
+    let at = |state: WidgetState| ButtonQuery::destructive().state(state);
+    let own = [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED]
+        .into_iter()
+        .any(|state| b.body(at(state)) != b.body(state) || b.label(at(state)) != b.label(state));
+    if !own {
+        return Ok(None);
+    }
+    let rest = b.body(at(WidgetState::NONE));
+    let hover = b.body(at(WidgetState::HOVER));
+    let pressed = b.body(at(WidgetState::PRESSED));
+    let disabled = b.body(at(WidgetState::DISABLED));
+    let background = fill_of(&rest, "button.body(NONE; variant=Destructive).fill")?;
+    let label = text_color_of(&b.label(at(WidgetState::NONE)));
+    Ok(Some(ButtonSource {
+        background,
+        primary_background: background,
+        primary_hover_background: state_layer(
+            &hover,
+            "button.body(HOVER; variant=Destructive).fill",
+        )?,
+        primary_active_background: state_layer(
+            &pressed,
+            "button.body(PRESSED; variant=Destructive).fill",
+        )?,
+        disabled_background: state_fill_of(
+            &disabled,
+            "button.body(DISABLED; variant=Destructive).fill",
+        )?,
+        label,
+        primary_label: label,
+        primary_hover_label: state_text_color(
+            &b.label(at(WidgetState::HOVER)),
+            "button.label(HOVER; variant=Destructive).color",
+        )?,
+        primary_active_label: state_text_color(
+            &b.label(at(WidgetState::PRESSED)),
+            "button.label(PRESSED; variant=Destructive).color",
+        )?,
+        disabled_label: state_text_color(
+            &b.label(at(WidgetState::DISABLED)),
+            "button.label(DISABLED; variant=Destructive).color",
+        )?,
+        border: part_outline!(rest, "button.body(NONE; variant=Destructive)")?,
+        hover_border_color: state_line(
+            &hover,
+            "button.body(HOVER; variant=Destructive).stroke.color",
+        )?,
+        pressed_border_color: state_line(
+            &pressed,
+            "button.body(PRESSED; variant=Destructive).stroke.color",
+        )?,
+        disabled_border_color: state_line(
+            &disabled,
+            "button.body(DISABLED; variant=Destructive).stroke.color",
+        )?,
+        ..button_source(r)?
+    }))
 }
 
 /// [`CheckedBorders`] of the 0.8.0 model: a checked push button's stroke at
@@ -427,10 +507,11 @@ fn checked_states<V: Default>(
 
 /// [`ToolbarButtonSource`] of the 0.8.0 model: a checked button's fill and
 /// label under the pointer and pressed as [`checked_states`] reads them,
-/// and a disabled one's fill the theme's answer for the state it is in,
-/// `DISABLED | CHECKED` where checked.
+/// and a disabled one's fill and label the theme's answers for the state it
+/// is in, `DISABLED | CHECKED` where checked.
 fn toolbar_button_source(r: &ResolvedTheme) -> Mapped<ToolbarButtonSource> {
     let t = &r.toolbar;
+    let both = WidgetState::DISABLED | WidgetState::CHECKED;
     let hover = t.button(WidgetState::HOVER);
     let checked = t.button(WidgetState::CHECKED);
     let checked_background = state_fill_of(&checked, "toolbar.button(CHECKED).fill")?;
@@ -446,7 +527,7 @@ fn toolbar_button_source(r: &ResolvedTheme) -> Mapped<ToolbarButtonSource> {
             "toolbar.button(DISABLED).fill",
         )?,
         checked_disabled_background: fill_of(
-            &t.button(WidgetState::DISABLED | WidgetState::CHECKED),
+            &t.button(both),
             "toolbar.button(DISABLED|CHECKED).fill",
         )?,
         hover_background: state_layer(&hover, "toolbar.button(HOVER).fill")?,
@@ -493,6 +574,16 @@ fn toolbar_button_source(r: &ResolvedTheme) -> Mapped<ToolbarButtonSource> {
                 &t.button_label(WidgetState::DISABLED),
                 "toolbar.button_label(DISABLED).color",
             )?,
+            checked_disabled: t
+                .button_label(WidgetState::DISABLED)
+                .from_state
+                .union(
+                    t.button_label(asking(both, WidgetState::DISABLED))
+                        .from_state,
+                )
+                .contains(TextStated::COLOR)
+                .then(|| text_color_of(&t.button_label(both)))
+                .flatten(),
         },
     })
 }
@@ -522,7 +613,7 @@ pub fn button(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
-    Ok(old::button_from(&button_source(r)?))
+    Ok(ButtonShown::plain(r).with(old::button_from(&button_source(r)?)))
 }
 
 /// The platform's own toggle button, for `button(..).style(..)`: [`button`]
@@ -567,7 +658,12 @@ pub fn button_toggle(
         checked_borders: checked_borders(r)?,
         ..button_source(r)?
     };
-    Ok(old::button_toggle_from(&source, checked))
+    let shown = if checked {
+        ButtonShown::toggle(r)
+    } else {
+        ButtonShown::plain(r)
+    };
+    Ok(shown.with(old::button_toggle_from(&source, checked)))
 }
 
 /// A toolbar's button, for `button(..).style(..)`: in the toolbar's states
@@ -597,8 +693,10 @@ pub fn button_toggle(
 /// `toolbar.button(PRESSED)`'s where a rule states it, else iced's own
 /// (spec §10, rule 0), never the push button's. The labels are
 /// `toolbar.button_label(<state>)`'s: at rest where stated, else iced's
-/// own; another state's where a rule states it, else as iced's own class
-/// derives it from the label at rest, never the push button's. The outline
+/// own; another state's where a rule states it, a disabled checked one's that
+/// of `(DISABLED | CHECKED)` where a rule states one for `DISABLED`, else as
+/// iced's own class derives it from the label at rest, never the push
+/// button's. The outline
 /// is the toolbar button's own (spec §5, the toolbar's `button` part):
 /// `toolbar.button(NONE)`'s stroke, iced's own neutral class's where
 /// unstated (spec §10, rule 0), and a state's stroke a rule states drawn at
@@ -609,7 +707,10 @@ pub fn button_toggle(
 /// where a rule states the stroke for `DISABLED`, else the outline at rest;
 /// a disabled checked one's `toolbar.button(DISABLED | CHECKED)`'s where the
 /// theme states the stroke for `CHECKED` or for `DISABLED` by the spec's two
-/// queries, else the outline at rest.
+/// queries, else the outline at rest. A disabled button's fill and outline
+/// are faded by `colors.disabled_opacity` where the theme draws the disabled
+/// part as the enabled one, checked or not; else its disabled look is the
+/// dimmed one.
 ///
 /// # Errors
 ///
@@ -623,11 +724,53 @@ pub fn toolbar_button(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
-    Ok(old::toolbar_button_from(
-        &button_source(r)?,
-        &toolbar_button_source(r)?,
-        checked,
-    ))
+    use iced_widget::button::Status;
+
+    let style = toolbar_button_undimmed(r, checked)?;
+    let on = if checked {
+        WidgetState::CHECKED
+    } else {
+        WidgetState::NONE
+    };
+    let [enabled, disabled] = [on, on | WidgetState::DISABLED].map(|state| {
+        let part = r.toolbar.button(state);
+        (part.fill, part.stroke, part.corners, part.shadows)
+    });
+    let opacity = (enabled == disabled).then_some(r.colors.disabled_opacity);
+    Ok(move |theme: &Theme, status| {
+        let drawn = style(theme, status);
+        match (status, opacity) {
+            (Status::Disabled, Some(opacity)) => old::faded_body(drawn, opacity),
+            _ => drawn,
+        }
+    })
+}
+
+/// [`toolbar_button`] with no opacity laid over a disabled button's body,
+/// which `widgets::Button` fades as one part.
+pub(crate) fn toolbar_button_undimmed(
+    r: &ResolvedTheme,
+    checked: bool,
+) -> Mapped<
+    impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
+> {
+    let style = old::toolbar_button_from(&button_source(r)?, &toolbar_button_source(r)?, checked);
+    Ok(ButtonShown::tool(r, checked).with(style))
+}
+
+/// [`toolbar_button_undimmed`] of a button whose line and corners at rest,
+/// and in each state the theme states no line for, are `rest`'s.
+pub(crate) fn toolbar_button_outlined(
+    r: &ResolvedTheme,
+    checked: bool,
+    rest: &PartStyle,
+) -> Mapped<
+    impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
+> {
+    let mut source = toolbar_button_source(r)?;
+    source.outline.rest = part_outline!(*rest, "toolbar.button(NONE)")?;
+    let style = old::toolbar_button_from(&button_source(r)?, &source, checked);
+    Ok(ButtonShown::tool(r, checked).with(style))
 }
 
 /// The platform's own primary button, for `button(..).style(..)`.
@@ -645,7 +788,10 @@ pub fn toolbar_button(
 /// `button::primary` paints it (`button.rs:598-610`): the pair's `strong`
 /// fill while hovered, its `base` fill while pressed, and its label in both.
 ///
-/// Disabled, it is outlined in
+/// Disabled, it is filled in `button.body(DISABLED; variant=Primary).fill`
+/// and lettered in `button.label(DISABLED; variant=Primary).color` where a
+/// rule states that fill for `DISABLED`, one that names no variant too, else
+/// in its pair at rest, faded; outlined in
 /// `button.body(DISABLED; variant=Primary)`'s stroke where a rule states it
 /// for `DISABLED` (windows-11: none), else in the one at rest, faded as the
 /// fill is.
@@ -661,7 +807,7 @@ pub fn button_primary(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
-    Ok(old::button_primary_from(&button_source(r)?))
+    Ok(ButtonShown::primary(r).with(old::button_primary_from(&button_source(r)?)))
 }
 
 /// The platform's own default button, the one Enter activates in a dialog, for
@@ -670,6 +816,8 @@ pub fn button_primary(
 /// Where the theme states no fill of its own for the default button, it is
 /// [`button_primary`] in every state: the default button is the primary one
 /// on macOS and Windows (`docs/platform-facts.md` §2.3).
+/// Where it states one, a disabled default button is the disabled plain one
+/// in the theme's fill and stroke for `button.body(DISABLED|DEFAULT)`.
 ///
 /// # Errors
 ///
@@ -682,13 +830,36 @@ pub fn button_default(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
-    Ok(old::button_default_from(&button_source(r)?))
+    let source = button_source(r)?;
+    let alone = r.button.body(WidgetState::DISABLED);
+    let off = disabled_default(r);
+    let disabled = ButtonSource {
+        disabled_background: flagged(&alone, &off, PartStated::FILL, |p| {
+            fill(p, "button.body(DISABLED|DEFAULT).fill")
+        })?,
+        disabled_border_color: flagged(&alone, &off, PartStated::STROKE, |p| {
+            line_or_none(p, "button.body(DISABLED|DEFAULT).stroke.color")
+        })?,
+        other_disabled_gradient: other_gradient(&off, &r.button.body(WidgetState::NONE)),
+        ..source
+    };
+    Ok(ButtonShown::of_default(r).with(old::button_default_from(&source, &disabled)))
+}
+
+/// The body of a disabled default button, asked for `DISABLED`.
+fn disabled_default(r: &ResolvedTheme) -> PartStyle {
+    let both = WidgetState::DISABLED | WidgetState::DEFAULT;
+    (r.button).body(ButtonQuery::new(both).asking(WidgetState::DISABLED))
 }
 
 /// The platform's own destructive button, for `button(..).style(..)`.
 ///
 /// Replaces `iced_widget::button::danger`, which paints the palette's `danger`
-/// family on a hardcoded `border::rounded(2)`. The idle fill is the error
+/// family on a hardcoded `border::rounded(2)`. Where the theme states a
+/// destructive button, a body or a label of `variant=Destructive` other than
+/// the push button's at rest, under the pointer or pressed, it is that one,
+/// each state's fill, label and stroke read as [`button_primary`] reads the
+/// primary button's. Where it states none, the idle fill is the error
 /// role's fill, the label its foreground where the theme states one
 /// (`RequiredValue::StatusForeground`), else the text iced pairs with the
 /// fill; see `class_button` for what the other states are and why.
@@ -704,12 +875,19 @@ pub fn button_danger(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
-    Ok(old::class_button(
+    let stated = destructive_source(r)?.map(|source| old::button_destructive_from(&source));
+    let of_the_role = old::class_button(
         &button_source(r)?,
         Some(to_color(r.colors.error.fill)),
         super::status_text(r, StatusKind::Error),
         iced_widget::button::danger,
-    ))
+    );
+    Ok(
+        move |theme: &Theme, status: iced_widget::button::Status| match &stated {
+            Some(stated) => stated(theme, status),
+            None => of_the_role(theme, status),
+        },
+    )
 }
 
 /// The platform's own confirming button, for `button(..).style(..)`.
@@ -768,12 +946,16 @@ pub fn button_warning(
 ///
 /// Replaces `iced_widget::button::text`, which paints the window's own label
 /// and dims it to 80 % alpha on hover; the platform states its link colours
-/// instead. The link carries no border and no shadow geometry, so `border`,
-/// `shadow` and `snap` are iced's own for a text button.
+/// instead. The link carries no stroke and no shadow geometry, so the
+/// border's colour and width, `shadow` and `snap` are iced's own for a text
+/// button. The corners its fill is drawn in are `link.container(NONE)`'s,
+/// else those of a button of the link variant (`button.body(variant=Link)`),
+/// whose padding the link takes too.
 ///
 /// Disabled its label is `link.label(DISABLED)`'s, where that is the one at
 /// rest faded by the theme's
-/// `colors.disabled_opacity`, the link stating none of its own. A hover
+/// `colors.disabled_opacity`, the link stating none of its own. A label no
+/// rule states for `HOVER` or `PRESSED` is the one at rest. A hover
 /// fill no `HOVER` rule states is iced's own text button's, and so is each
 /// of the fill and the label at rest and the disabled label the theme
 /// leaves unstated (spec §10, rule 0).
@@ -795,9 +977,8 @@ pub fn button_link(
 /// it is true, the label at rest `link.label(VISITED)`, hovered and pressed
 /// `link.label(VISITED|HOVER)` and `link.label(VISITED|PRESSED)` where a
 /// rule states them (a `VISITED` rule, or the unvisited `HOVER` and
-/// `PRESSED` ones the model applies to a visited link too), iced's own text
-/// button's change otherwise. Whether a link was visited the application
-/// says.
+/// `PRESSED` ones the model applies to a visited link too), the label at
+/// rest otherwise. Whether a link was visited the application says.
 ///
 /// # Errors
 ///
@@ -817,10 +998,12 @@ pub fn link(
 /// (its label, its border and its homes) with each status's fill laid over
 /// the window background, `colors.window.background` (opaque in every
 /// preset; a translucent one is handed on as stated): the window
-/// itself at rest and disabled, the stated hovered and pressed flat fills
-/// (`button.body(HOVER; variant=Flat).fill`, `(PRESSED; ..)`) over it, and
+/// itself at rest, the stated hovered, pressed and disabled flat fills
+/// (`button.body(HOVER; variant=Flat).fill`, `(PRESSED; ..)`,
+/// `(DISABLED; ..)`) over it, the window where no rule states the disabled
+/// one, and
 /// iced's own `background.weak` and `background.strong` where a rule states
-/// neither (spec §10, rule 0): the slots iced_widget 0.14.2 `button.rs`
+/// no hovered or pressed one (spec §10, rule 0): the slots iced_widget 0.14.2 `button.rs`
 /// `background` reads hovered and pressed, under the palette the connector
 /// installs, where `background.weak.color` is the theme's surface
 /// (`extended::apply_overrides`).
@@ -849,11 +1032,16 @@ pub fn button_background(
         &b.body(flat(WidgetState::PRESSED)),
         "button.body(PRESSED; variant=Flat).fill",
     )?;
+    let disabled = state_fill_of(
+        &b.body(flat(WidgetState::DISABLED)),
+        "button.body(DISABLED; variant=Flat).fill",
+    )?;
     let over = move |fill: iced_core::Color| old::composite_over(fill, window);
     Ok(move |theme: &Theme, status: Status| {
         let p = theme.extended_palette();
         let fill = match status {
-            Status::Active | Status::Disabled => window,
+            Status::Active => window,
+            Status::Disabled => disabled.map_or(window, over),
             Status::Hovered => hover.map_or(p.background.weak.color, over),
             Status::Pressed => pressed.map_or(p.background.strong.color, over),
         };
@@ -876,6 +1064,12 @@ pub(crate) fn flat(state: WidgetState) -> ButtonQuery {
 /// showing, the first `flat(CHECKED)` (spec §2, `from_state`).
 fn flat_checked(state: WidgetState) -> ButtonQuery {
     flat(WidgetState::CHECKED | state).asking(WidgetState::CHECKED)
+}
+
+/// The query of a disabled flat button that is on, asking what a rule
+/// states for `DISABLED`.
+fn flat_disabled_checked() -> ButtonQuery {
+    flat(WidgetState::DISABLED | WidgetState::CHECKED).asking(WidgetState::DISABLED)
 }
 
 /// The border iced is handed for `part`'s stroke, a state's own, on a
@@ -926,8 +1120,14 @@ fn state_border(
 /// the checked button under the pointer and pressed takes the theme's
 /// answer for `CHECKED | HOVER` and `CHECKED | PRESSED`, as
 /// [`button_toggle`] draws the plain button; where none states the stroke,
-/// it is outlined as the unchecked button in the same status. A disabled
-/// button is drawn unchecked. Each property the theme leaves unstated in a
+/// it is outlined as the unchecked button in the same status.
+///
+/// Disabled, it is filled in `button.body(DISABLED; variant=Flat).fill`
+/// where a rule states it, and while `checked` in the theme's answer for
+/// `button.body(DISABLED | CHECKED; variant=Flat)`, its fill, its stroke and
+/// its label, where a rule states that fill for `DISABLED`; where none does
+/// it is drawn unchecked. A label unstated under the pointer or pressed
+/// is the one at rest; each other property the theme leaves unstated in a
 /// status is iced's own flat button's, `button::text` (spec §10, rule 0).
 /// iced's button takes no keyboard focus; [`crate::widgets::Button`] draws
 /// the focused look.
@@ -958,14 +1158,21 @@ pub fn button_flat(
         &b.label(flat(WidgetState::PRESSED)),
         "button.label(PRESSED; variant=Flat).color",
     )?;
-    let disabled_label = state_text_color(
-        &b.label(flat(WidgetState::DISABLED)),
+    let disabled = state_fill_of(
+        &b.body(flat(WidgetState::DISABLED)),
+        "button.body(DISABLED; variant=Flat).fill",
+    )?;
+    let off_label = |query: ButtonQuery, home| -> Mapped<Option<iced_core::Color>> {
+        let stated = state_text_color(&b.label(query), home)?;
+        Ok(stated.map(|off| match b.disabled_opacity {
+            Some(opacity) if label == Some(off) => old::faded(off, opacity),
+            _ => off,
+        }))
+    };
+    let disabled_label = off_label(
+        flat(WidgetState::DISABLED),
         "button.label(DISABLED; variant=Flat).color",
-    )?
-    .map(|off| match b.disabled_opacity {
-        Some(opacity) if label == Some(off) => old::faded(off, opacity),
-        _ => off,
-    });
+    )?;
     let checked_part = b.body(flat(WidgetState::CHECKED));
     let checked_fill = state_fill_of(&checked_part, "button.body(CHECKED; variant=Flat).fill")?;
     let checked_label = state_text_color(
@@ -1043,14 +1250,37 @@ pub fn button_flat(
             "button.body(PRESSED; variant=Flat).stroke.width",
         ),
     )?;
-    Ok(move |theme: &Theme, status: Status| {
+    let off_part = b.body(flat_disabled_checked());
+    let checked_off = match state_fill_of(
+        &off_part,
+        "button.body(DISABLED|CHECKED; variant=Flat).fill",
+    )? {
+        Some(fill) => Some((
+            fill,
+            off_label(
+                flat_disabled_checked(),
+                "button.label(DISABLED|CHECKED; variant=Flat).color",
+            )?
+            .or(disabled_label),
+            edge(
+                &off_part,
+                Some(fill),
+                (
+                    "button.body(DISABLED|CHECKED; variant=Flat).stroke.color",
+                    "button.body(DISABLED|CHECKED; variant=Flat).stroke.width",
+                ),
+            )?,
+        )),
+        None => None,
+    };
+    let style = move |theme: &Theme, status: Status| {
         let rest = iced_widget::button::text(theme, Status::Active);
         let own = iced_widget::button::text(theme, status);
         let (fill, stated_label, edge) = match status {
             Status::Active => (None, None, None),
             Status::Hovered => (hover, hover_label, hover_edge),
             Status::Pressed => (pressed, pressed_label, pressed_edge),
-            Status::Disabled => (None, disabled_label, None),
+            Status::Disabled => (disabled, disabled_label, None),
         };
         let border = edge.map_or(own.border, |edge| iced_core::Border {
             radius: own.border.radius,
@@ -1063,16 +1293,23 @@ pub fn button_flat(
                 None,
                 (rest.background, own.background),
             ),
-            text_color: old::in_state(
-                stated_label,
-                label.unwrap_or(rest.text_color),
-                (rest.text_color, own.text_color),
-            ),
+            text_color: old::flat_label(stated_label, label, theme, status),
             border,
             ..own
         };
-        if !checked || status == Status::Disabled {
+        if !checked {
             return unchecked;
+        }
+        if status == Status::Disabled {
+            return checked_off.map_or(unchecked, |(fill, stated_label, edge)| Style {
+                background: Some(iced_core::Background::Color(fill)),
+                text_color: old::flat_label(stated_label, label, theme, status),
+                border: edge.map_or(unchecked.border, |edge| iced_core::Border {
+                    radius: unchecked.border.radius,
+                    ..edge
+                }),
+                ..unchecked
+            });
         }
         let [at_rest, hovered, held] = &checked_states;
         let (fill, checked_text, edge) = match status {
@@ -1102,7 +1339,8 @@ pub fn button_flat(
             border,
             ..unchecked
         }
-    })
+    };
+    Ok(ButtonShown::flat(r, checked).with(style))
 }
 
 /// [`LinkSource`] of the 0.8.0 model.
@@ -1128,8 +1366,9 @@ fn link_source(r: &ResolvedTheme, visited: bool) -> Mapped<LinkSource> {
             state_text_color(&l.label(WidgetState::PRESSED), "link.label(PRESSED).color")?,
         )
     };
+    let container = l.container(WidgetState::NONE);
     Ok(LinkSource {
-        background: fill_of(&l.container(WidgetState::NONE), "link.container(NONE).fill")?,
+        background: fill_of(&container, "link.container(NONE).fill")?,
         hover_background: state_layer(
             &l.container(WidgetState::HOVER),
             "link.container(HOVER).fill",
@@ -1143,6 +1382,13 @@ fn link_source(r: &ResolvedTheme, visited: bool) -> Mapped<LinkSource> {
         active_label,
         disabled_label: text_color_of(&l.label(WidgetState::DISABLED)),
         disabled_opacity: r.colors.disabled_opacity,
+        radius: match radius_or_iced(&container, "link.container(NONE).corners")? {
+            Some(radius) => Some(radius),
+            None => radius_or_iced(
+                &r.button.body(ButtonQuery::link()),
+                "button.body(variant=Link).corners",
+            )?,
+        },
     })
 }
 
@@ -1156,6 +1402,7 @@ macro_rules! input_source {
         let i = &r.$w;
         let rest = i.field(WidgetState::NONE);
         Ok::<InputSource, Unmapped>(InputSource {
+            other_disabled_gradient: other_gradient(&i.field(WidgetState::DISABLED), &rest),
             background: fill_of(&rest, concat!($home, ".field(NONE).fill"))?,
             hover_background: state_fill_of(
                 &i.field(WidgetState::HOVER),
@@ -1189,6 +1436,7 @@ macro_rules! input_source {
                 concat!($home, ".field(DISABLED).stroke.color"),
             )?,
             placeholder: text_color_of(&i.placeholder(WidgetState::NONE)),
+            disabled_placeholder: disabled_hint(r, |state| i.placeholder(state)),
             selection: to_color(r.colors.text_selection.background),
         })
     }};
@@ -1208,9 +1456,12 @@ macro_rules! input_source {
 /// recolours the border under the pointer and when focused), its width and
 /// corners the theme's at rest (spec §2, `from_state`); so is a disabled
 /// field's value no rule for `DISABLED` states (`input.text(DISABLED)`):
-/// `text_input::default` recolours it when disabled. The field draws no
-/// focus ring, an inset one included: [`super::focus_ring`] paints it over
-/// the field.
+/// `text_input::default` recolours it when disabled. A disabled field's
+/// placeholder is `input.placeholder(DISABLED)`'s, dimmed as a disabled
+/// label is where that is the one at rest: by `colors.disabled_opacity`, or
+/// drawn in `colors.disabled_text` where the opacity dims nothing. The field
+/// draws no focus ring, an inset one included: [`super::focus_ring`] paints
+/// it over the field.
 ///
 /// # Errors
 ///
@@ -1223,7 +1474,22 @@ pub fn text_input(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::text_input::Status) -> iced_widget::text_input::Style + Clone + use<>,
 > {
-    Ok(old::text_input_from(&text_input_source(r)?))
+    let style = old::text_input_from(&text_input_source(r)?);
+    let shown = FieldShown::of(&r.input);
+    Ok(move |theme: &Theme, status| {
+        use iced_widget::text_input::Status;
+        let fill = match status {
+            Status::Active => &shown.rest,
+            Status::Hovered => &shown.hovered,
+            Status::Focused { .. } => &shown.focused,
+            Status::Disabled => &shown.disabled,
+        };
+        let style = style(theme, status);
+        iced_widget::text_input::Style {
+            background: fill.in_place_of(style.background),
+            ..style
+        }
+    })
 }
 
 /// [`InputSource`] of the 0.8.0 model's text field.
@@ -1239,8 +1505,9 @@ fn text_input_source(r: &ResolvedTheme) -> Mapped<InputSource> {
 ///
 /// The text area's own colours and border,
 /// a hovered or focused stroke the theme states nothing for as
-/// [`text_input`]'s, against iced's own `text_editor::default`; no focus
-/// ring, as [`text_input`].
+/// [`text_input`]'s, against iced's own `text_editor::default`, a disabled
+/// area's placeholder (`text_area.placeholder`) dimmed as [`text_input`]'s;
+/// no focus ring, as [`text_input`].
 ///
 /// # Errors
 ///
@@ -1253,7 +1520,22 @@ pub fn text_editor(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::text_editor::Status) -> iced_widget::text_editor::Style + Clone + use<>,
 > {
-    Ok(old::text_editor_from(&text_area_source(r)?))
+    let style = old::text_editor_from(&text_area_source(r)?);
+    let shown = FieldShown::of(&r.text_area);
+    Ok(move |theme: &Theme, status| {
+        use iced_widget::text_editor::Status;
+        let fill = match status {
+            Status::Active => &shown.rest,
+            Status::Hovered => &shown.hovered,
+            Status::Focused { .. } => &shown.focused,
+            Status::Disabled => &shown.disabled,
+        };
+        let style = style(theme, status);
+        iced_widget::text_editor::Style {
+            background: fill.in_place_of(style.background),
+            ..style
+        }
+    })
 }
 
 /// [`InputSource`] of the 0.8.0 model's text area.
@@ -1383,7 +1665,9 @@ fn checkbox_source(r: &ResolvedTheme) -> Mapped<CheckboxSource> {
 /// A disabled box is faded as one widget over the window ([`checkbox_over`]
 /// takes another backdrop): its fill over the window, its border and mark
 /// over the fill, its label over the window, each then faded over the
-/// window (`docs/platform-facts.md` §2.1.6); it is stroked in what a rule
+/// window (`docs/platform-facts.md` §2.1.6), but for a box, a mark or a
+/// label the theme states in another colour than the enabled one's, which
+/// no opacity dims; it is stroked in what a rule
 /// for `DISABLED` states
 /// (`checkbox.indicator(DISABLED)`, `indicator(DISABLED|CHECKED)` checked),
 /// else in iced's own disabled border colour where iced's own box changes
@@ -1423,7 +1707,25 @@ pub fn checkbox_over(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::checkbox::Status) -> iced_widget::checkbox::Style + Clone + use<>,
 > {
-    Ok(old::checkbox_from(&checkbox_source(r)?, backdrop))
+    let style = old::checkbox_from(&checkbox_source(r)?, backdrop);
+    let shown = CheckShown::of(
+        |query: StyleQuery| r.checkbox.indicator(query),
+        WidgetState::HOVER,
+        (backdrop, r.checkbox.disabled_opacity),
+    );
+    Ok(move |theme: &Theme, status| {
+        use iced_widget::checkbox::Status;
+        let fill = match status {
+            Status::Active { is_checked } => shown.at_rest(is_checked),
+            Status::Hovered { is_checked } => shown.over(is_checked),
+            Status::Disabled { is_checked } => shown.off(is_checked),
+        };
+        let style = style(theme, status);
+        iced_widget::checkbox::Style {
+            background: fill.in_place_of(style.background),
+            ..style
+        }
+    })
 }
 
 /// The platform's own radio button, for `radio(..).style(..)`: the radio's
@@ -1454,7 +1756,24 @@ pub fn radio(
 ) -> Mapped<impl Fn(&Theme, iced_widget::radio::Status) -> iced_widget::radio::Style + Clone + use<>>
 {
     let (fills, dot, label, width) = radio_source(r)?;
-    Ok(old::radio_from(fills, dot, label, width))
+    let style = old::radio_from(fills, dot, label, width);
+    let shown = CheckShown::of(
+        |query: StyleQuery| r.radio.indicator(query),
+        WidgetState::HOVER,
+        (iced_core::Color::TRANSPARENT, None),
+    );
+    Ok(move |theme: &Theme, status| {
+        use iced_widget::radio::Status;
+        let fill = match status {
+            Status::Active { is_selected } => shown.at_rest(is_selected),
+            Status::Hovered { is_selected } => shown.over(is_selected),
+        };
+        let style = style(theme, status);
+        iced_widget::radio::Style {
+            background: fill.in_place_of(style.background),
+            ..style
+        }
+    })
 }
 
 /// What [`radio`] hands [`old::radio_from`]: the circle's fills and
@@ -1621,7 +1940,9 @@ fn switch_source_with(r: &ResolvedTheme, also: WidgetState) -> Mapped<SwitchSour
 /// A disabled switch is faded as one widget over the window
 /// ([`toggler_over`] takes another backdrop): the thumb over the track, the
 /// track over the window, each then faded over the window
-/// (`docs/platform-facts.md` §2.1.6, libadwaita's `filter: Opacity(..)`).
+/// (`docs/platform-facts.md` §2.1.6, libadwaita's `filter: Opacity(..)`);
+/// but a track or a thumb the theme states in another colour than the
+/// enabled one's is drawn as stated.
 ///
 /// `border_radius` is the track's radius, and it shapes the whole widget:
 /// iced paints the track and the thumb as two quads with the *same* radius
@@ -1680,13 +2001,55 @@ pub fn toggler_over(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + Clone + use<>,
 > {
-    Ok(old::toggler_from(&switch_source(r)?, backdrop))
+    let style = old::toggler_from(&switch_source(r)?, backdrop);
+    Ok(shown_toggler(r, backdrop, WidgetState::HOVER, style))
 }
 
-/// [`toggler_over`] of a switch that is also in the states `also`, its
-/// track's and its thumb's lines theirs: `FOCUS_VISIBLE` while it shows the
-/// keyboard's focus, `HOVER` while it is disabled under the pointer, which
-/// iced's status does not tell.
+/// `style`, a toggler's over `backdrop`, with the gradients `switch.track`
+/// states, `over` the state it draws as iced's hovered one.
+fn shown_toggler<F>(
+    r: &ResolvedTheme,
+    backdrop: iced_core::Color,
+    over: WidgetState,
+    style: F,
+) -> impl Fn(&Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + Clone + use<F>
+where
+    F: Fn(&Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + Clone,
+{
+    use iced_widget::toggler::Status;
+    let shown = CheckShown::of(
+        |query: StyleQuery| r.switch.track(query),
+        over,
+        (backdrop, r.switch.disabled_opacity),
+    );
+    move |theme: &Theme, status| {
+        let fill = match status {
+            Status::Active { is_toggled } => shown.at_rest(is_toggled),
+            Status::Hovered { is_toggled } => shown.over(is_toggled),
+            Status::Disabled { is_toggled } => shown.off(is_toggled),
+        };
+        let style = style(theme, status);
+        iced_widget::toggler::Style {
+            background: fill.in_place_of(style.background),
+            ..style
+        }
+    }
+}
+
+/// The fill `switch.thumb` states for an enabled switch off and on in
+/// `state`, every state that holds: the one at rest where no rule states one
+/// for them; `None` where none is stated at all.
+fn thumb_fills(r: &ResolvedTheme, state: WidgetState) -> Mapped<[Option<iced_core::Color>; 2]> {
+    let at = |state| fill_of(&r.switch.thumb(state), "switch.thumb(..).fill");
+    Ok([at(state)?, at(state | WidgetState::CHECKED)?])
+}
+
+/// [`toggler_over`] as [`crate::switch()`] draws it, of a switch that is also
+/// in the states `also`, its track's and its thumb's lines theirs:
+/// `FOCUS_VISIBLE` while it shows the keyboard's focus, `HOVER` while it is
+/// disabled under the pointer, which iced's status does not tell. Its thumb
+/// under the pointer is as the theme states it ([`thumb_fills`]), never
+/// iced's own hovered one.
 ///
 /// # Errors
 ///
@@ -1698,15 +2061,28 @@ pub(crate) fn toggler_with(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + Clone + use<>,
 > {
-    Ok(old::toggler_from(&switch_source_with(r, also)?, backdrop))
+    let mut source = switch_source_with(r, also)?;
+    [source.hovered_unchecked_thumb, source.hovered_thumb] =
+        thumb_fills(r, also | WidgetState::HOVER)?;
+    // A disabled thumb's fill is compared with the one at rest, which the
+    // pointer on it does not change.
+    if !also.contains(WidgetState::HOVER) {
+        [source.unchecked_thumb_background, source.thumb_background] = thumb_fills(r, also)?;
+    }
+    let style = old::toggler_from(&source, backdrop);
+    Ok(shown_toggler(r, backdrop, WidgetState::HOVER, style))
 }
 
-/// [`toggler_over`]'s look of a switch Space holds pressed with the pointer
-/// away, on and off (the `bool`): the track as `switch.track(PRESSED)`
-/// states it, without `HOVER` (Breeze draws a hover look only for the
-/// pointer, all-lanes item 8a), its lines and the thumb's as they are
-/// pressed with the keyboard's focus; the look at rest where the theme
-/// states nothing for a pressed track.
+/// [`toggler_over`]'s look of a pressed switch, on and off (the `bool`),
+/// `also` in `HOVER` under the pointer, or in `FOCUS_VISIBLE` where Space
+/// holds it with the pointer away: the track as `switch.track(PRESSED)`
+/// states it, with `HOVER` only under the pointer (Breeze draws a hover look
+/// only for the pointer, all-lanes item 8a), the thumb's fill
+/// ([`thumb_fills`]) and both lines as they are pressed in `also`. Where the
+/// theme states no fill for a pressed track, it is the hovered one under the
+/// pointer and the one at rest away from it; a thumb the theme states none
+/// for is the hovered one under the pointer where that is stated, else the
+/// one at rest.
 ///
 /// # Errors
 ///
@@ -1714,33 +2090,48 @@ pub(crate) fn toggler_with(
 pub(crate) fn toggler_pressed_over(
     r: &ResolvedTheme,
     backdrop: iced_core::Color,
+    also: WidgetState,
 ) -> Mapped<impl Fn(&Theme, bool) -> iced_widget::toggler::Style + use<>> {
     use iced_widget::toggler::Status;
     let s = &r.switch;
     let pressed = WidgetState::PRESSED;
-    let pressed_on = asking(pressed | WidgetState::CHECKED, pressed);
-    let mut source = switch_source_with(r, pressed | WidgetState::FOCUS_VISIBLE)?;
+    let pointed = also.contains(WidgetState::HOVER);
+    let at = if pointed {
+        pressed | WidgetState::HOVER
+    } else {
+        pressed
+    };
+    let mut source = switch_source_with(r, pressed | also)?;
     source.track_borders.hovered = source.track_borders.rest;
     source.thumb_borders.hovered = source.thumb_borders.rest;
-    source.hovered_checked_background = flagged(
+    let checked = flagged(
         &s.track(pressed),
-        &s.track(pressed_on),
+        &s.track(asking(at | WidgetState::CHECKED, pressed)),
         PartStated::FILL,
         |p| layer(p, "switch.track(PRESSED|CHECKED).fill"),
     )?
     .map(Layer::as_given);
-    source.hovered_unchecked_background =
-        state_layer(&s.track(pressed), "switch.track(PRESSED).fill")?.map(Layer::as_given);
-    let stated = (
-        source.hovered_unchecked_background.is_some(),
-        source.hovered_checked_background.is_some(),
-    );
+    let unchecked = flagged(
+        &s.track(pressed),
+        &s.track(asking(at, pressed)),
+        PartStated::FILL,
+        |p| layer(p, "switch.track(PRESSED).fill"),
+    )?
+    .map(Layer::as_given);
+    let stated = (unchecked.is_some(), checked.is_some());
+    source.hovered_checked_background = checked.or(source.hovered_checked_background);
+    source.hovered_unchecked_background = unchecked.or(source.hovered_unchecked_background);
+    // The same whether the track takes the hovered status or the one at rest.
+    let [off, on] = thumb_fills(r, pressed | also)?;
+    [source.unchecked_thumb_background, source.thumb_background] = [off, on];
+    [source.hovered_unchecked_thumb, source.hovered_thumb] = [off, on];
     let style = old::toggler_from(&source, backdrop);
+    let style = shown_toggler(r, backdrop, at, style);
     Ok(move |theme: &Theme, is_toggled: bool| {
         let by_pressed = if is_toggled { stated.1 } else { stated.0 };
         style(
             theme,
-            if by_pressed {
+            if by_pressed || pointed {
                 Status::Hovered { is_toggled }
             } else {
                 Status::Active { is_toggled }
@@ -1851,7 +2242,15 @@ fn shadow(part: &PartStyle) -> Option<Shadow> {
 pub fn menu(
     r: &ResolvedTheme,
 ) -> Mapped<impl Fn(&Theme) -> iced_widget::overlay::menu::Style + Clone + use<>> {
-    Ok(old::menu_from(&menu_source(r)?))
+    let style = old::menu_from(&menu_source(r)?);
+    let shown = Shown::of(&r.menu.panel(WidgetState::NONE));
+    Ok(move |theme: &Theme| {
+        let style = style(theme);
+        iced_widget::overlay::menu::Style {
+            background: shown.in_place_of(style.background),
+            ..style
+        }
+    })
 }
 
 /// [`MenuSource`] of the 0.8.0 model.
@@ -1925,7 +2324,8 @@ fn thumb_edge(part: &PartStyle) -> Mapped<(Option<f32>, Option<Line>)> {
 /// slider, not the handle alone (`slider.rs:421-427`), and it has no
 /// focused status (`slider.rs:578-585`), so a focused thumb is not drawn.
 ///
-/// The rail's two fills and its height, the
+/// The rail's two fills, its height and its corners (`slider.track(NONE)`'s,
+/// the half-round ends of iced's own rail where the theme states none), the
 /// thumb's fill, diameter and strokes, each laid over the fill the thumb
 /// paints in that status; under the pointer and dragged, the thumb's own
 /// where the theme states it, else iced's handle fill and the stroke at
@@ -1933,8 +2333,8 @@ fn thumb_edge(part: &PartStyle) -> Mapped<(Option<f32>, Option<Line>)> {
 ///
 /// # Errors
 ///
-/// [`super::Unmapped`] where the theme states a fill or a stroke iced cannot
-/// take; a rail or thumb fill at rest it leaves unstated is iced's own
+/// [`super::Unmapped`] where the theme states a fill, a stroke or corners
+/// iced cannot take; a rail or thumb fill at rest it leaves unstated is iced's own
 /// slider's (spec §10, rule 0).
 pub fn slider(
     r: &ResolvedTheme,
@@ -1978,9 +2378,8 @@ fn slider_across(
 /// [`SliderSource`] of the 0.8.0 model, for a slider along `orientation`.
 fn slider_source(r: &ResolvedTheme, orientation: Orientation) -> Mapped<SliderSource> {
     let s = &r.slider;
-    let [width, height] = s
-        .track(StyleQuery::new(WidgetState::NONE).orientation(orientation))
-        .min_size;
+    let track = s.track(StyleQuery::new(WidgetState::NONE).orientation(orientation));
+    let [width, height] = track.min_size;
     let track_height = match orientation {
         Orientation::Vertical => width,
         Orientation::Horizontal => height,
@@ -2005,6 +2404,11 @@ fn slider_source(r: &ResolvedTheme, orientation: Orientation) -> Mapped<SliderSo
         )?,
         track_color: fill_of(&s.track(WidgetState::NONE), "slider.track(NONE).fill")?,
         track_height,
+        track_radius: track
+            .stated
+            .contains(PartStated::CORNERS)
+            .then(|| part_radii(&track, "slider.track(NONE).corners"))
+            .transpose()?,
         thumb_color: fill_of(&thumb, "slider.thumb(NONE).fill")?,
         hovered_thumb: state_layer(&hover, "slider.thumb(HOVER).fill")?.map(Layer::as_given),
         pressed_thumb: state_layer(&pressed, "slider.thumb(PRESSED).fill")?.map(Layer::as_given),
@@ -2125,7 +2529,10 @@ fn scrollbar_source(r: &ResolvedTheme, view: WidgetState) -> Mapped<ScrollbarSou
 /// The groove's and the thumb's thickness
 /// across a vertical bar (`min_size[0]`, which the model states equal to
 /// `max_size[0]` and to a horizontal bar's `min_size[1]`, spec §5), iced's
-/// own where unstated, and whether the bar floats.
+/// own where unstated, and whether the bar floats. iced's `Scrollbar` has
+/// one width in every state: a bar the theme widens under the pointer
+/// (GNOME's floating one, gnome-rows.md GN-84.19) keeps the one at rest,
+/// where `widgets::scroll` (feature `widgets`) draws each.
 #[must_use = "this returns the configured scrollbar; it does not apply it"]
 pub fn scrollbar(r: &ResolvedTheme) -> iced_widget::scrollable::Scrollbar {
     let s = &r.scrollbar;
@@ -2135,6 +2542,32 @@ pub fn scrollbar(r: &ResolvedTheme) -> iced_widget::scrollable::Scrollbar {
     old::scrollbar_from(groove_width, thumb_width, s.overlay_mode)
 }
 
+/// The label's colour of a disabled segment, unselected and selected: in a
+/// control `segmented_control.disabled_opacity` fades, the one the theme
+/// states for it alone, `None` where that is the enabled one's; else the
+/// label's as [`faint_label`] dims it, a selected one's its own where
+/// [`keeps_chosen_label`].
+pub(crate) fn disabled_segment_labels(r: &ResolvedTheme) -> [Option<iced_core::Color>; 2] {
+    let s = &r.segmented_control;
+    let faded = s.disabled_opacity.is_some_and(|opacity| opacity < 1.0);
+    [WidgetState::NONE, WidgetState::SELECTED].map(|selected| {
+        let label = |state| s.label(state | selected);
+        let [rest, off] = [WidgetState::NONE, WidgetState::DISABLED].map(label);
+        let off = text_color_of(&off);
+        if faded {
+            return off.filter(|off| Some(*off) != text_color_of(&rest));
+        }
+        let keeps = keeps_chosen_label(r, selected, |q| [s.track(WidgetState::NONE), s.segment(q)]);
+        let faint = faint_label(r, label).filter(|_| !keeps);
+        off.map(|color| faint.map_or(color, |faint| faint.ink(color)))
+    })
+}
+
+/// The flags of a segment the pointer holds: it lies over the segment it
+/// presses, so both hold, and core's rules say which of the two states'
+/// fills shows.
+pub(crate) const HELD: WidgetState = WidgetState::HOVER.union(WidgetState::PRESSED);
+
 /// [`SegmentedSource`] of the 0.8.0 model. The line between two segments
 /// is the separator part's fill (spec §5, notes to the table: a separator
 /// part is the line itself), and where the theme states none, the
@@ -2143,21 +2576,17 @@ pub fn scrollbar(r: &ResolvedTheme) -> iced_widget::scrollable::Scrollbar {
 /// outline is stated as none, or left unstated, iced's own container's,
 /// which draws none. The group fill, the labels, the outline and the
 /// selected segment's fill at rest are each iced's own where the theme
-/// leaves them unstated (spec §10, rule 0).
+/// leaves them unstated (spec §10, rule 0). A held segment's fill is that of
+/// [`HELD`], its label there the one the theme states for `PRESSED`.
 fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
     let s = &r.segmented_control;
+    let held_label = |selected: WidgetState| {
+        state_text_color_of(&s.label(asking(selected | HELD, WidgetState::PRESSED)))
+    };
     let track = s.track(WidgetState::NONE);
     let segment = s.segment(WidgetState::NONE);
     let separator = s.separator(WidgetState::NONE);
-    let faded = s.disabled_opacity.is_some_and(|opacity| opacity < 1.0);
-    let disabled_labels = [WidgetState::NONE, WidgetState::SELECTED].map(|selected| {
-        let label = |state| s.label(state | selected);
-        let keeps = keeps_chosen_label(r, selected, |q| [track.clone(), s.segment(q)]);
-        let faint = faint_label(r, label).filter(|_| !keeps);
-        text_color_of(&label(WidgetState::DISABLED))
-            .filter(|_| !faded)
-            .map(|color| faint.map_or(color, |faint| faint.ink(color)))
-    });
+    let disabled_labels = disabled_segment_labels(r);
     Ok(SegmentedSource {
         window_background: to_color(stated(
             r.colors.window.background,
@@ -2179,6 +2608,11 @@ fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
             &s.segment(WidgetState::SELECTED),
             "segmented_control.segment(SELECTED).fill",
         )?,
+        active_pressed_background: fill_of(
+            &s.segment(WidgetState::SELECTED | HELD),
+            "segmented_control.segment(HOVER|PRESSED|SELECTED).fill",
+        )?,
+        active_pressed_text_color: held_label(WidgetState::SELECTED),
         active_text_color: text_color_of(&s.label(WidgetState::SELECTED)),
         hover_background: state_layer(
             &s.segment(WidgetState::HOVER),
@@ -2186,10 +2620,11 @@ fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
         )?
         .map(Layer::as_given),
         pressed_background: state_layer(
-            &s.segment(WidgetState::PRESSED),
-            "segmented_control.segment(PRESSED).fill",
+            &s.segment(HELD),
+            "segmented_control.segment(HOVER|PRESSED).fill",
         )?
         .map(Layer::as_given),
+        pressed_label: held_label(WidgetState::NONE),
         disabled_opacity: s.disabled_opacity,
         disabled_labels,
         shadow: shadow(&track),
@@ -2222,7 +2657,9 @@ fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
 /// (`docs/platform-facts.md` §2.1.6): the group fill, the outline, the
 /// separators ([`segment_separator`] with the same `disabled`), the segments
 /// and their labels ([`segment`], `Status::Disabled`), each composited over
-/// what it lies on and faded over the window. Where the opacity is 1 the
+/// what it lies on and faded over the window, but a label the theme states
+/// in another colour than the enabled one's is as stated. Where the opacity
+/// is 1 the
 /// colours are as stated, and a label the theme states no other colour for
 /// is in `colors.disabled_text`, but for the selected one where that could
 /// hardly be read on its fill. The flag must agree with the
@@ -2255,7 +2692,18 @@ pub fn segmented_control(
     r: &ResolvedTheme,
     disabled: bool,
 ) -> Mapped<impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<>> {
-    Ok(old::segmented_control_from(&segmented_source(r)?, disabled))
+    let source = segmented_source(r)?;
+    let fade = old::SegmentedFade::of(&source, disabled);
+    let track = r.segmented_control.track(WidgetState::NONE);
+    let shown = Shown::of(&track).mapped(|color| fade.over_ground(color));
+    let style = old::segmented_control_from(&source, disabled);
+    Ok(move |theme: &Theme| {
+        let style = style(theme);
+        iced_widget::container::Style {
+            background: style.background.map(|fill| shown.in_place_of(fill)),
+            ..style
+        }
+    })
 }
 
 /// The line between two segments of the platform's own segmented control,
@@ -2284,6 +2732,43 @@ pub fn segment_separator(
     Ok(old::segment_separator_from(&segmented_source(r)?, disabled))
 }
 
+/// The separators' colour in each of `states`, the flags of the two segments
+/// beside one and the control's `DISABLED`, as [`segment_separator`] draws
+/// it at rest; `None` where there is none. A disabled one that is the
+/// enabled one's is faded with the control, another is as stated.
+///
+/// # Errors
+///
+/// As [`segment_separator`].
+pub(crate) fn segment_separators(
+    r: &ResolvedTheme,
+    states: &[WidgetState],
+) -> Mapped<Vec<Option<iced_core::Color>>> {
+    let mut source = segmented_source(r)?;
+    let unstated = source.separator;
+    let own = |state: WidgetState| {
+        let part = r.segmented_control.separator(state);
+        if part.stated.contains(PartStated::FILL) {
+            fill(&part, "segmented_control.separator(..).fill").map(Some)
+        } else {
+            Ok(unstated)
+        }
+    };
+    (states.iter())
+        .map(|state| {
+            let color = own(*state)?;
+            let enabled = state.difference(WidgetState::DISABLED);
+            let fades = state.contains(WidgetState::DISABLED) && color == own(enabled)?;
+            source.separator = color;
+            let drawn = old::segment_separator_from(&source, fades)(&Theme::Light).background;
+            Ok(drawn.and_then(|background| match background {
+                Background::Color(color) => Some(color).filter(|color| color.a > 0.0),
+                Background::Gradient(_) => None,
+            }))
+        })
+        .collect()
+}
+
 /// One segment of the platform's own segmented control, for
 /// `button(..).style(..)` inside the container [`segmented_control`] styles.
 ///
@@ -2306,9 +2791,14 @@ pub fn segment_separator(
 /// the border's colour and width are iced's own for a button,
 /// `button::Style::default()`'s none, and so are `shadow` and `snap`.
 ///
-/// A hovered or pressed segment's fill where
-/// the theme states one for the state, else no fill: iced's own for a
-/// segment, `button::Style::default()`, changes nothing between statuses.
+/// A hovered segment's fill where the theme states one for `HOVER`, else no
+/// fill: iced's own for a segment, `button::Style::default()`, changes
+/// nothing between statuses. A pressed one lies under the pointer that holds
+/// it: its fill is that of `HOVER` with `PRESSED`, so a theme that states no
+/// pressed fill keeps the hovered one, and its label the one the theme
+/// states for `PRESSED`, else the one at rest. The selected segment's fill
+/// is that of `SELECTED`, pressed that of `HOVER` and `PRESSED` with it, and
+/// its label is taken in the same way.
 ///
 /// # Errors
 ///
@@ -2324,7 +2814,9 @@ pub fn segment(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
-    Ok(old::segment_from(&segmented_source(r)?, selected, position))
+    let source = segmented_source(r)?;
+    let shown = ButtonShown::segment(r, selected, old::SegmentedFade::of(&source, true));
+    Ok(shown.with(old::segment_from(&source, selected, position)))
 }
 
 /// What tells a disabled label of `r` from an enabled one, `label` its style
@@ -2350,6 +2842,18 @@ pub(crate) fn faint_label(
         Some(Faint::Opacity(opacity))
     } else {
         (!stated).then(|| Faint::Color(to_color(r.colors.disabled_text)))
+    }
+}
+
+/// The [`DisabledHint`] of a field of `r` whose placeholder's style by state
+/// is `placeholder`.
+pub(crate) fn disabled_hint(
+    r: &ResolvedTheme,
+    placeholder: impl Fn(WidgetState) -> TextStyle,
+) -> DisabledHint {
+    DisabledHint {
+        stated: text_color_of(&placeholder(WidgetState::DISABLED)),
+        faint: faint_label(r, placeholder),
     }
 }
 
@@ -2399,6 +2903,12 @@ fn expander_source(r: &ResolvedTheme) -> Mapped<ExpanderSource> {
     let disabled_label = text_color_of(&label(WidgetState::DISABLED))
         .map(|color| faint_label(r, label).map_or(color, |faint| faint.ink(color)));
     Ok(ExpanderSource {
+        header_background: fill_of(&x.header(WidgetState::NONE), "expander.header(NONE).fill")?,
+        disabled_background: state_layer(
+            &x.header(WidgetState::DISABLED),
+            "expander.header(DISABLED).fill",
+        )?
+        .map(Layer::as_given),
         hover_background: state_layer(
             &x.header(WidgetState::HOVER),
             "expander.header(HOVER).fill",
@@ -2410,6 +2920,8 @@ fn expander_source(r: &ResolvedTheme) -> Mapped<ExpanderSource> {
         )?
         .map(Layer::as_given),
         label: text_color_of(&label(WidgetState::NONE)),
+        hover_label: text_color_of(&label(WidgetState::HOVER)),
+        pressed_label: text_color_of(&label(WidgetState::PRESSED)),
         disabled_label,
         disabled_opacity: r.colors.disabled_opacity,
         border: part_outline!(frame, "expander.container(NONE)")?,
@@ -2432,11 +2944,13 @@ fn expander_source(r: &ResolvedTheme) -> Mapped<ExpanderSource> {
 /// or neither, none the header alone (`docs/platform-facts.md` §2.27).
 /// `shadow` and `snap` come from `button::Style::default()`.
 ///
-/// A hovered or pressed header's fill where
-/// the theme states one for the state, else no fill. A disabled header's
-/// label is `expander.header_label(DISABLED)`'s; where that is the one at
-/// rest it is dimmed by `colors.disabled_opacity`, and where the theme dims
-/// by no opacity it is `colors.disabled_text`.
+/// The header's fill is `expander.header(NONE)`'s, none where the theme
+/// states none; a hovered, pressed or disabled header's the one the theme
+/// states for the state, else the one at rest, which `colors.disabled_opacity`
+/// dims on a disabled header. Its label is `expander.header_label`'s for the
+/// state; where a disabled header's is the one at rest it is dimmed by
+/// `colors.disabled_opacity`, and where the theme dims by no opacity it is
+/// `colors.disabled_text`.
 ///
 /// # Errors
 ///
@@ -2575,13 +3089,14 @@ pub fn toolbar_rule(
 }
 
 /// The platform's own split lines, for `pane_grid(..).style(..)`: the
-/// splitter's handle under the pointer and its divider width.
+/// splitter's handle under the pointer, `splitter.handle(HOVER).fill`, and
+/// dragged, `splitter.handle(HOVER|PRESSED).fill`, and its divider width.
 ///
 /// Replaces `iced_widget::pane_grid::default` (`pane_grid.rs:1319`), the class
 /// a `PaneGrid` gets with no `.style(..)`, which draws a hovered split in the
 /// palette's primary and a picked one in its strong primary, both 2 px wide.
-/// A picked split -- one being dragged -- is the same line as a hovered one:
-/// the dragged line is the one under the pointer, so it keeps its hover. iced
+/// A picked split is one being dragged, the line under the pointer, so where
+/// the theme states nothing for the press it keeps its hover. iced
 /// draws a split only while it is hovered or picked (`pane_grid.rs:949-956`),
 /// never at rest, so a divider's colour at rest has no receiver.
 /// `hovered_region`, the highlight under a pane dragged over another, comes
@@ -2592,14 +3107,19 @@ pub fn toolbar_rule(
 ///
 /// # Errors
 ///
-/// [`super::Unmapped`] where the theme states the hovered handle's fill in
-/// a form iced cannot paint (a layered fill with no fallback colour).
+/// [`super::Unmapped`] where the theme states the hovered or the dragged
+/// handle's fill in a form iced cannot paint (a layered fill with no fallback
+/// colour).
 pub fn pane_grid(
     r: &ResolvedTheme,
 ) -> Mapped<impl Fn(&Theme) -> iced_widget::pane_grid::Style + Clone + use<>> {
     let s = &r.splitter;
-    let color = fill_of(&s.handle(WidgetState::HOVER), "splitter.handle(HOVER).fill")?;
-    Ok(old::pane_grid_from(color, s.divider_width))
+    let hovered = fill_of(&s.handle(WidgetState::HOVER), "splitter.handle(HOVER).fill")?;
+    let picked = fill_of(
+        &s.handle(WidgetState::HOVER | WidgetState::PRESSED),
+        "splitter.handle(HOVER|PRESSED).fill",
+    )?;
+    Ok(old::pane_grid_from(hovered, picked, s.divider_width))
 }
 
 /// A pane's own fill, for `pane_grid::Content::style(..)`: the window's
@@ -3005,6 +3525,7 @@ pub fn application(
 
 #[cfg(feature = "iced_aw")]
 pub mod aw;
+pub(crate) mod shown;
 
 #[cfg(test)]
 mod tests;

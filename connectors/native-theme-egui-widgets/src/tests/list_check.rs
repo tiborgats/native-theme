@@ -116,10 +116,11 @@ fn a_checkable_rows_box_takes_kdes_look_in_each_state() -> TestResult {
 
 /// Under a preset that states no place for the box the row is the crate's check box: in a list's
 /// scope too its box is filled as `checkbox.indicator` states it, unchecked and checked, and not
-/// as the list's style would fill it.
+/// as the list's style would fill it. A box of layers (macOS's checked one) is no rectangle of
+/// one colour: [`super::part_boxes`] reads those.
 #[test]
 fn a_checkable_row_of_no_stated_place_has_the_themes_box() -> TestResult {
-    use native_theme_egui::native_theme::{ListQuery, WidgetState};
+    use native_theme_egui::native_theme::{ListQuery, Paint, WidgetState};
     use native_theme_egui::{NativeThemeUiExt as _, Role, RoleVariant};
     let mut told = 0;
     for &preset in Preset::ALL {
@@ -129,11 +130,14 @@ fn a_checkable_row_of_no_stated_place_has_the_themes_box() -> TestResult {
         if placed.min_size[0].is_some() {
             continue;
         }
-        let ctx = installed(&theme);
+        // the box's first look is faded in where its theme states a transition (adwaita)
+        let ctx = installed_still(&theme);
         for (checked, state) in [(false, WidgetState::NONE), (true, WidgetState::CHECKED)] {
-            let Ok(Some(fill)) =
-                crate::reads::fill_of(&r.checkbox.indicator(state), "checkbox.indicator")
-            else {
+            let part = r.checkbox.indicator(state);
+            if matches!(part.fill, Paint::Complex(_)) {
+                continue;
+            }
+            let Ok(Some(fill)) = crate::reads::fill_of(&part, "checkbox.indicator") else {
                 continue;
             };
             let mut on = checked;

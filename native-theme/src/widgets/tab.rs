@@ -324,6 +324,7 @@ pub struct TabWidget {
     pub(crate) close_icon: IconRules<TabMatcher>,
     pub(crate) scroll_button: PartRules<TabMatcher>,
     pub(crate) scroll_arrow: IconRules<TabMatcher>,
+    pub(crate) separator: PartRules<TabMatcher>,
     /// Where the preset derives a tab's padding above and below its label
     /// from the tab's height, which comes from the label's face (its font
     /// height), and the label's text line: that height and the width the
@@ -359,6 +360,8 @@ pub struct TabParts {
     pub scroll_button: PartStyle,
     /// The arrow in a scroll button.
     pub scroll_arrow: IconStyle,
+    /// The line between two adjacent tabs.
+    pub separator: PartStyle,
 }
 
 impl TabWidget {
@@ -394,6 +397,7 @@ impl TabWidget {
             close_icon,
             scroll_button: unstated_part(),
             scroll_arrow: unstated_icon(),
+            separator: unstated_part(),
             padding_from_height: None,
         }
     }
@@ -427,7 +431,11 @@ impl TabWidget {
         self.bar.eval(&query.into())
     }
 
-    /// A tab's style for `query`.
+    /// A tab's style for `query`. Its margin is paint alone: the distance of
+    /// its drawn box, fill, line and corners, from the sides of the place the
+    /// tab takes in the bar, below zero where the box reaches over its
+    /// neighbours; the place, the label and the close button do not move with
+    /// it.
     #[must_use]
     pub fn tab(&self, query: impl Into<TabQuery>) -> PartStyle {
         self.tab.eval(&query.into())
@@ -475,6 +483,19 @@ impl TabWidget {
         self.scroll_arrow.eval(&query.into())
     }
 
+    /// The style for `query` of the line on the boundary between two adjacent
+    /// tabs: its colour is the `fill`, its width along the bar `min_size[0]`,
+    /// its `margin` the room above and below it within the tabs' height. It
+    /// takes no room from the tabs. It is asked once for each boundary, with
+    /// the union of both neighbours' `SELECTED` and `HOVER` flags and with
+    /// no other flag of theirs, so a rule for either hides the lines on both
+    /// sides of that tab; `DISABLED` where the whole bar is. Where it states
+    /// no fill, or one of no alpha, no line is drawn.
+    #[must_use]
+    pub fn separator(&self, query: impl Into<TabQuery>) -> PartStyle {
+        self.separator.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<TabQuery>) -> TabParts {
@@ -488,6 +509,7 @@ impl TabWidget {
             close_icon: self.close_icon.eval(&query),
             scroll_button: self.scroll_button.eval(&query),
             scroll_arrow: self.scroll_arrow.eval(&query),
+            separator: self.separator.eval(&query),
         }
     }
 
@@ -503,6 +525,7 @@ impl TabWidget {
             ("tab.close_icon", self.close_icon.dead_rules()),
             ("tab.scroll_button", self.scroll_button.dead_rules()),
             ("tab.scroll_arrow", self.scroll_arrow.dead_rules()),
+            ("tab.separator", self.separator.dead_rules()),
         ]
     }
 }

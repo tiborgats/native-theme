@@ -6,12 +6,14 @@ use super::*;
 
 use crate::check_box::CheckBox;
 use crate::slider::RangeSlider;
-use native_theme_egui::native_theme::{Direction, FocusKind, PartStyle, Stroke, WidgetState as S};
+use native_theme_egui::native_theme::{
+    Direction, FocusKind, PartStated, PartStyle, Stroke, WidgetState as S,
+};
 
 type Add<'a> = Box<dyn FnMut(&mut egui::Ui) -> egui::Response + 'a>;
 
 /// The ring `part` states of its own: its width, colour and offset.
-fn ring_of(part: &PartStyle) -> Result<(f32, egui::Color32, f32), String> {
+pub(super) fn ring_of(part: &PartStyle) -> Result<(f32, egui::Color32, f32), String> {
     let focus = part.focus.as_ref().ok_or("the part states no ring")?;
     let Stroke::Uniform { width, color, .. } = focus.stroke else {
         return Err("the ring is one line".to_owned());
@@ -20,7 +22,7 @@ fn ring_of(part: &PartStyle) -> Result<(f32, egui::Color32, f32), String> {
 }
 
 /// The rings of `width` and `colour` in `out`: their inner edges and corners.
-fn rings(
+pub(super) fn rings(
     out: &egui::FullOutput,
     (width, colour, _): (f32, egui::Color32, f32),
 ) -> Vec<(egui::Rect, egui::CornerRadius)> {
@@ -35,12 +37,12 @@ fn rings(
         .collect()
 }
 
-fn tab_events() -> Vec<egui::Event> {
+pub(super) fn tab_events() -> Vec<egui::Event> {
     tab().events
 }
 
 /// `theme` as it is, and resolved from right to left.
-fn both_ways(theme: &NtTheme) -> [(bool, NtTheme); 2] {
+pub(super) fn both_ways(theme: &NtTheme) -> [(bool, NtTheme); 2] {
     let turned = theme
         .clone()
         .with_transform(|r| r.context.direction = Direction::Rtl);
@@ -48,7 +50,7 @@ fn both_ways(theme: &NtTheme) -> [(bool, NtTheme); 2] {
 }
 
 /// `add` in a row that runs from right to left where `rtl`.
-fn row(
+pub(super) fn row(
     rtl: bool,
     mut add: impl FnMut(&mut egui::Ui) -> egui::Response,
 ) -> impl FnMut(&mut egui::Ui) -> egui::Response {
@@ -260,18 +262,19 @@ fn a_widget_without_a_ringed_indicator_is_ringed_whole() -> TestResult {
         assert_eq!(at, [widget.rect], "{name}");
     }
 
-    let adwaita = NtTheme::preset(Preset::Adwaita);
-    let r = light(&adwaita);
+    let material = NtTheme::preset(Preset::Material3);
+    let r = light(&material);
     assert_eq!(r.checkbox.indicator(S::FOCUS_VISIBLE).focus, None);
+    assert_eq!(r.checkbox.container(S::FOCUS_VISIBLE).focus, None);
     let Stroke::Uniform { width, .. } = r.focus_ring.stroke else {
-        return Err("adwaita's ring is one line".into());
+        return Err("material-3's ring is one line".into());
     };
     let global = (
         width,
         native_theme_egui::focus_ring_color(&r),
         r.focus_ring.offset,
     );
-    let mut scene = Scene::new(&adwaita, |ui: &mut egui::Ui| {
+    let mut scene = Scene::new(&material, |ui: &mut egui::Ui| {
         ui.native_scope(Role::Checkbox, RoleVariant::Normal, |ui| {
             ui.checkbox(&mut false, "Label")
         })
@@ -361,14 +364,23 @@ fn a_slider_s_knob_is_ringed() -> TestResult {
     Ok(())
 }
 
-/// A theme whose `slider.thumb` states no ring of its own has its ring round the whole slider.
+/// A theme whose `slider.thumb` and `slider.container` say nothing of a focus has its ring round
+/// the whole slider.
 #[test]
 fn a_slider_without_a_knobs_ring_is_ringed_whole() -> TestResult {
-    let theme = Preset::ALL.iter().map(|&preset| NtTheme::preset(preset));
+    // Tab reaches the slider, on macOS as with its full keyboard access
+    let tabbed = |&preset: &Preset| {
+        NtTheme::preset(preset).with_transform(|r| r.button.takes_tab = Some(true))
+    };
+    let theme = Preset::ALL.iter().map(tabbed);
     let theme = theme
-        .filter(|theme| light(theme).slider.thumb(S::FOCUS_VISIBLE).focus.is_none())
+        .filter(|theme| {
+            let slider = light(theme).slider;
+            let silent = |part: PartStyle| !part.stated.contains(PartStated::FOCUS);
+            silent(slider.thumb(S::FOCUS_VISIBLE)) && silent(slider.container(S::FOCUS_VISIBLE))
+        })
         .find(|theme| light(theme).focus_ring.kind == FocusKind::Ring)
-        .ok_or("every preset states a knob's ring")?;
+        .ok_or("every preset states a slider's ring")?;
     let r = light(&theme);
     let Stroke::Uniform { width, .. } = r.focus_ring.stroke else {
         return Err("the ring is one line".into());

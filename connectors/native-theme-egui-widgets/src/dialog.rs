@@ -5,29 +5,35 @@
 use std::borrow::Cow;
 use std::hash::{Hash, Hasher as _};
 
-use native_theme_egui::convert::{clamp_length, to_margin};
+use native_theme_egui::convert::{clamp_length, to_margin, u8_from_f32_saturating};
 use native_theme_egui::egui;
 use native_theme_egui::egui::AtomExt as _;
 use native_theme_egui::icons::{
     IconContext, IconKey, custom_icon_to_image, custom_icon_to_image_in,
 };
 use native_theme_egui::native_theme::{
-    DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogButtonShares,
-    DialogDefaultButton, DialogEntranceStyle, DialogInteraction, DialogTitlePlacement, Direction,
-    Edges, IconStated, IconStyle, OverlayDialogPlacement, ResolvedTheme, Stroke, TextStated,
-    WidgetState,
+    DialogAreaLinePlacement, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
+    DialogButtonShares, DialogDefaultButton, DialogEntranceStyle, DialogInteraction,
+    DialogTextAlign, DialogTitlePlacement, Direction, Edges, IconStated, IconStyle,
+    OverlayDialogPlacement, PartStated, ResolvedTheme, Stroke, TextStated, WidgetState,
 };
 use native_theme_egui::{
-    IconProvider, IconRole, IconSet, Motion, NativeThemeUiExt as _, Role, RoleVariant, Surface,
-    ThemeAtlas, draw_layer_at, fade, icon_size,
+    IconProvider, IconRole, IconSet, Motion, NativeThemeUiExt as _, Note, Role, RoleVariant,
+    Surface, ThemeAtlas, dialog_scale, draw_layer_scaled_at, fade, icon_size,
 };
 
 use crate::button::{Button, ButtonKind, in_icon_square, tool_margin};
-use crate::{keys, popups, reads, scope, text};
+use crate::indicator::Outline;
+use crate::keyboard::click_on;
+use crate::{keys, popups, reads, scope, small_parts, text};
 
+mod content;
+pub(crate) mod row_button;
+mod shares;
 mod stack;
 mod width;
 
+use shares::Shares;
 use width::{Needs, Width};
 
 /// A modal dialog in the window: a title, a body that scrolls where the window leaves it no
@@ -44,7 +50,8 @@ use width::{Needs, Width};
 /// panel's outer edge, the panel's line inside them on their end and sides, where
 /// `dialog.header_footer_from_outer_edge` is `Some(true)`, as Kirigami lays them (kde-more.md
 /// K255), else from the line's inner edge,
-/// the body `dialog.panel`'s, whose lower side is not applied above a footer; else one
+/// the body `dialog.panel`'s, its lower side above the footer's upper one, and without a title
+/// or a footer at least that area's outer side there (`DialogWidget::content_padding`); else one
 /// `dialog.panel` padding goes round the whole. The title is in `dialog.title`, cut off with an
 /// ellipsis `dialog.title_close_gap` before the close button where the theme states it (K833),
 /// else egui's item spacing before it; after it stands the close button, a tool button in
@@ -53,7 +60,10 @@ use width::{Needs, Width};
 /// beside it is centred in the button's box, where the theme states `dialog.title_placement`
 /// `RoundedHalfUp` on whole points with the odd point above, as Kirigami's (K269), elsewhere by
 /// egui's own centring. While the body scrolls, `dialog.area_line` is drawn under the header
-/// and above the footer.
+/// and above the footer; where `dialog.area_line_placement` is `FooterOverMore`, above the footer
+/// alone, while more of the body lies below; where it is `FooterAlways`, above the footer alone,
+/// always, in a row of its own over the footer's fill. Over the footer's line its colour runs out
+/// upwards in `dialog.area_line_shade`, where the theme states that.
 ///
 /// **Size.** `dialog.panel`'s least and greatest size, and at most the window less
 /// `dialog.window_margin` on each side. With `dialog.width_from_content` `Some(true)` it is as
@@ -70,14 +80,17 @@ use width::{Needs, Width};
 /// Else it is egui's `Area`, which starts at `spacing.default_area_size`.
 ///
 /// **Coming and going.** Call it every pass with [`Self::open`], as `egui::Window::open`: it
-/// comes in by `dialog.entrance` over `dialog.entrance_transition` and leaves the same way back
-/// over `dialog.exit_transition`, its scrim with it, and [`Self::show`] answers `None` from the
-/// pass it is gone. While it leaves it takes no click, no key and no focus, and neither does the
-/// window under it, which gets back the focus it had when the dialog opened once the dialog is
-/// gone; where one dialog takes another's place, once the last of them is.
-/// `ScaleFade` is drawn as `Fade`: the model states no scale to start from. Under less motion
-/// than full it is there, and gone, at once. A dialog called only while it is open has no way
-/// out.
+/// comes in by `dialog.entrance` over `dialog.entrance_transition`, its opacity over
+/// `dialog.entrance_fade_transition` where the theme states that, its scrim's with it or over
+/// `dialog.scrim_transition` where the theme states that, and leaves the same way back
+/// over `dialog.exit_transition`, its scrim's opacity with its own, and [`Self::show`] answers
+/// `None` from the pass it is gone. While it leaves it takes no click, no key and no focus, and
+/// neither does the window under it, which gets back the focus it had when the dialog opened once
+/// the dialog is gone; where one dialog takes another's place, once the last of them is.
+/// Under `ScaleFade` it grows from `dialog.entrance_scale` of its size about its middle, past its
+/// size where the curve overshoots, its scrim as large as ever; where the theme states no such
+/// scale it fades alone. Under less motion than full it is there, and gone, at once. A dialog
+/// called only while it is open has no way out.
 ///
 /// **Closing.** With [`Self::on_close`], Escape, a click outside the panel (its release),
 /// `Ui::close` in an area and the close button call it, and the program then passes `false` to
@@ -147,6 +160,9 @@ struct Kept {
     footer: Footer,
     /// Whether the close button was under the pointer.
     close_hot: bool,
+    /// Whether the texts are centred by what the body holds: nothing (`StartWithBody`), or no
+    /// control and few lines (`StartWithContent`).
+    centred: bool,
     leaving: bool,
     /// Whether one of its widgets is still to get the focus, as it has just opened.
     unfocused: bool,
@@ -154,6 +170,9 @@ struct Kept {
     press: Option<egui::Id>,
     /// Whether a popup was open when a pointer button last went down.
     popup_pressed: bool,
+    /// Whether one last went down on the panel as drawn at another size than its own, past which
+    /// its entrance may overshoot.
+    panel_pressed: bool,
     width: Width,
     /// The footer's place in the last pass, where it held anything.
     foot: Option<egui::Rect>,
@@ -174,10 +193,12 @@ impl Kept {
             pass,
             footer: Footer::Unknown,
             close_hot: false,
+            centred: false,
             leaving: false,
             unfocused: true,
             press: None,
             popup_pressed: false,
+            panel_pressed: false,
             width: Width::default(),
             foot: None,
             close: None,
@@ -644,17 +665,49 @@ enum Footer {
     High(f32),
 }
 
+/// `rect` in `color` at its foot, running out into nothing at its top.
+fn runs_out(rect: egui::Rect, color: egui::Color32) -> egui::Mesh {
+    let (begins, ends) = (
+        (rect.left_top(), egui::Color32::TRANSPARENT),
+        (rect.right_bottom(), color),
+    );
+    // its two triangles
+    let vertices = [
+        begins,
+        (rect.right_top(), egui::Color32::TRANSPARENT),
+        ends,
+        begins,
+        ends,
+        (rect.left_bottom(), color),
+    ];
+    let mut mesh = egui::Mesh::default();
+    for (index, (place, color)) in (0..).zip(vertices) {
+        mesh.colored_vertex(place, color);
+        mesh.indices.push(index);
+    }
+    mesh
+}
+
 /// What the dialog's areas take of the theme.
 #[derive(Clone, Copy, Debug, Default)]
 struct Areas {
     header: egui::Margin,
+    /// The body's between a header and a footer.
     body: egui::Margin,
+    /// The body's in a dialog with neither; each end of it stands where that end's area is missing.
+    alone: egui::Margin,
     footer: egui::Margin,
     /// Whether each area has a padding of its own.
     split: bool,
     line: Option<egui::Stroke>,
+    /// Which lines that is and when they are drawn, `dialog.area_line_placement`.
+    lines: Option<DialogAreaLinePlacement>,
+    /// How far above the footer's line its colour runs out, `dialog.area_line_shade`.
+    shade: Option<f32>,
     close: bool,
     rtl: bool,
+    /// Where the title and the body's text stand, `dialog.text_align`.
+    text: Option<DialogTextAlign>,
 }
 
 impl Areas {
@@ -667,10 +720,23 @@ impl Areas {
             }
             _ => None,
         };
+        let always = d.area_line_placement == Some(DialogAreaLinePlacement::FooterAlways);
+        // the row of a line that always stands
+        let under_line = |footer: egui::Margin| match area_line.filter(|_| always) {
+            Some(line) => {
+                let top = clamp_length(footer.topf() + line.width);
+                to_margin(footer, [Some(top), None, None, None])
+            }
+            None => footer,
+        };
         let one = Self {
+            footer: under_line(egui::Margin::ZERO),
             line: area_line,
+            lines: d.area_line_placement,
+            shade: d.area_line_shade.and_then(scope::length),
             close: d.close_button == Some(true),
             rtl: r.context.direction == Direction::Rtl,
+            text: d.text_align,
             ..Self::default()
         };
         let Some((header, footer)) = d.header_padding.zip(d.footer_padding) else {
@@ -680,7 +746,8 @@ impl Areas {
             let sides = [p.top, p.right, p.bottom, p.left];
             to_margin(egui::Margin::ZERO, sides.map(Some))
         };
-        let panel = native_theme_egui::padding_of(&d.panel);
+        let body =
+            |header, footer| to_margin(egui::Margin::ZERO, d.content_padding(header, footer));
         let (mut header, mut footer) = (margin(header), margin(footer));
         if d.header_footer_from_outer_edge == Some(true) {
             header = from_outer_edge(header, line, End::Top);
@@ -688,8 +755,9 @@ impl Areas {
         }
         Self {
             header,
-            body: to_margin(egui::Margin::ZERO, panel),
-            footer,
+            body: body(true, true),
+            alone: body(false, false),
+            footer: under_line(footer),
             split: true,
             ..one
         }
@@ -721,12 +789,15 @@ fn from_outer_edge(padding: egui::Margin, width: f32, end: End) -> egui::Margin 
     )
 }
 
-/// How the dialog enters and leaves: the distance it rises, and its two motions; `None` where
-/// the theme states no way in.
+/// How the dialog enters and leaves: the distance it rises, its rise's or growth's motion, its
+/// opacity's and its scrim's as it enters, and the one all leave by; `None` where the theme
+/// states no way in.
 #[derive(Clone, Copy, Debug)]
 struct Way {
     rise: Option<f32>,
     entrance: Option<Motion>,
+    fade: Option<Motion>,
+    scrim: Option<Motion>,
     exit: Option<Motion>,
 }
 
@@ -740,12 +811,25 @@ impl Way {
         };
         // one whose timing draws no curve is noted by `crate::fills_unmapped`
         let motion = |transition, home| Motion::of(r, transition, home).ok().flatten();
+        let fades = d.entrance_fade_transition.or(d.entrance_transition);
         Some(Self {
             rise,
             entrance: motion(d.entrance_transition, "dialog.entrance_transition"),
+            fade: motion(fades, "dialog.entrance_fade_transition"),
+            scrim: motion(d.scrim_transition.or(fades), "dialog.scrim_transition"),
             exit: motion(d.exit_transition, "dialog.exit_transition"),
         })
     }
+}
+
+/// A [`Note::Unmapped`] at `dialog.entrance_scale` where a dialog of `r` is to grow from a size
+/// that is none, for [`crate::fills_unmapped`]: it then fades alone.
+pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
+    let grows = r.dialog.entrance == Some(DialogEntranceStyle::ScaleFade);
+    if grows && r.dialog.entrance_scale.is_some() && dialog_scale(r, 1.0).is_none() {
+        unmapped.push(Note::unmapped("dialog.entrance_scale"));
+    }
+    row_button::noted(r, unmapped);
 }
 
 /// The least and the greatest size of the panel, outside its line: `dialog.panel`'s, the
@@ -871,6 +955,8 @@ impl<'a> Dialog<'a> {
             self.id.with(("native-theme-dialog", ctx.viewport_id())),
             ctx.cumulative_pass_nr(),
         );
+        let opacity_key = key.with("opacity");
+        let scrim_key = key.with("scrim");
         let layer = egui::Modal::default_area(self.id).layer();
         let last = ctx
             .data(|d| d.get_temp::<Kept>(key))
@@ -897,22 +983,29 @@ impl<'a> Dialog<'a> {
             }
             // it comes from nothing
             let _: f32 = fade(ctx, key, 0.0, None);
+            let _: f32 = fade(ctx, opacity_key, 0.0, None);
+            let _: f32 = fade(ctx, scrim_key, 0.0, None);
             Kept::new(pass)
         });
         kept.pass = pass;
         stack::shown(ctx, key, !self.open);
         let way = r.and_then(Way::of);
-        let (end, motion) = if self.open {
-            (1.0, way.and_then(|way| way.entrance))
+        let (end, motions) = if self.open {
+            (1.0, way.map(|way| [way.entrance, way.fade, way.scrim]))
         } else {
-            (0.0, way.and_then(|way| way.exit))
+            (0.0, way.map(|way| [way.exit; 3]))
         };
-        let opacity = fade(ctx, key, end, motion).clamp(0.0, 1.0);
-        // gone where it has faded out, but under a theme not in the pass it leaves in: that one
+        let [moves, fades, dims] = motions.unwrap_or_default();
+        // past its ends where the curve overshoots them
+        let gone = fade(ctx, key, end, moves);
+        let opacity = fade(ctx, opacity_key, end, fades).clamp(0.0, 1.0);
+        let dimmed = fade(ctx, scrim_key, end, dims).clamp(0.0, 1.0);
+        // gone where it and its scrim have faded out, but under a theme not in the pass it leaves in: that one
         // lays it out unseen once, after its focus is given up, so a field in it sees the focus
         // leave and sets what was typed, as KDE's spin box does as its dialog closes
         // (kde-more.md K270); egui's own modal goes at once
-        if !self.open && opacity <= 0.0 && (kept.leaving || r.is_none()) {
+        let seen = opacity.max(dimmed) > 0.0;
+        if !self.open && !seen && (kept.leaving || r.is_none()) {
             ctx.data_mut(|d| d.remove::<Kept>(key));
             if themed {
                 stack::give_up_focus(ctx, layer);
@@ -926,7 +1019,7 @@ impl<'a> Dialog<'a> {
                 ctx.data_mut(|d| d.insert_temp(Within::reopen_key(key), back));
             }
             stack::give_up_focus(ctx, layer);
-            if opacity <= 0.0 {
+            if !seen {
                 // the pass that takes it away
                 ctx.request_repaint();
             }
@@ -1033,7 +1126,7 @@ impl<'a> Dialog<'a> {
         if let Some(scrim) = r.and_then(|r| r.colors.scrim) {
             modal.backdrop_color = reads::to_color32(scrim);
         }
-        modal.backdrop_color = modal.backdrop_color.gamma_multiply(opacity);
+        modal.backdrop_color = modal.backdrop_color.gamma_multiply(dimmed);
         // `Modal::show` paints the scrim into the dialog's own layer first
         let painted = ctx.graphics(|g| g.get(layer).map(|list| list.next_idx().0));
         let from = egui::layers::ShapeIdx(painted.unwrap_or_default().saturating_add(1));
@@ -1064,6 +1157,8 @@ impl<'a> Dialog<'a> {
                 title: title.as_deref(),
                 close,
                 close_button: &mut close_button,
+                row: r.and_then(|r| small_parts::fill(&r.dialog.button_row)),
+                under_row: None,
             };
             let mut place = egui::UiBuilder::new();
             if again {
@@ -1109,16 +1204,26 @@ impl<'a> Dialog<'a> {
             Some(at) => egui::vec2(sub_pixel(at.x - laid.x), sub_pixel(at.y - laid.y)),
             None => egui::Vec2::ZERO,
         };
-        if opacity < 1.0 || off_pixel != egui::Vec2::ZERO {
-            let rise = way.and_then(|way| way.rise).filter(|_| opacity < 1.0);
+        let size = (way.is_some() && gone != 1.0)
+            .then(|| dialog_scale(r?, gone))
+            .flatten()
+            .map(|scale| (response.inner.1.center(), scale));
+        let drawn = size.map(|(middle, scale)| {
+            let laid = response.inner.1.size();
+            egui::Rect::from_center_size(middle, egui::vec2(laid.x * scale, laid.y * scale))
+        });
+        let rise = way.and_then(|way| way.rise).filter(|_| gone < 1.0);
+        if opacity < 1.0 || off_pixel != egui::Vec2::ZERO || size.is_some() || rise.is_some() {
             let offset = rise.map_or(egui::Vec2::ZERO, |rise| {
-                egui::vec2(0.0, (1.0 - opacity) * rise)
+                egui::vec2(0.0, (1.0 - gone.max(0.0)) * rise)
             });
             let offset = egui::vec2(offset.x + off_pixel.x, offset.y + off_pixel.y);
-            draw_layer_at(ctx, layer, from, opacity, offset);
+            draw_layer_scaled_at(ctx, (layer, from), opacity, offset, size);
         }
         if ctx.input(|i| i.pointer.any_pressed()) {
             kept.popup_pressed = response.any_popup_open;
+            let at = ctx.input(|i| i.pointer.interact_pos());
+            kept.panel_pressed = drawn.zip(at).is_some_and(|(drawn, at)| drawn.contains(at));
         }
         if open {
             keys::keep_field_at_shift_enter(ctx, shift_enter_field);
@@ -1166,13 +1271,12 @@ impl<'a> Dialog<'a> {
             // whatever its content asked for, a picture takes no keys
             stack::give_up_focus(ctx, layer);
         }
-        let popup_pressed = kept.popup_pressed;
+        let held = kept.popup_pressed || kept.panel_pressed;
         kept.close = close_button.map(|(id, _)| id);
         ctx.data_mut(|d| d.insert_temp(key, kept));
         if open
             && let Some(on_close) = on_close
-            && (close_button.is_some_and(|(_, clicked)| clicked)
-                || closes(&response, popup_pressed))
+            && (close_button.is_some_and(|(_, clicked)| clicked) || closes(&response, held))
         {
             on_close();
         }
@@ -1205,9 +1309,47 @@ struct Panel<'a> {
     close: Option<&'a str>,
     /// The close button of this pass, and whether it was clicked.
     close_button: &'a mut Option<(egui::Id, bool)>,
+    /// `dialog.button_row`'s fill, where stated.
+    row: Option<egui::Color32>,
+    /// The place under the footer's widgets where that fill is drawn, and the footer's top, in a
+    /// pass with a footer.
+    under_row: Option<(egui::layers::ShapeIdx, f32)>,
 }
 
 impl Panel<'_> {
+    /// Fills the button row of the panel `frame` drew in `panel` as the theme states it
+    /// ([`Self::row`]): from the footer's top to the panel's lower edge, as wide as the panel,
+    /// within its line and its corners.
+    fn fill_row(&self, ui: &egui::Ui, frame: &egui::Frame, panel: egui::Rect) {
+        let Some((fill, (at, top))) = self.row.zip(self.under_row) else {
+            return;
+        };
+        let line = frame.stroke.width;
+        let inside = crate::vectors::within(panel, frame.outer_margin).shrink(line);
+        let less = |radius: u8| radius.saturating_sub(u8_from_f32_saturating(line));
+        let egui::CornerRadius { nw, ne, sw, se } = frame.corner_radius;
+        let [nw, ne, sw, se] = [nw, ne, sw, se].map(less);
+        let corners = egui::CornerRadius { nw, ne, sw, se };
+        let atlas = ThemeAtlas::from_ctx(ui.ctx());
+        let resolved = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+        // the panel's corners alone, in the curve it states
+        let curve = resolved.map(|r| {
+            let mut curve = r.dialog.panel.clone();
+            let drawn = PartStated::FILL.union(PartStated::STROKE);
+            curve.stated = curve.stated.difference(drawn);
+            curve
+        });
+        let painter = ui.painter();
+        let curved = curve.and_then(|curve| {
+            let outline = Outline::Box(inside, corners);
+            outline.part_shape(painter, &curve, Some(fill), egui::Stroke::NONE)
+        });
+        let plain = || egui::Shape::rect_filled(inside, corners, fill);
+        let rows = inside.intersect(egui::Rect::everything_below(top));
+        let painter = painter.with_clip_rect(rows);
+        painter.set(at, curved.unwrap_or_else(plain));
+    }
+
     /// The panel, and whether the frame is drawn again as something stands out of it.
     fn show<R, F>(
         &mut self,
@@ -1272,6 +1414,7 @@ impl Panel<'_> {
             }
             answer
         });
+        self.fill_row(ui, &frame, shown.response.rect);
         (shown, grown)
     }
 
@@ -1297,10 +1440,13 @@ impl Panel<'_> {
         }
 
         let mut body_margin = areas.body;
-        // a footer that adds nothing has no padding, and the body then keeps its own below it
+        if header.is_none() {
+            body_margin.top = areas.alone.top;
+        }
+        // a footer that adds nothing has no padding, and the body then ends the dialog
         let has_footer = self.kept.footer != Footer::None;
-        if has_footer {
-            body_margin.bottom = 0;
+        if !has_footer {
+            body_margin.bottom = areas.alone.bottom;
         }
         let below = match self.kept.footer {
             Footer::High(height) => Some(height + gap),
@@ -1315,8 +1461,12 @@ impl Panel<'_> {
             .min_scrolled_width(0.0)
             .min_scrolled_height(0.0)
             .auto_shrink([false, true]);
+        let fade = scope::stated_edge_fade(ui);
+        let centred = self.kept.centred;
+        let by_content = matches!(areas.text, Some(DialogTextAlign::StartWithContent { .. }));
         // the body is no view that takes the focus itself
         let scrolled = ui.native_scroll(area, false, |ui| {
+            ui.spacing_mut().scroll.fade = fade;
             ui.spacing_mut().item_spacing = gaps;
             let padded = egui::Frame::NONE.inner_margin(body_margin);
             let shown = padded.show(ui, |ui| {
@@ -1324,19 +1474,43 @@ impl Panel<'_> {
                 // from right to left the body is mirrored: its widgets stand at the right (K246),
                 // once the pass that measures them has given the panel its width; in a layout of
                 // its own in every pass, so that its widgets keep their ids
-                let align = if areas.rtl && !ui.is_sizing_pass() {
+                let align = if ui.is_sizing_pass() {
+                    egui::Align::Min
+                } else if areas.text == Some(DialogTextAlign::Center) || (by_content && centred) {
+                    egui::Align::Center
+                } else if areas.rtl {
                     egui::Align::Max
                 } else {
                     egui::Align::Min
                 };
                 let layout = egui::Layout::top_down(align);
-                (room, ui.with_layout(layout, body).inner)
+                let first = text::next_shape(ui);
+                let body = ui.with_layout(layout, body);
+                let centred = match areas.text {
+                    Some(DialogTextAlign::StartWithBody) => {
+                        Some(body.response.rect.height() <= 0.0)
+                    }
+                    other => content::leads(ui, first, other).map(|leads| !leads),
+                };
+                (room, body.inner, centred)
             });
-            let (room, answer) = shown.inner;
-            let needs = shown.response.rect.width();
-            (answer, needs, needs - body_margin.sum().x - room)
+            let (room, answer, centred) = shown.inner;
+            let drawn = shown.response.rect;
+            let needs = drawn.width();
+            let beyond = needs - body_margin.sum().x - room;
+            (answer, needs, beyond, centred, drawn.bottom())
         });
-        let (answer, mut needs, beyond) = scrolled.inner;
+        ui.spacing_mut().scroll.fade = fade;
+        let scrolls = scrolled.content_size.y > scrolled.inner_rect.height();
+        let (answer, mut needs, beyond, now, body_end) = scrolled.inner;
+        // a body scrolled past some of its text, which is not painted then, stays as it was
+        let passed_by = by_content && scrolls && !centred;
+        if let Some(now) = now.filter(|now| *now != centred && !passed_by) {
+            self.kept.centred = now;
+            ui.ctx()
+                .request_discard("a dialog's texts stand by what it holds");
+            ui.ctx().request_repaint();
+        }
         let body_bottom = ui.cursor().top();
         if let Some(least) = least {
             let used = body_bottom - top;
@@ -1354,6 +1528,7 @@ impl Panel<'_> {
         let place = egui::Rect::from_x_y_ranges(across, ui.available_rect_before_wrap().y_range());
         let place = egui::UiBuilder::new().max_rect(place);
         let foot_room = across.span() - footer_margin.sum().x;
+        let under_row = (self.row).map(|_| ui.painter().add(egui::Shape::Noop));
         let foot = ui.scope_builder(place, |ui| {
             let padded = egui::Frame::NONE.inner_margin(footer_margin);
             padded.show(ui, |ui| {
@@ -1366,6 +1541,7 @@ impl Panel<'_> {
         let foot_rect = foot.response.rect;
         let (footer, foot_size) = foot.inner;
         let has_footer = foot_size.y > 0.0;
+        self.under_row = (under_row.filter(|_| has_footer)).map(|at| (at, foot_rect.top()));
         let row = Within::row_key(self.key);
         let row = ui.ctx().data_mut(|d| d.remove_temp::<ButtonRow>(row));
         let foot_left = foot_rect.left() + footer_margin.leftf();
@@ -1394,14 +1570,33 @@ impl Panel<'_> {
         }
         let needs = title_wide.map_or(needs, |title| needs.max(title));
         let wide = needs.max(foot_wide);
-        let scrolls = self.scroll_body && scrolled.content_size.y > scrolled.inner_rect.height();
-        if let Some(line) = areas.line.filter(|_| scrolls) {
-            let under = header.map(|header| header.bottom() - line.width);
-            let above = has_footer.then_some(foot_rect.top());
+        let drawn = match areas.lines {
+            Some(DialogAreaLinePlacement::FooterAlways) => true,
+            // as the body is painted in this pass, before what the wheel or the bar moved it by;
+            // under half a device pixel below the edge is none
+            Some(DialogAreaLinePlacement::FooterOverMore) => {
+                self.scroll_body
+                    && body_end - scrolled.inner_rect.bottom() >= 0.5 / ui.pixels_per_point()
+            }
+            _ => self.scroll_body && scrolled.content_size.y > scrolled.inner_rect.height(),
+        };
+        if let Some(line) = areas.line.filter(|_| drawn) {
+            // over the footer's first rows, or on the last ones above it (gnome-rows.md GN-92.11)
+            let (under, rise) = match areas.lines {
+                Some(DialogAreaLinePlacement::FooterAlways) => (None, 0.0),
+                Some(DialogAreaLinePlacement::FooterOverMore) => (None, line.width),
+                _ => (header.map(|header| header.bottom() - line.width), 0.0),
+            };
+            let above = has_footer.then_some(foot_rect.top() - rise);
             for top in under.into_iter().chain(above) {
                 let rows = top..=top + line.width;
                 let rect = egui::Rect::from_x_y_ranges(ui.min_rect().x_range(), rows);
                 ui.painter().rect_filled(rect, 0.0, line.color);
+            }
+            if let Some((top, shade)) = above.zip(areas.shade) {
+                let rows = top - shade..=top;
+                let over = egui::Rect::from_x_y_ranges(ui.min_rect().x_range(), rows);
+                ui.painter().add(runs_out(over, line.color));
             }
         }
         ((answer, footer), Needs { wide, over })
@@ -1418,7 +1613,15 @@ impl Panel<'_> {
         let shown = padded.show(ui, |ui| {
             ui.spacing_mut().item_spacing = gaps;
             let close = close.map(|name| (self.kept.close_hot, name));
-            title_line(ui, self.title, close, self.areas.rtl)
+            let centred = match self.areas.text {
+                Some(DialogTextAlign::Center) => true,
+                Some(DialogTextAlign::StartWithBody | DialogTextAlign::StartWithContent { .. }) => {
+                    self.kept.centred
+                }
+                _ => false,
+            };
+            let centred = centred && !ui.is_sizing_pass();
+            title_line(ui, self.title, close, (self.areas.rtl, centred))
         });
         let (close, natural) = shown.inner;
         if let Some(close) = close {
@@ -1431,9 +1634,10 @@ impl Panel<'_> {
 }
 
 /// `egui::ModalResponse::should_close`, but for a click outside the panel while a popup is open,
-/// or was when it went down: it closes the popup alone.
-fn closes<R>(modal: &egui::ModalResponse<R>, popup_pressed: bool) -> bool {
-    let outside = modal.backdrop_response.clicked() && !modal.any_popup_open && !popup_pressed;
+/// and for one `held`: a popup was open when it went down, which it closes alone, or it went down
+/// on the panel drawn larger than it is laid ([`Kept::panel_pressed`]).
+fn closes<R>(modal: &egui::ModalResponse<R>, held: bool) -> bool {
+    let outside = modal.backdrop_response.clicked() && !modal.any_popup_open && !held;
     let escape = || {
         let ctx = &modal.response.ctx;
         ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
@@ -1441,16 +1645,6 @@ fn closes<R>(modal: &egui::ModalResponse<R>, popup_pressed: bool) -> bool {
     outside
         || modal.response.should_close()
         || (modal.is_top_modal && !modal.any_popup_open && escape())
-}
-
-/// The event that clicks `button`, whatever has the focus.
-fn click_on(button: egui::Id) -> egui::Event {
-    egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
-        action: egui::accesskit::Action::Click,
-        target_tree: egui::accesskit::TreeId::ROOT,
-        target_node: button.accesskit_id(),
-        data: None,
-    })
 }
 
 /// Half of the room `spare` a box leaves, a whole number of points, the half rounded up, so the
@@ -1462,8 +1656,8 @@ pub(crate) fn half_up(spare: f32) -> f32 {
 }
 
 /// `title` in `dialog.title`: its size (the dialog cell's heading), face, colour and line.
-/// The label and its height.
-fn title_label(ui: &egui::Ui, title: &str) -> (egui::Label, f32) {
+/// The label, its height and its width uncut.
+fn title_label(ui: &egui::Ui, title: &str) -> (egui::Label, f32, f32) {
     let mut text = egui::RichText::new(title);
     let mut font = egui::TextStyle::Heading.resolve(ui.style());
     let mut stated = None;
@@ -1481,17 +1675,22 @@ fn title_label(ui: &egui::Ui, title: &str) -> (egui::Label, f32) {
         }
     }
     let height = stated.unwrap_or_else(|| ui.ctx().fonts_mut(|f| f.row_height(&font)));
-    let text = text.font(font).line_height(stated);
-    (egui::Label::new(text).selectable(false).truncate(), height)
+    let text = text.font(font.clone()).line_height(stated);
+    let extend = Some(egui::TextWrapMode::Extend);
+    let galley = egui::WidgetText::from(text.clone()).into_galley(ui, extend, f32::INFINITY, font);
+    let width = galley.size().x;
+    let label = egui::Label::new(text).selectable(false).truncate();
+    (label, height, width)
 }
 
 /// The title and, at the end of its line, the close button, whether it was under the pointer and
-/// its name; the button's answer, and the width the line needs.
+/// its name; the button's answer, and the width the line needs. Where `centred` the title stands
+/// in the middle of the line, less the close button's box and the room before it.
 fn title_line(
     ui: &mut egui::Ui,
     title: Option<&str>,
     close: Option<(bool, &str)>,
-    rtl: bool,
+    (rtl, centred): (bool, bool),
 ) -> (Option<egui::Response>, f32) {
     let title = title.map(|title| title_label(ui, title));
     let from_left = egui::Layout::left_to_right(egui::Align::Center);
@@ -1506,9 +1705,9 @@ fn title_line(
     if close.is_some() {
         row.y = ui.spacing().interact_size.y;
     }
-    let title = title.map(|(label, height)| {
+    let title = title.map(|(label, height, width)| {
         row.y = row.y.max(height);
-        (label, height)
+        (label, height, width)
     });
     ui.allocate_ui_with_layout(row, from_end, |ui| {
         // the room between the title's end and the close button's box where the theme states
@@ -1534,7 +1733,14 @@ fn title_line(
         });
         // the line as high as the close button's box makes it
         let high = ui.min_rect().height().max(row.y);
-        let title = title.map(|(title, height)| {
+        let title = title.map(|(title, height, width)| {
+            // the room before a centred title, in a line that leaves some
+            let lead = |ui: &mut egui::Ui| {
+                let free = ui.available_width() - width;
+                if centred && free > 0.0 {
+                    ui.add_space(0.5 * free);
+                }
+            };
             let atlas = ThemeAtlas::from_ctx(ui.ctx());
             let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
             let rounded_half_up = r.as_ref().is_some_and(|r| {
@@ -1555,11 +1761,14 @@ fn title_line(
             let add = |ui: &mut egui::Ui| {
                 if !rounded_half_up {
                     let line = egui::vec2(ui.available_width(), high);
-                    return ui
-                        .allocate_ui_with_layout(line, start, |ui| ui.add(title))
-                        .inner;
+                    let add = |ui: &mut egui::Ui| {
+                        lead(ui);
+                        ui.add(title)
+                    };
+                    return ui.allocate_ui_with_layout(line, start, add).inner;
                 }
                 ui.with_layout(start, |ui| {
+                    lead(ui);
                     let room = egui::Margin {
                         top: above as i8,
                         ..egui::Margin::ZERO
@@ -1691,6 +1900,13 @@ pub enum Choice {
 /// each, the same gap between the rows, but where the theme states `dialog.button_row_stacks`
 /// `false` (kde-breeze, K833), which keeps them in one row.
 ///
+/// Where the theme states `dialog.button_row_shares` `Equal`, each is as wide as an equal share of
+/// the row; one that needs more has what it needs, and those after it share the rest; more buttons than `dialog.button_row_max` stand in a column, each
+/// as wide as the row, the accepting one on top and the rejecting one last; a column of either
+/// kind has `dialog.button_stack_gap` between its buttons, where stated, and one of three or more
+/// `dialog.button_stack_cancel_gap` before the rejecting one, where stated. What `dialog.button`
+/// states stands in place of `button.body`'s in every state.
+///
 /// With `dialog.button_icons` `Some(true)` they carry the freedesktop icons `dialog-ok` and
 /// `dialog-cancel` (K67) in `button.icon`'s size and its colour of the button's state: an icon
 /// drawn in one colour, a Breeze icon among them, is loaded white and tinted by the button
@@ -1727,7 +1943,12 @@ pub fn buttons(
         icon,
         default: default == Some(choice),
         accepting: choice == Choice::Accept,
+        rejecting: choice == Choice::Reject,
         narrows: true,
+        place: match choice {
+            Choice::Accept => (shares::rank(DialogButtonRole::Accept), 0),
+            Choice::Reject => (shares::rank(DialogButtonRole::Reject), 1),
+        },
     };
     let mut row = vec![
         (
@@ -1820,7 +2041,9 @@ pub fn role_buttons(ui: &mut egui::Ui, buttons: &[DialogButton]) -> RoleRow {
                 icon: None,
                 default: default == Some(index),
                 accepting: accepting == Some(index),
+                rejecting: button.role == DialogButtonRole::Reject,
                 narrows: button.role != DialogButtonRole::Action,
+                place: (shares::rank(button.role), index),
             };
             Some((index, laid))
         })
@@ -1843,9 +2066,55 @@ struct Laid {
     default: bool,
     /// Whether a Kirigami dialog's footer gives it the focus as it opens again.
     accepting: bool,
-    /// Whether it narrows in a row too narrow (`dialog.button_row_shares`): a standard button
-    /// does, an action of the application's own does not (K1070).
+    /// Whether a column has a space of its own before it (`dialog.button_stack_cancel_gap`).
+    rejecting: bool,
+    /// Whether it narrows to its share of the footer (`dialog.button_row_shares`): a standard
+    /// button does, an action of the application's own does not (K1070).
     narrows: bool,
+    /// Its place in a column that a count of buttons makes (`dialog.button_row_max`), from the
+    /// top: by its role, then in the application's order.
+    place: (i8, usize),
+}
+
+/// What a row keeps of each button's box for its next pass: the margin round the frame is in it,
+/// which the footer's padding and the gap reach (K261).
+#[derive(Clone, Copy, Debug)]
+struct KeptButton {
+    /// Its width as it lays itself, unwrapped, as a stacked row wraps its labels.
+    own: f32,
+    margin: f32,
+    /// Its label's width in the button's font.
+    label: f32,
+}
+
+impl KeptButton {
+    /// With a label or a font changed since, its label now `label` wide: as much wider or
+    /// narrower, never under the theme's `least` width of a frame; `None` where that width hides
+    /// how much room its label before left. A change under `tiny` is none.
+    fn labelled(self, label: f32, least: f32, tiny: f32) -> Option<Self> {
+        let (by, least) = (label - self.label, least + self.margin);
+        if by.abs() < tiny {
+            return Some(self);
+        }
+        let own = if self.own > least + tiny {
+            (self.own + by).max(least)
+        } else if by < 0.0 {
+            self.own
+        } else {
+            return None;
+        };
+        Some(Self { own, label, ..self })
+    }
+
+    /// Whether the button is cut to `share`. Qt's widths are whole, egui's are not: in a row
+    /// that fits (`fits`), a button less than a point wider than its share keeps its own width.
+    fn is_cut(self, share: f32, fits: bool) -> bool {
+        if fits {
+            self.own >= share + 1.0
+        } else {
+            self.own > share
+        }
+    }
 }
 
 /// Lays `row`, each button with its tag, from the row's leading end to its trailing end in the
@@ -1858,12 +2127,16 @@ fn lay_row<T: Copy>(
     mut row: Vec<(T, Laid)>,
 ) -> (Option<T>, Vec<(T, egui::Rect)>) {
     let rtl = r.is_some_and(|r| r.context.direction == Direction::Rtl);
-    if rtl {
+    if shares::is_column(r, row.len()) {
+        row.sort_by_key(|(_, laid)| laid.place);
+    } else if rtl {
         row.reverse();
     }
     // where the row stands across the room it leaves: from the left as laid, so mirrored right
-    // to left (K375, K376)
-    let trailing = match r.and_then(|r| r.dialog.button_align) {
+    // to left (K375, K376); the equal shares of fewer buttons than shares at the trailing end
+    let align = r.and_then(|r| r.dialog.button_align);
+    let equal = Shares::of(r, row.len(), 0.0).is_some();
+    let trailing = match align.filter(|_| !equal) {
         Some(DialogButtonAlign::Start) => false,
         Some(DialogButtonAlign::Center) => {
             return lay_row_at(ui, r, row, egui::Align::Center);
@@ -1893,37 +2166,103 @@ fn lay_row_at<T: Copy>(
     let gap = gap.unwrap_or(ui.spacing().item_spacing.x);
     let pixel = 1.0 / ui.pixels_per_point();
     let room = ui.available_width() + 0.5 * pixel;
-    // a theme whose dialogs never stack their buttons keeps them in one row (K833)
-    let may_stack = r.and_then(|r| r.dialog.button_row_stacks) != Some(false);
-    let stacked = may_stack && !sizing && before.is_some_and(|width| width > room);
-    let mut size = ui.available_size_before_wrap();
-    size.y = ui.spacing().interact_size.y;
-    // a row too narrow for its buttons as they would lay themselves, in the pass before, shares
-    // the room (K1070): each standard button at most an equal share, floored, the room a
-    // narrower one leaves to no other; not where an action of the application's own stands in
-    // the row, which never narrows (a mix not measured)
+    // as wide as its buttons would lay themselves, in the pass before
     let natural_key = key.with("natural");
     let natural = ui.ctx().data(|d| d.get_temp::<f32>(natural_key));
-    let equal =
-        r.and_then(|r| r.dialog.button_row_shares) == Some(DialogButtonShares::EqualUpToNatural);
+    // a theme whose dialogs never stack their buttons keeps them in one row (K833)
+    let may_stack = r.and_then(|r| r.dialog.button_row_stacks) != Some(false);
+    let column = shares::is_column(r, row.len());
+    let stacked = column || (may_stack && !sizing && natural.is_some_and(|natural| natural > room));
+    let stack_gap = r.and_then(|r| r.dialog.button_stack_gap);
+    let stack_gap = stack_gap.and_then(scope::length).unwrap_or(gap);
+    let cancel_gap = shares::cancel_gap(r, row.len()).filter(|_| stacked);
+    let shared = Shares::of(r, row.len(), gap);
+    let mut size = ui.available_size_before_wrap();
+    size.y = ui.spacing().interact_size.y;
+    // each label's own width in the button's font, read every pass: what moves the width its
+    // button has without the share while the share holds that width still
+    let labels: Vec<f32> = row
+        .iter()
+        .map(|(_, laid)| {
+            let font = egui::FontSelection::FontId(crate::text::button_font(ui.style()));
+            let wrap = Some(egui::TextWrapMode::Extend);
+            let galley = laid.text.clone().into_galley(ui, wrap, f32::INFINITY, font);
+            galley.size().x
+        })
+        .collect();
+    let least = r
+        .and_then(|r| scope::length(row_button::rest(r).min_size[0]?))
+        .unwrap_or_default();
+    let kept: Vec<Option<KeptButton>> = labels
+        .iter()
+        .enumerate()
+        .map(|(n, label)| {
+            let kept = ui
+                .ctx()
+                .data(|d| d.get_temp::<KeptButton>(key.with(("own", n))));
+            kept?.labelled(*label, least, 0.5 * pixel)
+        })
+        .collect();
+    // where the theme shares a footer's room, each standard button is at most an equal share,
+    // floored, at every width of the dialog, the room a narrower one leaves to no other
+    // (K1070); not where an action of the application's own stands in the row, which never
+    // narrows (a mix not measured), not while the dialog measures the width of its content, nor
+    // in the pass in which a row that fitted no longer does, which widens the dialog where it may
+    let gaps = gap * f32::from(u16::try_from(row.len().saturating_sub(1)).unwrap_or(u16::MAX));
+    let owns: Option<f32> = kept.iter().map(|kept| kept.map(|kept| kept.own)).sum();
+    let wanted = owns.map(|owns| owns + gaps);
+    let fits = wanted.is_some_and(|wanted| wanted <= room);
+    let shares = !sizing
+        && !stacked
+        && r.and_then(|r| r.dialog.button_row_shares) == Some(DialogButtonShares::EqualUpToNatural)
+        && row.iter().all(|(_, laid)| laid.narrows);
     let share = u16::try_from(row.len())
         .ok()
-        .filter(|count| *count > 0 && equal && !stacked)
-        .filter(|_| natural.is_some_and(|natural| natural > room))
-        .filter(|_| row.iter().all(|(_, laid)| laid.narrows))
-        .map(|count| {
-            let gaps = gap * f32::from(count.saturating_sub(1));
-            clamp_length((size.x - gaps) / f32::from(count)).floor()
-        });
+        .filter(|count| *count > 0 && shares && wanted.is_some())
+        .filter(|_| fits || natural.is_some_and(|natural| natural > room))
+        .map(|count| clamp_length((size.x - gaps) / f32::from(count)).floor());
+    // the widths the row gives its buttons, from the left: in a column, and in a stacked row of
+    // equal shares, each the row's
+    let own: Option<Vec<f32>> = kept.iter().map(|kept| kept.map(|kept| kept.own)).collect();
+    let given = own.filter(|_| !sizing).and_then(|mut own| {
+        if column || (stacked && shared.is_some()) {
+            return Some(vec![size.x; own.len()]);
+        }
+        // the shares go to the buttons as they are read
+        let rtl = r.is_some_and(|r| r.context.direction == Direction::Rtl);
+        if rtl {
+            own.reverse();
+        }
+        let mut widths = shared?.widths(&own, size.x, fits);
+        if rtl {
+            widths.reverse();
+        }
+        Some(widths)
+    });
+    // the row's width, by which it is placed
+    let placed = match share {
+        _ if given.is_some() => given.as_ref().map(|given| given.iter().sum::<f32>() + gaps),
+        Some(share) => {
+            let boxes = kept.iter().flatten().map(|kept| {
+                if kept.is_cut(share, fits) {
+                    share
+                } else {
+                    kept.own
+                }
+            });
+            Some(boxes.sum::<f32>() + gaps)
+        }
+        None => before,
+    };
     let layout = if stacked {
         egui::Layout::top_down(align)
     } else {
         egui::Layout::left_to_right(egui::Align::Center)
     };
     let shown = ui.allocate_ui_with_layout(size, layout, |ui| {
-        ui.spacing_mut().item_spacing = egui::Vec2::splat(gap);
+        ui.spacing_mut().item_spacing = egui::vec2(gap, stack_gap);
         let from = ui.max_rect().left();
-        if let Some(width) = before
+        if let Some(width) = placed
             && !stacked
             && !sizing
         {
@@ -1935,84 +2274,74 @@ fn lay_row_at<T: Copy>(
             }
         }
         let (mut choice, mut width, mut natural) = (None, 0.0, 0.0);
+        let mut widest = 0.0_f32;
         let mut accepting = true;
         let mut frames = Vec::with_capacity(row.len());
-        for (n, (this, laid)) in row.into_iter().enumerate() {
+        for (n, (((this, laid), kept), label)) in row.into_iter().zip(kept).zip(labels).enumerate()
+        {
             let Laid {
                 text,
                 icon,
                 default,
                 accepting: accepts,
+                rejecting,
                 narrows: _,
+                place: _,
             } = laid;
-            // the label's own width in the button's font, read every pass: what moves the
-            // width the button has without the share while the share holds that width still
-            let label = text
-                .clone()
-                .into_galley(
-                    ui,
-                    Some(egui::TextWrapMode::Extend),
-                    f32::INFINITY,
-                    egui::FontSelection::FontId(crate::text::button_font(ui.style())),
-                )
-                .size()
-                .x;
+            // egui has laid the column's own gap after the button before
+            if let Some(before) = cancel_gap.filter(|_| rejecting && n > 0) {
+                ui.add_space(before - stack_gap);
+            }
             let button = match icon {
                 Some((icon, tinted)) => {
                     Button::new((icon, text)).image_tint_follows_icon_color(tinted)
                 }
                 None => Button::new(text),
-            };
+            }
+            .in_dialog_row();
             let kind = if default {
                 ButtonKind::Default
             } else {
                 ButtonKind::Push
             };
-            // the box the frame stands in, its margin round it, which the footer's padding and
-            // the gap reach (K261)
-            // the button's own width, its margin and its label's width, in the pass before; a
-            // label or a font changed since moves that width by its label's change
-            let own_key = key.with(("own", n));
-            let kept = ui.ctx().data(|d| d.get_temp::<(f32, f32, f32)>(own_key));
-            let relabelled = kept.is_some_and(|(_, _, then)| (label - then).abs() >= 0.5 * pixel);
-            let was = kept.map(|(own, margin, then)| (own + (label - then), margin));
-            let laid = ui.scope(|ui| match share {
+            let cut = match given.as_ref().and_then(|given| given.get(n)) {
+                // one given the width it has by itself lays itself
+                Some(given) => Some(*given)
+                    .zip(kept)
+                    .filter(|(given, kept)| (given - kept.own).abs() >= 0.5 * pixel),
+                None => share
+                    .zip(kept)
+                    .filter(|(share, kept)| kept.is_cut(*share, fits)),
+            };
+            let laid = ui.scope(|ui| match cut {
                 // a label wider than its share is cut (whether Kirigami elides it is not
                 // measured; egui's cut does), with no least width, the button as wide as the
                 // share (K1070)
-                Some(share) => {
+                Some((share, kept)) => {
                     ui.set_max_width(share);
-                    let button = match was {
-                        Some((own, margin)) if own > share => {
-                            button.min_size(egui::vec2(share - margin, 0.0))
-                        }
-                        _ => button,
-                    };
+                    let button = button.min_size(egui::vec2(share - kept.margin, 0.0));
                     ui.add(button.kind(kind).cut_to_room())
                 }
                 None => ui.add(button.kind(kind)),
             });
             let (shown, room) = (laid.inner, laid.response.rect.width());
-            // unwrapped, as a stacked row wraps its labels
-            let margin = room - shown.rect.width();
-            let own = shown.intrinsic_size().unwrap_or(shown.rect.size()).x + margin;
-            // under the share a button's own width is the one it had without: a cut button
-            // reports its least width lowered to the share, which would end the share at the
-            // next pass and bring it back at the one after
-            let own = match (share, was) {
-                (Some(_), Some((was, _))) => was,
-                _ => own,
+            // a cut button reports its least width lowered to the share: its own is the one it
+            // had without
+            let now = match cut {
+                Some((_, kept)) => kept,
+                None => {
+                    let margin = room - shown.rect.width();
+                    let own = shown.intrinsic_size().unwrap_or(shown.rect.size()).x + margin;
+                    KeptButton { own, margin, label }
+                }
             };
-            if (share.is_none() && was.is_none_or(|(was, _)| (was - own).abs() >= 0.5 * pixel))
-                || (share.is_some() && relabelled)
-            {
-                ui.ctx()
-                    .data_mut(|d| d.insert_temp(own_key, (own, margin, label)));
-            }
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(key.with(("own", n)), now));
             let between = if n > 0 { gap } else { 0.0 };
-            natural += own + between;
-            let own = if share.is_some() { own.min(room) } else { own };
-            width += own + between;
+            natural += now.own + between;
+            widest = widest.max(now.own);
+            let wide = if cut.is_some() { room } else { now.own };
+            width += wide + between;
             if shown.clicked() {
                 choice = Some(this);
             }
@@ -2028,12 +2357,27 @@ fn lay_row_at<T: Copy>(
                 ui.ctx().data_mut(|d| d.insert_temp(at, (pass, shown.id)));
             }
         }
+        // a row that gives its buttons their width needs what they need
+        if column {
+            natural = widest;
+            width = widest;
+        } else if shared.is_some() {
+            width = natural;
+        }
         (choice, from, (width, natural), frames)
     });
     let (choice, from, (width, natural_now), frames) = shown.inner;
-    if natural.is_none_or(|natural| (natural - natural_now).abs() >= 0.5 * pixel) {
+    ui.ctx()
+        .data_mut(|d| d.insert_temp(natural_key, natural_now));
+    let moved = natural.is_none_or(|natural| (natural - natural_now).abs() >= 0.5 * pixel);
+    let gives = column || shared.is_some();
+    if gives && !sizing && wanted.is_none() && before.is_some() {
+        // one button more than the pass before, whose own width no pass has laid: this one laid
+        // every button by itself
         ui.ctx()
-            .data_mut(|d| d.insert_temp(natural_key, natural_now));
+            .request_discard("a dialog's button row gives a new button its width");
+    }
+    if moved || ((shares || gives) && wanted.is_none()) {
         ui.ctx().request_repaint();
     }
     // the place is the right end less the width of the pass before

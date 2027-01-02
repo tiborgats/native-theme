@@ -2,10 +2,11 @@ use iced_core::keyboard::{self, key::Named};
 use iced_core::{Vector, mouse};
 use native_theme::{Preset, ThemeContext};
 
+use super::super::tests::kde;
 use super::super::{ContextWait, Entry, context, menu_look};
 use super::*;
 use crate::widgets::drop_down::tests::{key_event, send, send_told};
-use crate::widgets::text_field::tests::{TestResult, Window, kde};
+use crate::widgets::text_field::tests::{TestResult, Window};
 
 /// The window the menus open in: 400 high, so a menu of [`ROWS`] rows is
 /// taller.
@@ -36,6 +37,8 @@ fn laid(count: usize, height: f32, reach: Option<f32>) -> Laid {
         spans,
         pads: [margin, margin],
         reach,
+        every: Some(Duration::from_millis(50)),
+        turn: None,
     }
 }
 
@@ -190,6 +193,55 @@ fn the_pointer_on_a_scroller_steps_every_50_ms() -> TestResult {
     assert!(moved);
     assert_eq!(scroll.offset, 52.0, "up: row 2's top at 10");
     Ok(())
+}
+
+/// The time between two steps is `menu.scroll_step_ms`, and a theme that
+/// states none has a resting pointer scroll nothing; a fixed 50 ms would
+/// step twice by 120 under each.
+#[test]
+fn the_themes_time_is_a_scrollers_step() -> TestResult {
+    for (ms, steps, next_ms) in [(Some(80), 1, Some(160)), (None, 0, None)] {
+        let mut r = kde();
+        r.menu.scroll_step_ms = ms;
+        let every = Scrollers::of(&r, true)?.ok_or("no scrollers")?.every;
+        let menu = laid(60, 599.0, Some(10.0));
+        let mut scroll = Scroll {
+            laid: Some(Laid { every, ..menu }),
+            ..Scroll::default()
+        };
+        let start = Instant::now();
+        let later = |ms: u64| start.checked_add(Duration::from_millis(ms));
+        let _ = scroll.hover(true, start);
+        let (_, next) = scroll.hover(true, later(120).ok_or("no instant")?);
+        let want = if steps == 1 { 24.0 } else { 0.0 };
+        assert_eq!(scroll.offset, want, "{ms:?}");
+        assert_eq!(next, next_ms.and_then(later), "{ms:?}");
+    }
+    Ok(())
+}
+
+/// Page Down scrolls the rows by `menu.page_scroll` of their view, and not
+/// at all where the theme states no part; a whole view would be 591 under
+/// each.
+#[test]
+fn the_themes_part_is_a_page() {
+    for (part, want) in [(Some(0.9), 531.9), (Some(0.5), 295.5), (None, 0.0)] {
+        let mut r = kde();
+        r.menu.page_scroll = part;
+        let menu = laid(60, 599.0, None);
+        let mut scroll = Scroll {
+            laid: Some(Laid {
+                turn: page_scroll(&r),
+                ..menu
+            }),
+            ..Scroll::default()
+        };
+        assert_eq!(scroll.turn(true), part.is_some(), "{part:?}");
+        let off = (scroll.offset - want).abs();
+        assert!(off < 0.01, "{part:?}: {}", scroll.offset);
+        let _ = scroll.turn(false);
+        assert_eq!(scroll.offset, 0.0, "{part:?}: back");
+    }
 }
 
 /// K1005: the scrollers' chevrons lie where QMenu's lie in its menu 599
@@ -429,6 +481,48 @@ fn the_bottom_scroller_steps_and_takes_no_click() -> TestResult {
         assert_eq!(told, 0, "{event:?} publishes nothing");
     }
     assert!(open(&mut window).is_some(), "still open");
+    Ok(())
+}
+
+/// A theme that states no `menu.scroll_step_ms`, under `QMenu`, or no
+/// `menu.page_scroll`, under `GtkPopoverMenu`, keeps no row out of reach: a
+/// wheel's line, Down past the view and End still scroll the menu, and Home
+/// takes it back. Were either asked by the wheel or those keys, the first
+/// row would stay where it is.
+#[test]
+fn the_wheel_and_the_keys_scroll_a_menu_of_no_stated_step() -> TestResult {
+    let mut qt = kde();
+    qt.menu.scroll_step_ms = None;
+    let mut gtk = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    gtk.menu.interaction = Some(native_theme::MenuInteraction::GtkPopoverMenu);
+    gtk.menu.page_scroll = None;
+    for (what, r) in [("QMenu", qt), ("GtkPopoverMenu", gtk)] {
+        let mut window = long_window(&r)?;
+        right_click(&mut window);
+        let (menu, _) = open(&mut window).ok_or("open")?;
+        let first = |window: &mut Window<'_>| {
+            open(window).and_then(|(_, rows)| rows.first().map(|row| row.y))
+        };
+        let start = first(&mut window).ok_or("no rows")?;
+        let over = Point::new(menu.x + menu.width / 2.0, menu.y + menu.height / 2.0);
+        let wheel = mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Lines { x: 0.0, y: -1.0 },
+        };
+        let _ = send(&mut window, Event::Mouse(wheel), at(over));
+        let now = first(&mut window).ok_or("closed by the wheel")?;
+        assert!(now < start, "{what}, the wheel: {now}");
+        key(&mut window, Named::Home);
+        assert_eq!(first(&mut window), Some(start), "{what}, Home");
+        for _ in 1..ROWS {
+            key(&mut window, Named::ArrowDown);
+        }
+        let now = first(&mut window).ok_or("closed by Down")?;
+        assert!(now < start, "{what}, Down: {now}");
+        key(&mut window, Named::Home);
+        key(&mut window, Named::End);
+        let now = first(&mut window).ok_or("closed by End")?;
+        assert!(now < start, "{what}, End: {now}");
+    }
     Ok(())
 }
 

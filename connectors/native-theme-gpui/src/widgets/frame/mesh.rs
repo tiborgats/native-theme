@@ -18,11 +18,13 @@
 //! product of two closed forms, less what each round corner cuts away,
 //! integrated along the corner's arc by Gauss–Legendre quadrature, each node
 //! again a product of a column's and a row's closed form. A layer with no
-//! blur covers each pixel by its area, in closed form.
+//! blur covers each pixel by its area, in closed form. A continuous corner
+//! ([`corner`]) is integrated along its own curve, and so are its layers'
+//! corners: a layer grown by the part's line follows the line.
 //!
-//! The mesh is computed once per corner radii, layers, the alpha of the
-//! fill over the part's edge and the box's place between two device
-//! pixels, as a
+//! The mesh is computed once per corner radii, layers and the box's place
+//! between two device pixels, the alpha of the fill over the part's edge
+//! applied where it is laid out ([`kept`]), as a
 //! nine-slice, as iced's painter computes its cells
 //! (`connectors/native-theme-iced/src/shadow.rs`; the G1 review's fixes,
 //! item 2): four corner patches and, between them, four straight strips,
@@ -40,6 +42,11 @@ use std::collections::{HashMap, HashSet};
 use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, PI};
 use std::rc::Rc;
 
+use super::curve;
+use corner::Curve;
+
+mod corner;
+
 /// How far beyond its shape a layer is computed, in standard deviations of
 /// its blur: the Gaussian's share beyond is 3.2e-5 of the colour, under 0.01
 /// of a step of 255.
@@ -51,6 +58,12 @@ const REACH: f64 = 4.0;
 /// tenths of its quad's colour, which with the framebuffer's rounding (half
 /// a step) stays within the one step the shadow test allows.
 const MERGE: f64 = 0.1 / 255.0;
+
+/// The largest difference between the shares two pixels taken as one are
+/// covered by: under a fill of alpha `f`, no more than 254/255 below an
+/// opaque one ([`on_steps`]), what [`kept`] leaves changes by `1 / (1 − f)`
+/// times as much at the most, so by [`MERGE`].
+const SAME_COVER: f64 = MERGE / 255.0;
 
 /// The longest stretch of a corner's arc one piece of the quadrature spans,
 /// in standard deviations of the blur: the integrand changes over about one.
@@ -120,7 +133,8 @@ const GL8_SIGNS: [f64; 2] = [-1.0, 1.0];
 
 /// A box with rounded corners in device pixels, its radii fitted to it:
 /// top left, top right, bottom right, bottom left, each across and down
-/// (a quarter ellipse where the two differ).
+/// (a quarter ellipse where the two differ), or continuous ones
+/// ([`corner::Curve`]), the same both ways.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct DeviceBox {
     pub(crate) left: f64,
@@ -128,6 +142,7 @@ pub(crate) struct DeviceBox {
     pub(crate) right: f64,
     pub(crate) bottom: f64,
     pub(crate) radii: [[f64; 2]; 4],
+    pub(crate) continuous: bool,
 }
 
 impl DeviceBox {
@@ -173,28 +188,68 @@ impl DeviceBox {
             radii: self
                 .radii
                 .map(|radius| radius.map(|r| grown_radius(r, growth))),
+            continuous: self.continuous,
         }
         .fitted()
+    }
+
+    /// The curve of a continuous corner of radii `[across, down]`.
+    fn curve(&self, [across, down]: [f64; 2]) -> Curve {
+        Curve::of(across.min(down), [self.width(), self.height()])
+    }
+
+    /// How far a corner of radii `radius` reaches from the box's corner,
+    /// across and down: its radii, or a continuous one's curve.
+    fn extent(&self, radius: [f64; 2]) -> [f64; 2] {
+        if self.continuous && round(radius) {
+            self.curve(radius).extent()
+        } else {
+            radius
+        }
+    }
+
+    /// [`inset_at`] of a corner of radii `radius`, a continuous one's curve
+    /// included.
+    fn inset(&self, radius: [f64; 2], depth: f64) -> f64 {
+        if self.continuous && round(radius) {
+            self.curve(radius).across_at(radius[1] - depth)
+        } else {
+            inset_at(radius, depth)
+        }
+    }
+
+    /// [`elliptic_cut_area`] of a corner of radii `radius`, a continuous
+    /// one's curve included.
+    fn cut(&self, radius: [f64; 2], u: (f64, f64), v: (f64, f64)) -> f64 {
+        if self.continuous {
+            let [across, down] = radius;
+            self.curve(radius)
+                .cut_area((across - u.1, across - u.0), (down - v.1, down - v.0))
+        } else {
+            elliptic_cut_area(radius, u, v)
+        }
     }
 
     /// The left edge at the height `y`, inside the box.
     fn left_at(&self, y: f64) -> f64 {
         let [tl, _, _, bl] = self.radii;
-        self.left + inset_at(tl, self.top + tl[1] - y).max(inset_at(bl, y - (self.bottom - bl[1])))
+        let top = self.inset(tl, self.top + tl[1] - y);
+        self.left + top.max(self.inset(bl, y - (self.bottom - bl[1])))
     }
 
     /// The right edge at the height `y`, inside the box.
     fn right_at(&self, y: f64) -> f64 {
         let [_, tr, br, _] = self.radii;
-        self.right - inset_at(tr, self.top + tr[1] - y).max(inset_at(br, y - (self.bottom - br[1])))
+        let top = self.inset(tr, self.top + tr[1] - y);
+        self.right - top.max(self.inset(br, y - (self.bottom - br[1])))
     }
 
     /// Between the heights `a` and `b`: the outermost left and right edges,
     /// and the innermost. Each edge runs in from a corner, straight, and out
     /// to the other corner, so the outermost lies at `a`, at `b` or where a
     /// corner meets the straight part, the innermost at `a` or `b`.
-    fn spans(&self, a: f64, b: f64) -> ((f64, f64), (f64, f64)) {
-        let [tl, tr, br, bl] = self.radii;
+    fn spans(&self, a: f64, b: f64) -> Spans {
+        let [tl, tr, br, bl] = self.radii.map(|radius| self.extent(radius));
         let heights = |top: [f64; 2], bottom: [f64; 2]| {
             [
                 a,
@@ -217,7 +272,7 @@ impl DeviceBox {
     }
 
     /// The share of the pixel `(x, y)` the box covers: the rectangle's
-    /// overlap less what each round corner cuts from it ([`cut_area`]).
+    /// overlap less what each round corner cuts from it ([`DeviceBox::cut`]).
     fn share(&self, x: i32, y: i32) -> f64 {
         let (l, t) = (f64::from(x), f64::from(y));
         let (r, b) = (l + 1.0, t + 1.0);
@@ -228,7 +283,7 @@ impl DeviceBox {
             .into_iter()
             .filter(|(radius, ..)| round(*radius))
             .map(|(radius, cx, cy, sx, sy)| {
-                elliptic_cut_area(
+                self.cut(
                     radius,
                     ordered(sx * (l - cx), sx * (r - cx)),
                     ordered(sy * (t - cy), sy * (b - cy)),
@@ -251,6 +306,16 @@ impl DeviceBox {
         ]
     }
 }
+
+/// A row's outermost left and right edges, and its innermost
+/// ([`DeviceBox::spans`]).
+type Spans = ((f64, f64), (f64, f64));
+
+/// The spans of a row the box does not cross.
+const CLEAR: Spans = (
+    (f64::INFINITY, f64::NEG_INFINITY),
+    (f64::INFINITY, f64::NEG_INFINITY),
+);
 
 /// Whether a corner of radii `[across, down]` is round: both above 0.
 fn round([across, down]: [f64; 2]) -> bool {
@@ -317,6 +382,21 @@ pub(crate) struct Patch {
     pub(crate) x1: i32,
     pub(crate) y1: i32,
     pub(crate) color: [f32; 4],
+    /// The share of each of its pixels the part covers, which the colour is
+    /// yet to be cut by ([`kept`]); 0 once it is.
+    cover: f32,
+}
+
+/// How much of a shadow a pixel the part covers by the share `cover` keeps,
+/// where the part lays the alpha `under` over its edge ([`mesh`]).
+fn kept(cover: f32, under: Option<f64>) -> f32 {
+    let c = f64::from(cover);
+    let kept = match under {
+        None => 1.0 - c,
+        Some(f) if f < 1.0 => (1.0 - c) / (1.0 - c * f),
+        Some(_) => 1.0,
+    };
+    kept as f32
 }
 
 /// `erf x`, by [`AS_A`] and [`AS_P`].
@@ -403,9 +483,8 @@ struct CornerCut {
 }
 
 enum CutKind {
-    /// Blurred: per quadrature node, its weight, its share of each column
-    /// and of each row of the corner's rectangle.
-    Nodes(Vec<(f64, Vec<f64>, Vec<f64>)>),
+    /// Blurred: the quadrature's nodes.
+    Nodes(Vec<Node>),
     /// Not blurred: each pixel's cut area, row by row.
     Areas(Vec<f64>),
 }
@@ -446,17 +525,25 @@ impl Coverage {
             .into_iter()
             .filter(|(r, ..)| round(*r))
             .map(|(r, cx, cy, sx, sy)| {
-                // The corner's rectangle, from the ellipse's centre out by
-                // its radii, and the pixels its blur reaches.
-                let (sq_x0, sq_x1) = ordered(cx, cx + sx * r[0]);
-                let (sq_y0, sq_y1) = ordered(cy, cy + sy * r[1]);
+                // The corner's rectangle, from the box's corner in by what
+                // its curve reaches (a quarter ellipse's to its centre), and
+                // the pixels its blur reaches.
+                let [ex, ey] = s.extent(r);
+                let (sq_x0, sq_x1) = ordered(cx + sx * (r[0] - ex), cx + sx * r[0]);
+                let (sq_y0, sq_y1) = ordered(cy + sy * (r[1] - ey), cy + sy * r[1]);
                 let cx0 = ((sq_x0 - reach).floor() as i32).max(x0);
                 let cx1 = ((sq_x1 + reach).ceil() as i32).min(x1).max(cx0);
                 let cy0 = ((sq_y0 - reach).floor() as i32).max(y0);
                 let cy1 = ((sq_y1 + reach).ceil() as i32).min(y1).max(cy0);
                 let width = cx1.abs_diff(cx0) as usize;
                 let kind = if sigma > 0.0 {
-                    CutKind::Nodes(nodes(r, (cx, cy), (sx, sy), sigma, (cx0, cx1), (cy0, cy1)))
+                    let (xs, ys) = ((cx0, cx1), (cy0, cy1));
+                    CutKind::Nodes(if s.continuous {
+                        let edges = (cx + sx * r[0], cy + sy * r[1]);
+                        curved_nodes(&s.curve(r), edges, (sx, sy), sigma, xs, ys)
+                    } else {
+                        nodes(r, (cx, cy), (sx, sy), sigma, xs, ys)
+                    })
                 } else {
                     let local =
                         |p: f64, c: f64, dir: f64| ordered(dir * (p - c), dir * (p + 1.0 - c));
@@ -464,7 +551,7 @@ impl Coverage {
                         (cy0..cy1)
                             .flat_map(|y| {
                                 (cx0..cx1).map(move |x| {
-                                    elliptic_cut_area(
+                                    s.cut(
                                         r,
                                         local(f64::from(x), cx, sx),
                                         local(f64::from(y), cy, sy),
@@ -507,9 +594,9 @@ fn nodes(
     (cx, cy): (f64, f64),
     (sx, sy): (f64, f64),
     sigma: f64,
-    (x0, x1): (i32, i32),
-    (y0, y1): (i32, i32),
-) -> Vec<(f64, Vec<f64>, Vec<f64>)> {
+    xs: (i32, i32),
+    ys: (i32, i32),
+) -> Vec<Node> {
     let arc = FRAC_PI_2 * a.max(b);
     let pieces = ((arc / (PIECE * sigma)).ceil().max(1.0) as usize).min(MAX_PIECES);
     let step = FRAC_PI_2 / pieces as f64;
@@ -521,21 +608,65 @@ fn nodes(
                 let theta = mid + sign * x * step / 2.0;
                 let weight = w * step / 2.0 * a * theta.cos();
                 let column_at = cx + sx * a * theta.sin();
-                let (lo, hi) = ordered(cy + sy * b * theta.cos(), cy + sy * b);
-                let cols = (x0..x1)
-                    .map(|x| {
-                        let p = f64::from(x);
-                        phi_cdf((p + 1.0 - column_at) / sigma) - phi_cdf((p - column_at) / sigma)
-                    })
-                    .collect();
-                let rows = (y0..y1)
-                    .map(|y| span_share(lo, hi, f64::from(y), sigma))
-                    .collect();
-                out.push((weight, cols, rows));
+                let span = ordered(cy + sy * b * theta.cos(), cy + sy * b);
+                out.push(node(weight, column_at, span, sigma, xs, ys));
             }
         }
     }
     out
+}
+
+/// One node of a blurred corner's quadrature: its weight, its share of each
+/// column and of each row of the corner's rectangle.
+type Node = (f64, Vec<f64>, Vec<f64>);
+
+/// The node of weight `weight` at `column_at`, where the cut spans `lo..hi`
+/// down: its share of each column `x0..x1` (the Gaussian's mass over the
+/// column) and of each row `y0..y1` (the mean share of the span).
+fn node(
+    weight: f64,
+    column_at: f64,
+    (lo, hi): (f64, f64),
+    sigma: f64,
+    (x0, x1): (i32, i32),
+    (y0, y1): (i32, i32),
+) -> Node {
+    let cols = (x0..x1)
+        .map(|x| {
+            let p = f64::from(x);
+            phi_cdf((p + 1.0 - column_at) / sigma) - phi_cdf((p - column_at) / sigma)
+        })
+        .collect();
+    let rows = (y0..y1)
+        .map(|y| span_share(lo, hi, f64::from(y), sigma))
+        .collect();
+    (weight, cols, rows)
+}
+
+/// [`nodes`] of a continuous corner, `curve` its curve and `edge` the box's
+/// corner it rounds: the cut runs from the curve to the box's edge.
+fn curved_nodes(
+    curve: &Curve,
+    (ex, ey): (f64, f64),
+    (sx, sy): (f64, f64),
+    sigma: f64,
+    xs: (i32, i32),
+    ys: (i32, i32),
+) -> Vec<Node> {
+    curve
+        .nodes(sigma)
+        .into_iter()
+        .map(|[weight, across, down]| {
+            node(
+                weight,
+                ex - sx * across,
+                ordered(ey - sy * down, ey),
+                sigma,
+                xs,
+                ys,
+            )
+        })
+        .collect()
 }
 
 /// The patches of the mesh as the cache keeps them.
@@ -571,23 +702,36 @@ struct Nine {
 }
 
 /// Rows or columns `from..to` of one colour across a strip (sRGB, straight
-/// alpha).
+/// alpha), which the part covers by one share, as a [`Patch`]'s.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Run {
     from: i32,
     to: i32,
     color: [f32; 4],
+    cover: f32,
 }
 
 impl Slices {
     /// The patches for a box whose floored left, top, right and bottom are
-    /// `anchors`, each cut to `clip` (left, top, right, bottom); those that
-    /// lie wholly outside it are left out.
-    fn lay_out(&self, [fl, ft, fr, fb]: [i32; 4], clip: [i32; 4]) -> Vec<Patch> {
+    /// `anchors`, each cut to `clip` (left, top, right, bottom) and, where
+    /// the part covers some of it, by what the part lays over its edge
+    /// ([`kept`]); those nothing is left of are left out.
+    fn lay_out(
+        &self,
+        [fl, ft, fr, fb]: [i32; 4],
+        clip: [i32; 4],
+        under: Option<f64>,
+    ) -> Vec<Patch> {
         let mut out = Vec::new();
         let mut emit = |patch: Patch| {
-            if let Some(patch) = within(patch, clip) {
-                out.push(patch);
+            let [r, g, b, a] = patch.color;
+            let a = a * kept(patch.cover, under);
+            if let Some(patch) = within(patch, clip).filter(|_| a > 0.0) {
+                out.push(Patch {
+                    color: [r, g, b, a],
+                    cover: 0.0,
+                    ..patch
+                });
             }
         };
         match self {
@@ -602,7 +746,7 @@ impl Slices {
                             y0: patch.y0.saturating_add(dy),
                             x1: patch.x1.saturating_add(dx),
                             y1: patch.y1.saturating_add(dy),
-                            color: patch.color,
+                            ..*patch
                         });
                     }
                 }
@@ -616,6 +760,7 @@ impl Slices {
                             x1,
                             y1: at.saturating_add(run.to),
                             color: run.color,
+                            cover: run.cover,
                         });
                     }
                 }
@@ -627,6 +772,7 @@ impl Slices {
                             x1: at.saturating_add(run.to),
                             y1,
                             color: run.color,
+                            cover: run.cover,
                         });
                     }
                 }
@@ -660,7 +806,7 @@ fn within(patch: Patch, [left, top, right, bottom]: [i32; 4]) -> Option<Patch> {
         y0: patch.y0.max(top),
         x1: patch.x1.min(right),
         y1: patch.y1.min(bottom),
-        color: patch.color,
+        ..patch
     };
     (cut.x0 < cut.x1 && cut.y0 < cut.y1).then_some(cut)
 }
@@ -670,21 +816,31 @@ fn on_grid(v: f64) -> f64 {
     (v * GRID).round() / GRID
 }
 
-/// The strips' cut lines of a box whose left, top, right and bottom lie
-/// `phases` past their floors, as [`Nine::cuts`] states them: the strips
-/// begin where neither a round corner of the box nor any layer's corner or
-/// edge across the strip reaches, within the layer's reach. `None` where a
-/// number is not finite.
-fn cut_lines(phases: [f64; 4], radii: [[f64; 2]; 4], layers: &[MeshLayer]) -> Option<[i32; 4]> {
+/// The strips' cut lines of a box with `part`'s corners whose left, top,
+/// right and bottom lie `phases` past their floors, as [`Nine::cuts`] states
+/// them: the strips begin where neither a round corner of the box nor any
+/// layer's corner or edge across the strip reaches, within the layer's
+/// reach. `None` where a number is not finite.
+fn cut_lines(phases: [f64; 4], part: &DeviceBox, layers: &[MeshLayer]) -> Option<[i32; 4]> {
     let [pl, pt, pr, pb] = phases;
-    let [tl, tr, br, bl] = radii;
+    // A continuous corner reaches as far as a box with the room gives it,
+    // and is cut at the middle of the side, so the least box gives every
+    // side room for two of the largest.
+    let (radii, reaches) = if part.continuous {
+        let largest = part.radii.as_flattened().iter().copied();
+        let largest = largest.fold(0.0, f64::max);
+        ([[largest; 2]; 4], f64::from(curve::REACH))
+    } else {
+        (part.radii, 1.0)
+    };
+    let [tl, tr, br, bl] = radii.map(|r| r.map(|r| r * reaches));
     let mut left = pl + tl[0].max(bl[0]);
     let mut top = pt + tl[1].max(tr[1]);
     let mut right = pr - tr[0].max(br[0]);
     let mut bottom = pb - br[1].max(bl[1]);
     for layer in layers {
         let growth = layer.growth;
-        let [gtl, gtr, gbr, gbl] = radii.map(|r| r.map(|r| grown_radius(r, growth)));
+        let [gtl, gtr, gbr, gbl] = radii.map(|r| r.map(|r| grown_radius(r, growth) * reaches));
         let reach = layer.reach();
         left = left.max(pl - growth + layer.dx + gtl[0].max(gbl[0]) + reach);
         top = top.max(pt - growth + layer.dy + gtl[1].max(gtr[1]) + reach);
@@ -697,22 +853,21 @@ fn cut_lines(phases: [f64; 4], radii: [[f64; 2]; 4], layers: &[MeshLayer]) -> Op
         .then_some([left.ceil(), top.ceil(), right.floor(), bottom.floor()].map(|v| v as i32))
 }
 
-/// The nine-slice of a box whose edges lie `phases` past their floors,
-/// computed on the least such box whose strips are one pixel long, with the
-/// strips' cut lines `cuts`; `None` where that box's mesh is too large
-/// ([`Field::of`], [`Field::merged`]).
+/// The nine-slice of a box with `part`'s corners whose edges lie `phases`
+/// past their floors, computed on the least such box whose strips are one
+/// pixel long, with the strips' cut lines `cuts`; `None` where that box's
+/// mesh is too large ([`Field::of`], [`Field::merged`]).
 fn nine_slice(
     phases: [f64; 4],
-    radii: [[f64; 2]; 4],
+    part: &DeviceBox,
     layers: &[MeshLayer],
-    under: Option<f64>,
     cuts: [i32; 4],
 ) -> Option<Slices> {
     let [cl, ct, _, _] = cuts;
-    let part = least_box(phases, radii, cuts);
+    let part = least_box(phases, part, cuts);
     let (fr, fb) = (part.right.floor() as i32, part.bottom.floor() as i32);
     let region = region(&part, layers, EVERYWHERE)?;
-    let field = Field::of(&part, layers, under, region)?;
+    let field = Field::of(&part, layers, region)?;
     let mut budget = field.budget;
     let [gx0, gy0, gx1, gy1] = [field.x0, field.y0, field.x1, field.y1];
     let (x_after, y_after) = (cl.saturating_add(1), ct.saturating_add(1));
@@ -758,10 +913,11 @@ fn strips_fit(strips: &[Vec<Run>], budget: f64) -> bool {
     spent <= budget
 }
 
-/// The least box whose edges lie `phases` past their floors and whose
-/// strips, by the cut lines `cuts`, are one pixel long: its left and top
-/// floored at 0, its right and bottom at `cl + 1 − cr` and `ct + 1 − cb`.
-fn least_box(phases: [f64; 4], radii: [[f64; 2]; 4], [cl, ct, cr, cb]: [i32; 4]) -> DeviceBox {
+/// The least box with `part`'s corners whose edges lie `phases` past their
+/// floors and whose strips, by the cut lines `cuts`, are one pixel long: its
+/// left and top floored at 0, its right and bottom at `cl + 1 − cr` and
+/// `ct + 1 − cb`.
+fn least_box(phases: [f64; 4], part: &DeviceBox, [cl, ct, cr, cb]: [i32; 4]) -> DeviceBox {
     let [pl, pt, pr, pb] = phases;
     let fr = cl.saturating_add(1).saturating_sub(cr);
     let fb = ct.saturating_add(1).saturating_sub(cb);
@@ -770,27 +926,29 @@ fn least_box(phases: [f64; 4], radii: [[f64; 2]; 4], [cl, ct, cr, cb]: [i32; 4])
         top: pt,
         right: f64::from(fr) + pr,
         bottom: f64::from(fb) + pb,
-        radii,
+        ..*part
     }
 }
 
-/// Runs along a strip of colours within [`MERGE`] of the run's first, not
-/// clear: each `(at, colour)` in order, `at` rising by one, the colour
-/// premultiplied; the runs' colours with straight alpha.
-fn runs(cells: impl Iterator<Item = (i32, [f32; 4])>) -> Vec<Run> {
+/// Runs along a strip of pixels like the run's first ([`close`]), not
+/// clear: each `(at, pixel)` in order, `at` rising by one, the pixel as
+/// [`Field::at`] gives it; the runs' colours with straight alpha.
+fn runs(cells: impl Iterator<Item = (i32, Tone)>) -> Vec<Run> {
     let mut out: Vec<Run> = Vec::new();
-    for (at, colour) in cells {
-        if colour[3] <= 0.0 {
+    for (at, tone) in cells {
+        let (color, cover) = tone;
+        if color[3] <= 0.0 {
             continue;
         }
         match out.last_mut() {
-            Some(run) if run.to == at && close(&run.color, &colour) => {
+            Some(run) if run.to == at && close((run.color, run.cover), tone) => {
                 run.to = at.saturating_add(1);
             }
             _ => out.push(Run {
                 from: at,
                 to: at.saturating_add(1),
-                color: colour,
+                color,
+                cover,
             }),
         }
     }
@@ -830,7 +988,13 @@ pub(crate) fn frame_watch(window: u64) -> Option<FrameEnd> {
                 .try_borrow_mut()
                 .is_ok_and(|mut watched| watched.insert(window))
         })
-        .then_some(FrameEnd(window))
+        .then(|| FrameEnd(window))
+}
+
+/// Whether a [`FrameEnd`] of the window `window` is out.
+#[cfg(test)]
+pub(crate) fn watched(window: u64) -> bool {
+    WATCHED.with(|watched| watched.borrow().contains(&window))
 }
 
 /// A window's frame's end, which [`frame_watch`] gives out. When it ends,
@@ -953,22 +1117,22 @@ impl Cache {
 }
 
 /// The key of a mesh: its kind, the numbers of its box (its phases for a
-/// nine-slice, its edges for a whole one), its radii, what the part draws
-/// over its edge, its layers and, for a whole one, the region computed.
+/// nine-slice, its edges for a whole one), `part`'s corners, its layers
+/// and, for a whole one, the region computed. What the part draws over its
+/// edge is none of it, so a part that fades keeps its mesh
+/// ([`Slices::lay_out`]).
 fn key(
     kind: u64,
     edges: [f64; 4],
-    radii: [[f64; 2]; 4],
-    under: Option<f64>,
+    part: &DeviceBox,
     layers: &[MeshLayer],
     region: Option<[i32; 4]>,
 ) -> Vec<u64> {
     let mut key = Vec::with_capacity(layers.len().saturating_add(3).saturating_mul(8));
     key.push(kind);
     key.extend(edges.map(f64::to_bits));
-    key.extend(radii.as_flattened().iter().map(|r| r.to_bits()));
-    key.push(u64::from(under.is_some()));
-    key.extend(under.map(f64::to_bits));
+    key.extend(part.radii.as_flattened().iter().map(|r| r.to_bits()));
+    key.push(u64::from(part.continuous));
     for layer in layers {
         key.extend([layer.growth, layer.dx, layer.dy, layer.sigma].map(f64::to_bits));
         key.extend(layer.color.map(|c| u64::from(c.to_bits())));
@@ -1030,14 +1194,14 @@ pub(crate) fn mesh(
     let [al, at, ar, ab] = anchors;
     let [cl, ct, cr, cb] = clip;
     let seen = [cl.floor(), ct.floor(), cr.ceil(), cb.ceil()].map(|edge| edge as i32);
-    let nine = cut_lines(phases, part.radii, layers).filter(|[l, t, r, b]| {
+    let nine = cut_lines(phases, part, layers).filter(|[l, t, r, b]| {
         al.saturating_add(*l) < ar.saturating_add(*r)
             && at.saturating_add(*t) < ab.saturating_add(*b)
     });
     if let Some(cuts) = nine {
-        let key = key(0, phases, part.radii, under, layers, None);
-        if let Some(slices) = cached(key, || nine_slice(phases, part.radii, layers, under, cuts)) {
-            return Ok(slices.lay_out(anchors, seen));
+        let key = key(0, phases, part, layers, None);
+        if let Some(slices) = cached(key, || nine_slice(phases, part, layers, cuts)) {
+            return Ok(slices.lay_out(anchors, seen, under));
         }
     }
     // Too small for strips, or its least nine-slice is too large: computed
@@ -1047,7 +1211,7 @@ pub(crate) fn mesh(
         top: et,
         right: er,
         bottom: eb,
-        radii: part.radii,
+        ..*part
     };
     let Some(region) = region(&snapped, layers, clip) else {
         return Ok(Vec::new());
@@ -1056,26 +1220,19 @@ pub(crate) fn mesh(
         return Err(TooLarge);
     }
     // Within the clip, which lies on the window's device pixels.
-    let key = key(
-        1,
-        edges,
-        part.radii,
-        under,
-        layers,
-        Some(region.map(|edge| edge as i32)),
-    );
+    let key = key(1, edges, part, layers, Some(region.map(|edge| edge as i32)));
     cached(key, || {
-        let field = Field::of(&snapped, layers, under, region)?;
+        let field = Field::of(&snapped, layers, region)?;
         let mut budget = field.budget;
         let (xs, ys) = ((field.x0, field.x1), (field.y0, field.y1));
         Some(Slices::Whole(field.merged(xs, ys, (0, 0), &mut budget)?))
     })
-    .map(|slices| slices.lay_out(anchors, seen))
+    .map(|slices| slices.lay_out(anchors, seen, under))
     .ok_or(TooLarge)
 }
 
-/// A fill's `alpha` on steps of 1/255, the steps a colour is drawn in (the
-/// G5 G6 review's fixes, item 7): a fade's noise keeps one key.
+/// A fill's `alpha` on steps of 1/255, the steps a colour is drawn in:
+/// below 1 it stays a step below, which [`SAME_COVER`] counts on.
 fn on_steps(alpha: f64) -> f64 {
     (alpha.clamp(0.0, 1.0) * 255.0).round() / 255.0
 }
@@ -1092,17 +1249,17 @@ pub(super) fn built() -> usize {
     BUILT.with(Cell::get)
 }
 
-/// Whether the shadows `layers` of a box with the corner radii `radii` can
-/// be computed at every size of the box: the least box whose strips are one
+/// Whether the shadows `layers` of a box with `part`'s corners can be
+/// computed at every size of the box: the least box whose strips are one
 /// pixel long, which a larger box lays out and a smaller one does not
 /// outgrow, spans no more than [`WORK`] pixels and its tables take no more
 /// than [`BOUND`] bytes ([`table_bytes`]), its numbers finite. Its patches
 /// are counted as they are made.
-pub(crate) fn fits(radii: [[f64; 2]; 4], layers: &[MeshLayer]) -> bool {
-    let Some(cuts) = cut_lines([0.0; 4], radii, layers) else {
+pub(crate) fn fits(part: &DeviceBox, layers: &[MeshLayer]) -> bool {
+    let Some(cuts) = cut_lines([0.0; 4], part, layers) else {
         return false;
     };
-    let least = least_box([0.0; 4], radii, cuts);
+    let least = least_box([0.0; 4], part, cuts);
     match region(&least, layers, EVERYWHERE) {
         None => true,
         Some(region) => {
@@ -1119,8 +1276,9 @@ fn pixels([x0, y0, x1, y1]: [f64; 4]) -> f64 {
 }
 
 /// The bytes of the tables of the mesh of `layers` round `part` over
-/// `region`, counted before anything is allocated: each layer's share of
-/// every column and row; and each round corner's tables, a number per node
+/// `region`, counted before anything is allocated: each row's spans of the
+/// part; each layer's share of every column and row; and each round corner's
+/// tables, a number per node
 /// of its quadrature for each column and row its blur reaches and its
 /// weight, or one per pixel with no blur. Infinite or not a number where a
 /// number is not finite.
@@ -1132,21 +1290,26 @@ fn table_bytes(part: &DeviceBox, layers: &[MeshLayer], [x0, y0, x1, y1]: [f64; 4
         .map(|layer| {
             let sigma = layer.sigma;
             let reach = layer.reach();
-            let corners: f64 = layer
-                .shape(part)
+            let shape = layer.shape(part);
+            let corners: f64 = shape
                 .radii
                 .into_iter()
                 .filter(|r| round(*r))
-                .map(|[a, b]| {
+                .map(|radius| {
+                    let [a, b] = shape.extent(radius);
                     let (w, h) = (
                         (a + 2.0 * reach + 2.0).min(width),
                         (b + 2.0 * reach + 2.0).min(height),
                     );
                     if sigma > 0.0 {
-                        let pieces = (FRAC_PI_2 * a.max(b) / (PIECE * sigma))
-                            .ceil()
-                            .clamp(1.0, MAX_PIECES as f64);
-                        let nodes = pieces * GL8.len() as f64 * GL8_SIGNS.len() as f64;
+                        let nodes = if shape.continuous {
+                            shape.curve(radius).node_count(sigma)
+                        } else {
+                            let pieces = (FRAC_PI_2 * a.max(b) / (PIECE * sigma))
+                                .ceil()
+                                .clamp(1.0, MAX_PIECES as f64);
+                            pieces * GL8.len() as f64 * GL8_SIGNS.len() as f64
+                        };
                         nodes * (w + h + 1.0) * number
                     } else {
                         w * h * number
@@ -1156,7 +1319,7 @@ fn table_bytes(part: &DeviceBox, layers: &[MeshLayer], [x0, y0, x1, y1]: [f64; 4
             (width + height) * number + corners
         })
         .sum();
-    tables
+    tables + height * size_of::<Spans>() as f64
 }
 
 /// The shadows of a part over a region of whole device pixels, columns
@@ -1165,8 +1328,9 @@ fn table_bytes(part: &DeviceBox, layers: &[MeshLayer], [x0, y0, x1, y1]: [f64; 4
 struct Field<'a> {
     part: &'a DeviceBox,
     layers: &'a [MeshLayer],
-    under: Option<f64>,
     coverages: Vec<Coverage>,
+    /// Each row's spans of the part ([`DeviceBox::spans`]).
+    spans: Vec<Spans>,
     x0: i32,
     y0: i32,
     x1: i32,
@@ -1181,12 +1345,7 @@ impl<'a> Field<'a> {
     /// them; `None` where the region spans more than [`WORK`] pixels or
     /// its tables take more than [`BOUND`] bytes, before anything is
     /// computed.
-    fn of(
-        part: &'a DeviceBox,
-        layers: &'a [MeshLayer],
-        under: Option<f64>,
-        region: [f64; 4],
-    ) -> Option<Self> {
+    fn of(part: &'a DeviceBox, layers: &'a [MeshLayer], region: [f64; 4]) -> Option<Self> {
         let tables = table_bytes(part, layers, region);
         let fits = pixels(region) <= WORK && tables <= BOUND as f64;
         if !fits {
@@ -1197,11 +1356,21 @@ impl<'a> Field<'a> {
             .iter()
             .map(|layer| Coverage::new(&layer.shape(part), layer.sigma, (x0, x1), (y0, y1)))
             .collect();
+        let spans = (y0..y1)
+            .map(|y| {
+                let (a, b) = (f64::from(y), f64::from(y) + 1.0);
+                if a < part.bottom && b > part.top {
+                    part.spans(a.max(part.top), b.min(part.bottom))
+                } else {
+                    CLEAR
+                }
+            })
+            .collect();
         Some(Self {
             part,
             layers,
-            under,
             coverages,
+            spans,
             x0,
             y0,
             x1,
@@ -1210,48 +1379,32 @@ impl<'a> Field<'a> {
         })
     }
 
-    /// The premultiplied colour of the pixel `(x, y)`; clear inside the part
-    /// and outside the region.
-    fn at(&self, x: i32, y: i32) -> [f32; 4] {
+    /// The premultiplied colour of the pixel `(x, y)` and the share of it
+    /// the part covers; clear inside the part and outside the region.
+    fn at(&self, x: i32, y: i32) -> Tone {
         let place = || {
             let column = usize::try_from(x.checked_sub(self.x0)?).ok()?;
             let row = usize::try_from(y.checked_sub(self.y0)?).ok()?;
-            (x < self.x1 && y < self.y1).then_some((column, row))
+            let spans = self.spans.get(row)?;
+            (x < self.x1 && y < self.y1).then_some(((column, row), *spans))
         };
-        let Some(at) = place() else {
-            return [0.0; 4];
+        let Some((at, ((outer_l, outer_r), (inner_l, inner_r)))) = place() else {
+            return ([0.0; 4], 0.0);
         };
         let part = self.part;
         let (a, b) = (f64::from(y), f64::from(y) + 1.0);
         let (l, r) = (f64::from(x), f64::from(x) + 1.0);
-        let crossed = a < part.bottom && b > part.top;
-        let ((outer_l, outer_r), (inner_l, inner_r)) = if crossed {
-            part.spans(a.max(part.top), b.min(part.bottom))
-        } else {
-            (
-                (f64::INFINITY, f64::NEG_INFINITY),
-                (f64::INFINITY, f64::NEG_INFINITY),
-            )
-        };
         let row_inside = a >= part.top && b <= part.bottom;
         if row_inside && l >= inner_l && r <= inner_r {
-            return [0.0; 4];
+            return ([0.0; 4], 0.0);
         }
-        let mut colour = composite(self.layers, &self.coverages, at, (x, y));
-        if l < outer_r && r > outer_l {
-            let kept = match self.under {
-                None => Some(1.0 - part.share(x, y)),
-                Some(f) if f < 1.0 => {
-                    let c = part.share(x, y);
-                    Some((1.0 - c) / (1.0 - c * f))
-                }
-                Some(_) => None,
-            };
-            if let Some(kept) = kept {
-                colour = colour.map(|channel| channel * kept as f32);
-            }
-        }
-        colour
+        let colour = composite(self.layers, &self.coverages, at, (x, y));
+        let cover = if l < outer_r && r > outer_l {
+            part.share(x, y)
+        } else {
+            0.0
+        };
+        (colour, cover as f32)
     }
 
     /// The pixels `xs` by `ys` as quads with straight alpha, each moved by
@@ -1274,12 +1427,13 @@ impl<'a> Field<'a> {
             }
             let mut runs: Vec<Patch> = Vec::new();
             for x in xa..xb {
-                let colour = self.at(x, y);
-                if colour[3] <= 0.0 {
+                let tone = self.at(x, y);
+                let (color, cover) = tone;
+                if color[3] <= 0.0 {
                     continue;
                 }
                 match runs.last_mut() {
-                    Some(run) if run.x1 == x && close(&run.color, &colour) => {
+                    Some(run) if run.x1 == x && close((run.color, run.cover), tone) => {
                         run.x1 = x.saturating_add(1);
                     }
                     _ => runs.push(Patch {
@@ -1287,7 +1441,8 @@ impl<'a> Field<'a> {
                         y0: y,
                         x1: x.saturating_add(1),
                         y1: y.saturating_add(1),
-                        color: colour,
+                        color,
+                        cover,
                     }),
                 }
             }
@@ -1299,9 +1454,10 @@ impl<'a> Field<'a> {
                 while let Some(quad) = above.next_if(|q| q.x0 < run.x0) {
                     done.push(quad);
                 }
-                match above
-                    .next_if(|q| q.x0 == run.x0 && q.x1 == run.x1 && close(&q.color, &run.color))
-                {
+                let tone = (run.color, run.cover);
+                let continues =
+                    |q: &Patch| q.x0 == run.x0 && q.x1 == run.x1 && close((q.color, q.cover), tone);
+                match above.next_if(continues) {
                     Some(mut quad) => {
                         quad.y1 = y.saturating_add(1);
                         next_open.push(quad);
@@ -1326,6 +1482,7 @@ impl<'a> Field<'a> {
                     x1: patch.x1.saturating_sub(sx),
                     y1: patch.y1.saturating_sub(sy),
                     color: straight(patch.color),
+                    cover: patch.cover,
                 })
                 .collect(),
         )
@@ -1398,11 +1555,14 @@ fn composite(
     out.map(|c| c as f32)
 }
 
-/// Whether two premultiplied colours lie within [`MERGE`] of each other.
-fn close(a: &[f32; 4], b: &[f32; 4]) -> bool {
-    a.iter()
-        .zip(b)
-        .all(|(a, b)| (f64::from(*a) - f64::from(*b)).abs() <= MERGE)
+/// A pixel's premultiplied colour and the share of it the part covers.
+type Tone = ([f32; 4], f32);
+
+/// Whether two pixels are taken as one: their colours within [`MERGE`] of
+/// each other, and the part covers as much of each ([`SAME_COVER`]).
+fn close((a, one): Tone, (b, other): Tone) -> bool {
+    let within = |a: f32, b: f32, most: f64| (f64::from(a) - f64::from(b)).abs() <= most;
+    within(one, other, SAME_COVER) && a.into_iter().zip(b).all(|(a, b)| within(a, b, MERGE))
 }
 
 /// A premultiplied colour with straight alpha.

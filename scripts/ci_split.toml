@@ -1,0 +1,306 @@
+# The steps of scripts/check_release.sh that ci.yml does not run as they stand.
+# scripts/check_ci_split.py reads it (its docstring gives the rules) and fails
+# on a step that is neither here nor in ci.yml, and on a stale entry.
+#
+# [[covered]]: CI does the step's work by other commands.
+#   steps  the steps' descriptions, as check_release.sh prints them
+#   ci     the commands of ci.yml that do it, each of which ci.yml must run;
+#          "windows: " or "macos: " before one names its runner, else Linux
+#   rest   where CI leaves a part out: the [[local]] steps that do it
+#   why    how the commands cover the step
+#   A step ci.yml runs as it stands needs no entry, and may have one with a
+#   rest alone: its tests find less on the runner than on a desktop.
+#
+# [[local]]: CI does not do it; check_release.sh --beside-ci does.
+#   steps, why
+
+# ── CI's, in another form ───────────────────────────────────────────────────
+
+[[covered]]
+steps = [
+    "check (native-theme)",
+    "check (native-theme-test-fixtures)",
+    "check (native-theme-build)",
+    "check (native-theme-gpui)",
+    "check (native-theme-showcase-support)",
+    "check (native-theme-iced)",
+    "check (native-theme-egui)",
+    "check (native-theme-egui-widgets)",
+]
+ci = [
+    "RUSTFLAGS=-Dwarnings cargo clippy -p native-theme --all-targets",
+    "RUSTFLAGS=-Dwarnings cargo clippy -p native-theme-test-fixtures --all-targets",
+    "RUSTFLAGS=-Dwarnings cargo clippy -p native-theme-build --all-targets",
+    "RUSTFLAGS=-Dwarnings cargo clippy -p native-theme-gpui --all-targets",
+    "RUSTFLAGS=-Dwarnings cargo clippy -p native-theme-showcase-support --all-targets",
+    "RUSTFLAGS=-Dwarnings cargo clippy -p native-theme-iced --all-targets",
+    "RUSTFLAGS=-Dwarnings cargo clippy -p native-theme-egui --all-targets",
+    "RUSTFLAGS=-Dwarnings cargo clippy -p native-theme-egui-widgets --all-targets",
+]
+why = "clippy checks what cargo check checks: the same crate, targets and features"
+
+[[covered]]
+steps = [
+    "system-icons (x86_64-pc-windows-gnu)",
+    "all features, -D warnings (x86_64-pc-windows-gnu)",
+]
+ci = [
+    "windows: cargo check -p native-theme --no-default-features --features system-icons",
+    "windows: RUSTFLAGS=-Dwarnings cargo check -p native-theme --all-features",
+]
+why = "on Windows itself, not across from Linux"
+
+[[covered]]
+steps = [
+    "system-icons (x86_64-apple-darwin)",
+    "all features, -D warnings (x86_64-apple-darwin)",
+]
+ci = [
+    "macos: cargo check -p native-theme --no-default-features --features system-icons",
+    "macos: RUSTFLAGS=-Dwarnings cargo check -p native-theme --all-features",
+]
+why = "on macOS itself, not across from Linux"
+
+[[covered]]
+steps = [
+    "clippy, iced showcase (x86_64-pc-windows-msvc)",
+    "clippy, iced showcase (x86_64-apple-darwin)",
+]
+ci = [
+    "RUSTFLAGS=-Dwarnings bash scripts/check_strict_panic.sh --target x86_64-pc-windows-msvc -p native-theme-iced --example showcase-iced --features iced_aw",
+    "RUSTFLAGS=-Dwarnings bash scripts/check_strict_panic.sh --target x86_64-apple-darwin -p native-theme-iced --example showcase-iced --features iced_aw",
+]
+why = "the strict panic lints are clippy's on the same target and features, and the job denies every other warning beside them"
+
+[[covered]]
+steps = ["cargo fmt (all crates)"]
+ci = ["cargo fmt --all --check"]
+why = "CI refuses what the step would format"
+
+[[covered]]
+steps = ["test (native-theme)"]
+ci = [
+    "cargo test -p native-theme --features toml",
+    "cargo test -p native-theme --features system-fonts",
+]
+why = "the default features and one more each, which add tests and take none away; what compiles only without the one is in the other"
+
+[[covered]]
+steps = ["test (native-theme-gpui, native, watch)"]
+ci = ["NT_NO_GPU=1 cargo test -p native-theme-gpui --features native,watch"]
+rest = [
+    "host tests (native-theme-gpui, library)",
+    "host tests (gpui showcase)",
+]
+why = "the runner has no GPU adapter, no desktop and other fonts: the tests that need them, in the library and the showcase, skip themselves there or check less"
+
+[[covered]]
+steps = ["test (native-theme-gpui, gpui-fast, native, watch)"]
+ci = ["NT_NO_GPU=1 cargo test -p native-theme-gpui --features gpui-fast,native,watch --all-targets"]
+rest = [
+    "host tests (native-theme-gpui, gpui-fast, library)",
+    "host tests (gpui showcase, gpui-fast)",
+]
+why = "as on official GPUI; the tests that read a frame back read each core's own"
+
+[[covered]]
+steps = [
+    "test (native-theme-gpui, default features but widgets)",
+    "test (gpui showcase, gpui-fast, default features but widgets)",
+]
+ci = [
+    "NT_NO_GPU=1 cargo test -p native-theme-gpui --all-targets --no-default-features --features gpui-pre,material-icons,lucide-icons,system-icons,svg-rasterize,system-fonts",
+    "NT_NO_GPU=1 cargo test -p native-theme-gpui --example showcase-gpui --no-default-features --features gpui-fast,material-icons,lucide-icons,system-icons,svg-rasterize,system-fonts",
+]
+rest = [
+    "host tests (gpui showcase)",
+    "host tests (gpui showcase, gpui-fast)",
+]
+why = "the tests that need a GPU adapter are in the module widgets, which neither configuration has; the showcase's own tests run on a desktop too, with that module, but those of the menus and the table it draws without it, which only the runner runs"
+
+[[covered]]
+steps = [
+    "test (native-theme-iced)",
+    "test (native-theme-iced, no features)",
+    "test (native-theme-iced, iced_aw, watch, native)",
+    "test (iced showcase, default features, iced_aw)",
+]
+ci = [
+    "NT_NO_GPU=1 cargo test -p native-theme-iced",
+    "NT_NO_GPU=1 cargo test -p native-theme-iced --no-default-features",
+    "NT_NO_GPU=1 cargo test -p native-theme-iced --features iced_aw,watch,native",
+    "NT_NO_GPU=1 cargo test -p native-theme-iced --features iced_aw --example showcase-iced",
+]
+rest = [
+    "host tests (native-theme-iced, library)",
+    "host tests (iced showcase)",
+]
+why = "the runner has no GPU adapter, no desktop and other fonts: the tests that need them, in the library and the showcase, skip themselves there or check less; on a desktop each runs in the connector's fullest configuration"
+
+[[covered]]
+steps = [
+    "test (native-theme-egui)",
+    "test (native-theme-egui, no features)",
+    "test (native-theme-egui, all features)",
+]
+ci = [
+    "cargo test -p native-theme-egui",
+    "cargo test -p native-theme-egui --no-default-features",
+    "cargo test -p native-theme-egui --all-features",
+]
+rest = [
+    "host tests (native-theme-egui, library)",
+    "host tests (native-theme-egui, every theme maps)",
+    "host tests (egui showcase)",
+]
+why = "the same commands, but the runner has no desktop and other fonts: the library's, the showcase's and every_theme_maps' tests check the icon themes and the faces the system has"
+
+[[covered]]
+steps = [
+    "test (native-theme-egui-widgets)",
+    "test (native-theme-egui-widgets, no features)",
+    "test (native-theme-egui-widgets, all features)",
+]
+ci = [
+    "cargo test -p native-theme-egui-widgets",
+    "cargo test -p native-theme-egui-widgets --no-default-features",
+    "cargo test -p native-theme-egui-widgets --all-features",
+]
+rest = ["host tests (native-theme-egui-widgets, library)"]
+why = "the same commands, but the runner has other fonts: a test that needs the measured face skips itself there"
+
+
+[[covered]]
+steps = ["CI's runner environment, prepared"]
+ci = ["NT_NO_GPU=1 cargo test -p native-theme-iced"]
+why = "the preparation of the steps in CI's runner environment, all of which CI runs on the runner itself"
+
+[[covered]]
+steps = [
+    "examples (native-theme-gpui)",
+    "examples (native-theme-iced)",
+    "examples (native-theme-egui)",
+]
+ci = [
+    "cargo check --release --workspace --lib --bins --examples",
+    "NT_NO_GPU=1 cargo test -p native-theme-gpui",
+    "NT_NO_GPU=1 cargo test -p native-theme-iced",
+    "cargo test -p native-theme-egui",
+]
+why = "every example is checked, and cargo test builds a crate's examples beside its tests"
+
+# ── --beside-ci's ───────────────────────────────────────────────────────────
+
+[[local]]
+steps = [
+    "clean tree and release tag",
+    "TODO/FIXME comments",
+    "panic-pattern scan",
+    "MSRV: the six checks are ci.yml's msrv job",
+    "one skrifa (native-theme-egui)",
+    "archive index (docs/archive/README.md)",
+]
+why = "reads the repository's own state or sources; CI does not look, and it takes seconds"
+
+[[local]]
+steps = [
+    "check (native-theme-os-probe)",
+    "clippy (native-theme-os-probe)",
+    "strict-panic (native-theme-os-probe)",
+    "test (native-theme-os-probe)",
+]
+why = "CI lints the probe's macOS and Windows code; its Linux stub it only checks, in the release profile and without the lints and the tests"
+
+[[local]]
+steps = [
+    "clippy (native-theme, Linux features)",
+    "clippy (native-theme-gpui, native, watch)",
+]
+why = "CI lints the libraries, and the gpui showcase, with these features, not the tests; those of the gpui connector only on GPUI Fast"
+
+[[local]]
+steps = [
+    "test (native-theme, Linux features)",
+    "K251 replay ran (native-theme, Linux features)",
+    "test (native-theme, Linux features, stem index)",
+]
+why = "no leg of CI has every Linux feature at once, __reader-cases among them, and the runner has Adwaita's icon theme but not Breeze's, and no Noto Sans of the measured release"
+
+[[local]]
+steps = [
+    "Noto Sans figures ran (native-theme-iced)",
+    "Noto Sans figures ran (native-theme-egui)",
+    "Noto Sans figures ran (native-theme-egui-widgets)",
+    "Noto Sans figures ran (native-theme-gpui)",
+    "K251 gpui check ran (native-theme-gpui)",
+    "K257 gpui check ran (native-theme-gpui)",
+    "K257 gpui tab check ran (native-theme-gpui)",
+    "K260 gpui check ran (native-theme-gpui)",
+    "K323 gpui check ran or was skipped (native-theme-gpui)",
+    "K323 Noto gpui check ran or was skipped (native-theme-gpui)",
+]
+why = "the tests pass on the runner by skipping themselves, as it lacks the measured faces; here they must run"
+
+[[local]]
+steps = [
+    "host tests (native-theme-gpui, library)",
+    "host tests (native-theme-gpui, gpui-fast, library)",
+    "host tests (gpui showcase)",
+    "host tests (gpui showcase, gpui-fast)",
+    "host tests (native-theme-iced, library)",
+    "host tests (iced showcase)",
+    "host tests (native-theme-egui, library)",
+    "host tests (native-theme-egui, every theme maps)",
+    "host tests (egui showcase)",
+    "host tests (native-theme-egui-widgets, library)",
+]
+why = "the targets whose tests skip themselves or check less on the runner, for want of a GPU adapter, an icon theme or a font"
+
+[[local]]
+steps = [
+    "known errors: none open for this release",
+    "unstated properties: each has its reason",
+    "contrast: each text below 4.5 is judged",
+]
+why = "CI checks the form alone, as every run would be red while the work goes on; publish.yml's gate repeats it on the tag"
+
+[[local]]
+steps = [
+    "docs, private items (native-theme, Linux features)",
+    "docs, private items (native-theme-test-fixtures)",
+    "docs, private items (native-theme-build)",
+    "docs, private items (native-theme-gpui)",
+    "docs, private items (native-theme-showcase-support)",
+    "docs, private items (native-theme-iced)",
+    "docs, private items (native-theme-egui)",
+    "docs, private items (native-theme-egui-widgets)",
+    "docs, private items (native-theme-os-probe)",
+]
+why = "CI documents the public items alone"
+
+[[local]]
+steps = [
+    "docs.rs (native-theme)",
+    "docs.rs (native-theme-test-fixtures)",
+    "docs.rs (native-theme-build)",
+    "docs.rs (native-theme-gpui)",
+    "docs.rs (native-theme-showcase-support)",
+    "docs.rs (native-theme-iced)",
+    "docs.rs (native-theme-egui)",
+    "docs.rs (native-theme-egui-widgets)",
+    "docs.rs (native-theme-os-probe)",
+    "package (core: native-theme · build)",
+    "package (native-theme-iced)",
+    "package (native-theme-gpui, alone, at HEAD)",
+    "package (native-theme-egui)",
+    "package (native-theme-egui-widgets)",
+]
+why = "publish.yml runs them, but only once the tag is pushed; a failure must show before it"
+
+[[local]]
+steps = [
+    "outdated dependencies",
+    "visual assets",
+    "compatibility claims",
+]
+why = "a release's own questions: newer dependencies, and whether the two stamps are of these sources"

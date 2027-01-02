@@ -6,13 +6,19 @@ use native_theme_egui::native_theme::fonts::{MnemonicControlKind, MnemonicEffect
 use native_theme_egui::native_theme::{
     Direction, IconStated, MarkReveal, MarkShape, ResolvedTheme, WidgetState,
 };
-use native_theme_egui::{Role, ThemeAtlas, mixed_checkbox_state, stroke_color_over};
+use native_theme_egui::{
+    Motion, Role, ThemeAtlas, mixed_checkbox_state, needs_part_box, stroke_color_over,
+};
 
 use crate::contained::{self, Room};
+use crate::fade::OwnParts;
 use crate::indicator::{self, Indicator, Outline};
 use crate::menu::mnemonic::{self, Keep, Marked};
 use crate::parts::Parts;
-use crate::{fade, focus_line, keys, look, marks, reads, scope, text};
+use crate::{fade, focus_line, keys, layers, look, marks, reads, scope, text};
+
+/// The home of the time a check mark is drawn along in.
+pub(crate) const CHECK_REVEAL: &str = "checkbox.check_reveal_transition";
 
 /// A check box: egui's own in the `Role::Checkbox` scope, its mark the theme's.
 ///
@@ -34,8 +40,11 @@ use crate::{fade, focus_line, keys, look, marks, reads, scope, text};
 /// Where the theme states how the box changes between its states (`checkbox.indicator`'s
 /// transition or fades, `checked_fill_alpha`, `hover_line_over`), egui's box is made transparent
 /// too and the box painted here, in the passes [`FlagFades::indicator_passes`] gives: the mark is
-/// drawn along and fades in as the box is checked, the half-checked squares stand at the change's
-/// end, and an unchecked box has no mark while its fill leaves.
+/// drawn along and fades in as the box is checked, the half-checked squares standing at the
+/// change's end, where the theme states `checkbox.check_reveal` `DrawnAlong`, and is whole at
+/// once elsewhere; an unchecked box has no mark while its fill leaves. Where the theme states
+/// `checkbox.check_reveal_transition` beside that, the mark is drawn along by it, at its whole
+/// opacity, whichever way the box changes, and the half-checked mark is there at once.
 ///
 /// Where `checkbox.container` states a padding or a least size, the box and the label stand in
 /// it, as high as the label's stated line and the padding at least, the box a whole number of
@@ -45,7 +54,8 @@ use crate::{fade, focus_line, keys, look, marks, reads, scope, text};
 ///
 /// Where `checkbox.container` states its focus as a line under the label
 /// (`FocusKind::Underline`), the line is painted here, cut to the widget's rectangle, and comes
-/// and goes by the fades the part states.
+/// and goes by the fades the part states. Where it states a ring (`FocusKind::Ring`), the
+/// connector's ring goes round the whole widget, in place of the box's (`checkbox.indicator`'s).
 ///
 /// [`FlagFades::indicator_passes`]: native_theme_egui::FlagFades::indicator_passes
 ///
@@ -161,6 +171,7 @@ impl egui::Widget for CheckBox<'_> {
         };
         let ground = backdrop.or(reads::window_background(r));
         let selected = *checked && !indeterminate;
+        let own = own_parts(r, *checked, indeterminate);
         let over = |ui: &mut egui::Ui, disabled: bool| {
             if indeterminate {
                 let scheme = ui.ctx().theme();
@@ -182,8 +193,9 @@ impl egui::Widget for CheckBox<'_> {
             let label = |q| r.checkbox.label(q);
             !ui.is_enabled() && fade::own_disabled_label(WidgetState::DISABLED, label).is_some()
         });
+        let under = ground.map(|ground| (ground, own));
         fade::refaded(ui, alpha, |ui| {
-            scope::open_faded_with(ui, Role::Checkbox, selected, enabled, ground, over, |ui| {
+            scope::open_faded_with(ui, Role::Checkbox, selected, enabled, under, over, |ui| {
                 let id = ui.next_auto_id();
                 keys::add(ui, id, keys::Enter::Passes, |ui, press| {
                     // Alt and its letter of this pass, before the box is laid: toggled and focused
@@ -195,6 +207,15 @@ impl egui::Widget for CheckBox<'_> {
                     }
                     if toggled || effect == Some(MnemonicEffect::Focus) {
                         ui.memory_mut(|m| m.request_focus(id));
+                    }
+                    // the keypad's signs, on one of two states alone
+                    let signed = if ui.is_enabled() && !indeterminate {
+                        keys::sign(ui.ctx(), id, r).filter(|on| on != &*checked)
+                    } else {
+                        None
+                    };
+                    if let Some(on) = signed {
+                        *checked = on;
                     }
                     let last = ui.ctx().read_response(id);
                     let mut held = WidgetState::PRESSED;
@@ -210,6 +231,7 @@ impl egui::Widget for CheckBox<'_> {
                     if press.held {
                         state |= WidgetState::PRESSED;
                     }
+                    let ground = (ground, own);
                     let painted = Painted { r, state, ground };
                     let mut response = add_box(
                         ui,
@@ -218,7 +240,13 @@ impl egui::Widget for CheckBox<'_> {
                         (mark, size),
                         (&painted, marked.as_ref()),
                     );
-                    if toggled {
+                    keys::focus_at_press(&response, r);
+                    let let_go = keys::click_let_go(&mut response, r, false);
+                    if let_go {
+                        *checked = !*checked;
+                        ui.ctx().request_repaint();
+                    }
+                    if toggled || let_go || signed.is_some() {
                         response.mark_changed();
                     }
                     if let Some(marked) = &marked {
@@ -230,6 +258,23 @@ impl egui::Widget for CheckBox<'_> {
             })
         })
     }
+}
+
+/// The parts of a disabled check box, `checked` or not, half checked where `indeterminate`, the
+/// theme gives a colour of their own.
+fn own_parts(r: &ResolvedTheme, checked: bool, indeterminate: bool) -> OwnParts {
+    let c = &r.checkbox;
+    let shown = match (indeterminate, checked) {
+        (true, _) => mixed_checkbox_state(r),
+        (false, true) => WidgetState::CHECKED,
+        (false, false) => WidgetState::NONE,
+    };
+    OwnParts::of(
+        WidgetState::DISABLED | shown,
+        |q| c.indicator(q),
+        |q| reads::icon(&c.checkmark(q)),
+        |q| c.label(q),
+    )
 }
 
 /// The half-checked box of a disabled check box over `visuals`, the `Disabled` cell with
@@ -297,8 +342,8 @@ struct Painted<'a> {
     r: &'a ResolvedTheme,
     /// The box's state but for its check.
     state: WidgetState,
-    /// The colour under it.
-    ground: Option<egui::Color32>,
+    /// The colour under it, and the parts of a disabled one that take no fade over it.
+    ground: (Option<egui::Color32>, OwnParts),
 }
 
 /// egui's check box of `checked`, labelled `atoms`, half checked where `indeterminate`, added
@@ -352,6 +397,15 @@ fn add_box(
         .is_some_and(|(at, width)| width > 0.0 && indicator::off_half(at, width));
     let own_box = indicator::stated(&rest, stated)
         || indicator::fractional_radius(&rest).is_some()
+        || indicator::past_eguis_corner(&rest, style.checkbox_frame.corner_radius)
+        || [
+            WidgetState::NONE,
+            WidgetState::CHECKED,
+            mixed_checkbox_state(painted.r),
+        ]
+        .into_iter()
+        .map(|check| checkbox.indicator(painted.state | check))
+        .any(|part| needs_part_box(&part) || layers::stated(&part))
         || inset_off;
     // egui's own mark is hidden wherever the theme's would stand, also on the box a click
     // in this pass empties or fills (egui paints the value after the click)
@@ -370,12 +424,15 @@ fn add_box(
     } else if mark.is_some() {
         indicator::hide_mark(ui, label);
     }
+    let past = keys::passed_by(painted.r);
     let response = text::settled(ui, Some(&words), |ui| {
         let Some(room) = room else {
-            return ui.add(egui::Checkbox::new(&mut *checked, atoms).indeterminate(indeterminate));
+            return keys::passing_by(ui, past, id, |ui| {
+                ui.add(egui::Checkbox::new(&mut *checked, atoms).indeterminate(indeterminate))
+            });
         };
         let name = atoms.text().map(String::from).unwrap_or_default();
-        let layout = style.atom_layout.clone();
+        let layout = (style.atom_layout.clone(), keys::sense(ui, id, past));
         let mut response = room.add(ui, atoms, style.checkbox_size, layout);
         if response.clicked() {
             *checked = !*checked;
@@ -442,9 +499,42 @@ fn add_box(
             let part = checkbox.indicator(state);
             indicator::look_of(ui, &part, &own, painted.ground)
         };
-        let outline = Outline::stated_box(box_rect, &now, style.checkbox_frame.corner_radius);
-        drawn.paint(ui.painter(), outline, look);
-        on_its_way = drawn.check;
+        let corners = style.checkbox_frame.corner_radius;
+        let outline = Outline::stated_box(box_rect, &now, corners);
+        // the box's own layers, the outer ones under it, the inner ones over its fill
+        let (fill, line) = look(state);
+        let rounded = reads::radius_of(&now)
+            .map(|radius| native_theme_egui::convert::to_corner_radius(corners, radius));
+        let boxed = egui::style::WidgetVisuals {
+            weak_bg_fill: fill,
+            bg_stroke: line,
+            corner_radius: rounded.unwrap_or(corners),
+            ..own
+        };
+        let boxed = layers::Drawn::boxed(box_rect, &boxed);
+        let (ground, _) = painted.ground;
+        let casting = indicator::casting(ui, &now, boxed, ground);
+        layers::paint_outer(ui, &now, casting);
+        drawn.paint(ui.painter(), outline, &now, look);
+        layers::paint_inner(ui, &now, casting);
+        // a mark with no stated reveal is whole at once, as egui's own is
+        on_its_way =
+            (drawn.check).filter(|_| checkbox.check_reveal == Some(MarkReveal::DrawnAlong));
+    }
+    // by its own transition the mark is drawn along at its whole opacity, beside the box's fade
+    let own_way = checkbox
+        .check_reveal_transition
+        .filter(|_| checkbox.check_reveal == Some(MarkReveal::DrawnAlong))
+        .map(|transition| {
+            let way = Motion::of(painted.r, Some(transition), CHECK_REVEAL)
+                .ok()
+                .flatten()
+                .filter(|_| *checked && !indeterminate);
+            let end = if shown { 1.0 } else { 0.0 };
+            native_theme_egui::fade(ui.ctx(), id.with("native_theme_check_mark"), end, way)
+        });
+    if own_way.is_some() {
+        on_its_way = None;
     }
     let mut pen = style.check_stroke;
     if let Some(c) = on_its_way {
@@ -458,11 +548,13 @@ fn add_box(
         // where the theme states `checkbox.check_reveal` `DrawnAlong`, a line mark is drawn
         // along by `c` pens of its length as it fades in, so the pen of 2 draws it whole by
         // half-way (kde-more.md K178: at 67 ms the whole mark at 0.50, at 50 ms 0.30 up to x 8);
-        // one of boxes stands at the end only (K178); elsewhere the whole mark fades in
-        let along = checkbox.check_reveal == Some(MarkReveal::DrawnAlong);
-        let mark = match on_its_way.filter(|_| along) {
-            None => Some(mark.clone()),
-            Some(c) => marks::along(mark, (c * pen.width).min(1.0)),
+        // one of boxes stands at the end only (K178)
+        let mark = match (on_its_way, own_way) {
+            (Some(c), _) => marks::along(mark, (c * pen.width).min(1.0)),
+            (None, Some(way)) if way < 1.0 => {
+                marks::along(mark, way.max(0.0)).or_else(|| Some(mark.clone()))
+            }
+            (None, _) => Some(mark.clone()),
         };
         if let Some(shape) = mark.and_then(|m| marks::shape(ui.ctx(), square, &m, 0.0, pen)) {
             ui.painter().add(shape);
@@ -532,7 +624,10 @@ fn add_box(
         let by = crate::parts::across(box_rect, response.rect, ppp);
         let ring = box_rect.translate(egui::vec2(by, 0.0)).round_to_pixels(ppp);
         let corners = style.checkbox_frame.corner_radius;
-        native_theme_egui::register_focus_shape(ui.ctx(), response.id, ring, corners);
+        let (ctx, chosen) = (ui.ctx(), *checked && !indeterminate);
+        if contained::rings_indicator(ctx, response.id, chosen, |s| checkbox.indicator(s)) {
+            native_theme_egui::register_focus_shape(ctx, response.id, ring, corners);
+        }
     }
     // the line under the label's mark, where the text stands now (K627, K709)
     if let Some((marked, galley)) = &underlined {

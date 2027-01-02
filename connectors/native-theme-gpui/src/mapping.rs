@@ -186,17 +186,102 @@ pub(crate) fn control_line(part: &PartStyle, home: &'static str) -> Mapped<(Hsla
     if let Some((width, color)) = drawn_line(part) {
         return Ok((color, [width; 4]));
     }
-    let sides = stated(stroke_sides(part, home)?, home)?;
+    let (sides, widths) = shown_sides(part, home)?;
     let mut colours = sides.iter().flatten().map(|(color, _)| *color);
     let first = colours.next();
     if colours.any(|other| Some(other) != first) {
         return Err(Unmapped(home));
     }
+    Ok((first.unwrap_or(hsla(Color::TRANSPARENT)), widths))
+}
+
+/// The sides of a part's stated stroke that show, and the width of each of
+/// the four, none on a side that draws no line. A transparent side draws
+/// none either, so it asks for no colour of its own (macos-golden-gate's
+/// chosen tab in dark, lined at its sides alone).
+///
+/// # Errors
+///
+/// [`Unmapped`] at `home` where the theme states no stroke, or a side in
+/// gradients alone.
+fn shown_sides(part: &PartStyle, home: &'static str) -> Mapped<(StrokeSides, [f32; 4])> {
+    let sides = stated(stroke_sides(part, home)?, home)?
+        .map(|side| side.filter(|(color, _)| !color.is_transparent()));
     let width = |side: Option<(Hsla, f32)>| match side {
         Some((_, width)) => width,
         None => 0.0,
     };
-    Ok((first.unwrap_or(hsla(Color::TRANSPARENT)), sides.map(width)))
+    Ok((sides, sides.map(width)))
+}
+
+/// A part's line as the look of a control holds it whose frame
+/// (`widgets::PartFrame`) draws each side in its own colour
+/// ([`frame_line`]).
+#[cfg(feature = "widgets")]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct FrameLine {
+    /// The line's colour; where the sides differ and [`Stroke::prevailing`]
+    /// gives none, the one of the left and the right or of the top and the
+    /// bottom side, which the round corners have too.
+    pub(crate) color: Hsla,
+    /// Its width on each side, top, right, bottom, left, none on a side that
+    /// draws no line.
+    pub(crate) widths: [f32; 4],
+    /// Each side's colour, in the same order, where the four differ in it.
+    pub(crate) colors: Option<[Hsla; 4]>,
+}
+
+#[cfg(feature = "widgets")]
+impl FrameLine {
+    /// The line in what `tone` makes of each of its colours.
+    pub(crate) fn toned(self, tone: impl Fn(Hsla) -> Hsla) -> Self {
+        Self {
+            color: tone(self.color),
+            widths: self.widths,
+            colors: self.colors.map(|sides| sides.map(&tone)),
+        }
+    }
+}
+
+/// [`control_line`] for a control whose frame draws each side in its own
+/// colour: sides of different colours are no error where the left and the
+/// right or the top and the bottom one are one line, the one the frame draws
+/// its round corners in (`macos-monterey`'s progress bar with more contrast,
+/// measured/macos-rows.md MAC-CTC-4.3; the knob of its switch, MAC-60.28;
+/// `macos-golden-gate`'s chosen tab, MAC-60.24).
+///
+/// # Errors
+///
+/// [`Unmapped`] at `home` where the theme states no stroke, a side in
+/// gradients alone, or sides of different colours one of which draws no line
+/// or no two opposite ones of which are one line.
+#[cfg(feature = "widgets")]
+pub(crate) fn frame_line(part: &PartStyle, home: &'static str) -> Mapped<FrameLine> {
+    let one = control_line(part, home);
+    let of_one = |(color, widths)| FrameLine {
+        color,
+        widths,
+        colors: None,
+    };
+    let Ok(([Some(top), Some(right), Some(bottom), Some(left)], widths)) = shown_sides(part, home)
+    else {
+        return one.map(of_one);
+    };
+    let colors = [top, right, bottom, left].map(|(color, _)| color);
+    if colors.iter().all(|color| *color == top.0) {
+        return one.map(of_one);
+    }
+    let (color, widths) = match one {
+        Ok(line) => line,
+        Err(_) if left == right => (left.0, widths),
+        Err(_) if top == bottom => (top.0, widths),
+        Err(unmapped) => return Err(unmapped),
+    };
+    Ok(FrameLine {
+        color,
+        widths,
+        colors: Some(colors),
+    })
 }
 
 /// A part's stroke colour as `stroke_color` reads one stroke, `None` where
@@ -246,6 +331,15 @@ fn drawn_line(part: &PartStyle) -> Option<(f32, Hsla)> {
         return Some((width, hsla(Color::TRANSPARENT)));
     }
     stroke_color_of(part).map(|color| (width, color))
+}
+
+/// gpui-component's `input` token: the line of a text field
+/// ([`drawn_line`]), else the window's border. `None` where the theme states
+/// neither.
+pub(crate) fn input_color(r: &ResolvedTheme) -> Option<Hsla> {
+    drawn_line(&r.input.field(WidgetState::NONE))
+        .map(|(_, color)| color)
+        .or(r.colors.window.border.map(hsla))
 }
 
 /// A part's line as a builder sets it on gpui's border of one colour, its
@@ -813,10 +907,11 @@ pub(crate) fn slice_colors(r: &ResolvedTheme) -> Mapped<SliceColors> {
             &l.header_label(WidgetState::NONE),
             "list.header_label(NONE).color",
         )?,
-        alternate_row: fill(
+        alternate_row: fill_of(
             &l.row(ListQuery::new(WidgetState::NONE).alternate(true)),
             "list.row(NONE; alternate=true).fill",
-        )?,
+        )?
+        .unwrap_or_else(|| upstream_colors(r).list_even),
         scrollbar_track: fill(&s.track(WidgetState::NONE), "scrollbar.track(NONE).fill")?,
         scrollbar_thumb: thumb_at_rest(r)?,
         scrollbar_thumb_hover: fill(&s.thumb(WidgetState::HOVER), "scrollbar.thumb(HOVER).fill")?,
@@ -918,7 +1013,7 @@ pub(crate) fn widget_colors(r: &ResolvedTheme) -> Mapped<WidgetColors> {
         )?,
         selection: hsla(r.colors.text_selection.background),
         link: text_color(&link.label(WidgetState::NONE), "link.label(NONE).color")?,
-        input: line(&r.input.field(WidgetState::NONE), border),
+        input: stated(input_color(r), "colors.window.border")?,
         sidebar: fill(&sidebar, "sidebar.container(NONE).fill")?,
         sidebar_fg: text_color(
             &r.sidebar.item_label(WidgetState::NONE),
@@ -978,9 +1073,9 @@ pub(crate) fn widget_colors(r: &ResolvedTheme) -> Mapped<WidgetColors> {
     })
 }
 
-/// The `ThemeColor` fields, written by [`theme_color_of`],
-/// but for the push button's hovered and pressed slots ([`button_states`])
-/// and the flat button's ([`flat_button_states`]).
+/// The `ThemeColor` fields, written by [`theme_color_of`], but for the push
+/// button's hovered and pressed slots ([`button_states`]), the flat button's
+/// ([`flat_button_states`]) and the title bar's foot ([`with_title_bar_foot`]).
 pub(crate) fn theme_color(r: &ResolvedTheme) -> Mapped<ThemeColor> {
     let mut tc = theme_color_of(
         &slice_colors(r)?,
@@ -992,18 +1087,18 @@ pub(crate) fn theme_color(r: &ResolvedTheme) -> Mapped<ThemeColor> {
     let (hover, pressed) = flat_button_states(r)?;
     tc.secondary_hover = hover;
     tc.secondary_active = pressed;
-    Ok(tc)
+    Ok(with_title_bar_foot(tc, r))
 }
 
 /// The flat button's hovered and pressed fills, `secondary_hover` and
 /// `secondary_active`, which gpui-component paints the controls unfilled at
 /// rest in: the ghost button (`toolkit::variants::ghost_button`; gpui-component
 /// 0.10.0 `button/button.rs:984, 987, 1346`), the title bar's buttons
-/// (`title_bar.rs:248, 257`), the Outline tab (`tab/tab.rs:239`), the
-/// calendar's days (`time/calendar.rs:184`), the stepper's trigger
-/// (`stepper/trigger.rs:143-144`), the dock's tab panel
-/// (`dock/tab_panel.rs:666-667`) and a pressed table cell
-/// (`table/state.rs:2394`). Each is `button.body(<state>; variant=Flat).fill`
+/// (`title_bar.rs:248, 257`), the Outline tab (`tab/tab.rs:252`), the
+/// calendar's days (`time/calendar.rs:189`), the stepper's trigger
+/// (`stepper/trigger.rs:157-158`), the dock's tab panel
+/// (`dock/tab_panel.rs:764-765`) and a pressed table cell
+/// (`table/state.rs:3491`). Each is `button.body(<state>; variant=Flat).fill`
 /// where a rule states it for that state alone (0.8.0 spec §2, `from_state`),
 /// else gpui-component's own (0.8.0 spec §10, rule 0). A rule that names no variant
 /// is the flat button's too (0.8.0 spec §2), so a theme that states no flat rule
@@ -1083,6 +1178,55 @@ fn title_bar_fill(r: &ResolvedTheme) -> Mapped<Option<Hsla>> {
     )
 }
 
+/// The colour of the line along the foot of a window's title bar `bar`: the
+/// bar's own bottom line, transparent where the theme states it draws none
+/// (kde-breeze, kde-more.md K914), else, where the bar states no stroke,
+/// the line of the window's `frame`. `None` where neither is stated in one
+/// colour.
+///
+/// # Errors
+///
+/// [`Unmapped`] where the bar's bottom line is painted in gradients alone.
+pub(crate) fn title_bar_foot(bar: &PartStyle, frame: &PartStyle) -> Mapped<Option<Hsla>> {
+    Ok(
+        match stroke_sides(bar, "window.title_bar(normal).stroke.color")? {
+            Some([_, _, foot, _]) => {
+                Some(foot.map_or_else(|| hsla(Color::TRANSPARENT), |(color, _)| color))
+            }
+            None => drawn_line(frame).map(|(_, color)| color),
+        },
+    )
+}
+
+/// `tc` with the line gpui-component draws along the foot of its `TitleBar`,
+/// `title_bar_border`, as [`title_bar_foot`] gives it, gpui-component's own
+/// `window_border` where the theme states none it can draw.
+fn with_title_bar_foot(mut tc: ThemeColor, r: &ResolvedTheme) -> ThemeColor {
+    let normal = normal_window();
+    tc.title_bar_border = title_bar_foot(&r.window.title_bar(normal), &r.window.frame(normal))
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| upstream_colors(r).window_border);
+    tc
+}
+
+/// When gpui-base's own scroll bars show under `r`: always where
+/// `scrollbar.overlay_mode` is false; else while the view scrolls, and, where
+/// `scrollbar.reveal` is `ScrollOrBar`, under the pointer on their own strip
+/// too (`Hover`). gpui-base has no mode of a bar a pointer anywhere in the
+/// view shows (gpui-base 1.2.0 `src/scrollbar.rs`, `ScrollbarMode`), which
+/// `ScrollOrPointer` states: the connector's own `widgets::ScrollBar` shows
+/// it so.
+pub(crate) fn scrollbar_mode(r: &ResolvedTheme) -> gpui_component::scroll::ScrollbarMode {
+    use gpui_component::scroll::ScrollbarMode;
+    use native_theme::ScrollbarReveal;
+    match (r.scrollbar.overlay_mode, r.scrollbar.reveal) {
+        (false, _) => ScrollbarMode::Always,
+        (true, Some(ScrollbarReveal::ScrollOrBar)) => ScrollbarMode::Hover,
+        (true, _) => ScrollbarMode::Scrolling,
+    }
+}
+
 /// The global theme's values beside its colours. The sizes are the model's,
 /// which its text scale has already scaled. The window's corner radius is
 /// its frame's; the caret's blink, `None` where the theme states none, the
@@ -1110,7 +1254,7 @@ pub(crate) fn theme_scalars(r: &ResolvedTheme) -> Mapped<ThemeScalars> {
         radius_lg: r.layout.corner_radius_lg,
         shadow: r.layout.shadow_enabled,
         focus_band: focus_band_of(r)?,
-        overlay_scrollbars: r.scrollbar.overlay_mode,
+        scrollbar_mode: scrollbar_mode(r),
         window_radius: radius(&frame, "window.frame(normal).corners")?,
         cursor_blink: caret_blink_of(
             r.caret.blink_on_ms,
@@ -1155,8 +1299,10 @@ fn theme_mode(r: &ResolvedTheme) -> ThemeMode {
 /// (gpui-component 0.13.0 `src/theme/schema.rs:1057-1067`); since 0.13.0 it
 /// keeps a `selection` the config states as given (`:1069-1079`).
 ///
-/// `scrollbar_mode` is `Scrolling` where the scroll bar is an overlay and
-/// `Always` where it is not, on every platform. Upstream's
+/// `scrollbar_mode` is `Scrolling` where the scroll bar is an overlay,
+/// `Hover` where `scrollbar.reveal` states that the pointer on the bar's own
+/// strip shows it too (`ScrollOrBar`), and `Always` where it is no overlay,
+/// on every platform. Upstream's
 /// `Theme::sync_scrollbar_appearance` maps the platform's auto-hide setting by
 /// a rule of its own: on Windows auto-hide gives `Hover` and its absence
 /// `Always`, elsewhere auto-hide gives `Scrolling` and its absence `Hover`
@@ -1388,7 +1534,7 @@ fn accessibility_of(r: &ResolvedTheme) -> AccessibilityPreferences {
 /// leaves the other mode's config at `ThemeConfig::default()`, a light config
 /// with no colours and an empty name. Upstream's `apply_config` takes the mode
 /// from the config and stores it in that mode's slot (gpui-component
-/// src/theme/schema.rs:1088-1092, :1134), so a `Theme::change` to the
+/// src/theme/schema.rs:1088-1092, :1135), so a `Theme::change` to the
 /// unstored mode shows upstream's built-in `ThemeColor::light()` constants,
 /// in light mode. Where the stored variant is the light one, a change to dark
 /// therefore leaves the window light and replaces the theme's light config
@@ -1431,7 +1577,7 @@ fn accessibility_of(r: &ResolvedTheme) -> AccessibilityPreferences {
 /// leaves it.
 ///
 /// The text rendering: where the theme states one (`typography.rendering`,
-/// which a reader of the system fills: KDE's from `kdeglobals`), an LCD
+/// the preset's own or a reader's: KDE's from `kdeglobals`), an LCD
 /// subpixel order or subpixel antialiasing is gpui's `Subpixel` mode, and
 /// greyscale antialiasing, or antialiasing off, is `Grayscale`
 /// (`App::set_text_rendering_mode`, one mode for every window of the `App`).
@@ -1460,6 +1606,12 @@ fn accessibility_of(r: &ResolvedTheme) -> AccessibilityPreferences {
 /// told one scheme, the handle keeps the other scheme's icon theme while the
 /// set stays the same.
 ///
+/// On Linux and FreeBSD, with feature `system-fonts` and official GPUI,
+/// which draws a variable font file at its default weight alone: where the
+/// system has the interface's family as such a file, its bold weight and the
+/// theme's own are made from it and handed to gpui (`TextSystem::add_fonts`),
+/// once for each in the application's life.
+///
 /// # Errors
 ///
 /// [`Unmapped`] where the theme leaves a value the connector installs
@@ -1473,6 +1625,12 @@ pub fn apply(r: &ResolvedTheme, cx: &mut App) -> Mapped<()> {
     } else {
         (Some(installed), None)
     };
+    #[cfg(all(
+        any(target_os = "linux", target_os = "freebsd"),
+        feature = "system-fonts",
+        not(feature = "gpui-fast")
+    ))]
+    crate::bold_faces::provide(r, cx);
     crate::apply_inner(theme, light, dark, &accessibility_of(r), cx);
     #[cfg(feature = "svg-rasterize")]
     crate::icons::tell_installed(r, cx);
@@ -1662,6 +1820,110 @@ pub fn body_text_unmapped(r: &ResolvedTheme) -> Option<Unmapped> {
     font_weight(r).err()
 }
 
+/// The lines of `r` gpui-component's own controls do not draw: each part the
+/// [`geometry`] and [`variants`] builders style one of them from whose stroke
+/// has sides of their own that [`Stroke::prevailing`] does not reduce to one
+/// line, by its home, at rest and in each state a rule states it for. Such a
+/// control has a border of one colour and keeps its own line there
+/// (`macos-monterey`'s push button and pop-up button with more contrast,
+/// measured/macos-rows.md MAC-60.27); the `widgets`, which draw a line side
+/// by side, draw it. Empty where every line is one.
+#[must_use]
+pub fn lines_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
+    const REST: WidgetState = WidgetState::NONE;
+    let (button, flat) = (&r.button, |state| {
+        r.button.body(ButtonQuery::flat().state(state))
+    });
+    let chosen_off = WidgetState::DISABLED | WidgetState::CHECKED;
+    let segment_off = WidgetState::DISABLED | WidgetState::SELECTED;
+    let rest = [
+        (button.body(REST), "button.body(NONE).stroke.color"),
+        (r.input.field(REST), "input.field(NONE).stroke.color"),
+        (
+            r.combo_box.field(REST),
+            "combo_box.field(NONE).stroke.color",
+        ),
+        (r.list.container(REST), "list.container(NONE).stroke.color"),
+        (r.card.container(REST), "card.container(NONE).stroke.color"),
+        (
+            r.group_box.container(REST),
+            "group_box.container(NONE).stroke.color",
+        ),
+        (
+            r.expander.container(REST),
+            "expander.container(NONE).stroke.color",
+        ),
+        (r.tag.container(REST), "tag.container(NONE).stroke.color"),
+        (r.popover.panel.clone(), "popover.panel.stroke.color"),
+        (r.dialog.panel.clone(), "dialog.panel.stroke.color"),
+        (r.tooltip.panel.clone(), "tooltip.panel.stroke.color"),
+        (
+            r.calendar.container.clone(),
+            "calendar.container.stroke.color",
+        ),
+        (r.rich_text.code.clone(), "rich_text.code.stroke.color"),
+        (r.rich_text.quote.clone(), "rich_text.quote.stroke.color"),
+    ];
+    let ruled = [
+        (
+            button.body(WidgetState::DEFAULT),
+            "button.body(DEFAULT).stroke.color",
+        ),
+        (
+            button.body(WidgetState::HOVER),
+            "button.body(HOVER).stroke.color",
+        ),
+        (
+            button.body(WidgetState::CHECKED),
+            "button.body(CHECKED).stroke.color",
+        ),
+        (
+            button.body(WidgetState::DISABLED),
+            "button.body(DISABLED).stroke.color",
+        ),
+        (
+            button.body(chosen_off),
+            "button.body(DISABLED|CHECKED).stroke.color",
+        ),
+        (
+            flat(WidgetState::HOVER),
+            "button.body(HOVER; variant=Flat).stroke.color",
+        ),
+        (
+            flat(WidgetState::CHECKED),
+            "button.body(CHECKED; variant=Flat).stroke.color",
+        ),
+        (
+            r.toolbar.button(WidgetState::HOVER),
+            "toolbar.button(HOVER).stroke.color",
+        ),
+        (
+            r.toolbar.button(WidgetState::CHECKED),
+            "toolbar.button(CHECKED).stroke.color",
+        ),
+        (
+            r.segmented_control.segment(WidgetState::SELECTED),
+            "segmented_control.segment(SELECTED).stroke.color",
+        ),
+        (
+            r.segmented_control.segment(segment_off),
+            "segmented_control.segment(DISABLED|SELECTED).stroke.color",
+        ),
+        (
+            r.input.field(WidgetState::DISABLED),
+            "input.field(DISABLED).stroke.color",
+        ),
+    ];
+    let ruled = ruled
+        .into_iter()
+        .filter(|(part, _)| part.from_state.contains(PartStated::STROKE));
+    rest.into_iter()
+        .chain(ruled)
+        .filter(|(part, _)| part.stated.contains(PartStated::STROKE) && drawn_line(part).is_none())
+        .map(|(_, home)| Unmapped(home))
+        .collect()
+}
+
 /// The monospace text's CSS weight
 /// (`typography.monospace.weight`).
 ///
@@ -1822,9 +2084,14 @@ pub(crate) fn millis(ms: u32) -> Duration {
 pub(crate) fn scrollbar_geometry(r: &ResolvedTheme) -> Mapped<ScrollbarGeometry> {
     let s = &r.scrollbar;
     let vertical = StyleQuery::<()>::new(WidgetState::NONE).orientation(Orientation::Vertical);
+    // The theme states the side at the view's edge alone, the left one right
+    // to left.
+    let [_, right, _, left] =
+        stated_margin_of(&s.thumb(vertical), ["scrollbar.thumb(NONE).margin"; 4])?;
     Ok(geometry_of(&ScrollbarSource {
         groove_width: s.track(vertical).min_size[0],
         thumb_width: s.thumb(vertical).min_size[0],
+        thumb_margin: right.or(left),
         corner_radius: radius_of(&s.thumb(vertical)).unwrap_or(r.layout.corner_radius),
         min_thumb_length: s.min_thumb_length,
         track: fill(&s.track(WidgetState::NONE), "scrollbar.track(NONE).fill")?,
@@ -2146,17 +2413,57 @@ mod tests {
     /// No bundled preset, light or dark, in an active or an inactive
     /// window, at normal or high contrast, with transparency reduced or not
     /// (the showcase's preferences), states a fill as layers that are all
-    /// gradients, on any part,
-    /// at rest or by a state rule: where one did, [`fill_of`] and
-    /// [`state_fill_of`], the readers the connector and the showcase take
-    /// every fill through, would be `Unmapped` there and the widget
-    /// gpui-component's own. Every fill the resolved theme states is read
-    /// off its serialised form (the golden snapshots'), each part's base and
-    /// rules; [`an_all_gradient_fill_is_unmapped`] proves the walk finds a
-    /// planted one.
+    /// gradients, on any part but those whose frame paints them
+    /// (`frame_filled`), at rest or by a state rule: where one did,
+    /// [`fill_of`] and [`state_fill_of`], the readers the connector and the
+    /// showcase take every other fill through, would be `Unmapped` there and
+    /// the widget gpui-component's own. Every fill the resolved theme states
+    /// is read off its serialised form (the golden snapshots'), each part's
+    /// base and rules; [`an_all_gradient_fill_is_unmapped`] proves the walk
+    /// finds a planted one.
     #[test]
     fn no_bundled_preset_states_a_fill_gpui_cannot_paint() -> Result<(), serde_json::Error> {
         use native_theme::{Preset, Theme, ThemeContext};
+        // The controls macos-monterey fills in gradients, painted by a
+        // `PartFrame`, which each of their fills is asked of.
+        let frame_filled = [
+            ".checkbox.indicator.",
+            ".radio.indicator.",
+            ".switch.track.",
+        ];
+        #[cfg(feature = "widgets")]
+        let frames_refuse = |r: &ResolvedTheme| {
+            let flags = [
+                WidgetState::HOVER,
+                WidgetState::PRESSED,
+                WidgetState::CHECKED,
+                WidgetState::INDETERMINATE,
+                WidgetState::DISABLED,
+                WidgetState::UNFOCUSED_VIEW,
+            ];
+            let mut refused = Vec::new();
+            for bits in 0..1_usize << flags.len() {
+                let state = flags
+                    .iter()
+                    .enumerate()
+                    .filter(|(ix, _)| (bits >> ix) & 1 == 1)
+                    .fold(WidgetState::NONE, |state, (_, flag)| state | *flag);
+                for (home, part) in [
+                    ("checkbox.indicator", r.checkbox.indicator(state)),
+                    ("radio.indicator", r.radio.indicator(state)),
+                    ("switch.track", r.switch.track(state)),
+                ] {
+                    if matches!(part.fill, Paint::Complex(_))
+                        && crate::widgets::PartFrame::new(&part, home).is_err()
+                    {
+                        refused.push(format!("{home}({state:?}).fill, by its frame"));
+                    }
+                }
+            }
+            refused
+        };
+        #[cfg(not(feature = "widgets"))]
+        let frames_refuse = |_: &ResolvedTheme| Vec::<String>::new();
         let mut unpaintable = Vec::new();
         for preset in Preset::ALL {
             for mut ctx in [ThemeContext::light(), ThemeContext::dark()] {
@@ -2175,6 +2482,10 @@ mod tests {
                             unpaintable.extend(
                                 unpaintable_fills(&serde_json::to_value(&r)?)
                                     .into_iter()
+                                    .filter(|fill| {
+                                        !frame_filled.iter().any(|part| fill.starts_with(part))
+                                    })
+                                    .chain(frames_refuse(&r))
                                     .map(|fill| format!("{at}: {fill}")),
                             );
                         }
@@ -2207,6 +2518,7 @@ mod tests {
             Ok(ScrollbarSource {
                 groove_width: Some(10.0),
                 thumb_width: Some(6.0),
+                thumb_margin: None,
                 corner_radius: 3.0,
                 min_thumb_length: 20.0,
                 track: hsla(BLUE),
@@ -2568,6 +2880,84 @@ mod tests {
         Ok(())
     }
 
+    /// A control whose frame draws side by side takes sides in colours of
+    /// their own where two opposite ones are one line, with their colour for
+    /// the round corners; a line of one colour has none of them, and sides no
+    /// frame draws are refused. Without the mend the first is refused, as by
+    /// `control_line`.
+    #[cfg(feature = "widgets")]
+    #[test]
+    fn a_frames_line_holds_each_sides_colour() -> Mapped<()> {
+        let part = |stroke| {
+            let mut part = PartStyle::default();
+            part.stroke = stroke;
+            part.stated = PartStated::STROKE;
+            part
+        };
+        let three = part(per_side(GREEN, BLUE));
+        assert_eq!(control_line(&three, "line"), Err(Unmapped("line")));
+        let line = frame_line(&three, "line")?;
+        assert_eq!((line.color, line.widths), (hsla(GREEN), [1.0; 4]));
+        assert_eq!(line.colors, Some([RED, GREEN, BLUE, GREEN].map(hsla)));
+
+        let one = frame_line(&part(per_side(RED, RED)), "line")?;
+        assert_eq!((one.color, one.colors), (hsla(RED), None));
+
+        // The fourth side of three of one colour keeps its own.
+        let fourth = frame_line(&part(per_side(RED, GREEN)), "line")?;
+        assert_eq!(fourth.color, hsla(RED));
+        assert_eq!(fourth.colors, Some([RED, RED, GREEN, RED].map(hsla)));
+
+        let side = |color| native_theme::StrokeSide {
+            width: 1.0,
+            paint: Paint::Solid(color),
+        };
+        let corner = Stroke::sides(
+            side(RED),
+            side(RED),
+            side(GREEN),
+            side(GREEN),
+            StrokeAlign::Inside,
+        );
+        assert_eq!(frame_line(&part(corner), "line"), Err(Unmapped("line")));
+        Ok(())
+    }
+
+    /// The lines gpui-component's one border colour cannot draw are named at
+    /// their homes (`macos-monterey`'s push button and pop-up button with
+    /// more contrast, measured/macos-rows.md MAC-60.27), and the builders map
+    /// the preset nevertheless; a line of one colour is not named.
+    #[test]
+    fn lines_of_sides_of_their_own_are_named() {
+        use native_theme::{ButtonRule, PartPatch, Preset, Theme, ThemeContext, ThemePatch};
+
+        let ctx = ThemeContext::light().with_contrast(Contrast::Increased);
+        let r = Theme::preset(Preset::MacosMonterey).resolve(&ctx);
+        let named = lines_unmapped(&r);
+        for home in [
+            "button.body(NONE).stroke.color",
+            "combo_box.field(NONE).stroke.color",
+        ] {
+            assert!(named.contains(&Unmapped(home)), "{home}: {named:?}");
+        }
+        assert!(builders::button(&r).is_ok());
+
+        let body = Unmapped("button.body(NONE).stroke.color");
+        for (stroke, lacks) in [
+            (per_side(GREEN, RED), true),
+            (per_side(RED, GREEN), false),
+            (per_side(RED, RED), false),
+        ] {
+            let r = Theme::preset(Preset::KdeBreeze)
+                .with_patch(
+                    ThemePatch::new()
+                        .button(ButtonRule::new().body(PartPatch::new().stroke(stroke))),
+                )
+                .resolve(&ThemeContext::light());
+            assert_eq!(lines_unmapped(&r).contains(&body), lacks);
+        }
+    }
+
     /// 0.8.0 spec §6, step 2, on the macOS presets, whose push button draws
     /// nothing on hover (the hovered fill is the rest fill): in both schemes
     /// the filled buttons' hovered slots are the rest fill and their pressed
@@ -2577,7 +2967,11 @@ mod tests {
     fn a_hovered_macos_button_is_filled_as_at_rest() -> Mapped<()> {
         use native_theme::{Preset, Scheme, Theme, ThemeContext};
         let mut layered_would_differ = 0;
-        for preset in [Preset::MacosMonterey, Preset::MacosTahoe] {
+        for preset in [
+            Preset::MacosMonterey,
+            Preset::MacosTahoe,
+            Preset::MacosGoldenGate,
+        ] {
             for scheme in [Scheme::Light, Scheme::Dark] {
                 let r = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
                 let b = &r.button;
@@ -3016,6 +3410,45 @@ mod tests {
         Ok(())
     }
 
+    /// gpui-base's own bars show under the pointer on their strip where
+    /// `scrollbar.reveal` says the pointer there shows a hidden bar, while the
+    /// view scrolls under any other, and always where the bar does not hide.
+    /// Without the reader each overlay bar is `Scrolling`.
+    #[test]
+    fn scrollbar_mode_follows_what_reveals_the_bar() -> Mapped<()> {
+        use gpui_component::scroll::ScrollbarMode;
+        use native_theme::{Preset, ScrollbarReveal};
+        let mut r = resolved_preset(Preset::Adwaita, false);
+        for (overlay, reveal, want) in [
+            (true, None, ScrollbarMode::Scrolling),
+            (
+                true,
+                Some(ScrollbarReveal::Scroll),
+                ScrollbarMode::Scrolling,
+            ),
+            (
+                true,
+                Some(ScrollbarReveal::ScrollOrPointer),
+                ScrollbarMode::Scrolling,
+            ),
+            (
+                true,
+                Some(ScrollbarReveal::ScrollOrBar),
+                ScrollbarMode::Hover,
+            ),
+            (
+                false,
+                Some(ScrollbarReveal::ScrollOrBar),
+                ScrollbarMode::Always,
+            ),
+        ] {
+            r.scrollbar.overlay_mode = overlay;
+            r.scrollbar.reveal = reveal;
+            assert_eq!(to_theme(&r)?.scrollbar_mode, want, "{overlay} {reveal:?}");
+        }
+        Ok(())
+    }
+
     // §8.3: scrollbar_mode set from overlay_mode
     #[test]
     fn scrollbar_mode_from_overlay_mode() -> Mapped<()> {
@@ -3027,7 +3460,10 @@ mod tests {
                 let r = resolved_preset(preset, is_dark);
                 let expected = if r.scrollbar.overlay_mode {
                     overlay.push(preset);
-                    ScrollbarMode::Scrolling
+                    match r.scrollbar.reveal {
+                        Some(native_theme::ScrollbarReveal::ScrollOrBar) => ScrollbarMode::Hover,
+                        _ => ScrollbarMode::Scrolling,
+                    }
                 } else {
                     fixed.push(preset);
                     ScrollbarMode::Always
@@ -3135,7 +3571,7 @@ mod tests {
             (Preset::KdeBreeze, false),
             (Preset::Windows11, false),
             (Preset::Material3, false),
-            (Preset::Adwaita, true),
+            (Preset::Adwaita, false),
             (Preset::Ios13, true),
         ] {
             let r = resolved_preset(preset, false);
@@ -3365,9 +3801,12 @@ mod tests {
     }
 }
 
-// The segmented control's look (0.8.3 spec, the gpui part, G13), declared
-// here at the end: Widget Info's claims cite the lines above by number.
+// The segmented control's look (0.8.3 spec, the gpui part, G13), the look of
+// a Toggle that is on and the contrast of a disabled text, declared here at
+// the end: Widget Info's claims cite the lines above by number.
+pub(crate) mod readable;
 mod segmented;
+pub(crate) mod toggles;
 
 pub use segmented::{
     SEGMENT_HEIGHT, SEGMENT_LABEL_SIZE, SEGMENT_PADDING, SEGMENTED_TRACK_PADDING, SegmentedLook,

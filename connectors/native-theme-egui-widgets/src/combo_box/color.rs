@@ -4,13 +4,13 @@
 use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    Color, ColorSwatch, PartStated, ResolvedTheme as NtResolvedTheme, WidgetState,
+    Color, ColorSwatch, Direction, PartStated, ResolvedTheme as NtResolvedTheme, WidgetState,
 };
 use native_theme_egui::{Note, ThemeAtlas, to_color32};
 
-use super::{Current, current_key, current_row, item_label, list_row};
+use super::{Current, current_key, current_row, item_label, laid_row, list_row, opening};
 use crate::highlight::Highlight;
-use crate::{fade, reads, text};
+use crate::{fade, reads, small_parts, text};
 
 /// A row of a colour's drop-down, `color` its colour and `selected` whether it is the chosen one
 /// ([`ComboBox::selected_color`](super::ComboBox::selected_color)).
@@ -106,7 +106,7 @@ fn swatch_row(
     let size = egui::vec2(ui.available_width(), row_height(ui, ui.style(), swatch));
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     if reveal {
-        response.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
+        opening::bring(ui, &response);
     }
     let mut state = WidgetState::NONE;
     if !ui.is_enabled() {
@@ -132,7 +132,12 @@ fn swatch_row(
             egui::pos2(rect.right() - margin.right, rect.bottom() - margin.bottom),
         );
         let part = r.list.highlight(state);
-        Highlight::of(Some(&part), own(ui, state), &mut Vec::new()).paint(ui, under);
+        let lit = Highlight::of(Some(&part), own(ui, state), &mut Vec::new());
+        lit.paint_part(ui, under, &part);
+        let rtl = r.context.direction == Direction::Rtl;
+        small_parts::paint_bar(ui, fade::outer_fade(ui), under, (state, rtl), |q| {
+            r.combo_box.selection_indicator(q)
+        });
     }
     let room = rect.shrink(swatch.row_inset);
     if let Some(color) = color {
@@ -180,9 +185,9 @@ fn plain_row(
     let Some(color) = color else {
         return list_row(ui, keyed, selected, words);
     };
-    let response = list_row(ui, keyed, selected, "");
+    let (response, row) = laid_row(ui, keyed, selected, "");
     let padding = ui.spacing().button_padding;
-    let room = response.rect.shrink2(padding);
+    let room = row.shrink2(padding);
     paint(ui, room, None, color);
     if !words.is_empty() {
         let key = current_key(ui.layer_id().id);

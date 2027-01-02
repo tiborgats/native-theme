@@ -3,7 +3,9 @@
 
 pub(crate) mod base;
 pub(crate) mod cells;
+pub(crate) mod coverage;
 mod derived;
+pub(crate) mod frame_looks;
 pub(crate) mod frame_paths;
 pub(crate) mod frames;
 pub(crate) mod line;
@@ -31,9 +33,9 @@ pub(crate) struct SchemeInput<'a> {
 
 /// What one scheme's styles are read from, filled from the 0.8.0 model's homes
 /// (`mapping::build::sources`).
-/// [`Sources::part_rings`]: per role and variant, the part's own ring for a focus that followed
+/// [`Sources::part_rings`]: per role and variant, the parts' own rings for a focus that followed
 /// no key press and for one that did.
-pub(crate) type PartRingSources = [[[crate::plugin::PartRingSource; 2]; 4]; 27];
+pub(crate) type PartRingSources = [[[crate::plugin::RoleRingSource; 2]; 4]; 27];
 
 pub(crate) struct Sources {
     pub base: base::BaseSource,
@@ -50,6 +52,12 @@ pub(crate) struct Sources {
     /// (`combo_box.edit_focus`, `mapping::build::edit_ring_source`); `None` where it states
     /// none, and the field takes the plain combo box's part's (`part_rings`, `Role::ComboBox`).
     pub edit_ring: Option<crate::plugin::PartRingSource>,
+    /// The ring of its arrow alone where the theme states one (`combo_box.edit_arrow_focus`,
+    /// `mapping::build::edit_ring_source` too).
+    pub edit_arrow_ring: Option<crate::plugin::PartRingSource>,
+    /// What `text_area.field` states of its own ring, for a focus that followed no key press and
+    /// for one that did (`mapping::build::area_ring_sources`).
+    pub area_rings: [crate::plugin::PartRingSource; 2],
     /// The parts whose shadows and sided lines the install plugin draws for the frames that
     /// carry their carriers (`shadow::carrier`), and the compiled theme's number.
     pub carriers: crate::shadow::carrier::CarrierSource,
@@ -114,8 +122,9 @@ pub(crate) fn compile_from(
     let window = (v.window_fill, v.window_stroke);
     let carried = (Part::Window, false);
     v.window_shadow = carriers.carry(&src.carriers, carried, v.window_shadow, window);
-    let popup = (src.carriers.popup_part(), false);
-    v.popup_shadow = carriers.carry(&src.carriers, popup, v.popup_shadow, window);
+    let popup = src.carriers.popup_part();
+    let popup_shadow = v.popup_shadow;
+    v.popup_shadow = carriers.carry(&src.carriers, (popup, false), popup_shadow, window);
     let base = Arc::new(base);
     let source = &src.cells;
     let cell_input = roles::CellInput {
@@ -138,12 +147,27 @@ pub(crate) fn compile_from(
         // the open list's own shadow where it states one and the base style's gate is open
         // (`roles::combo_box_list`)
         let list = src.carriers.part(Part::ComboBoxList);
-        if *role == Role::ComboBoxList
+        let own_shadow = *role == Role::ComboBoxList
             && list.is_some_and(|l| l.stated.contains(native_theme::PartStated::SHADOWS))
-            && !casts_none(base.visuals.popup_shadow)
-        {
-            let v = &mut normal.visuals;
-            let frame = (v.window_fill, v.window_stroke);
+            && !casts_none(base.visuals.popup_shadow);
+        // a popup whose frame leaves its sided lines to the plugin (`roles::popup_frame`)
+        let sided = match role {
+            Role::Menu if source.menu.frame.lines.is_some() => Some(Part::Menu),
+            Role::ComboBoxList if source.combo_box_list.frame.lines.is_some() => {
+                Some(Part::ComboBoxList)
+            }
+            _ => None,
+        };
+        let v = &mut normal.visuals;
+        let frame = (v.window_fill, v.window_stroke);
+        if let Some(part) = sided {
+            let (caster, shadow) = if own_shadow {
+                (part, v.popup_shadow)
+            } else {
+                (popup, popup_shadow)
+            };
+            v.popup_shadow = carriers.carry_popup(&src.carriers, (part, caster), shadow, frame);
+        } else if own_shadow {
             let list = (Part::ComboBoxList, false);
             v.popup_shadow = carriers.carry(&src.carriers, list, v.popup_shadow, frame);
         }
@@ -157,7 +181,12 @@ pub(crate) fn compile_from(
             .and_then(|s| variants::selected_disabled_cell(*role, s, variant_source, notes))
             .map(finished);
         let selected = selected.map(finished);
-        let disabled = variants::disabled_cell(*role, &normal, variant_source, notes).map(finished);
+        let disabled = variants::disabled_cell(*role, &normal, variant_source, notes);
+        let selected_disabled = selected_disabled.or_else(|| {
+            let disabled = disabled.as_ref()?;
+            variants::selected_from_disabled(*role, &normal, disabled).map(finished)
+        });
+        let disabled = disabled.map(finished);
         finish(&mut normal, input);
         let normal = Arc::new(normal);
         let disabled = disabled.unwrap_or_else(|| Arc::clone(&normal));
@@ -192,39 +221,57 @@ pub(crate) fn compile_from(
     finish(&mut finished_base, input);
     // the frames egui's own widgets draw, read back from the finished styles (audit 152)
     let frame_paths = frame_paths::frame_paths(&cells, &finished_base, &src.frame_paths, notes);
+    let frame_looks = frame_paths::frame_looks(&cells, &finished_base, &src.frame_paths, notes);
     let part_rings = src.part_rings.each_ref().map(|row| {
         row.each_ref()
             .map(|[pointer, keyboard]| crate::plugin::PartRings {
-                pointer: pointer.build(notes),
-                keyboard: keyboard.build(notes),
+                pointer: pointer.part.build(notes),
+                keyboard: keyboard.part.build(notes),
+                whole: [pointer, keyboard].map(|source| {
+                    let whole = source.whole.as_ref()?;
+                    crate::plugin::build_focus_ring_from(whole, notes)
+                }),
             })
     });
-    let edit_rings = match &src.edit_ring {
-        Some(ring) => {
-            let ring = ring.build(notes);
-            crate::plugin::PartRings {
-                pointer: ring,
-                keyboard: ring,
-            }
+    let mut stated = |ring: &crate::plugin::PartRingSource| {
+        let ring = ring.build(notes);
+        crate::plugin::PartRings {
+            pointer: ring,
+            keyboard: ring,
+            whole: [None; 2],
         }
+    };
+    let edit_arrow_rings = src.edit_arrow_ring.as_ref().map(&mut stated);
+    let edit_rings = match &src.edit_ring {
+        Some(ring) => stated(ring),
         None => part_rings
             .get(crate::Role::ComboBox.index())
             .and_then(|row| row.get(crate::RoleVariant::Normal.index()))
             .copied()
             .unwrap_or_default(),
     };
+    let [pointer, keyboard] = &src.area_rings;
+    let area_rings = crate::plugin::PartRings {
+        pointer: pointer.build(notes),
+        keyboard: keyboard.build(notes),
+        whole: [None; 2],
+    };
     let menu_bar = roles::MenuBarTitles::of(&src.cells.menu, &finished_base);
     SchemeStyles {
         base: Arc::new(finished_base),
         cells,
+        caret_cells: Default::default(),
         frames,
         bar_lines,
         focus_ring: crate::plugin::build_focus_ring_from(&src.focus_ring, notes),
         part_rings,
         edit_rings,
+        edit_arrow_rings,
+        area_rings,
         menu_bar,
         carriers,
         frame_paths,
+        frame_looks,
     }
 }
 

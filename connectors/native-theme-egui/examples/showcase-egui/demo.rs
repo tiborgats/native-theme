@@ -11,7 +11,7 @@ use native_theme_egui::{
     NativeThemeUiExt as _, Note, Role, RoleVariant, Surface, ThemeAtlas, icons, menu_bar_modifier,
     role_modifier,
 };
-use native_theme_egui_widgets::tab::label_on_row;
+use native_theme_egui_widgets::tab::{drawn_box, label_on_row};
 use native_theme_showcase_support::DIALOG_PADDING_PX;
 use native_theme_showcase_support::status::DrawnFamily;
 use native_theme_showcase_support::values::StatedFont;
@@ -428,6 +428,7 @@ pub(crate) fn flat(ui: &mut egui::Ui) -> Vec<native_theme_egui::Note> {
 /// `from_state` bit set), one stroke of one colour; none where its width is not positive;
 /// `None` where no rule states one, or in a form egui cannot draw (`native_theme_egui::stroke_width_of`,
 /// `native_theme_egui::state_stroke_color_of`).
+#[cfg(test)]
 pub(crate) fn state_pen(part: &native_theme::PartStyle) -> Option<egui::Stroke> {
     if !part.from_state.contains(native_theme::PartStated::STROKE) {
         return None;
@@ -785,6 +786,16 @@ pub(crate) fn measured<R>(
     ui.new_child(egui::UiBuilder::new())
         .native_scope(role, variant, read)
         .inner
+}
+
+/// The style `role`'s scope in `variant` would have in `ui`, to read: applied to no `Ui`, so there
+/// is no seam to record.
+pub(crate) fn scope_style(ui: &egui::Ui, role: Role, variant: RoleVariant) -> egui::Style {
+    let mut style = (**ui.style()).clone();
+    if let Some(modifier) = role_modifier(ui, role, variant) {
+        modifier.apply(&mut style);
+    }
+    style
 }
 
 /// The seam a helper applied to a `Ui` whose widgets are added straight into it — a row of
@@ -1276,7 +1287,8 @@ pub(crate) fn role_image(
 /// implicit fills coloured in it too (`native_theme::icons::colorize_monochrome_svg`), in an
 /// icon that holds other colours too, which stay; not `icons::custom_icon_to_image_in`, which
 /// leaves such an icon wholly its own colours. An image
-/// is as [`role_image`] gives it, taking no colour.
+/// is as [`role_image`] gives it, taking no colour. Loaded in `colour` made opaque: its alpha is
+/// the picture's `egui::Image::tint`, so that a translucent one dims the icon once.
 pub(crate) fn role_image_in(
     ui: &egui::Ui,
     (role, set): (IconRole, IconSet),
@@ -1284,12 +1296,15 @@ pub(crate) fn role_image_in(
     size: f32,
     colour: egui::Color32,
 ) -> Option<egui::Image<'static>> {
-    let key = chrome_key(icons::IconKey::role(role, set), ui, icon_theme, size).tint(colour);
+    let [r, g, b, alpha] = colour.to_srgba_unmultiplied();
+    let key = chrome_key(icons::IconKey::role(role, set), ui, icon_theme, size)
+        .tint(egui::Color32::from_rgb(r, g, b));
     let source = match icons::custom_icon_to_image_source(ui.ctx(), &role, &key)? {
         egui::ImageSource::Bytes { uri, bytes } if uri.ends_with(".svg") => {
-            let [r, g, b, a] = colour.to_srgba_unmultiplied();
-            let svg =
-                native_theme::icons::colorize_monochrome_svg(&bytes, Color::from_srgb8(r, g, b, a));
+            let svg = native_theme::icons::colorize_monochrome_svg(
+                &bytes,
+                Color::from_srgb8(r, g, b, u8::MAX),
+            );
             icons::to_image_source(
                 ui.ctx(),
                 &key,
@@ -1301,7 +1316,8 @@ pub(crate) fn role_image_in(
     Some(
         egui::Image::new(source)
             .alt_text(role.name())
-            .fit_to_exact_size(egui::Vec2::splat(size)),
+            .fit_to_exact_size(egui::Vec2::splat(size))
+            .tint(egui::Color32::from_white_alpha(alpha)),
     )
 }
 
@@ -2129,8 +2145,8 @@ pub(crate) fn grown(
 const DRAWN_FILL: &str = "a fill a showcase drawing site reads";
 
 /// A part's fill as the page draws it: `native_theme_egui::fill_of`'s colour where the theme states one,
-/// `None` where it is unstated, or stated as layers that are all gradients (`Unmapped`, 0.8.0 spec
-/// §10 rule 4), egui's own then drawn there.
+/// `None` where it is unstated, or stated in a form egui cannot paint, as a radial gradient
+/// (`Unmapped`, 0.8.0 spec §10 rule 4), egui's own then drawn there.
 pub(crate) fn drawn_fill(part: &native_theme::PartStyle) -> Option<egui::Color32> {
     native_theme_egui::fill_of(part, DRAWN_FILL).ok().flatten()
 }
@@ -2160,12 +2176,12 @@ type DrawnPart = (
 /// which the widgets crate's button draws (`native_theme_egui_widgets::button::Button`), a
 /// toolbar button's at rest ([`toolbar_button`]), the side-panel toggle's checked one
 /// (`chrome::toggle_checked`), the Basic
-/// list's and the table's frames (`list_frame`), their rows and
-/// highlights in each state the page draws them in (`RowLook::of`: the window focused or not,
-/// selected or not, and the list's hovered or not; the table's rows are never hovered), the
-/// Basic list's current item (`pages::basic::list_row`, hovered or not), and the
+/// list's and the table's frames, their rows and
+/// highlights in each state the page shows them in (the widgets crate's `table::Rows::row`: the
+/// window focused or not, selected or not, and the list's hovered or not; the table's rows are
+/// never hovered), the Basic list's current item (hovered or not), and the
 /// table's header, its hovered and pressed sections (`header_section_fill`) and its line;
-/// a disabled tab bar's ([`lay_disabled_tabs`]) and a disabled list's; and a notebook row's
+/// a disabled tab's under the pointer ([`lay_disabled_tabs`]) and a disabled list's; and a notebook row's
 /// scroll buttons' in each state ([`notebook_button`]).
 const DRAWN_FILLS: &[DrawnPart] = {
     use native_theme::ListVariant::{Plain, Table};
@@ -2184,10 +2200,11 @@ const DRAWN_FILLS: &[DrawnPart] = {
         ("tab.indicator(SELECTED).fill", false, |r| {
             r.tab.indicator(SEL)
         }),
-        ("tab.bar(DISABLED).fill", false, |r| r.tab.bar(OFF)),
-        ("tab.tab(DISABLED).fill", false, |r| r.tab.tab(OFF)),
-        ("tab.tab(DISABLED|SELECTED).fill", false, |r| {
-            r.tab.tab(OFF | SEL)
+        ("tab.tab(DISABLED|HOVER).fill", false, |r| {
+            r.tab.tab(OFF | H)
+        }),
+        ("tab.tab(DISABLED|HOVER|SELECTED).fill", false, |r| {
+            r.tab.tab(OFF | H | SEL)
         }),
         ("tab.indicator(DISABLED|SELECTED).fill", false, |r| {
             r.tab.indicator(OFF | SEL)
@@ -2372,8 +2389,8 @@ const DRAWN_FILLS: &[DrawnPart] = {
     ]
 };
 
-/// The fills of [`DRAWN_FILLS`] the theme `r` states in a form egui cannot paint, layers that
-/// are all gradients, each a [`Note::Unmapped`] at its home, which the Theme tab lists beside
+/// The fills of [`DRAWN_FILLS`] the theme `r` states in a form egui cannot paint, as a
+/// radial gradient, each a [`Note::Unmapped`] at its home, which the Theme tab lists beside
 /// the atlas's notes: the drawing site draws egui's own there ([`drawn_fill`],
 /// [`drawn_state_fill`]; 0.8.0 spec §10, rule 4).
 pub(crate) fn drawn_fills_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Note> {
@@ -2413,15 +2430,41 @@ pub(crate) fn rows_focused(ui: &egui::Ui, holds: bool) -> bool {
     holds || !stated && ui.input(|i| i.focused) && ui.memory(egui::Memory::focused).is_none()
 }
 
-/// One of the four layout metrics of the installed 0.8.0 theme (`layout.widget_gap`,
-/// `container_margin`, `window_margin` or `section_gap`), as `build` reads it from the theme's
-/// layout: `None` where the theme states none, and without an installed 0.8.0 theme, as the
+/// One of the layout metrics of the installed 0.8.0 theme (`layout.widget_gap`,
+/// `container_margin` or `window_margin`; [`section_gap`] is the fourth), as `build` reads it from
+/// the theme's layout: `None` where the theme states none, and without an installed 0.8.0 theme, as the
 /// gpui showcase's `support::metric`.
 pub(crate) fn metric(
     ui: &egui::Ui,
     build: fn(&native_theme::LayoutMetrics) -> Option<f32>,
 ) -> Option<f32> {
     value(ui, |r| build(&r.layout)).flatten()
+}
+
+/// The space between two sections of a page under the 0.8.0 theme `r`: `layout.section_gap`, and
+/// where the theme states none (macos-tahoe) one line of its body text, the three showcases' own
+/// (`native_theme_showcase_support::section_gap`).
+pub(crate) fn section_gap(r: &native_theme::ResolvedTheme) -> f32 {
+    let body = &r.typography.body;
+    native_theme_showcase_support::section_gap(
+        r.layout.section_gap,
+        line_box(r, body, body.size_px),
+    )
+}
+
+/// What Widget Info says of a section's heading where the installed 0.8.0 theme states no
+/// `layout.section_gap`; `None` where it states one, and without a theme.
+pub(crate) fn section_gap_note(ui: &egui::Ui) -> Option<String> {
+    value(ui, |r| {
+        r.layout.section_gap.is_none().then(|| {
+            format!(
+                "not stated by the theme (layout.section_gap): {}px, a line of the body's text, \
+                 the showcase's own",
+                section_gap(r)
+            )
+        })
+    })
+    .flatten()
 }
 
 /// `add`, a flat button the showcase lays itself in a `Role::Button` scope (the tab row's page
@@ -2498,17 +2541,25 @@ pub(crate) fn tool_separator(ui: &mut egui::Ui, items: egui::Rangef) -> egui::Re
 /// the theme states it, else from `button.body(NONE).padding`, with the line's width
 /// (`native-theme-egui` style/base.rs, `button_padding_of`), outlined under the pointer and pressed
 /// as the scope states (0.8.0 spec §10, rule 0), filled at rest in `toolbar.button(NONE).fill` where the installed 0.8.0
-/// theme `r` states it ([`drawn_fill`]), as the connector's toolbar cell fills the scope's resting
-/// entry, and transparent where it states none. Returns whether it is filled at rest, so
+/// theme `r` states it ([`tool_rest_fill`]), as the connector's toolbar cell fills the scope's
+/// resting entry, and transparent where it states none. Returns whether it is filled at rest, so
 /// that a `Button::frame_when_inactive(false)` is framed at rest there. Its corners are the
 /// scope's, `toolbar.button(NONE).corners` where stated.
 pub(crate) fn toolbar_button(ui: &mut egui::Ui, r: Option<&native_theme::ResolvedTheme>) -> bool {
     ghost(ui);
-    let rest = r.and_then(|r| drawn_fill(&r.toolbar.button(native_theme::WidgetState::NONE)));
+    let rest = tool_rest_fill(r);
     if let Some(fill) = rest {
         ui.visuals_mut().widgets.inactive.weak_bg_fill = fill;
     }
     rest.is_some()
+}
+
+/// The fill `toolbar.button(NONE).fill` of the installed 0.8.0 theme `r` states for a toolbar
+/// button at rest ([`drawn_fill`]), where it shows: one stated as none (kde-breeze,
+/// kde-more.md K268) is no fill, as the widgets crate's tool button reads it.
+pub(crate) fn tool_rest_fill(r: Option<&native_theme::ResolvedTheme>) -> Option<egui::Color32> {
+    r.and_then(|r| drawn_fill(&r.toolbar.button(native_theme::WidgetState::NONE)))
+        .filter(|fill| fill.a() > 0)
 }
 
 /// `button`, a toolbar button the showcase lays itself (an `egui::Button` inside
@@ -2516,17 +2567,30 @@ pub(crate) fn toolbar_button(ui: &mut egui::Ui, r: Option<&native_theme::Resolve
 /// of the installed 0.8.0 theme `r` each way it states one (adwaita's image button 34 x 34,
 /// gnome-black-box.md GN-51), as the widgets crate's tool button takes it; where it states none,
 /// and without an installed 0.8.0 theme, egui's own, none (`egui::Button::new`'s `min_size`).
+/// One that shows its icon alone (`icon_alone`) is at least `toolbar.image_button_width` wide where
+/// the theme states it, the padding of `ui`, the button's own, then its resting line alone beside
+/// the icon, as the widgets crate's tool button lays one (macos-rows.md MAC-60.59).
 pub(crate) fn tool_least_size<'a>(
+    ui: &mut egui::Ui,
     button: egui::Button<'a>,
     r: Option<&native_theme::ResolvedTheme>,
+    icon_alone: bool,
 ) -> egui::Button<'a> {
     let stated = |v: Option<f32>| v.filter(|v| v.is_finite() && *v > 0.0);
-    let least = r.map(|r| {
-        r.toolbar
-            .button(native_theme::WidgetState::NONE)
-            .min_size
-            .map(stated)
-    });
+    let rest = r.map(|r| r.toolbar.button(native_theme::WidgetState::NONE));
+    let least = rest.as_ref().map(|rest| rest.min_size.map(stated));
+    let image = r
+        .filter(|_| icon_alone)
+        .and_then(|r| stated(r.toolbar.image_button_width));
+    let least = match (rest, image) {
+        (Some(rest), Some(image)) => {
+            let [_, right, _, left] = native_theme_egui::edge_strokes_of(&rest);
+            let drawn = [right, left].into_iter().flatten();
+            ui.spacing_mut().button_padding.x = drawn.map(|line| line.width).fold(0.0, f32::max);
+            least.map(|[width, height]| [Some(width.map_or(image, |w| w.max(image))), height])
+        }
+        _ => least,
+    };
     match least {
         None | Some([None, None]) => button,
         Some([width, height]) => {
@@ -2534,6 +2598,37 @@ pub(crate) fn tool_least_size<'a>(
             button.min_size(egui::vec2(width.unwrap_or(own.x), height.unwrap_or(own.y)))
         }
     }
+}
+
+/// The height a tool button of `rect`, its frame, takes in its bar's row: the frame and the
+/// margin above and below it, in the whole points the widgets crate lays it in
+/// (`native_theme_egui_widgets::button::in_tool_margin`): `toolbar.button(NONE).margin` of the
+/// installed 0.8.0 theme `r`, or `button.body(NONE).margin` for one drawn as a push button
+/// (`pushed`, [`text_tool_pushed`]), none on a side the theme states none on.
+pub(crate) fn tool_box_height(
+    rect: egui::Rect,
+    r: Option<&native_theme::ResolvedTheme>,
+    pushed: bool,
+) -> f32 {
+    use native_theme::{PartStated, WidgetState as S};
+    let margin = r.map(|r| {
+        let part = if pushed {
+            r.button.body(S::NONE)
+        } else {
+            r.toolbar.button(S::NONE)
+        };
+        let side = |bit, v: f32| part.stated.contains(bit).then_some(v.max(0.0));
+        let sides = [
+            side(PartStated::MARGIN_TOP, part.margin.top),
+            None,
+            side(PartStated::MARGIN_BOTTOM, part.margin.bottom),
+            None,
+        ];
+        native_theme_egui::convert::to_margin(egui::Margin::ZERO, sides)
+            .sum()
+            .y
+    });
+    rect.height() + margin.unwrap_or_default()
 }
 
 /// `image`, a tool button's icon fitted in `size` square ([`role_image`]), in that square: the
@@ -2572,10 +2667,12 @@ pub(crate) const PUSHED_TOOL_NOTE: (&str, &str) = (
 /// scope's resting entry, which egui draws a disabled button in,
 /// `toolbar.button(DISABLED).fill` where a rule states it for the state, else the Normal cell's
 /// `toolbar.button(NONE).fill`, wherever the installed 0.8.0 theme `r` states a fill for
-/// `DISABLED` ([`drawn_fill`]), and Ghost, transparent, where it states none. Returns whether it
+/// `DISABLED` that shows ([`drawn_fill`]), and Ghost, transparent, where it states none, or one as
+/// none (kde-breeze, kde-more.md K223). Returns whether it
 /// is filled. Its corners are the scope's, `toolbar.button(DISABLED).corners` where a rule states
 /// it for the state, else `toolbar.button(NONE).corners` where stated; egui fades it all by the
-/// scope's `disabled_alpha` (`Ui::disable`).
+/// scope's `disabled_alpha` (`Ui::disable`), 1 where the theme states a disabled label of its own
+/// colour.
 pub(crate) fn disabled_toolbar_button(
     ui: &mut egui::Ui,
     r: Option<&native_theme::ResolvedTheme>,
@@ -2584,7 +2681,7 @@ pub(crate) fn disabled_toolbar_button(
     ghost(ui);
     let filled = r
         .and_then(|r| drawn_fill(&r.toolbar.button(native_theme::WidgetState::DISABLED)))
-        .is_some();
+        .is_some_and(|fill| fill.a() > 0);
     if filled {
         ui.visuals_mut().widgets.inactive.weak_bg_fill = cell;
     }
@@ -2845,7 +2942,7 @@ pub(crate) fn role_text(
 }
 
 /// Where [`tab_bar`] keeps the shown part of the selected tab of the row `element` for what is
-/// drawn after the row in the same pass (the page tabs' rule, open under it).
+/// drawn after the tabs in the same pass (the line under them, open under it).
 pub(crate) fn selected_tab_id(element: &str) -> egui::Id {
     egui::Id::unique(("selected tab", element))
 }
@@ -2874,8 +2971,8 @@ pub(crate) struct TabBar<'a, T> {
     /// the end of `tab_elements` is not one of the list's.
     pub element: &'static str,
     pub tab_elements: &'a [&'static str],
-    /// Whether the bar stands alone, no page under it (the Basic page's), so it draws the line
-    /// it stands on itself ([`bar_alone_line`]); the page tabs' line is the page's rule.
+    /// Whether the bar stands alone, no page under it (the Basic page's): a `QTabBar`'s line then
+    /// lies under its tabs ([`bar_alone_line`]), not in a row below them.
     pub alone: bool,
     /// The chosen icon set and freedesktop icon theme the arrows of a row's scroll buttons are
     /// loaded from where it scrolls as GTK's notebook ([`notebook_button`]); `None` draws the
@@ -2924,10 +3021,7 @@ fn bar_page_line(
 }
 
 /// `tab`'s columns inside its left and right `sides`' lines, where it has them.
-pub(crate) fn inside_side_lines(
-    tab: egui::Rect,
-    sides: Option<[Option<egui::Stroke>; 2]>,
-) -> egui::Rect {
+fn inside_side_lines(tab: egui::Rect, sides: Option<[Option<egui::Stroke>; 2]>) -> egui::Rect {
     let Some([left, right]) = sides else {
         return tab;
     };
@@ -2942,7 +3036,7 @@ pub(crate) fn inside_side_lines(
 }
 
 /// `row` filled in `colour` but where `open` crosses it.
-pub(crate) fn paint_open_line(
+fn paint_open_line(
     painter: &egui::Painter,
     row: egui::Rect,
     colour: egui::Color32,
@@ -3121,34 +3215,65 @@ fn tab_fades(
     ))
 }
 
-/// The tabs of a disabled bar in the visuals of `ui`, its tab scope: the fills, the labels'
-/// colours and the selected one's outline the theme states for `tab.tab` and `tab.label` at
-/// `DISABLED`, with `hover` on the tab under the pointer of Qt's bar; an unstated one the scope's,
-/// a label nothing dims in the theme's disabled text; the chosen tab keeps its selected label where
-/// that text could hardly be read on its fill (`native_theme_egui::disabled_label`).
+/// The chosen tab's outline under the pointer and pressed in the visuals of `ui`, its tab scope:
+/// what the theme states for `tab.tab` at `SELECTED` with that state, the line it has at rest
+/// where that is the same one; the scope's own where the theme states none for `SELECTED`. The
+/// scope's hovered and pressed outline is `tab.tab(HOVER)`'s and `(PRESSED)`'s, an unselected
+/// tab's, which kde-breeze and windows-11 state as none while the chosen tab keeps its own.
+fn lay_selected_lines(ui: &mut egui::Ui) {
+    use native_theme::WidgetState as S;
+    let rest = ui.visuals().widgets.inactive.bg_stroke;
+    let lines = value(ui, |r| {
+        let at_rest = r.tab.tab(S::SELECTED);
+        let stated = at_rest.stated.contains(native_theme::PartStated::STROKE);
+        stated.then(|| {
+            [S::HOVER, S::HOVER | S::PRESSED].map(|state| {
+                let tab = r.tab.tab(S::SELECTED | state);
+                if tab.stroke == at_rest.stroke {
+                    Some(rest)
+                } else {
+                    // a tab open to its page has one line on its other three sides
+                    let [top, ..] = native_theme_egui::edge_strokes_of(&tab);
+                    top
+                }
+            })
+        })
+    })
+    .flatten();
+    let Some([hovered, pressed]) = lines else {
+        return;
+    };
+    let w = &mut ui.visuals_mut().widgets;
+    w.hovered.bg_stroke = hovered.unwrap_or(w.hovered.bg_stroke);
+    w.active.bg_stroke = pressed.unwrap_or(w.active.bg_stroke);
+}
+
+/// What a disabled bar's tabs take beside their tab scope's `Disabled` look, in the visuals of
+/// `ui`, that scope: a label nothing dims in the theme's disabled text, the chosen tab keeping its
+/// selected one where that text could hardly be read on its fill
+/// (`native_theme_egui::disabled_label`); and, for the tab under the pointer of Qt's bar, the
+/// fills stated for `tab.tab` at `DISABLED` with `hover`.
 fn lay_disabled_tabs(ui: &mut egui::Ui, hover: native_theme::WidgetState) {
     use native_theme::WidgetState as S;
     let off = S::DISABLED | hover;
     let alpha = ui.visuals().disabled_alpha();
-    let (under, strip) = (ui.stack().bg_color(), ui.visuals().panel_fill);
+    let ground = ui.stack().bg_color().blend(ui.visuals().panel_fill);
     let stated = value(ui, |r| {
-        let bar = drawn_fill(&r.tab.bar(S::DISABLED)).unwrap_or(strip);
         [off, off | S::SELECTED].map(|state| {
-            let tab = r.tab.tab(state);
             let query =
                 |q: native_theme::StyleQuery| native_theme::TabQuery::new(q.state).asking(q.asked);
             let label = native_theme_egui::disabled_label(
                 r,
                 state,
                 alpha,
-                under.blend(bar),
+                ground,
                 |q| r.tab.tab(query(q)),
                 |q| r.tab.label(query(q)),
             );
+            let lit = (hover != S::NONE).then(|| r.tab.tab(state));
             (
-                drawn_fill(&tab),
+                lit.as_ref().and_then(drawn_fill),
                 native_theme_egui::text_color_of(&label),
-                native_theme_egui::stroke_color_of(&tab),
             )
         })
     });
@@ -3167,9 +3292,6 @@ fn lay_disabled_tabs(ui: &mut egui::Ui, hover: native_theme::WidgetState) {
     }
     if let Some(color) = selected.1 {
         v.selection.stroke.color = color;
-    }
-    if let Some(color) = selected.2 {
-        v.widgets.inactive.bg_stroke.color = color;
     }
 }
 
@@ -3233,7 +3355,8 @@ pub(crate) fn text_box(tab: egui::Rect, size: egui::Vec2, pixels_per_point: f32)
 /// A tab's focus line ([`TabLook::focus`]) under its label, its colour by the tab's `fades`
 /// ([`tab_fades`]): under the label's text box in the tab ([`text_box`]), the label's advance
 /// by its text line ([`text_line`], else the line egui lays it in), the line's device rectangle
-/// `native_theme_egui::focus_underline_rect`'s (`FocusKind::Underline`).
+/// `native_theme_egui::focus_underline_rect`'s (`FocusKind::Underline`); gone at once past the
+/// time the theme gives it (`native_theme_egui::focus_in_time`).
 fn tab_focus_line(
     ui: &egui::Ui,
     look: &TabLook,
@@ -3258,6 +3381,9 @@ fn tab_focus_line(
         return;
     };
     if color == egui::Color32::TRANSPARENT {
+        return;
+    }
+    if tab.has_focus() && !native_theme_egui::focus_in_time(ui.ctx(), tab.id, line.timeout_ms) {
         return;
     }
     let galley = egui::WidgetText::from((look.label)(ui, label)).into_galley(
@@ -3689,11 +3815,23 @@ type NotebookKept = (usize, Option<usize>, i64);
 /// GTK's strip is (GN-81a, [`notebook_layout`]): the button that scrolls back to the first tab
 /// stands at the left end from left to right and at the right end from right to left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum NotebookEnd {
+pub(crate) enum NotebookEnd {
     /// The reading's start: scrolls back to the first tab.
     Back,
     /// The reading's end: scrolls on to the last tab.
     Forward,
+}
+
+impl NotebookEnd {
+    /// The icon of this end's button, the chevron pointing to where the button stands: at the
+    /// left end `ChevronStart`'s, at the right one `ChevronEnd`'s, the other way round in a
+    /// `mirrored` strip.
+    pub(crate) fn arrow(self, mirrored: bool) -> IconRole {
+        match (self, mirrored) {
+            (Self::Back, false) | (Self::Forward, true) => IconRole::ChevronStart,
+            (Self::Forward, false) | (Self::Back, true) => IconRole::ChevronEnd,
+        }
+    }
 }
 
 /// The layout a notebook row lays its tabs in: from the left, or from the right where the strip
@@ -3977,9 +4115,8 @@ fn notebook_key(
 /// layer of the window text hovered and pressed, GN-77) at its stated corners, egui's own
 /// button fill and corners for that interaction where the theme states none; its arrow, where
 /// the theme states `tab.scroll_arrow(<state>).size` and `icons` is given, the chosen set's
-/// `NavBack` or `NavForward` icon, pointing to its own end (in a `mirrored` strip, from right to
-/// left, the back button at the right shows `NavForward`'s glyph and the forward one
-/// `NavBack`'s), as the page menu's caret is the set's `NavDown` (`chrome::page_tabs`), at that
+/// `ChevronStart` or `ChevronEnd` icon, pointing to its own end ([`NotebookEnd::arrow`]), as the
+/// page menu's caret is the set's `NavDown` (`chrome::page_tabs`), at that
 /// size in the arrow's colour (the text colour where it states none) and at its opacity (adwaita
 /// 0.3 disabled, GN-77). A set that has no such icon leaves the button without an arrow.
 fn notebook_button(
@@ -4041,10 +4178,7 @@ fn notebook_button(
     if let Some(arrow) = arrow.filter(|arrow| arrow.stated.contains(IconStated::SIZE))
         && let Some((set, icon_theme)) = icons
     {
-        let role = match (end, mirrored) {
-            (NotebookEnd::Back, false) | (NotebookEnd::Forward, true) => IconRole::NavBack,
-            (NotebookEnd::Forward, false) | (NotebookEnd::Back, true) => IconRole::NavForward,
-        };
+        let role = end.arrow(mirrored);
         let colour = if arrow.stated.contains(IconStated::COLOR) {
             native_theme_egui::to_color32(arrow.color)
         } else {
@@ -4053,9 +4187,8 @@ fn notebook_button(
         if let Some(image) = role_image_in(ui, (role, set), icon_theme, arrow.size, colour) {
             let opacity = native_theme_egui::convert::unit_interval(arrow.opacity);
             let place = egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(arrow.size));
-            image
-                .tint(egui::Color32::WHITE.gamma_multiply(opacity))
-                .paint_at(ui, place);
+            let tint = image.image_options().tint.gamma_multiply(opacity);
+            image.tint(tint).paint_at(ui, place);
         }
     }
     let label = match end {
@@ -4085,11 +4218,13 @@ pub(crate) fn no_unstated_edge_fade(ui: &mut egui::Ui, r: Option<&native_theme::
 /// shows nothing, under the status bar. The page's area takes the inner area's rect as its own
 /// target here, after the inner one has ended, unanimated as the request's own target is
 /// (`ScrollAnimation::none()`). The inner area centres the widget in its view as clipped by the
-/// page's (`Prepared::end`'s `visible_range`, the size of `content_ui.clip_rect()`), so where the
-/// request came while the inner area lay outside the page's view, wholly or in part, it scrolled
-/// by the hidden part, and a widget at its top was left above its view: the request is handed to
-/// the inner area once more [`REPLAY_PASSES`] passes on, where the page's scroll has landed, and
-/// the inner area centres the widget in what the page shows of it.
+/// page's (`Prepared::end`'s `visible_range`, the size of `content_ui.clip_rect()`, below zero
+/// where the area lies wholly outside), so an area the page's view cuts would scroll by the hidden
+/// part, and a virtual row at its top would no longer be laid: in a pass with a request such an
+/// area is laid with the page's clip let out over its height, and the pass is laid again in the
+/// page's own. The request is handed to the inner area once more [`REPLAY_PASSES`] passes on,
+/// where the page's scroll has landed, and the inner area centres the widget in what the page
+/// shows of it.
 pub(crate) fn nested_scroll<R>(
     ui: &mut egui::Ui,
     show: impl FnOnce(&mut egui::Ui) -> egui::scroll_area::ScrollAreaOutput<R>,
@@ -4144,11 +4279,25 @@ pub(crate) fn nested_scroll_in<T>(
     }
     let view = ui.clip_rect();
     let before = requests(ui);
+    // where the area lay the last pass
+    let area_id = ui.scope_id().with("nested scroll area");
+    let cut = ui
+        .data(|d| d.get_temp::<egui::Rect>(area_id))
+        .filter(|area| !before.is_empty() && !replaying && !view.contains_rect(*area));
+    if let Some(area) = cut {
+        let high = view.y_range();
+        let high = egui::Rangef::new(high.min.min(area.top()), high.max.max(area.bottom()));
+        ui.set_clip_rect(egui::Rect::from_x_y_ranges(view.x_range(), high));
+        ui.ctx()
+            .request_discard("a nested scroll area laid past the page's view");
+    }
     let out = show(ui);
+    ui.set_clip_rect(view);
+    let area = rect(&out);
+    ui.data_mut(|d| d.insert_temp(area_id, area));
     let after = requests(ui);
     let taken: Vec<_> = before.into_iter().filter(|r| !after.contains(r)).collect();
     if !taken.is_empty() {
-        let area = rect(&out);
         ui.scroll_to_rect_animation(area, None, egui::style::ScrollAnimation::none());
         if !replaying && !view.contains_rect(area) {
             ui.data_mut(|d| d.insert_temp::<Pending>(replay_id, (pass, taken)));
@@ -4192,7 +4341,8 @@ fn step_tab(ui: &egui::Ui, tab: &egui::Response, index: usize) -> Option<usize> 
     }
 }
 
-/// A row of tabs as the theme states them, in one `Role::Tab` scope (§10.4): each tab a
+/// A row of tabs as the theme states them, in one `Role::Tab` scope (§10.4), its `Disabled` one
+/// where `ui` is disabled: each tab a
 /// `Button::new(label).selected(..)`, whose own flag picks the selected tab's colours (§6.2) —
 /// the cell's `tab.tab(NONE).fill`, `tab.tab(SELECTED).fill` and `tab.label(SELECTED).color`,
 /// `tab.tab(HOVER).fill` (in place of the idle fill, over the strip) and
@@ -4211,8 +4361,11 @@ fn step_tab(ui: &egui::Ui, tab: &egui::Response, index: usize) -> Option<usize> 
 /// only, as both platforms that state a tab radius round it (Breeze `CornersTop`, WinUI
 /// `TopCornerRadiusFilterConverter`, §2.11), the model's one `tab.tab(SELECTED).corners` on
 /// each, an unselected tab only at the bar's outer ends where the tabs join, no gap between them
-/// ([`outer_ends`]). The selected tab carries the line the theme states for it ([`tab_indicator`]); the
-/// theme states no line under the row, so none is drawn there. Where the theme states
+/// ([`outer_ends`]). The selected tab carries the line the theme states for it ([`tab_indicator`]);
+/// between two tabs lies the line `tab.separator` states
+/// (`native_theme_egui_widgets::tab::separators`), and round a bar laid in no stated way
+/// (`tab.layout` unstated) the one `tab.bar` states, its lower side on the tabs' last row and open
+/// under the selected one (`native_theme_egui_widgets::tab::bar_line`). Where the theme states
 /// `tab.active_outward_corner_radius` ([`TabLook::flare`]), the selected tab's bottom corners
 /// curve out into the bar, WinUI 3's folder tabs ([`tab_flares`]): its bottom edge is covered and
 /// a flare spreads its fill from each foot into the bar's bottom edge, its outline running on
@@ -4239,28 +4392,25 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
     let min_width = look.min_width;
     let flare = look.flare;
     let mut picked = None;
+    let off = !ui.is_enabled();
     let strip = scoped_container(
         reg,
         ui,
         Role::Tab,
-        RoleVariant::Normal,
+        if off {
+            RoleVariant::Disabled
+        } else {
+            RoleVariant::Normal
+        },
         bar.kind,
         |ui, tab, reg| {
-            let off = !ui.is_enabled();
             let mut line = look.line;
-            // The strip in `tab.bar(NONE).fill`, the tab scope's `panel_fill`.
-            let mut strip_fill = ui.visuals().panel_fill;
+            // The strip in `tab.bar(NONE).fill`, `DISABLED`'s in a disabled bar, the tab scope's
+            // `panel_fill`.
+            let strip_fill = ui.visuals().panel_fill;
             if off {
-                use native_theme::WidgetState as S;
-                let stated = value(ui, |r| {
-                    let bar = drawn_fill(&r.tab.bar(S::DISABLED));
-                    (bar, indicator_line(r, false))
-                });
-                if let Some((bar, indicator)) = stated {
-                    strip_fill = bar.unwrap_or(strip_fill);
-                    line = indicator;
-                }
-                lay_disabled_tabs(ui, S::NONE);
+                line = value(ui, |r| indicator_line(r, false)).unwrap_or(line);
+                lay_disabled_tabs(ui, native_theme::WidgetState::NONE);
             }
             let layout = value(ui, |r| r.tab.layout).flatten();
             let qt_bar = layout == Some(native_theme::TabLayout::QTabBar);
@@ -4306,6 +4456,8 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
             let mut shown_tabs = None;
             let strip = egui::Frame::NONE.fill(strip_fill).inner_margin(padding);
             let mut open_tab = None;
+            // what the bar's line is open under: the selected tab and its flares, as shown
+            let mut open_under = None;
             let mut base_slot = None;
             let mut notebook_slot = None;
             let out = strip.show(ui, |ui| {
@@ -4346,6 +4498,7 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         d.remove::<egui::Rect>(selected_tab_id(bar.element));
                     });
                     let mut selected_tab = None;
+                    let mut laid = Vec::with_capacity(bar.tabs.len());
                     // of the bar's tabs only the one left last fades out
                     let among = ui.scope_id().with(bar.kind);
                     let mut held = false;
@@ -4397,9 +4550,13 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                                 .ctx()
                                 .read_response(ui.next_auto_id())
                                 .is_some_and(|last| last.contains_pointer());
-                        let rest = over.then(|| ui.visuals().clone());
+                        let lined = selected && !off;
+                        let rest = (over || lined).then(|| ui.visuals().clone());
                         if over {
                             lay_disabled_tabs(ui, native_theme::WidgetState::HOVER);
+                        }
+                        if lined {
+                            lay_selected_lines(ui);
                         }
                         // the label on Qt's baseline row (kde-more.md K259)
                         let r = tab.add(reg, ui, bar.tab_kind, |ui| {
@@ -4425,11 +4582,12 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                                     ui.visuals_mut().widgets = kept;
                                     ui.visuals_mut().selection.bg_fill = fill;
                                     let stroke = ui.style().interact_selectable(&response, true);
+                                    let rect = drawn_box(ui, true, &response);
                                     match slot {
                                         Some(slot) => {
                                             open_tab = Some(OpenTab {
                                                 slot,
-                                                rect: response.rect,
+                                                rect,
                                                 clip: ui.clip_rect(),
                                                 stroke: stroke.bg_stroke,
                                                 corners: top,
@@ -4438,7 +4596,7 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                                             });
                                         }
                                         None => {
-                                            open_outline(ui, response.rect, stroke.bg_stroke, top);
+                                            open_outline(ui, rect, stroke.bg_stroke, top);
                                         }
                                     }
                                     return response;
@@ -4470,6 +4628,8 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         if let Some(rest) = rest {
                             *ui.visuals_mut() = rest;
                         }
+                        // its box, `tab.tab`'s margin from its place
+                        let drawn = drawn_box(ui, selected, &r);
                         if let Some(fades) = &fades {
                             tab_focus_line(ui, look, label, selected, (&r, fades));
                         }
@@ -4487,12 +4647,20 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                             }
                             let own =
                                 self::value(ui, |theme| indicator_line_at(theme, state)).flatten();
-                            tab_indicator(ui, r.rect, top, own);
+                            tab_indicator(ui, drawn, top, own);
                         }
                         if selected {
-                            tab_indicator(ui, r.rect, top, line);
-                            selected_tab = Some(r.rect);
-                            let shown = r.rect.intersect(ui.clip_rect());
+                            tab_indicator(ui, drawn, top, line);
+                            selected_tab = Some(drawn);
+                            // the flares reach their radius less the tab's outline out of it
+                            // ([`tab_flares`]; W-89: 3 for a radius of 4 and an outline of 1)
+                            let reach = flare.map(|r| (r - flare_paint.1.width).max(0.0));
+                            let open = drawn.expand2(egui::Vec2 {
+                                x: reach.unwrap_or_default(),
+                                ..egui::Vec2::ZERO
+                            });
+                            open_under = Some(open.intersect(ui.clip_rect()));
+                            let shown = drawn.intersect(ui.clip_rect());
                             ui.ctx().data_mut(|d| {
                                 d.insert_temp(selected_tab_id(bar.element), shown);
                             });
@@ -4508,7 +4676,10 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         if r.clicked() {
                             picked = Some(*value);
                         }
+                        laid.push((r, selected));
                     }
+                    let neighbours = laid.iter().map(|(tab, selected)| (tab, *selected));
+                    native_theme_egui_widgets::tab::separators(ui, neighbours);
                     if let Some((index, tab)) = stop.filter(|_| one_stop && held) {
                         let to = if gtk_keys {
                             notebook_key(ui, &tab, (index, bar.tabs.len()), mirrored)
@@ -4628,11 +4799,23 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
             {
                 ui.painter().set(slot, line);
             }
+            let line_id = page_line_id(bar.element);
+            ui.ctx().data_mut(|d| d.remove::<egui::Rect>(line_id));
+            // the line round a bar laid in no stated way, its lower side on the tabs' last row
+            // and open under the selected tab and its flares (windows-rows.md W-89)
+            if layout.is_none() {
+                let tabs = out.response.rect;
+                native_theme_egui_widgets::tab::bar_line(ui, tabs, open_under);
+                if !bar.alone
+                    && let Some((line, _)) = bar_page_line(ui, !off)
+                {
+                    let row = tabs.with_min_y(tabs.bottom() - line.width);
+                    ui.ctx().data_mut(|d| d.insert_temp(line_id, row));
+                }
+            }
             if let Some(open) = open_tab {
                 lay_open_tab(ui, open, out.response.rect, strip_fill);
             }
-            let line_id = page_line_id(bar.element);
-            ui.ctx().data_mut(|d| d.remove::<egui::Rect>(line_id));
             // GTK's notebook: the line on the bar's last row, under the tabs, taking no room
             // (GN-46, GN-78)
             if let Some(slot) = notebook_slot

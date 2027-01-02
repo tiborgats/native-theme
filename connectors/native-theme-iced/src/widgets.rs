@@ -31,6 +31,8 @@ mod drop_down;
 mod frames;
 mod gray;
 mod group_box;
+mod least;
+mod linger;
 mod list;
 mod main_window;
 mod mark;
@@ -41,18 +43,27 @@ mod measured;
 pub mod menu;
 #[cfg(test)]
 mod merged_layers;
+mod message;
 #[cfg(test)]
 mod mirrored;
 mod mnemonic;
 mod number_field;
+mod paint_margin;
 mod pane_drag;
+mod pane_grab;
+mod pane_grip;
+mod part_rings;
 mod popover;
 mod progress_bar;
+mod radio_group;
 #[cfg(feature = "markdown")]
 mod rich_text;
+#[cfg(test)]
+mod ring_timeout_tests;
 mod row;
 mod rows;
 mod scroll;
+mod search_match;
 mod segmented;
 mod selection;
 mod side_bar;
@@ -69,43 +80,55 @@ mod text_area;
 mod text_field;
 mod text_line;
 mod tooltip;
+mod typed;
+mod window_states;
 
 pub use crate::paint::part_box;
 pub use crate::scale::{
     window_scale, window_scale_at, window_scale_changes, window_scale_ruled, window_scale_ruled_at,
 };
 pub use appear::{fades_unmapped, transitions_unmapped};
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use boxes::ToolLine;
 pub use boxes::{
     card, close_button, dialog, dialog_header, dialog_middle, status_bar, tool_bar, tool_item,
+    tool_separator,
 };
 #[cfg(test)]
 pub(crate) use button::KINDS as BUTTON_KINDS;
-#[cfg(all(test, feature = "iced_aw"))]
-pub(crate) use button::button_look;
 #[cfg(feature = "spinner")]
 pub(crate) use button::own_colors_at;
-pub(crate) use button::states_qt_buttons;
+pub(crate) use button::{AnswerRule, ButtonAnswers, KeyPress};
 pub use button::{
     Button, ButtonKind, Icon, button_kind_body, button_kind_content_min_size, button_kind_padding,
-    button_margin, own_colors_icon, text_icon, tool_button_margin, tool_button_padding,
+    button_margin, own_colors_icon, text_icon, tool_button_icon_box, tool_button_margin,
+    tool_button_padding,
+};
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use button::{
+    button_look, header_look as expander_header_look, titled_lines as tool_button_titled_lines,
 };
 #[cfg(feature = "iced_aw")]
-pub use calendar::date_picker;
+pub use calendar::{calendar_days_unmapped, date_picker};
 pub use check_row::CheckRow;
-pub(crate) use checkbox::is_click_key;
 pub use checkbox::{Checkbox, Checked, Radio};
 #[cfg(test)]
 pub(crate) use checkbox::{Control, IndicatorFades, toggle_look};
 pub use combo_box::ComboBox;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use dialog::dialog_look;
-pub use dialog::{Dialog, DialogButton, dialog_button_icon};
+pub use dialog::{
+    Dialog, DialogButton, DialogHolds, dialog_button_icon, dialog_button_theme, dialog_text_align,
+};
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use drop_down::drop_down_look;
+#[cfg(test)]
+pub(crate) use drop_down::tests::key_event;
 pub use drop_down::{DropDown, drop_down_rows_unmapped};
 #[cfg(feature = "iced_aw")]
 pub use frames::{labeled_frame, slide_bar};
-pub use group_box::{group_box, group_box_mnemonic};
+pub use group_box::{group_box, group_box_checkable, group_box_mnemonic};
+pub use least::box_at_least;
 pub use list::List;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use list::{list_look, row_states as list_row_states};
@@ -118,21 +141,34 @@ pub use mark::{Turn, expander_arrow, mark};
 pub use marked::mnemonic_line_unmapped;
 #[cfg(feature = "iced_aw")]
 pub use menu::menu_bar_title_unmapped;
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use message::message_icon_paints;
+pub use message::{message_icon, message_label_align};
 pub use mnemonic::MnemonicLine;
 pub(crate) use mnemonic::{
-    Dispatch, deferred, defers, dispatch, dispatched, dispatching, forwarding,
+    Dispatch, deferred, defers, dispatch, dispatched, dispatching, forwarding, lend,
 };
 pub use number_field::{FieldNumber, NumberField, NumberFieldFault};
-pub use popover::{Popover, popover};
+pub use pane_grab::pane_grid_leeway;
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use pane_grip::grip as splitter_grip;
+pub use pane_grip::pane_grid_splits;
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use popover::popover_arrow;
+pub use popover::{AnchoredPopover, Popover, popover};
 pub use progress_bar::ProgressBar;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use progress_bar::progress_bar_look;
+pub use radio_group::radio_group;
 #[cfg(feature = "markdown")]
 pub use rich_text::RichText;
 pub use rows::ListRow;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use scroll::scroll_look;
 pub use scroll::{Scroll, ScrollArea, scroll};
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use search_match::match_fill;
+pub use search_match::match_highlighted;
 pub use segmented::Segmented;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use segmented::{
@@ -146,14 +182,17 @@ pub(crate) use side_bar::{row_states as side_row_states, side_bar_look};
 pub(crate) use slider::slider_look;
 pub use slider::{Slider, TickSide};
 #[cfg(all(test, feature = "iced_aw"))]
-pub(crate) use steps::{StepColors, StepColumn};
+pub(crate) use steps::{StepColumn, StepPaints, step_boxes};
 pub use tab_bar::TabBar;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use tab_bar::{tab_bar_look, tab_states};
+pub(crate) use tab_moves::tab_from;
 pub use tab_moves::{focus_next_by_tab, focus_previous_by_tab};
-pub use table::{Column, Sort, Table};
 #[cfg(all(test, feature = "iced_aw"))]
-pub(crate) use table::{cell_states as table_cell_states, header_states, table_look};
+pub(crate) use table::{
+    Chosen, cell_states as table_cell_states, edge_tint, header_states, table_look,
+};
+pub use table::{Column, Sort, Table};
 pub use text_area::TextArea;
 pub use text_field::TextField;
 #[cfg(all(test, feature = "spinner"))]
@@ -161,18 +200,22 @@ pub(crate) use text_field::tests::Timed;
 #[cfg(test)]
 pub(crate) use text_field::tests::{El, Window};
 #[cfg(all(test, feature = "iced_aw"))]
-pub(crate) use text_field::text_look;
+pub(crate) use text_field::{field_rings, text_look};
 pub(crate) use text_field::{state_mut, state_of};
 pub use text_line::TextLine;
 pub use tooltip::Tooltip;
+pub use window_states::window_states_unmapped;
 
 /// The colour of a pane grid's lines at rest: `splitter.handle(NONE).fill`,
-/// none where the theme leaves it unstated.
-pub(crate) fn pane_grid_line(r: &ResolvedTheme) -> Mapped<Option<iced_core::Color>> {
-    fill_of(
-        &r.splitter.handle(WidgetState::NONE),
-        "splitter.handle(NONE).fill",
-    )
+/// or `splitter.handle(DISABLED).fill` of a grid that is not resized
+/// (`off`); none where the theme leaves it unstated.
+pub(crate) fn pane_grid_line(r: &ResolvedTheme, off: bool) -> Mapped<Option<iced_core::Color>> {
+    let (state, home) = if off {
+        (WidgetState::DISABLED, "splitter.handle(DISABLED).fill")
+    } else {
+        (WidgetState::NONE, "splitter.handle(NONE).fill")
+    };
+    fill_of(&r.splitter.handle(state), home)
 }
 
 /// The fill under a pane grid, whose gaps are its splitter's lines at rest,
@@ -183,7 +226,7 @@ pub(crate) fn pane_grid_lines_style(
     r: &ResolvedTheme,
 ) -> Mapped<impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<>> {
     Ok(crate::toolkit::styles::pane_grid_lines_from(
-        pane_grid_line(r)?,
+        pane_grid_line(r, false)?,
     ))
 }
 
@@ -223,7 +266,23 @@ where
     Message: 'a,
     Renderer: iced_core::Renderer + 'a,
 {
-    let grid: Element<'a, Message, Theme, Renderer> = grid.spacing(r.splitter.divider_width).into();
+    lines_between(r, false, grid, |grid| grid)
+}
+
+/// [`pane_grid_lines`] with what `wrap` puts round the grid itself, whose
+/// layout `wrap`'s widget is handed; `off` a grid that is not resized
+/// ([`pane_grid_line`]).
+fn lines_between<'a, Message, Renderer>(
+    r: &ResolvedTheme,
+    off: bool,
+    grid: PaneGrid<'a, Message, Theme, Renderer>,
+    wrap: impl FnOnce(Element<'a, Message, Theme, Renderer>) -> Element<'a, Message, Theme, Renderer>,
+) -> Mapped<Element<'a, Message, Theme, Renderer>>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
+    let grid = wrap(grid.spacing(r.splitter.divider_width).into());
     let grid = match r.timings.drag_threshold_px {
         Some(threshold) => Element::new(pane_drag::DragAfter {
             content: grid,
@@ -231,7 +290,8 @@ where
         }),
         None => grid,
     };
-    Ok(crate::paint::look_box(lines_look(pane_grid_line(r)?), grid))
+    let line = pane_grid_line(r, off)?;
+    Ok(crate::paint::look_box(lines_look(line), grid))
 }
 
 /// The fill under a pane grid of lines in `line`: none where `None`.

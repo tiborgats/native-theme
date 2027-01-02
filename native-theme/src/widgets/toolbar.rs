@@ -3,9 +3,32 @@
 use super::{
     IconRules, PartRules, TextRules, WidgetOrigin, unstated_icon, unstated_part, unstated_text,
 };
+use crate::geometry::Stroke;
 use crate::layout::WholePixelCentring;
 use crate::query::StyleQuery;
 use crate::style::{IconStyle, PartStyle, TextStyle};
+
+/// What gives a tool bar's button the keyboard focus
+/// ([`ToolbarWidget::button_focus`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum ToolbarButtonFocus {
+    /// Nothing: the button is no Tab stop, and a press leaves the focus
+    /// where it is (KDE's Qt Widgets, kde-more.md K140).
+    Never,
+    /// The Tab key alone: the button is a Tab stop, and a press leaves the
+    /// focus where it is (Windows, windows-rows.md W-67).
+    Tab,
+    /// The Tab key and a press of the pointer (GNOME, gnome-rows.md
+    /// GN-83.18).
+    TabAndClick,
+}
 
 /// How a tool bar lays its handle, the items that do not fit and a button's
 /// menu arrow ([`ToolbarWidget::layout`]).
@@ -76,9 +99,9 @@ pub struct ToolbarWidget {
     /// The space between adjacent items, in logical pixels; `None` where no
     /// source states it.
     pub item_gap: Option<f32>,
-    /// Whether a button takes the keyboard focus (is a Tab stop); `None`
-    /// where no source states it.
-    pub button_takes_focus: Option<bool>,
+    /// What gives a button the keyboard focus; `None` where no source states
+    /// it.
+    pub button_focus: Option<ToolbarButtonFocus>,
     /// The room a button keeps beside its label, in advances of its label
     /// font's space, each rounded to a whole pixel, halves up: the label
     /// takes its width and this room, alone, beside the button's icon or
@@ -109,6 +132,19 @@ pub struct ToolbarWidget {
     /// menu-button popup) adds for that part and its arrow, in logical
     /// pixels; `None` where no source states it.
     pub menu_arrow_room: Option<f32>,
+    /// The width of a button that holds an image alone, no text and no menu
+    /// arrow, in logical pixels, as the button's `min_size` counts its
+    /// height: the image stands in its middle, and the left and right padding
+    /// of [`button`](Self::button), the room beside a title, does not count.
+    /// No less than the image asks: one wider than this inside the button's
+    /// line widens the button. `None` where no source states it, or where the
+    /// padding holds round an image too: the image and the button's padding.
+    /// Read on macOS (measured/macos-rows.md MAC-57.16, MAC-60.59): 36 on 27,
+    /// a circle, where a title has 12 on either side; 40 on 15, read round
+    /// one image, 17 wide, so whether another one keeps the 40 is not known.
+    /// On 26 an image alone has the title's 8 on either side, and nothing is
+    /// stated.
+    pub image_button_width: Option<f32>,
     /// Whether a button in the bar that shows a text and no icon is drawn as
     /// a push button (`true`): [`ButtonWidget::body`](crate::ButtonWidget::body)'s
     /// and [`ButtonWidget::label`](crate::ButtonWidget::label)'s look,
@@ -121,6 +157,12 @@ pub struct ToolbarWidget {
     /// toolkit's own; [`button`](Self::button) where the connector draws the
     /// bar's buttons itself).
     pub text_button_as_push_button: Option<bool>,
+    /// The line of a button in the bar that shows a text, at rest and in
+    /// every state for which [`button`](Self::button) states no line of its
+    /// own (its `stated` holds no stroke: one stated as none takes this one
+    /// away); a button with an image alone has `button`'s alone. `None` where
+    /// no source states it: the two have the same line.
+    pub text_button_stroke: Option<Stroke>,
     pub(crate) bar: PartRules,
     pub(crate) button: PartRules,
     pub(crate) button_label: TextRules,
@@ -167,12 +209,14 @@ impl ToolbarWidget {
         Self {
             origin,
             item_gap,
-            button_takes_focus: None,
+            button_focus: None,
             button_label_spaces: None,
             item_centring: None,
             layout: None,
             menu_arrow_room: None,
+            image_button_width: None,
             text_button_as_push_button: None,
+            text_button_stroke: None,
             bar,
             button,
             button_label,
@@ -213,7 +257,11 @@ impl ToolbarWidget {
         self.bar.eval(&query.into())
     }
 
-    /// A button's style for `query`.
+    /// A button's style for `query`. A button as wide as it is high whose
+    /// corners reach half its side is a circle, whatever
+    /// [`curve`](crate::Corners::curve) they state (macOS 27's button with an
+    /// image alone, macos-rows.md MAC-57.16): the continuous curve, cut at
+    /// half the height, is not one in a square.
     #[must_use]
     pub fn button(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.button.eval(&query.into())

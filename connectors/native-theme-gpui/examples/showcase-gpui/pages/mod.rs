@@ -35,8 +35,8 @@ const BADGE_MAX: usize = 99;
 
 /// How far the count a Badge shows for `count` stands past its Button's
 /// right edge: [`BADGE_COUNT_OVERHANG`] per character upstream prints, and
-/// nothing for a dot, which sits inside the Button (`badge.rs:130`), or for
-/// a zero count, which upstream does not draw (`badge.rs:104`). The Feedback
+/// nothing for a dot, which sits inside the Button (gpui-component
+/// `badge.rs:151`), or for a zero count, which upstream does not draw (`:123`). The Feedback
 /// page adds it to `layout.widget_gap` after each Badge, so a count stands
 /// that gap from the next one, as the controls of every other row do.
 pub(crate) fn badge_count_overhang(count: Option<usize>) -> Pixels {
@@ -73,14 +73,14 @@ pub(crate) const SWATCH_SIZE: Pixels = crate::inspector::SWATCH_SIZE;
 pub(crate) const SWATCH_LABEL_GAP: Rems = rems(0.5);
 
 /// A page's root, as the Basic page lays out its own: padded by the installed 0.8.0 theme's
-/// `layout.window_margin`, its sections `layout.section_gap` apart, and
-/// neither where the theme states none.
+/// `layout.window_margin`, not at all where that states none, its sections
+/// `support::section_gap_of` apart.
 pub(crate) fn page_root(cx: &App) -> Div {
     with_gap(
         with_padding(
             v_flex(),
             metric(cx, native_theme_gpui::geometry::window_margin),
         ),
-        metric(cx, native_theme_gpui::geometry::section_gap),
+        crate::support::section_gap(cx),
     )
 }

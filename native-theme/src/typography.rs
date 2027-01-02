@@ -58,17 +58,20 @@ pub struct Typography {
     /// thickness. `None` where no source states it.
     pub composition_underline: Option<TextDecoration>,
     /// When the line under a label's mnemonic shows. `None` where no source
-    /// states it: the platform's toolkits then have no mnemonics, and a
-    /// connector shows a label written with Qt's `&` marks without them,
-    /// with no line and no key. `kde-breeze` states it from the user's
+    /// states it: a connector then shows a label written with Qt's `&` marks
+    /// without them, with no line and no key, as under
+    /// [`MnemonicUnderline::NoMnemonics`], which a platform without mnemonics
+    /// states. `kde-breeze` states it from the user's
     /// Breeze setting ([`SystemOverrides::mnemonic_underline`](crate::SystemOverrides::mnemonic_underline)),
     /// [`MnemonicUnderline::WhileAltHeld`] where none is read (kde-more.md
     /// K593). A theme file or a patch states it as `[typography]
-    /// mnemonic_underline` (`"while_alt_held"`, `"always"`, `"never"`). It
+    /// mnemonic_underline` (`"while_alt_held"`, `"always"`, `"never"`,
+    /// `"no_mnemonics"`). It
     /// states when the line shows, not where or how thick it is drawn, which
     /// [`mnemonic_line`](Self::mnemonic_line) states.
     ///
-    /// Where it states a mode, [`MnemonicUnderline::Never`] too, the labels'
+    /// Where it states a mode other than [`MnemonicUnderline::NoMnemonics`],
+    /// [`MnemonicUnderline::Never`] too, the labels'
     /// mnemonics take Qt's keys (kde-more.md K616 to K679): Alt and a
     /// label's letter clicks its control or gives it the focus, as each kind
     /// of control does; controls that share a letter take it in turns, in
@@ -87,8 +90,8 @@ pub struct Typography {
     /// each key's effect.
     pub mnemonic_underline: Option<MnemonicUnderline>,
     /// The logical font DPI: 72.0 in the Apple presets (`macos-monterey`,
-    /// `macos-tahoe`, `ios-13`) and 96.0 in the others, unless the system's
-    /// settings state one ([`SystemOverrides::font_dpi`](crate::SystemOverrides::font_dpi)).
+    /// `macos-tahoe`, `macos-golden-gate`, `ios-13`) and 96.0 in the others,
+    /// unless the system's settings state one ([`SystemOverrides::font_dpi`](crate::SystemOverrides::font_dpi)).
     pub font_dpi: f32,
     /// Whether font sizes are rounded to whole pixels: `Some(true)` on
     /// Qt/KDE, `None` where unstated. It states the size alone: not how a
@@ -108,6 +111,11 @@ pub struct Typography {
     /// line by its rule where it is stated, whatever the mode or the label's
     /// metrics, and not where it is `None`.
     pub mnemonic_line: Option<MnemonicLinePlacement>,
+    /// How long Alt is held, in milliseconds, before the lines under the
+    /// mnemonics show under [`MnemonicUnderline::WhileAltHeld`]; the keys do
+    /// not wait for it, and the lines go when Alt is released. `None` where
+    /// no source states it: at once.
+    pub mnemonic_delay_ms: Option<u32>,
 }
 
 /// Where and how thick the line under a label's mnemonic is drawn on device
@@ -362,6 +370,8 @@ pub struct TextRendering {
     pub subpixel_order: Option<SubpixelOrder>,
     /// Font smoothing (macOS `AppleFontSmoothing`).
     pub smoothing: Option<bool>, // macOS AppleFontSmoothing
+    /// How a glyph's coverage becomes its alpha.
+    pub coverage: Option<TextCoverage>,
 }
 
 impl TextRendering {
@@ -372,19 +382,22 @@ impl TextRendering {
         hinting: Option<FontHinting>,
         subpixel_order: Option<SubpixelOrder>,
         smoothing: Option<bool>,
+        coverage: Option<TextCoverage>,
     ) -> Self {
         Self {
             antialiasing,
             hinting,
             subpixel_order,
             smoothing,
+            coverage,
         }
     }
 }
 
 /// When the line under a label's mnemonic (its keyboard accelerator, the
-/// character Qt marks with `&`) shows. The keys work in every mode; only the
-/// line follows it (kde-more.md K593 to K595).
+/// character Qt marks with `&`) shows. The keys work in every mode but
+/// [`NoMnemonics`](Self::NoMnemonics); only the line follows it (kde-more.md
+/// K593 to K595).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 // no `Default`: the type stands only in `Option` fields, where a default would be an invented value
 #[non_exhaustive]
@@ -396,13 +409,16 @@ impl TextRendering {
 pub enum MnemonicUnderline {
     /// Only while Alt is held, on a menu bar's titles and on an open menu's
     /// entries alike; not at rest, nor after Alt is released, even in a menu
-    /// Alt+letter opened (kde-more.md K593).
+    /// Alt+letter opened (kde-more.md K593). Alt counts as held once it has
+    /// been down for [`Typography::mnemonic_delay_ms`].
     WhileAltHeld,
     /// Always: a menu bar's titles at rest, an open menu's entries whenever
     /// it is open (kde-more.md K594).
     Always,
-    /// Never, Alt held or not (kde-more.md K595).
+    /// Never, Alt held or not (kde-more.md K595); the keys work.
     Never,
+    /// Neither the line nor the keys: the platform has no mnemonics (macOS).
+    NoMnemonics,
 }
 
 /// Font antialiasing.
@@ -463,6 +479,35 @@ pub enum SubpixelOrder {
     Vrgb,
     /// Blue, green, red, vertically.
     Vbgr,
+}
+
+/// How the share of a pixel a glyph covers (its coverage) becomes the alpha
+/// the text's colour is laid with, which decides how heavy the text looks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum TextCoverage {
+    /// The coverage is the alpha.
+    Linear,
+    /// DirectWrite's correction: the coverage raised by the enhanced contrast,
+    /// then corrected by the gamma, both by how light the text's colour is.
+    /// The levels are whole numbers in the units of DirectWrite's own
+    /// settings.
+    DirectWrite {
+        /// The gamma, in thousandths: 1800 is a gamma of 1.8.
+        gamma_level: u16,
+        /// The enhanced contrast, in hundredths: 100 is a contrast of 1. It is
+        /// the one DirectWrite uses for the antialiasing the text is drawn
+        /// with ([`TextRendering::antialiasing`] where stated): its greyscale
+        /// enhanced contrast for greyscale text, its enhanced contrast for
+        /// subpixel text.
+        contrast_level: u16,
+    },
 }
 
 #[cfg(test)]
@@ -681,16 +726,80 @@ mod tests {
     #[test]
     fn text_rendering_constructor_and_default() {
         let d = TextRendering::default();
-        assert_eq!(d, TextRendering::new(None, None, None, None));
+        assert_eq!(d, TextRendering::new(None, None, None, None, None));
         let r = TextRendering::new(
             Some(Antialiasing::Subpixel),
             Some(FontHinting::Slight),
             Some(SubpixelOrder::Rgb),
             None,
+            Some(TextCoverage::Linear),
         );
         assert_eq!(r.antialiasing, Some(Antialiasing::Subpixel));
         assert_eq!(r.hinting, Some(FontHinting::Slight));
         assert_eq!(r.subpixel_order, Some(SubpixelOrder::Rgb));
         assert_eq!(r.smoothing, None);
+        assert_eq!(r.coverage, Some(TextCoverage::Linear));
+    }
+
+    /// GNOME and KDE lay a glyph's coverage as it is (gnome-rows.md GN-90; kde-more.md K1285,
+    /// K1286); WinUI corrects it as DirectWrite does for greyscale text (windows-rows.md W-42).
+    /// The other presets state nothing.
+    #[test]
+    fn the_coverage_is_stated_where_it_was_measured() {
+        let winui = TextCoverage::DirectWrite {
+            gamma_level: 1800,
+            contrast_level: 100,
+        };
+        for preset in Preset::ALL {
+            let want = match preset {
+                Preset::Adwaita | Preset::KdeBreeze => Some(TextCoverage::Linear),
+                Preset::Windows11 => Some(winui),
+                _ => None,
+            };
+            for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+                let rendering = Theme::preset(*preset).resolve(&ctx).typography.rendering;
+                assert_eq!(rendering.coverage, want, "{preset:?}");
+            }
+        }
+    }
+
+    /// WinUI draws its text greyscale though ClearType is on (windows-rows.md W-42, W-31), so
+    /// windows-11 states it and nothing else of the rendering but the coverage. Without the
+    /// statement a toolkit keeps its own mode, which is LCD colours where the system asks for them.
+    #[test]
+    fn windows_text_is_greyscale() {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let rendering = Theme::preset(Preset::Windows11)
+                .resolve(&ctx)
+                .typography
+                .rendering;
+            assert_eq!(
+                rendering,
+                TextRendering::new(
+                    Some(Antialiasing::Grayscale),
+                    None,
+                    None,
+                    None,
+                    rendering.coverage
+                )
+            );
+        }
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn a_coverage_serialises_by_its_name_and_levels() -> Result<(), serde_json::Error> {
+        assert_eq!(
+            serde_json::to_value(TextCoverage::Linear)?,
+            serde_json::json!("linear")
+        );
+        assert_eq!(
+            serde_json::to_value(TextCoverage::DirectWrite {
+                gamma_level: 1800,
+                contrast_level: 100,
+            })?,
+            serde_json::json!({ "direct_write": { "gamma_level": 1800, "contrast_level": 100 } })
+        );
+        Ok(())
     }
 }

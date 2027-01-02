@@ -6,6 +6,15 @@ use native_theme::{Preset, ThemeContext};
 use super::*;
 use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, assert_between, kde};
 
+mod gtk;
+mod pressed;
+mod reveal;
+mod ring_tests;
+mod switch_pressed;
+mod switch_track;
+mod thumb_inset;
+mod winui;
+
 const SIZE: Size = Size::new(240.0, 60.0);
 const ID: &str = "check";
 const PAD: f32 = 10.0;
@@ -657,7 +666,7 @@ fn a_held_space_draws_no_hover_line_with_the_pointer_away() -> TestResult {
     Ok(())
 }
 
-/// Where the theme states no `button.interaction` (adwaita), the check
+/// Where the theme states no `button.interaction`, the check
 /// box, the radio button and the switch answer as iced's own `checkbox`,
 /// `radio` and `toggler` (iced_widget 0.14.2: each toggles at a left
 /// press): a left press toggles, its release does nothing, the press gives
@@ -665,8 +674,8 @@ fn a_held_space_draws_no_hover_line_with_the_pointer_away() -> TestResult {
 /// Space, Select or Enter.
 #[test]
 fn without_an_interaction_the_toggles_are_iceds_own() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(r.button.interaction, None);
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.button.interaction = None;
     let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
     let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
     let keys = [key::Named::Space, key::Named::Select, key::Named::Enter];
@@ -759,14 +768,21 @@ fn disabled_radio_draws_disabled_parts() -> TestResult {
 
 /// A disabled check box's mark and a disabled radio button's dot take the
 /// disabled label's colour where the theme states the indicator's disabled
-/// fill and neither of them disabled (macos-monterey dark), as 0.8.2's
-/// check box drew its mark; a disabled mark the theme states stands
-/// (macos-monterey light), and an enabled one is the theme's.
+/// fill and neither of them disabled (macos-monterey dark, its mark stated
+/// for every state alike), as 0.8.2's check box drew its mark; a disabled
+/// mark the theme states stands (macos-monterey light), and an enabled one
+/// is the theme's.
 #[test]
 fn an_unstated_disabled_mark_takes_the_labels_colour() -> TestResult {
     let monterey = native_theme::Theme::preset(Preset::MacosMonterey);
-    let [light, dark] =
-        [ThemeContext::light(), ThemeContext::dark()].map(|context| monterey.resolve(&context));
+    let white = native_theme::Color::rgb(1.0, 1.0, 1.0);
+    let mark = native_theme::IconPatch::new().color(white);
+    let dot = native_theme::PartPatch::new().fill(Paint::solid(white));
+    let alike = native_theme::ThemePatch::new()
+        .checkbox(native_theme::CheckboxRule::new().checkmark(mark))
+        .radio(native_theme::RadioRule::new().dot(dot));
+    let light = monterey.clone().resolve(&ThemeContext::light());
+    let dark = monterey.with_patch(alike).resolve(&ThemeContext::dark());
     let off = WidgetState::DISABLED | WidgetState::CHECKED;
     let stated = to_color(light.checkbox.checkmark(off).color);
     let label = text_color_of(&dark.checkbox.label(off)).ok_or("no disabled label")?;
@@ -787,10 +803,17 @@ fn an_unstated_disabled_mark_takes_the_labels_colour() -> TestResult {
     own.fill = Paint::solid(dark.radio.label(off).color);
     own.stated |= PartStated::FILL;
     let radio = toggle_look(&dark, Control::Radio)?;
-    let want = Look::of(&rounded_or(own, radio.dot / 2.0), "radio.dot", None)?;
     let drawn = radio.disabled.get(1).and_then(|look| look.dot.clone());
-    assert!(drawn == Some(want), "the disabled dot's look");
+    let drawn = drawn.ok_or("no disabled dot")?;
+    let want = Look::of(&rounded_or(own, drawn.width() / 2.0), "radio.dot", None)?;
+    assert!(*drawn.look() == want, "the disabled dot's look");
     Ok(())
+}
+
+/// The side of `look`'s dot selected and with the flags `state`.
+fn dot_side(look: &ToggleLook, state: WidgetState) -> Option<f32> {
+    let look = look.at(state | WidgetState::CHECKED)?;
+    look.dot.as_ref().map(Bar::width)
 }
 
 /// The radio button's dot is `radio.dot`'s least size across, centred:
@@ -799,7 +822,7 @@ fn an_unstated_disabled_mark_takes_the_labels_colour() -> TestResult {
 fn radio_dot_at_its_size() -> TestResult {
     let r = kde();
     let look = toggle_look(&r, Control::Radio)?;
-    assert_eq!(look.dot, 6.0);
+    assert_eq!(dot_side(&look, WidgetState::NONE), Some(6.0));
     let radio: El<'static> = framed(Radio::new(&r, "Label", true)?.on_press_maybe(Some(())));
     let mut window = Window::new(radio, SIZE)?;
     Shown::Rest.bring(&mut window).ok_or("no control")?;
@@ -831,7 +854,7 @@ fn a_radio_dot_under_no_rule_is_snapped_as_iceds_own() -> TestResult {
         "iced's `crisp` is on in the tests"
     );
     let toggle = toggle_look(&r, Control::Radio)?;
-    let side = toggle.dot;
+    let side = dot_side(&toggle, WidgetState::NONE).ok_or("no dot")?;
     assert!(side > 0.0, "adwaita's radio states a dot");
     let bounds = Rectangle::new(Point::new(10.3, 10.3), Size::new(16.0, 16.0));
     let mut pens = Pens::default();
@@ -876,14 +899,53 @@ fn a_radio_dot_under_no_rule_is_snapped_as_iceds_own() -> TestResult {
     Ok(())
 }
 
-/// The switch takes the focus at a press, draws the ring while focused by
-/// a key, toggles at the release of Space or Select and lets Enter go on,
-/// and a disabled one holds none.
+/// The colour of a focused switch's track's line, which shows the focus
+/// under kde-breeze (kde-more.md K1010, K1294).
+fn focus_line(r: &ResolvedTheme) -> Result<Color, String> {
+    match &r.switch.track(WidgetState::FOCUS_VISIBLE).stroke {
+        native_theme::Stroke::Uniform { color, .. } => Ok(to_color(*color)),
+        other => Err(format!("{other:?}")),
+    }
+}
+
+/// A switch focused by a key is ringed where the theme rings one:
+/// material-3, whose ring is the theme's own, given an interaction, without
+/// which a switch takes no focus.
 #[test]
-fn switch_takes_focus_and_ring() -> TestResult {
-    let r = kde();
+fn a_switch_has_the_theme_s_ring() -> TestResult {
+    let mut r = native_theme::Theme::preset(Preset::Material3).resolve(&ThemeContext::light());
+    r.button.interaction = Some(native_theme::ButtonInteraction::QAbstractButton);
     let (_, by_key) = crate::mapping::switch_rings(&r)?;
-    let ring = by_key.ok_or("kde-breeze rings a switch")?;
+    let ring = by_key.ok_or("material-3 rings a switch")?;
+    let switch = crate::switch::<(), iced::Renderer>(&r, false, Some(()))?;
+    let mut window = Window::new(framed(switch), SIZE)?;
+    let all = 0..SIZE.width as u32;
+    let shot = window.shot(1.0);
+    assert_eq!(
+        count_in(&window, &shot, all.clone(), ring.color),
+        0,
+        "at rest"
+    );
+    let _ = window.event(
+        key_press(key::Named::Tab, false),
+        mouse::Cursor::Unavailable,
+    );
+    window.operate_chained(focusable::focus_next());
+    let shot = window.shot(1.0);
+    assert!(
+        count_in(&window, &shot, all, ring.color) > 0,
+        "focused by a key"
+    );
+    Ok(())
+}
+
+/// The switch takes the focus at a press, shows it in its track's line
+/// while focused by a key, toggles at the release of Space or Select and
+/// lets Enter go on, and a disabled one holds none.
+#[test]
+fn switch_takes_focus_and_its_line() -> TestResult {
+    let r = kde();
+    let line = focus_line(&r)?;
     let switch = |enabled: bool| -> Mapped<El<'static>> {
         Ok(framed(crate::switch::<(), iced::Renderer>(
             &r,
@@ -902,7 +964,7 @@ fn switch_takes_focus_and_ring() -> TestResult {
     let _ = window.event(key_press(key::Named::Tab, false), none);
     window.operate_chained(focusable::focus_next());
     let shot = window.shot(1.0);
-    assert!(count_in(&window, &shot, 0..SIZE.width as u32, ring.color) > 0);
+    assert!(count_in(&window, &shot, 0..SIZE.width as u32, line) > 0);
     assert_eq!(
         window
             .event(key_press(key::Named::Space, false), none)
@@ -933,16 +995,13 @@ fn switch_takes_focus_and_ring() -> TestResult {
     let mut window = Window::new(switch(false)?, SIZE)?;
     window.operate_chained(focusable::focus_next());
     let shot = window.shot(1.0);
-    assert_eq!(
-        count_in(&window, &shot, 0..SIZE.width as u32, ring.color),
-        0
-    );
+    assert_eq!(count_in(&window, &shot, 0..SIZE.width as u32, line), 0);
     Ok(())
 }
 
-/// Under kde-breeze a check box and a switch ringed for a focus by Tab
-/// draw no ring once the window is made inactive and active again, the
-/// focus kept (K949; K1009 a `QCheckBox`, K1010 Kirigami's
+/// Under kde-breeze a check box ringed for a focus by Tab draws no ring,
+/// and a switch no focus' line, once the window is made inactive and active
+/// again, the focus kept (K949; K1009 a `QCheckBox`, K1010 Kirigami's
 /// `Switch`); a radio button keeps its ring, as its behaviour is not
 /// measured.
 #[test]
@@ -977,8 +1036,7 @@ fn the_window_s_focus_regained_takes_a_toggle_s_ring() -> TestResult {
         );
     }
 
-    let (_, by_key) = crate::mapping::switch_rings(&r)?;
-    let ring = by_key.ok_or("kde-breeze rings a switch")?;
+    let line = focus_line(&r)?;
     let switch = framed(crate::switch::<(), iced::Renderer>(&r, false, Some(()))?);
     let mut window = Window::new(switch, SIZE)?;
     let _ = window.event(key_press(key::Named::Tab, false), none);
@@ -986,13 +1044,13 @@ fn the_window_s_focus_regained_takes_a_toggle_s_ring() -> TestResult {
     let all = 0..SIZE.width as u32;
     let shot = window.shot(1.0);
     assert!(
-        count_in(&window, &shot, all.clone(), ring.color) > 0,
+        count_in(&window, &shot, all.clone(), line) > 0,
         "the switch"
     );
     reactivate(&mut window);
     let shot = window.shot(1.0);
     assert_eq!(
-        count_in(&window, &shot, all, ring.color),
+        count_in(&window, &shot, all, line),
         0,
         "the switch: the window active again"
     );
@@ -1337,8 +1395,8 @@ fn the_labels_focus_line_is_clipped_to_the_control() -> TestResult {
         (Control::Radio, 1.0),
         (Control::Radio, 2.0),
     ] {
-        let color = ContainerLook::of(&r, which)?
-            .underline(WidgetState::FOCUSED)
+        let color = Focus::of(WidgetState::FOCUSED)
+            .underlined(ContainerLook::of(&r, which)?.underlines)
             .ok_or("no line")?
             .color;
         let want = [color.r, color.g, color.b].map(|c| (c * 255.0).round() as u8);
@@ -1718,11 +1776,11 @@ fn the_check_mark_is_drawn_along_while_it_fades_in() -> TestResult {
 }
 
 /// A theme that states no `checkbox.check_reveal` (kde-breeze's other data
-/// kept): from unchecked the check mark is whole while it fades in, its
-/// right end off the fill 30 ms on as its left arm is; towards partially
-/// checked the squares fade in from the start, one off the fill 50 ms on.
+/// kept): from unchecked the check mark is whole in its own colour from the
+/// first frame on, while the box still changes (gnome-rows.md GN-92.9), and
+/// so are the squares towards partially checked.
 #[test]
-fn the_check_mark_is_whole_while_it_fades_in_where_no_reveal_is_stated() -> TestResult {
+fn the_check_mark_is_whole_at_once_where_no_reveal_is_stated() -> TestResult {
     let mut r = kde();
     r.checkbox.check_reveal = None;
     let none = mouse::Cursor::Unavailable;
@@ -1734,22 +1792,27 @@ fn the_check_mark_is_whole_while_it_fades_in_where_no_reveal_is_stated() -> Test
     let y0 = (centre.y - size.round() / 2.0).round() as u32;
     let left = (x0 + 5, y0 + 9);
     let end = (x0 + 11, y0 + 6);
-    let fill = (b.x as u32 + 8, b.y as u32 + 3);
+    let mark = to_color(r.checkbox.checkmark(WidgetState::CHECKED).color);
     let _ = t.at(0, none);
     t.window.rebuild(checked_box(&r, Checked::On)?);
-    let _ = t.at(100, none);
-    let early = t.at(130, none);
-    assert_ne!(early.px(left), early.px(fill), "the left arm at 30 ms");
-    assert_ne!(early.px(end), early.px(fill), "the right end at 30 ms");
+    for ms in [100, 130] {
+        let shot = t.at(ms, none);
+        assert!(shot.redraw, "the box still changes at {ms} ms");
+        assert!(near(Some(shot.px(left)), mark), "the left arm at {ms} ms");
+        assert!(near(Some(shot.px(end)), mark), "the right end at {ms} ms");
+    }
 
     let mut t = Timed::new(checked_box(&r, Checked::Off)?, SIZE)?;
     let square = (b.x as u32 + 8, b.y as u32 + 8);
     let between = (b.x as u32 + 8, b.y as u32 + 4);
     let _ = t.at(0, none);
     t.window.rebuild(checked_box(&r, Checked::Mixed)?);
-    let _ = t.at(100, none);
-    let half = t.at(150, none);
-    assert_ne!(half.px(square), half.px(between), "a square at 50 ms");
+    let first = t.at(100, none);
+    assert_ne!(
+        first.px(square),
+        first.px(between),
+        "a square in the first frame"
+    );
     Ok(())
 }
 
@@ -1837,7 +1900,8 @@ fn the_dot_grows_and_fades_together() -> TestResult {
     let none = mouse::Cursor::Unavailable;
     let mut t = Timed::new(control(&r, Control::Radio, true, 1.0)?, SIZE)?;
     let (_, b, _) = placed(&t.window).ok_or("no control")?;
-    assert_eq!((b.width, toggle_look(&r, Control::Radio)?.dot), (16.0, 6.0));
+    let side = dot_side(&toggle_look(&r, Control::Radio)?, WidgetState::NONE);
+    assert_eq!((b.width, side), (16.0, Some(6.0)));
     let at = |x: u32, y: u32| (b.x as u32 + x, b.y as u32 + y);
     // The dot's centre, its rim (inside it at 6 wide, outside at 3), and
     // the fill alone.
@@ -1889,6 +1953,77 @@ fn the_dot_grows_only_where_its_reveal_is_stated() -> TestResult {
             }
         }
     }
+    Ok(())
+}
+
+/// A box and a circle that state no fades go from white to the red they have
+/// under the pointer, and to the red they have on, evenly over their 100 ms,
+/// asking for frames until they are there. Without the code the one under the
+/// pointer is red at the first frame.
+#[test]
+fn an_indicator_goes_along_its_transition() -> TestResult {
+    use crate::widgets::text_field::tests::reddened;
+    use native_theme::{CheckboxRule, RadioRule};
+
+    let away = mouse::Cursor::Unavailable;
+    for state in [WidgetState::HOVER, WidgetState::CHECKED] {
+        let r = reddened(Preset::Adwaita, state, |patch, states, part| {
+            patch
+                .checkbox(CheckboxRule::new().states(states).indicator(part.clone()))
+                .radio(RadioRule::new().states(states).indicator(part))
+        });
+        for which in [Control::Checkbox, Control::Radio] {
+            let mut t = Timed::new(control(&r, which, false, 1.0)?, SIZE)?;
+            let (_, b, _) = placed(&t.window).ok_or("no control")?;
+            // Inside the line, beside the mark and the dot.
+            let inside = (b.x as u32 + 7, b.y as u32 + 4);
+            let _ = t.at(0, away);
+            let cursor = if state == WidgetState::HOVER {
+                mouse::Cursor::Available(b.center())
+            } else {
+                t.window.rebuild(control(&r, which, true, 1.0)?);
+                away
+            };
+            for (ms, share, runs) in [(1000, 0.0, true), (1050, 0.5, true), (1200, 1.0, false)] {
+                let frame = t.at(ms, cursor);
+                let what = format!("{which:?}, {state:?}, {ms}");
+                assert_between(frame.px(inside), [255; 3], [255, 0, 0], share, &what);
+                assert_eq!(frame.redraw, runs, "{what}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Windows 11's dot, 12 wide at rest and 14 under the pointer, grows there
+/// over its 250 ms and is small again at once, as the theme states 0 ms at
+/// rest; the circle of a button that is not selected, which draws none, asks
+/// for no frame. Without the code the dot is 12 wide under the pointer too.
+#[test]
+fn a_dot_goes_along_its_own_transition() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
+    let look = toggle_look(&r, Control::Radio)?;
+    let sides = [WidgetState::NONE, WidgetState::HOVER].map(|state| dot_side(&look, state));
+    assert_eq!(sides, [Some(12.0), Some(14.0)]);
+    let away = mouse::Cursor::Unavailable;
+    let mut t = Timed::new(control(&r, Control::Radio, true, 1.0)?, SIZE)?;
+    let (_, b, _) = placed(&t.window).ok_or("no control")?;
+    let over = mouse::Cursor::Available(b.center());
+    let _ = t.at(0, away);
+    for (ms, cursor, large, runs) in [
+        (1000, over, false, true),
+        (1300, over, true, false),
+        (2000, away, false, false),
+    ] {
+        let frame = t.at(ms, cursor);
+        // The pixel the larger dot alone covers, and the one beside it.
+        let [rim, beside] = [3, 2].map(|x| frame.px((b.x as u32 + x, b.y as u32 + 10)));
+        assert_eq!(rim != beside, large, "{ms}: {rim:?}, {beside:?}");
+        assert_eq!(frame.redraw, runs, "{ms}");
+    }
+    let mut t = Timed::new(control(&r, Control::Radio, false, 1.0)?, SIZE)?;
+    let _ = t.at(0, away);
+    assert!(!t.at(1000, over).redraw, "not selected");
     Ok(())
 }
 
@@ -2222,13 +2357,7 @@ fn a_mixed_box_shows_a_mark_under_every_preset() -> TestResult {
                 let (Some(middle), Some(fill)) = (middle, fill) else {
                     return Err("outside the window".into());
                 };
-                // Where no `button.interaction` is stated a press toggles at
-                // once, the box never drawn pressed.
-                let pointer = match shown {
-                    Shown::Pressed if !toggle_look(&r, Control::Checkbox)?.qt => WidgetState::HOVER,
-                    shown => shown.flags(),
-                };
-                let mark = r.checkbox.checkmark(state | pointer);
+                let mark = r.checkbox.checkmark(state | shown.flags());
                 let [red, green, blue] = fill;
                 let inked =
                     composite_over(to_color(mark.color), Color::from_rgb8(red, green, blue));
@@ -2261,7 +2390,7 @@ fn a_mixed_box_without_a_stated_mark_draws_a_minus() -> TestResult {
     let bare = native_theme::IconStyle::default();
     let shape = native_theme::MarkShape::Lines {
         lines: Arc::from([Arc::from([[5.0 / 24.0, 0.5], [19.0 / 24.0, 0.5]])]),
-        round_ends: true,
+        round: true,
     };
     let own = Written::at(&shape, 14.0, Some(14.0 * (2.0 / 24.0)), Turn::Down);
     assert_eq!(minus(&bare, 20.0), own.ok(), "Lucide's own of a box of 20");

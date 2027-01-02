@@ -16,7 +16,7 @@ use native_theme::{
     WidgetState, fade_states, scrollbar_thumb_line_states,
 };
 
-use super::{FramePointer, Look, Motion, theme_shown};
+use super::{FramePointer, Gradient, Look, Motion, laid, theme_shown};
 use crate::StrokeSides;
 
 /// The fades a part or an icon states, in the theme's order, each with the
@@ -351,6 +351,8 @@ pub(crate) struct Fading {
     line: Line,
     group: Option<Group>,
     holds_hover: bool,
+    /// Whether the pointer on it changes nothing ([`Fading::inert`]).
+    inert: bool,
 }
 
 /// The properties whose looks are summed; every other changes at once.
@@ -378,7 +380,17 @@ impl Fading {
             line: Line::Part,
             group: None,
             holds_hover: false,
+            inert: false,
         })
+    }
+
+    /// Of a disabled part that answers no pointer; `None` where no fade the
+    /// theme states follows `DISABLED`: the part is then disabled at once.
+    pub(crate) fn inert(mut self) -> Option<Self> {
+        let off = WidgetState::DISABLED;
+        let follows = self.runs.fades().iter().any(|f| f.flags.contains(off));
+        self.inert = true;
+        follows.then_some(self)
     }
 
     /// A scroll bar handle's, whose line stands `idle_line_weight`
@@ -441,6 +453,11 @@ impl Fading {
         window: &mut Window,
         cx: &mut App,
     ) -> Look {
+        let pointer = if self.inert {
+            WidgetState::NONE
+        } else {
+            pointer
+        };
         let state = followed(self.state, pointer, self.holds_hover);
         if let Some(group) = &self.group {
             group.turn(window, cx);
@@ -494,6 +511,7 @@ impl Fading {
             |_| or.clone(),
             |look| Look {
                 radii: or.radii,
+                continuous: or.continuous,
                 fill_radii: or.fill_radii,
                 fine: or.fine,
                 ..look
@@ -569,7 +587,27 @@ impl Look {
     fn take(&mut self, property: PartStated, looks: &[(Self, f32)]) {
         match property {
             PartStated::FILL => {
-                self.fill = summed(looks.iter().map(|(look, w)| (look.fill, *w)));
+                let weights = || looks.iter().map(|(_, w)| *w);
+                let gradients: Vec<_> = looks
+                    .iter()
+                    .map(|(look, _)| look.gradients.as_slice())
+                    .collect();
+                let by_stop = Gradient::stop_by_stop(&gradients, |stop| {
+                    summed(stop.iter().copied().map(Some).zip(weights()))
+                });
+                (self.fill, self.gradients) = match by_stop {
+                    Some(gradients) => {
+                        let fills = looks.iter().map(|(look, _)| look.fill);
+                        (summed(fills.zip(weights())), gradients)
+                    }
+                    None => {
+                        let fills: Vec<_> = looks
+                            .iter()
+                            .map(|(look, w)| (look.fill, look.gradients.as_slice(), *w))
+                            .collect();
+                        laid(&fills)
+                    }
+                };
             }
             PartStated::STROKE => {
                 let sides: Vec<_> = looks.iter().map(|(look, w)| (look.sides, *w)).collect();
@@ -699,6 +737,7 @@ mod tests {
             line: Line::Part,
             group: Some(group.clone()),
             holds_hover: false,
+            inert: false,
         };
         let (one, two) = (Clocks::default(), Clocks::default());
         for _ in 0..3 {

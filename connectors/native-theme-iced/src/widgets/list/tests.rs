@@ -87,7 +87,7 @@ fn nodes<'w>(window: &'w Window<'_>) -> (Rectangle, Vec<Layout<'w>>) {
 }
 
 /// The pixel at logical `(x, y)` of a scale 1 shot.
-fn px(window: &Window<'_>, shot: &[u8], x: f32, y: f32) -> Option<[u8; 3]> {
+pub(crate) fn px(window: &Window<'_>, shot: &[u8], x: f32, y: f32) -> Option<[u8; 3]> {
     window.pixel(shot, 1.0, x as u32, y as u32)
 }
 
@@ -100,7 +100,7 @@ fn press() -> Event {
 }
 
 /// The window drawn at scale 1 over white with the pointer at `cursor`.
-fn shot_at(window: &mut Window<'_>, cursor: mouse::Cursor) -> Vec<u8> {
+pub(crate) fn shot_at(window: &mut Window<'_>, cursor: mouse::Cursor) -> Vec<u8> {
     let viewport = Rectangle::with_size(window.size);
     shot_within(window, cursor, viewport)
 }
@@ -576,6 +576,99 @@ fn the_frame_under_the_pointer_takes_its_hovered_line() -> TestResult {
     Ok(())
 }
 
+/// A list's rows go along their highlight's transition: the one the pointer
+/// comes to in, the one it leaves out at the same time, with no further
+/// frame once both stand. Without the code both change in the frame of the
+/// pointer's move.
+#[test]
+fn the_rows_go_along_their_transition() -> TestResult {
+    use crate::widgets::text_field::tests::{Timed, assert_between, reddened};
+
+    let hover = WidgetState::HOVER;
+    let r = reddened(Preset::KdeBreeze, hover, |patch, states, part| {
+        patch.list(ListRule::new().states(states).highlight(part))
+    });
+    let rows = (0..3).map(|_| ListRow::new(label("Row")));
+    let list = List::new(&r, rows, None, |_| ())?;
+    let mut t = Timed::new(list.into(), SIZE)?;
+    let rows: Vec<Rectangle> = nodes(&t.window).1.iter().map(|row| row.bounds()).collect();
+    let (Some(first), Some(second)) = (rows.first(), rows.get(1)) else {
+        return Err("no rows".into());
+    };
+    // Near the rows' end, off their labels.
+    let inside = |row: &Rectangle| ((row.x + row.width) as u32 - 8, row.center_y() as u32);
+    let (over, next) = (at(first.center()), at(second.center()));
+    let (first, second) = (inside(first), inside(second));
+    let (white, red) = ([255; 3], [255, 0, 0]);
+    let is = |got, part, what: &str| assert_between(got, white, red, part, what);
+    is(
+        t.at(0, mouse::Cursor::Unavailable).px(first),
+        0.0,
+        "at rest",
+    );
+    is(t.at(100, over).px(first), 0.0, "as the pointer comes");
+    assert!(t.redraw, "on its way");
+    is(t.at(150, over).px(first), 0.5, "half-way");
+    is(t.at(200, over).px(first), 1.0, "there");
+    let _ = t.at(300, next);
+    let passing = t.at(325, next);
+    is(passing.px(first), 0.75, "the first as it goes");
+    is(passing.px(second), 0.25, "the second as it comes");
+    let _ = t.at(1000, next);
+    is(t.at(2000, next).px(second), 1.0, "at last");
+    assert!(!t.redraw, "once they stand");
+    Ok(())
+}
+
+/// The frame of the current row goes along its own transition, in its own
+/// corners and box as it goes out too. Without the code it is there and gone
+/// at once.
+#[test]
+fn the_current_rows_frame_goes_along_its_transition() -> TestResult {
+    use crate::widgets::row::RowLook;
+    use crate::widgets::rows::layers::{LayerFades, ShownRow, focus_place_of, frame_state};
+    use crate::widgets::text_field::tests::reddened;
+
+    let none = WidgetState::NONE;
+    let r = reddened(
+        Preset::KdeBreeze,
+        WidgetState::FOCUSED,
+        |patch, states, part| patch.list(ListRule::new().states(states).item_focus(part)),
+    );
+    let look = list_look(&r, true)?;
+    let start = Instant::now();
+    let held = frame_state(none, none, Some(true));
+    let way = |fades: &mut LayerFades, ms: u64, focus: WidgetState| {
+        let row = ShownRow {
+            index: 1,
+            state: none,
+            focus,
+            moves: &look.moves,
+        };
+        let now = start + Duration::from_millis(ms);
+        let runs = fades.frame(none, &[row], now);
+        let frame = |state| look.focus.get(focus_place_of(state)?)?.as_ref();
+        (runs, fades.way(row, |_| None, frame).focus)
+    };
+    let alpha = |row: &Option<RowLook>| row.as_ref()?.highlight().fill().map(|fill| fill.a);
+    let near = |a: Option<f32>, b: f32| a.is_some_and(|a| (a - b).abs() < 1e-3);
+    let mut fades = LayerFades::default();
+    assert_eq!(way(&mut fades, 0, none), (false, None), "not current");
+    assert!(way(&mut fades, 100, held).0, "it comes");
+    let (_, coming) = way(&mut fades, 150, held);
+    assert!(near(alpha(&coming), 0.5), "{coming:?}");
+    assert_eq!(way(&mut fades, 200, held), (false, None), "whole");
+    assert!(way(&mut fades, 300, none).0, "it goes");
+    let (_, going) = way(&mut fades, 325, none);
+    assert!(near(alpha(&going), 0.75), "{going:?}");
+    assert_eq!(
+        going.map(|row| (row.highlight().radii(), row.corners)),
+        coming.map(|row| (row.highlight().radii(), row.corners))
+    );
+    assert_eq!(way(&mut fades, 400, none), (false, None), "gone");
+    Ok(())
+}
+
 /// K194 on the frame round a list: its line fades as a field's.
 #[test]
 fn the_frames_focus_fade_starts_from_the_hovered_line() -> TestResult {
@@ -822,7 +915,7 @@ fn a_list_with_no_interaction_stated_takes_left_presses_over_it_alone() -> TestR
     Ok(())
 }
 
-/// Under Adwaita, which states no item view model, presses on a row pair
+/// Under a theme that states no item view model presses on a row pair
 /// as iced_core 0.14.0's `mouse::click` kinds them, as iced_widget 0.14.2
 /// `mouse_area.rs` reads them: in a list told of no choice (each plain
 /// press chooses its row anew), a `Kind::Single` chooses the row, a
@@ -834,8 +927,13 @@ fn a_list_with_no_interaction_stated_takes_left_presses_over_it_alone() -> TestR
 /// finger's press pairs with a left button's.
 #[test]
 fn with_no_interaction_stated_presses_pair_as_iced_s_click_kinds() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(r.list.interaction, None);
+    let silent = |context: &ThemeContext| {
+        let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(context);
+        r.list.interaction = None;
+        r.list.selects_at_press = None;
+        r
+    };
+    let r = silent(&ThemeContext::light());
     let left = mouse::Button::Left;
     let start = Instant::now() + Duration::from_secs(60);
     for (gap, want) in [
@@ -884,8 +982,7 @@ fn with_no_interaction_stated_presses_pair_as_iced_s_click_kinds() -> TestResult
 
     // With no fade asking for every frame, the list asks for the frame at
     // the interval's end once the press is drawn.
-    let still = native_theme::Theme::preset(Preset::Adwaita)
-        .resolve(&ThemeContext::light().with_motion(MotionPreference::None));
+    let still = silent(&ThemeContext::light().with_motion(MotionPreference::None));
     let (mut window, _) = rows_of(&still, 3, None, Length::Shrink)?;
     let _ = window.redraw_at(start);
     let _ = press_at(&mut window, one, left);
@@ -1116,27 +1213,32 @@ pub(crate) fn assert_kept_in_the_corners(
     Ok(())
 }
 
-/// adwaita's list frame under `Contrast::High` is the window text at 50 %,
-/// #00000666 light and #ffffff80 dark, kept translucent and drawn over the
-/// list's fill, as GN-46's high-contrast dumps draw a frame: #969699 over
-/// #fafafb light, #919193 over #222226 dark; the pane grid's line at rest
+/// A list's frame stated as adwaita's line under `Contrast::High`, the window
+/// text at 50 %, #00000666 light and #ffffff80 dark, is kept translucent and
+/// drawn over the list's fill, as GN-46's high-contrast dumps draw a frame; the pane grid's line at rest
 /// is the splitter's translucent line too, handed to iced as stated.
 #[test]
-fn adwaitas_high_contrast_list_frame_is_drawn_translucent() -> TestResult {
+fn a_translucent_high_contrast_list_frame_is_drawn_translucent() -> TestResult {
     let high = |ctx: ThemeContext| ctx.with_contrast(native_theme::Contrast::High);
-    for (ctx, line, drawn) in [
-        (high(ThemeContext::light()), "#00000666", "#969699"),
-        (high(ThemeContext::dark()), "#ffffff80", "#919193"),
+    for (ctx, line) in [
+        (high(ThemeContext::light()), "#00000666"),
+        (high(ThemeContext::dark()), "#ffffff80"),
     ] {
-        let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ctx);
-        let hex = |value: &str| -> Result<Color, Box<dyn std::error::Error>> {
-            Ok(crate::to_color(native_theme::Color::from_hex(value)?))
-        };
-        let (line, drawn) = (hex(line)?, hex(drawn)?);
+        let stroke = native_theme::Stroke::uniform(1.0, native_theme::Color::from_hex(line)?);
+        let frame = native_theme::PartPatch::new().stroke(stroke);
+        let frame = native_theme::ListRule::new().container(frame);
+        let r = native_theme::Theme::preset(Preset::Adwaita)
+            .with_patch(native_theme::ThemePatch::new().list(frame))
+            .resolve(&ctx);
+        let line = crate::to_color(native_theme::Color::from_hex(line)?);
+        let ground = r.list.container(WidgetState::NONE);
+        let ground = crate::fill_of(&ground, "list.container")?.ok_or("no list fill")?;
+        let drawn = over(ground, line);
         let at = format!("{ctx:?}");
         let look = list_look(&r, true)?;
         assert_eq!(look.frame.rest().border().color, line, "{at}");
-        assert_eq!(crate::widgets::pane_grid_line(&r)?, Some(line), "{at}");
+        let split = crate::widgets::pane_grid_line(&r, false)?;
+        assert_eq!(split, Some(line), "{at}");
         let (mut window, _) = rows_of(&r, 3, None, Length::Fixed(100.0))?;
         let (list, _) = nodes(&window);
         let shot = window.shot(1.0);
@@ -1183,7 +1285,7 @@ fn every_list_keeps_inside_its_frames_corners() -> TestResult {
 /// A highlight with no corners of its own is rounded where it meets a
 /// corner of the frame's inside and nowhere else: not beside a scroll bar,
 /// which stands between it and the frame, nor where what holds the list
-/// cuts it. adwaita's list, its bar beside the rows and its frame 12 round.
+/// cuts it. material-3's list, its bar beside the rows and its frame 12 round.
 #[test]
 fn a_highlight_is_rounded_only_at_the_frames_corners() -> TestResult {
     let frame = native_theme::PartPatch::new()
@@ -1193,7 +1295,7 @@ fn a_highlight_is_rounded_only_at_the_frames_corners() -> TestResult {
             native_theme::Color::BLACK,
         ))
         .padding(native_theme::Edges::all(0.0));
-    let mut r = native_theme::Theme::preset(Preset::Adwaita)
+    let mut r = native_theme::Theme::preset(Preset::Material3)
         .with_patch(native_theme::ThemePatch::new().list(ListRule::new().container(frame)))
         .resolve(&ThemeContext::light());
     r.scrollbar.overlay_mode = false;
@@ -1205,7 +1307,10 @@ fn a_highlight_is_rounded_only_at_the_frames_corners() -> TestResult {
         None,
         "its own corners"
     );
-    let selected = fill(&highlight)?;
+    let selected = over(
+        fill(&r.list.container(WidgetState::UNFOCUSED_VIEW))?,
+        fill(&highlight)?,
+    );
     let (mut window, _) = rows_of(&r, 20, Some(0), Length::Fixed(100.0))?;
     let (list, rows) = nodes(&window);
     let row = rows.first().ok_or("no row")?.bounds();
@@ -1453,6 +1558,69 @@ fn tab_into_a_list_rings_its_first_row() -> TestResult {
         assert!(near(px(&window, &shot, x, y), DARK_BASE, 1.0), "{what}");
     }
     assert!(chosen.borrow().is_empty(), "nothing chosen");
+    Ok(())
+}
+
+/// Asserts that the focus the application gives the list of `window`, drawn at
+/// `scale`, leaves every pixel it changes in the box `current` as it is
+/// while the pointer rests at `beside`, a place of another row: a hovered
+/// row's line and fill lie over nothing of the focus frame. Each look is
+/// taken once its fades are over.
+fn assert_ring_kept_beside_a_hover(
+    window: &mut Window<'_>,
+    scale: f32,
+    (current, beside): (Rectangle, Point),
+    what: &str,
+) {
+    // One clock, its end before the time-out of a focus frame (4 s).
+    let now = Instant::now();
+    let settled = |window: &mut Window<'_>, cursor: mouse::Cursor, from: u64| {
+        for ms in [0, 500, 1000] {
+            let _ = window.frame(now + Duration::from_millis(from + ms), cursor);
+        }
+        window.shot_under(scale, cursor)
+    };
+    let away = mouse::Cursor::Unavailable;
+    let plain = settled(window, away, 0);
+    window.focus(ID);
+    let ringed = settled(window, away, 1000);
+    let hovered = settled(window, at(beside), 2000);
+    assert_ne!(ringed, hovered, "{what}: the hover shows");
+    let mut lined = 0;
+    for y in 0..(window.size.height * scale).round() as u32 {
+        for x in 0..(window.size.width * scale).round() as u32 {
+            let middle = Point::new((x as f32 + 0.5) / scale, (y as f32 + 0.5) / scale);
+            let pixel = |shot: &[u8]| window.pixel(shot, scale, x, y);
+            let with = pixel(&ringed);
+            if current.contains(middle) && with != pixel(&plain) {
+                lined += 1;
+                assert_eq!(pixel(&hovered), with, "{what}: ({x}, {y})");
+            }
+        }
+    }
+    assert!(lined > 0, "{what}: no focus frame");
+}
+
+/// Pending (526): a row hovered under the current one, whose box begins
+/// inside a device pixel at 1.25 and 1.5, lays nothing of its own line over
+/// the current row's focus frame. In dark alone: in light kde-breeze states
+/// the frame white on white (kde-more.md K267), where nothing shows.
+#[test]
+fn a_hovered_row_leaves_its_neighbours_focus_frame_whole() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    for scale in [1.0, 1.25, 1.5, 2.0] {
+        let rows = (0..3).map(|_| ListRow::new(label("Row")));
+        let list = List::new(&r, rows, None, |_| ())?.id(widget::Id::new(ID));
+        let element = crate::widgets::window_scale(Some(scale), list);
+        let mut window = Window::new(element, SIZE)?;
+        let (_, rows) = nodes(&window);
+        let [first, second, ..] = rows.as_slice() else {
+            return Err("no rows".into());
+        };
+        let places = (first.bounds(), second.bounds().center());
+        let what = format!("at {scale}");
+        assert_ring_kept_beside_a_hover(&mut window, scale, places, &what);
+    }
     Ok(())
 }
 
@@ -3383,9 +3551,21 @@ pub(crate) fn assert_dimmed_once(
     what: &str,
 ) -> TestResult {
     let [r, g, b] = px(window, shot, first.x - 2.0, at.center_y()).ok_or("no ground")?;
-    let under = under.filter(|_| dim.is_some());
-    let color = dim.map_or(color, |dim| color.scale_alpha(dim));
-    let want = over(under.unwrap_or(Color::from_rgb8(r, g, b)), color);
+    let shown = Color::from_rgb8(r, g, b);
+    let want = match (under, dim) {
+        // The fill whole, from the one shown at `dim` over `under`, with the
+        // colour on it, both at `dim` over `under`.
+        (Some(under), Some(dim)) => {
+            let whole = |shown: f32, under: f32| (under + (shown - under) / dim).clamp(0.0, 1.0);
+            let fill = Color::from_rgb(
+                whole(shown.r, under.r),
+                whole(shown.g, under.g),
+                whole(shown.b, under.b),
+            );
+            over(under, over(fill, color).scale_alpha(dim))
+        }
+        _ => over(shown, dim.map_or(color, |dim| color.scale_alpha(dim))),
+    };
     let got = px(window, shot, at.center_x(), at.center_y());
     assert!(near(got, want, 2.0), "{what}: {got:?}, not {want:?}");
     Ok(())
@@ -3401,13 +3581,13 @@ fn first_label_at(r: &ResolvedTheme) -> Result<(f32, f32, f32), Box<dyn std::err
     Ok((label.x - row.x, label.y - row.y, row.height))
 }
 
-/// Where the theme states no padding of a row, macos-tahoe, its text starts
+/// Where the theme states no padding of a row, ios-13, its text starts
 /// 5 in from the row's edge, as `iced_aw` pads the rows of a list built
 /// without one (iced_aw 0.14.1 `src/widget/selection_list.rs`,
 /// `SelectionList::new`, `padding: 5.0.into()`), iced having no list.
 #[test]
 fn a_row_the_theme_does_not_pad_is_padded_as_iced_aws() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::MacosTahoe).resolve(&ThemeContext::light());
+    let r = native_theme::Theme::preset(Preset::Ios13).resolve(&ThemeContext::light());
     let row = r.list.row(WidgetState::NONE);
     assert_eq!(crate::padding_of(&row), [None; 4], "the preset states it");
     let (left, top, height) = first_label_at(&r)?;
@@ -4888,7 +5068,7 @@ const NONE: keyboard::Modifiers = keyboard::Modifiers::empty();
 const SHIFT: keyboard::Modifiers = keyboard::Modifiers::SHIFT;
 const CTRL: keyboard::Modifiers = keyboard::Modifiers::CTRL;
 
-/// kde-more.md K1173 (probe Q63, KQ-63.3): in a list selecting several
+/// kde-more.md K1173 (probe Q63): in a list selecting several
 /// rows, from a click on row 5 Shift+Down and Shift+Up extend and shrink
 /// the selection from that row: 5-6, 5-7, 5-6, 5, 4-5, 3-5; Shift+End then
 /// selects from row 5 to the last, Shift+Home from the first to row 5.
@@ -5022,12 +5202,12 @@ fn a_disabled_row_is_never_selected() -> TestResult {
     Ok(())
 }
 
-/// K1224, KQ-72.7: a right press on a selected row keeps the selection; on
-/// an unselected one it selects that row alone. KQ-77.10: the row it
+/// K1224: a right press on a selected row keeps the selection; on
+/// an unselected one it selects that row alone. K1267: the row it
 /// pressed is the anchor, a Shift+click on row 1 then selecting rows 1-3
-/// alone. KQ-77.6: with Shift or Control held it moves the current row
+/// alone. K1263: with Shift or Control held it moves the current row
 /// alone, the selection as it was, on an unselected, a selected and the
-/// current row: Space then adds that row. KQ-77.4: the middle button
+/// current row: Space then adds that row. K1261: the middle button
 /// presses as a plain left one.
 #[test]
 fn a_right_press_keeps_a_selection_it_lands_in() -> TestResult {
@@ -5063,7 +5243,7 @@ fn a_right_press_keeps_a_selection_it_lands_in() -> TestResult {
     Ok(())
 }
 
-/// K446, K474, K1261 (KQ-77.4): rows 3 and 5 selected, a plain press of
+/// K446, K474, K1261: rows 3 and 5 selected, a plain press of
 /// the left or the middle button on selected row 3 sends nothing; its
 /// release there selects row 3 alone. Released on row 7 instead it
 /// changes nothing (not measured).
@@ -5098,7 +5278,7 @@ fn a_plain_press_on_a_selected_row_selects_it_alone_at_its_release() -> TestResu
     Ok(())
 }
 
-/// KQ-77.5 in a list of keyed rows: rows 2, 8 and 5 selected in that
+/// K1262 in a list of keyed rows: rows 2, 8 and 5 selected in that
 /// order, 5 current, row 5 removed by an application that keeps the row
 /// numbers it held: the list sends one message, rows 2 and 7, and Down
 /// then selects row 5 alone, row 4 having been made current.
@@ -5153,7 +5333,7 @@ fn a_lost_finger_selects_nothing() -> TestResult {
     Ok(())
 }
 
-/// KQ-77.5 against the application's own selection: rows 2, 5 and 8
+/// K1262 against the application's own selection: rows 2, 5 and 8
 /// selected in a list of keyed rows, 5 current, row 5 removed by an
 /// application that in the same update clears its selection, selects row
 /// 0, or follows its rows by their keys (rows 2 and 7): the list sends
@@ -5175,7 +5355,7 @@ fn a_removal_leaves_the_applications_own_selection_standing() -> TestResult {
     Ok(())
 }
 
-/// KQ-77.5 with a press as the first event after the removal: rows 2, 5
+/// K1262 with a press as the first event after the removal: rows 2, 5
 /// and 8 selected in a list of keyed rows, 5 current, row 5 removed by an
 /// application that keeps the row numbers it held; a Ctrl+press on row 0
 /// then turns row 0 over among the rows the removal hands over, 2 and 7,
@@ -5217,7 +5397,7 @@ fn a_press_after_a_removal_acts_on_the_rows_it_hands_over() -> TestResult {
     Ok(())
 }
 
-/// KQ-77.3: Space on an unselected current row adds it, a second Space
+/// K1260: Space on an unselected current row adds it, a second Space
 /// keeps it, and Ctrl+Space turns it over: row 3 clicked, Ctrl+Down to
 /// row 4, Space selects rows 3 and 4, Space again keeps them, Ctrl+Space
 /// leaves row 3, and again adds row 4.
@@ -5234,7 +5414,7 @@ fn space_adds_the_current_row_and_control_space_turns_it_over() -> TestResult {
     Ok(())
 }
 
-/// KQ-77.9: with no row current a Shift+click selects from the row at the
+/// K1266: with no row current a Shift+click selects from the row at the
 /// view's top: scrolled 200 px down a list of 40 rows, a Shift+click on
 /// the row at the view's middle selects from the first row the view shows,
 /// not from row 0.
@@ -5271,16 +5451,13 @@ fn a_range_with_none_current_runs_from_the_row_at_the_views_top() -> TestResult 
     Ok(())
 }
 
-/// Under `list.interaction` other than `QtItemView` (Adwaita) Shift and
-/// Control count for nothing: a press selects its row alone.
+/// Where the theme states no `list.interaction` Shift and Control count for
+/// nothing: a press selects its row alone.
 #[test]
 fn without_the_item_views_rule_a_press_selects_its_row_alone() -> TestResult {
     let left = mouse::Button::Left;
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_ne!(
-        r.list.interaction,
-        Some(native_theme::ListInteraction::QtItemView)
-    );
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.list.interaction = None;
     let mut many = Many::new(r, 12, &[], &[])?;
     assert_eq!(many.click(2, left, NONE)?, vec![2]);
     assert_eq!(many.click(4, left, SHIFT)?, vec![4], "Shift");

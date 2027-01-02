@@ -1,8 +1,10 @@
 //! The numbers a [`NumberField`](super::NumberField) goes through: its
 //! range, its step, and how a number is written and read, typed text
-//! judged as Qt's spin boxes were read to judge it: K336 measured a letter
-//! after a number refused ("4x" keeps "4"); the rest of the rule is not
-//! measured (the `[measure 0.8.3]` entry of claims read in Qt's code).
+//! judged as Qt's spin boxes judge it: a letter after a number refused
+//! ("4x" keeps "4", K336), the group separators (kde-more.md K827, K1082,
+//! K1083) and a digit past the decimals (K1078) are measured; the signs, an
+//! exponent and an unfinished text were read in Qt's code, not measured
+//! (the `(KDE K243)` entry).
 
 use std::fmt::Display;
 use std::str::FromStr;
@@ -15,6 +17,9 @@ pub trait FieldNumber: Counted {}
 pub trait Counted: Copy + PartialOrd + Display + FromStr {
     const ZERO: Self;
     const ONE: Self;
+    /// WinUI's `LargeChange` where the application sets none (windows.md
+    /// E62).
+    const TEN: Self;
     const LEAST: Self;
     const GREATEST: Self;
     /// Whether the type holds whole numbers alone, so that no decimal
@@ -33,8 +38,7 @@ pub trait Counted: Copy + PartialOrd + Display + FromStr {
 }
 
 /// How far from zero a range reaches where Qt's spin box reads typed text
-/// with group separators in it, as Qt was read to; not measured (the
-/// `[measure 0.8.3]` entry of claims read in Qt's code).
+/// with group separators in it (kde-more.md K1082).
 pub(super) const GROUPED_FROM: i16 = 1000;
 
 macro_rules! integers {
@@ -44,6 +48,7 @@ macro_rules! integers {
         impl Counted for $number {
             const ZERO: Self = 0;
             const ONE: Self = 1;
+            const TEN: Self = 10;
             const LEAST: Self = Self::MIN;
             const GREATEST: Self = Self::MAX;
             const WHOLE: bool = true;
@@ -79,6 +84,7 @@ macro_rules! floats {
         impl Counted for $number {
             const ZERO: Self = 0.0;
             const ONE: Self = 1.0;
+            const TEN: Self = 10.0;
             const LEAST: Self = Self::MIN;
             const GREATEST: Self = Self::MAX;
             const WHOLE: bool = false;
@@ -116,6 +122,9 @@ pub(super) struct Numbers<T> {
     /// Whether typed text is judged as Qt's spin box judges it; else as
     /// iced_aw's `NumberInput` does ([`Self::read`]).
     qt: bool,
+    /// Whether any text may stand in the field until it is taken, as
+    /// WinUI's number box has it ([`Self::read_whenever`]).
+    late: bool,
 }
 
 /// What typed text is to the range, as Qt's validator judges it.
@@ -147,6 +156,7 @@ impl<T: FieldNumber> Numbers<T> {
             separator,
             group: None,
             qt: true,
+            late: false,
         };
         numbers.low = numbers.clamped(numbers.rounded(low));
         numbers.high = numbers.clamped(numbers.rounded(high));
@@ -164,6 +174,13 @@ impl<T: FieldNumber> Numbers<T> {
     /// `qt`, else as iced_aw's `NumberInput` does.
     pub(super) fn judged_as_qt(mut self, qt: bool) -> Self {
         self.qt = qt;
+        self
+    }
+
+    /// These numbers' typed text read as WinUI's number box reads it where
+    /// `late`, whatever [`Self::judged_as_qt`] says.
+    pub(super) fn read_late(mut self, late: bool) -> Self {
+        self.late = late;
         self
     }
 
@@ -261,9 +278,12 @@ impl<T: FieldNumber> Numbers<T> {
     /// `QDoubleSpinBox`'s; the group separator is read where the range
     /// reaches [`GROUPED_FROM`] from zero. Where these numbers are not
     /// judged as Qt's ([`Self::judged_as_qt`]), as iced_aw's `NumberInput`
-    /// judges an edit ([`Self::read_parsed`]).
+    /// judges an edit ([`Self::read_parsed`]); read late, as WinUI's number
+    /// box takes one ([`Self::read_whenever`]).
     pub(super) fn read(&self, text: &str) -> Reading<T> {
-        if !self.qt {
+        if self.late {
+            self.read_whenever(text)
+        } else if !self.qt {
             self.read_parsed(text)
         } else if T::WHOLE {
             self.read_whole(text)
@@ -307,6 +327,49 @@ impl<T: FieldNumber> Numbers<T> {
                 Reading::Number(if number == T::ZERO { T::ZERO } else { number })
             }
             _ => Reading::Refused,
+        }
+    }
+
+    /// `text` as WinUI's number box takes it (windows.md E62, E64): a number
+    /// where `T::from_str` reads one with the field's separator in the place
+    /// of `.`, brought into the range and rounded to the decimals; any other
+    /// text is none, and none is refused as it is typed.
+    fn read_whenever(&self, text: &str) -> Reading<T> {
+        let text = text.trim();
+        let d = self.separator;
+        if d != '.' && text.contains('.') {
+            return Reading::Unfinished;
+        }
+        match text.replace(d, ".").parse::<T>() {
+            Ok(number) if number.is_finite() => {
+                let number = self.clamped(self.rounded(self.clamped(number)));
+                // No sign before a zero.
+                Reading::Number(if number == T::ZERO { T::ZERO } else { number })
+            }
+            // A whole number the type itself has no room for.
+            Err(_) if T::WHOLE && all_digits(text) => Reading::Number(if text.starts_with('-') {
+                self.low
+            } else {
+                self.high
+            }),
+            _ => Reading::Unfinished,
+        }
+    }
+
+    /// The number GTK's spin button takes of a `text` that is none as a whole
+    /// (gnome-rows.md GN-89.30): the one it begins with, the blanks before it
+    /// skipped, else zero, brought into the range. That a float's goes on
+    /// over the separator, and ends before an exponent, was not measured.
+    pub(super) fn begun(&self, text: &str) -> T {
+        let text = text.trim_start();
+        let whole = past_digits(text.strip_prefix(['+', '-']).unwrap_or(text));
+        let rest = whole
+            .strip_prefix(self.separator)
+            .filter(|_| !T::WHOLE)
+            .map_or(whole, past_digits);
+        match self.read_whenever(text.strip_suffix(rest).unwrap_or(text)) {
+            Reading::Number(number) => number,
+            _ => self.clamped(T::ZERO),
         }
     }
 
@@ -392,7 +455,7 @@ impl<T: FieldNumber> Numbers<T> {
     }
 
     /// `text` read as a decimal number, as KDE's spin box reads one (not
-    /// measured: the `[measure 0.8.3] (KDE K243)` entry, item 1): an
+    /// measured: the `(KDE K243)` entry, item 1): an
     /// optional `+` or `-`, digits, and the separator with digits
     /// after it, a digit at least; then an exponent where one is written,
     /// `e` or `E`, an optional sign and a digit at least.
@@ -477,12 +540,33 @@ impl<T: FieldNumber> Numbers<T> {
         let moved = self.clamped(value.moved(self.step, up, count));
         self.clamped(self.rounded(moved))
     }
+
+    /// `value` moved up or down by the number `by`, whatever the step, as
+    /// [`Self::moved`] moves it by steps; `value` where `by` is none above
+    /// zero.
+    pub(super) fn moved_by(&self, value: T, up: bool, by: T) -> T {
+        if !self.steps(value, up) || by <= T::ZERO || !by.is_finite() {
+            return value;
+        }
+        let moved = self.clamped(value.moved(by, up, 1));
+        self.clamped(self.rounded(moved))
+    }
 }
 
-/// `text` read as a whole number: an optional `+` or `-`, then digits.
-fn whole<T: FieldNumber>(text: &str) -> Option<T> {
+/// `text` from its first character that is no digit on.
+fn past_digits(text: &str) -> &str {
+    text.trim_start_matches(|c: char| c.is_ascii_digit())
+}
+
+/// Whether `text` is an optional `+` or `-`, then digits.
+fn all_digits(text: &str) -> bool {
     let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
-    if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
+    !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit())
+}
+
+/// `text` read as a whole number ([`all_digits`]).
+fn whole<T: FieldNumber>(text: &str) -> Option<T> {
+    if !all_digits(text) {
         return None;
     }
     text.parse::<T>().ok()
@@ -531,6 +615,62 @@ mod tests {
         assert_eq!(wide.moved(f64::MAX, true, 1), f64::MAX);
         let far = Numbers::new((-1.0, f64::INFINITY), f64::MAX, Some(1), '.');
         assert_eq!(far.moved(1.0, true, 10), f64::MAX);
+    }
+
+    /// E62, E64: read late, a number beyond the range is its end, one with
+    /// more decimals is rounded and no other text is refused; the page keys'
+    /// ten is a number, not ten steps. Judged as an edit, 250, 2.57 and x
+    /// would be refused.
+    #[test]
+    fn a_text_read_late_is_brought_into_the_range() {
+        let tenths = Numbers::new((0.0_f64, 100.0), 0.5, Some(1), ',').read_late(true);
+        for (text, want) in [
+            ("250", Reading::Number(100.0)),
+            ("-3", Reading::Number(0.0)),
+            (" 2,57 ", Reading::Number(2.6)),
+            ("2.5", Reading::Unfinished),
+            ("x", Reading::Unfinished),
+            ("", Reading::Unfinished),
+            ("inf", Reading::Unfinished),
+        ] {
+            assert_eq!(tenths.read(text), want, "{text:?}");
+        }
+        assert_eq!(tenths.moved_by(50.0, true, 10.0), 60.0);
+        assert_eq!(tenths.moved_by(5.0, false, 10.0), 0.0);
+        for none in [0.0, -10.0, f64::NAN, f64::INFINITY] {
+            assert_eq!(tenths.moved_by(50.0, true, none), 50.0, "{none}");
+        }
+        let bytes = Numbers::new((5_u8, 200), 1, None, '.').read_late(true);
+        for (text, want) in [("300", 200), ("-3", 5), ("7", 7)] {
+            assert_eq!(bytes.read(text), Reading::Number(want), "{text:?}");
+        }
+    }
+
+    /// GN-89.30: a text that is no number as a whole is the one it begins
+    /// with, else zero, in the range; a float's own separator is read, no
+    /// exponent is.
+    #[test]
+    fn a_text_begins_with_a_number_or_is_zero() {
+        let whole = Numbers::new((-50, 1000), 1, None, '.').read_late(true);
+        for (text, want) in [
+            ("", 0),
+            ("x", 0),
+            ("x7", 0),
+            ("-", 0),
+            ("427x", 427),
+            ("427x9", 427),
+            (" 7x", 7),
+            ("-7x", -7),
+            ("2.5", 2),
+            ("99999999999999999999x", 1000),
+        ] {
+            assert_eq!(whole.read(text), Reading::Unfinished, "{text:?}");
+            assert_eq!(whole.begun(text), want, "{text:?}");
+        }
+        let tenths = Numbers::new((10.0_f64, 50.0), 0.5, Some(1), ',').read_late(true);
+        for (text, want) in [("", 10.0), ("x", 10.0), ("12,5x", 12.5), ("12,5e1x", 12.5)] {
+            assert_eq!(tenths.begun(text), want, "{text:?}");
+        }
     }
 
     /// With decimals a number is the one it is written as; a step down to
@@ -672,7 +812,7 @@ mod tests {
     }
 
     /// A float reads an exponent, as `decimal` states (not measured: the
-    /// `[measure 0.8.3] (KDE K243)` entry, item 1): a
+    /// `(KDE K243)` entry, item 1): a
     /// pasted `1e2` in a range holding 100 is 100, `1E+2` and `+1e2` too;
     /// typed key by key it is refused at `1e`, which no rule keeps
     /// unfinished, as are `1e+` and `e2`, and so is a number beyond the

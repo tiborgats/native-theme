@@ -5,12 +5,15 @@ use iced_core::keyboard::key;
 use iced_core::time::Instant;
 use iced_core::widget::operation::focusable;
 use native_theme::{
-    MotionPreference, PartPatch, Preset, SliderPatch, SliderRule, ThemeContext, ThemePatch,
-    WidgetPatchMap,
+    MotionPreference, Paint, PartPatch, PartStated, Preset, SliderPatch, SliderRule, ThemeContext,
+    ThemePatch, WidgetPatchMap,
 };
 
 use super::*;
 use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, assert_between, kde};
+
+mod gtk;
+mod rules;
 
 const ID: &str = "slider";
 /// A window that holds a horizontal slider 220 long, 20 in from each
@@ -202,6 +205,73 @@ fn each_state_draws_the_parts_fills_vertical() -> TestResult {
     each_state_draws_the_parts_fills(Orientation::Vertical)
 }
 
+/// On macOS the handle has its shadow in every enabled state, held too, and
+/// none while the slider is disabled. Without the state asked the shadow
+/// would stay under a disabled handle.
+#[test]
+fn the_handle_has_the_shadow_of_its_state() -> TestResult {
+    for preset in [
+        Preset::MacosMonterey,
+        Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
+    ] {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(preset).resolve(&context);
+            for orientation in [Orientation::Horizontal, Orientation::Vertical] {
+                let look = slider_look(&r, orientation)?;
+                for parts in look.states.iter().flatten() {
+                    assert!(parts.thumb.draws_shadow(), "{preset:?}");
+                }
+                assert!(!look.disabled.thumb.draws_shadow(), "{preset:?}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The handle's shadow is drawn under it over the groove: one of no blur and
+/// 4 more than the handle, 18 across (kde-breeze's), is a ring round it at
+/// rest and under the pointer, and a disabled slider whose theme states
+/// none has none. Without the code that paints it the pixel is the
+/// groove's.
+#[test]
+fn the_handles_shadow_lies_round_it() -> TestResult {
+    let ring = native_theme::ShadowLayer {
+        offset_x: 0.0,
+        offset_y: 0.0,
+        blur: 0.0,
+        spread: 4.0,
+        color: native_theme::Color::new(1.0, 0.0, 0.0, 1.0),
+        inset: false,
+    };
+    let thumb = |layers| SliderRule::new().thumb(PartPatch::new().shadows(layers));
+    let patch = ThemePatch::new()
+        .slider(thumb(Some([ring].into())))
+        .slider(thumb(None).states(WidgetState::DISABLED));
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    for (enabled, pointer) in [(true, false), (true, true), (false, false)] {
+        let seen = Rc::new(Cell::new(5.0));
+        let mut window = Window::new(framed(slider(&r, 5.0, &seen)?.enabled(enabled)), WIDE)?;
+        let b = bounds(&window).ok_or("no slider")?;
+        let centre = Point::new(b.x + 110.0, b.center_y());
+        let cursor = if pointer {
+            mouse::Cursor::Available(centre)
+        } else {
+            mouse::Cursor::Unavailable
+        };
+        redraw(&mut window, cursor);
+        let shot = window.shot(1.0);
+        // 11 to 12 from the centre, on the groove's row.
+        let beside = window.pixel(&shot, 1.0, centre.x as u32 - 12, centre.y as u32);
+        let red = Color::from_rgb(1.0, 0.0, 0.0);
+        let what = format!("enabled {enabled}, pointer {pointer}: {beside:?}");
+        assert_eq!(near(beside, red, 2.0), enabled, "{what}");
+    }
+    Ok(())
+}
+
 /// The handle's outline is the part's stroke for its state: hovered only
 /// while the pointer is over the handle, not over the groove beside it
 /// (Breeze's `handleActive`); a disabled slider takes the disabled one.
@@ -361,8 +431,9 @@ fn the_ring_shows_round_the_handle_for_a_focus_by_key() -> TestResult {
     let r = kde();
     let seen = Rc::new(Cell::new(5.0));
     let look = slider_look(&r, Orientation::Horizontal)?;
-    assert!(look.ring_on_handle, "kde-breeze states the handle's focus");
-    let ring = look.rings.1.ok_or("no ring at FOCUS_VISIBLE")?;
+    let [whole, handle] = look.rings;
+    assert_eq!(whole, (None, None), "kde-breeze states the handle's focus");
+    let ring = handle.1.ok_or("no ring at FOCUS_VISIBLE")?;
     let shots = |by_key: bool| -> Result<[Option<[u8; 3]>; 2], Box<dyn std::error::Error>> {
         let mut window = Window::new(framed(slider(&r, 5.0, &seen)?), WIDE)?;
         let b = bounds(&window).ok_or("no slider")?;
@@ -1440,7 +1511,7 @@ fn the_wheel_moves_three_steps_a_notch() -> TestResult {
     Ok(())
 }
 
-/// Where the theme states no `slider.interaction` (adwaita) the slider is
+/// Where the theme states no `slider.interaction` the slider is
 /// iced's own (iced_widget 0.14.2 `src/slider.rs`, `update`): a left press
 /// puts the value at the pointer and holds it, giving no focus, a drag
 /// follows and the release sends `on_release`; with Ctrl held a press
@@ -1451,8 +1522,8 @@ fn the_wheel_moves_three_steps_a_notch() -> TestResult {
 #[test]
 fn without_an_interaction_the_slider_is_iceds_own() -> TestResult {
     use mouse::Button::{Left, Middle};
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(r.slider.interaction, None);
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.slider.interaction = None;
     let seen = Rc::new(Cell::new(5.0));
     let ours = slider(&r, 5.0, &seen)?.on_release(());
     let mut window = Window::new(framed(ours), WIDE)?;
@@ -1627,15 +1698,74 @@ fn a_mark_s_thickness_is_its_size_on_the_slider_s_axis() -> TestResult {
     Ok(())
 }
 
+/// The theme's dot stands in the middle of the handle, in the handle's state
+/// and that state's size, the handle round it; a disabled one stated as at
+/// rest fades with the handle under it. Read at rest alone it would keep
+/// its size under the pointer.
+#[test]
+fn the_handles_dot_is_drawn_in_its_state() -> TestResult {
+    let dot = |size: f32| {
+        PartPatch::new()
+            .fill(Paint::solid(native_theme::Color::rgb(1.0, 0.0, 0.0)))
+            .min_size([Some(size); 2])
+    };
+    let patch = ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().slider(SliderPatch::new().disabled_opacity(0.5)))
+        .slider(SliderRule::new().thumb_dot(dot(6.0)))
+        .slider(
+            SliderRule::new()
+                .states(WidgetState::HOVER)
+                .thumb_dot(dot(10.0)),
+        );
+    let r = native_theme::Theme::preset(Preset::Adwaita)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let red = Color::from_rgb(1.0, 0.0, 0.0);
+    let window_colour = to_color(r.colors.window.background.ok_or("no window colour")?);
+    for (enabled, hovered, reach, colour) in [
+        (true, false, 3, red),
+        (true, true, 5, red),
+        (
+            false,
+            false,
+            3,
+            faded_as_one(window_colour, window_colour, red, 0.5),
+        ),
+    ] {
+        let seen = Rc::new(Cell::new(5.0));
+        let mut window = Window::new(framed(slider(&r, 5.0, &seen)?.enabled(enabled)), WIDE)?;
+        let b = bounds(&window).ok_or("no slider")?;
+        let centre = b.center();
+        let cursor = if hovered {
+            mouse::Cursor::Available(centre)
+        } else {
+            mouse::Cursor::Unavailable
+        };
+        redraw(&mut window, cursor);
+        let shot = window.shot_under(1.0, cursor);
+        let (x, y) = (centre.x as u32, centre.y as u32);
+        let what = format!("enabled {enabled}, hovered {hovered}");
+        let inside = window.pixel(&shot, 1.0, x + reach - 2, y);
+        assert!(near(inside, colour, 2.0), "{what}: {inside:?}");
+        let outside = window.pixel(&shot, 1.0, x + reach + 1, y);
+        assert!(!near(outside, colour, 2.0), "{what}: {outside:?}");
+    }
+    let silent = slider_look(&kde(), Orientation::Horizontal)?;
+    assert!(silent.states.iter().flatten().all(|s| s.dot.is_none()));
+    Ok(())
+}
+
 /// Where `slider.disabled_opacity` is below 1, a disabled slider whose
 /// handle is stated as at rest (adwaita) is faded as one over the window's
 /// colour, or over the backdrop it is given, its handle's fill mixed towards
 /// it by the opacity; a handle stated another for `DISABLED` (kde-breeze)
-/// stays as stated.
+/// stays as stated. Without adwaita's shadows, which a disabled handle has
+/// one less of.
 #[test]
 fn a_disabled_slider_fades_over_its_backdrop() -> TestResult {
     let patch = ThemePatch::new()
-        .widget_rules(WidgetPatchMap::new().slider(SliderPatch::new().disabled_opacity(0.5)));
+        .widget_rules(WidgetPatchMap::new().slider(SliderPatch::new().disabled_opacity(0.5)))
+        .slider(SliderRule::new().thumb(PartPatch::new().shadows(None)));
     let r = |preset| {
         native_theme::Theme::preset(preset)
             .with_patch(patch.clone())
@@ -1884,6 +2014,43 @@ fn less_motion_changes_the_handles_line_at_once() -> TestResult {
     Ok(())
 }
 
+/// windows-11's slider is as thick as `slider.container` states it at least,
+/// 32, the 22 px handle in its middle, marks or none, so that the ring round
+/// the whole slider, 2 inside it above and below, leaves the handle free,
+/// at the ends too where it is horizontal. Without the least size read the
+/// slider is 22 thick and the ring's two lines cross the handle.
+#[test]
+fn windows_s_ring_round_the_slider_leaves_the_handle_free() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
+    let seen = Rc::new(Cell::new(0.0));
+    for (vertical, value) in [(false, 0.0), (false, 5.0), (false, 10.0), (true, 5.0)] {
+        let what = format!("vertical {vertical}, at {value}");
+        let ours = || -> Mapped<Ours> {
+            let ours = slider(&r, value, &seen)?;
+            Ok(if vertical { ours.vertical() } else { ours })
+        };
+        let window = Window::new(framed(ours()?), if vertical { TALL } else { WIDE })?;
+        let b = bounds(&window).ok_or("no slider")?;
+        let across = |size: Rectangle| if vertical { size.width } else { size.height };
+        assert_eq!(across(b), 32.0, "{what}");
+
+        let marked = ours()?.ticks([5.0], TickSide::Below);
+        for ours in [ours()?, marked] {
+            let geometry = ours.geometry(b).ok_or("no geometry")?;
+            assert_eq!((geometry.centre, geometry.across), (16.0, 32.0), "{what}");
+            let handle = ours.handle(&geometry).ok_or("no handle")?;
+            assert_eq!(across(handle), 22.0, "{what}");
+            let [whole, own] = ours.look().ok_or("no look")?.rings;
+            assert_eq!(own, (None, None), "{what}: the handle's own ring");
+            let ring = whole.1.ok_or("no ring for a key's focus")?;
+            let (inner, _) = ring.inner_quad(b).ok_or("no inner line")?;
+            let free = inner.bounds.shrink(inner.border.width);
+            assert!(handle.is_within(&free), "{what}: {handle:?} in {free:?}");
+        }
+    }
+    Ok(())
+}
+
 /// Every bundled preset's slider maps along both orientations.
 #[test]
 fn every_preset_maps_its_slider() -> TestResult {
@@ -1909,4 +2076,157 @@ fn a_theme_without_an_interaction_clears_the_sliders_focus() -> TestResult {
         WIDE,
         |r| Ok(framed(slider(r, 5.0, &seen)?)),
     )
+}
+
+/// A groove whose corners the theme leaves unstated has half-round ends at
+/// any thickness, as iced's own rail 4 thick has: a groove 12 thick covers
+/// nothing of its corner's pixel, and its middle row starts at its edge.
+#[test]
+fn a_groove_with_no_stated_corners_has_round_ends() -> TestResult {
+    const GROOVE: f32 = 12.0;
+    let mut unstated = 0;
+    for preset in Preset::ALL {
+        let patch = ThemePatch::new().slider(
+            SliderRule::new()
+                .track(PartPatch::new().min_size([None, Some(GROOVE)]))
+                .active_track(PartPatch::new().min_size([None, Some(GROOVE)])),
+        );
+        let r = native_theme::Theme::preset(*preset)
+            .with_patch(patch)
+            .resolve(&ThemeContext::light());
+        let part = r.slider.track(StyleQuery::new(WidgetState::NONE));
+        if part.stated.contains(PartStated::CORNERS) {
+            continue;
+        }
+        unstated += 1;
+        let seen = Rc::new(Cell::new(10.0));
+        let mut window = Window::new(framed(slider(&r, 10.0, &seen)?), WIDE)?;
+        let b = bounds(&window).ok_or("no slider")?;
+        let shot = window.shot(1.0);
+        let middle = b.center_y() as u32;
+        let top = (b.center_y() - GROOVE / 2.0) as u32;
+        let drawn = |window: &Window<'_>, x: u32, y: u32| {
+            !near(window.pixel(&shot, 1.0, x, y), Color::WHITE, 4.0)
+        };
+        let left = (0..b.center_x() as u32)
+            .find(|&x| drawn(&window, x, middle))
+            .ok_or(format!("{preset:?}: no groove"))?;
+        let inside = left + GROOVE as u32;
+        assert!(drawn(&window, inside, top + 1), "{preset:?}: the top row");
+        assert!(!drawn(&window, left, top + 1), "{preset:?}: a square end");
+        assert!(!drawn(&window, left + 1, top), "{preset:?}: a square end");
+    }
+    assert!(
+        unstated > 0,
+        "no preset leaves the groove's corners unstated"
+    );
+    Ok(())
+}
+
+/// A slider pressed while its groove fades to the hovered one's red stays on
+/// its way from the enabled groove's white, which the fade mixes at `PRESSED`
+/// without `HOVER`. Read as a state of no enabled slider, the disabled one's
+/// blue is mixed in.
+#[test]
+fn a_press_in_a_fade_keeps_the_enabled_groove() -> TestResult {
+    use native_theme::{Color as Shade, FadeDrawn, FlagFade, Timing, Transition};
+
+    let even = Transition {
+        duration_ms: 100,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    };
+    let fade = FlagFade::new(
+        WidgetState::HOVER,
+        WidgetState::NONE,
+        PartStated::FILL,
+        FadeDrawn::Both,
+        even,
+    );
+    let rule = |states: WidgetState, r, g, b| {
+        let part = PartPatch::new()
+            .fill(Paint::Solid(Shade::rgb(r, g, b)))
+            .fades(Some([fade].into()));
+        SliderRule::new().states(states).track(part)
+    };
+    let patch = ThemePatch::new()
+        .slider(rule(WidgetState::NONE, 1.0, 1.0, 1.0))
+        .slider(rule(WidgetState::HOVER, 1.0, 0.0, 0.0))
+        .slider(rule(WidgetState::DISABLED, 0.0, 0.0, 1.0));
+    let r = native_theme::Theme::preset(Preset::Adwaita)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light().with_motion(MotionPreference::Full));
+    let seen = Rc::new(Cell::new(5.0));
+    let mut timed = Timed::new(framed(slider(&r, 5.0, &seen)?), WIDE)?;
+    let centre = bounds(&timed.window).ok_or("no slider")?.center();
+    let over = mouse::Cursor::Available(centre);
+    let groove = (centre.x as u32 + 70, centre.y as u32);
+    let (white, red) = ([255; 3], [255, 0, 0]);
+    let _ = timed.at(0, mouse::Cursor::Unavailable);
+    assert_between(timed.at(1000, over).px(groove), white, red, 0.0, "hovered");
+    let press = mouse::Event::ButtonPressed(mouse::Button::Left);
+    let _ = timed.window.event(Event::Mouse(press), over);
+    assert_between(timed.at(1050, over).px(groove), white, red, 0.5, "pressed");
+    Ok(())
+}
+
+/// The groove past the value, the filled part, the handle and its dot each go
+/// from white to the red of the hovered one by its transition, 100 ms, and
+/// the dot, 6 wide at rest and 16 hovered, to its size with it. At once, each
+/// is red at the first frame, and the dot at its last size.
+#[test]
+fn the_parts_go_along_their_transitions() -> TestResult {
+    use crate::widgets::text_field::tests::reddened;
+
+    let hover = WidgetState::HOVER;
+    let of = |part: fn(SliderRule, PartPatch) -> SliderRule| {
+        reddened(Preset::Adwaita, hover, |patch, states, red| {
+            patch.slider(part(SliderRule::new().states(states), red))
+        })
+    };
+    let track = of(SliderRule::track);
+    let active_track = of(SliderRule::active_track);
+    let thumb = of(SliderRule::thumb);
+    let dot = reddened(Preset::Adwaita, hover, |patch, states, red| {
+        let size = if states == hover { 16.0 } else { 6.0 };
+        let red = red.min_size([Some(size); 2]);
+        patch.slider(SliderRule::new().states(states).thumb_dot(red))
+    });
+    let (away, white, red) = (mouse::Cursor::Unavailable, [255; 3], [255, 0, 0]);
+    for (r, off, what) in [
+        (&track, 70.0, "the groove"),
+        (&active_track, -70.0, "the filled part"),
+        (&thumb, 0.0, "the handle"),
+        (&dot, 0.0, "the dot"),
+    ] {
+        let seen = Rc::new(Cell::new(5.0));
+        let mut timed = Timed::new(framed(slider(r, 5.0, &seen)?), WIDE)?;
+        let centre = bounds(&timed.window).ok_or("no slider")?.center();
+        let over = mouse::Cursor::Available(centre);
+        let at = ((centre.x + off) as u32, centre.y as u32);
+        for (ms, cursor, share, runs) in [
+            (0, away, 0.0, false),
+            (1000, over, 0.0, true),
+            (1050, over, 0.5, true),
+            (1200, over, 1.0, false),
+        ] {
+            let frame = timed.at(ms, cursor);
+            let what = format!("{what}, {ms}");
+            assert_between(frame.px(at), white, red, share, &what);
+            assert_eq!(frame.redraw, runs, "{what}");
+        }
+    }
+    let seen = Rc::new(Cell::new(5.0));
+    let mut timed = Timed::new(framed(slider(&dot, 5.0, &seen)?), WIDE)?;
+    let centre = bounds(&timed.window).ok_or("no slider")?.center();
+    let over = mouse::Cursor::Available(centre);
+    let (x, y) = (centre.x as u32, centre.y as u32);
+    let _ = timed.at(0, away);
+    let _ = timed.at(1000, over);
+    let half = timed.at(1050, over);
+    let middle = half.px((x, y));
+    assert_eq!(half.px((x + 3, y)), middle, "within 11");
+    assert_ne!(half.px((x + 6, y)), middle, "past 11");
+    assert_eq!(timed.at(1200, over).px((x + 6, y)), red, "within 16");
+    Ok(())
 }

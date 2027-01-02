@@ -12,8 +12,9 @@
 //! The part reads ([`fill_of`], [`stroke_color_of`], ...) give a part's
 //! stated values as egui takes them, `None` where the theme states none,
 //! for a reader that shows egui's own there; the fill reads ([`fill_of`],
-//! [`state_fill_of`]) report a fill stated as layers that are all
-//! gradients as [`Unmapped`] at the home the reader names.
+//! [`state_fill_of`]) report a fill stated as layers without one colour,
+//! a radial gradient's, as [`Unmapped`] at the home the reader names, and
+//! give a linear gradient's halfway, which [`crate::part_box()`] draws.
 
 pub(crate) mod build;
 #[cfg(test)]
@@ -25,8 +26,9 @@ use std::time::Duration;
 use egui::{Color32, FontId};
 use native_theme::{
     ButtonInteraction, Contrast, CornerRadius, DialogButtonOrder, ExpanderWidget, FontStyle,
-    MotionPreference, Orientation, PartStated, PartStyle, RasterRule, ResolvedTheme, Scheme,
-    Stroke, StyleQuery, TextStated, TextStyle, WidgetState, WindowState,
+    ListKind, ListQuery, ListVariant, MotionPreference, Orientation, PartStated, PartStyle,
+    RasterRule, ResolvedTheme, Scheme, Stroke, StyleQuery, TextStated, TextStyle, WidgetState,
+    WindowState,
 };
 
 use crate::accessors::text_size_or_stock;
@@ -86,7 +88,9 @@ pub(crate) mod reads {
 
     /// A part's fill, where stated: its one colour, transparent for a fill
     /// stated as none, and a layered paint's fallback colour (0.8.0 spec §10,
-    /// rule 2); `None` for a layered paint without one.
+    /// rule 2), for linear gradients alone the colour halfway along them, which
+    /// [`crate::part_box()`] lays the gradients over ([`crate::part_box::halfway`]);
+    /// `None` for a layered paint with neither.
     pub(crate) fn fill(part: &PartStyle) -> Option<Color> {
         if !part.stated.contains(PartStated::FILL) {
             return None;
@@ -94,7 +98,9 @@ pub(crate) mod reads {
         match &part.fill {
             Paint::None => Some(Color::TRANSPARENT),
             Paint::Solid(c) => Some(*c),
-            paint @ Paint::Complex(_) => paint.fallback_color(),
+            paint @ Paint::Complex(_) => paint
+                .fallback_color()
+                .or_else(|| crate::part_box::halfway(paint)),
         }
     }
 
@@ -168,13 +174,15 @@ pub(crate) fn fill_color(part: &PartStyle) -> Option<Color32> {
 
 /// A part's fill as egui takes it, `None` where it is not stated: egui's
 /// own there (0.8.0 spec §10, rule 0). A fill stated as none is transparent, and
-/// a layered paint gives its fallback colour (0.8.0 spec §10, rule 2).
+/// a layered paint gives its fallback colour (0.8.0 spec §10, rule 2), or,
+/// where its layers are linear gradients alone, the colour halfway along
+/// them, over which [`crate::part_box()`] draws them.
 ///
 /// # Errors
 ///
-/// [`Unmapped`] at `home` where the fill is stated as layers that are all
-/// gradients, which have no single colour for egui to paint (0.8.0 spec §10,
-/// rule 4), never egui's own in their place.
+/// [`Unmapped`] at `home` where the fill is stated as layers with neither, a
+/// radial gradient's, which have no single colour for egui to paint (0.8.0
+/// spec §10, rule 4), never egui's own in their place.
 pub fn fill_of(part: &PartStyle, home: &'static str) -> Mapped<Option<Color32>> {
     if part.stated.contains(PartStated::FILL) {
         fill(part, home).map(Some)
@@ -190,8 +198,7 @@ pub fn fill_of(part: &PartStyle, home: &'static str) -> Mapped<Option<Color32>> 
 ///
 /// # Errors
 ///
-/// [`Unmapped`] at `home` where the fill is stated as layers that are all
-/// gradients (0.8.0 spec §10, rule 4).
+/// [`Unmapped`] at `home` where [`fill_of`] gives it (0.8.0 spec §10, rule 4).
 pub fn state_fill_of(part: &PartStyle, home: &'static str) -> Mapped<Option<Color32>> {
     if part.from_state.contains(PartStated::FILL) {
         fill(part, home).map(Some)
@@ -286,13 +293,24 @@ pub fn edge_strokes_of(part: &PartStyle) -> [Option<egui::Stroke>; 4] {
 /// lines run the whole length of the box, the left and right ones between them, so no two
 /// overlap. Each rectangle's edges are rounded to the painter's physical pixels
 /// (`GuiRounding::round_to_pixels`), so a line ends on a pixel's edge, not a fraction of one
-/// into its neighbour's, and two that meet share their edge; a line narrower than a pixel is
+/// into its neighbour's, and two that meet share their edge; where the installed theme states no
+/// `QtRaster` the box's edges and the line's width are rounded, so a line is as wide on every side
+/// and wherever the box stands ([`crate::pixels::whole_length`]); a line narrower than a pixel is
 /// one physical pixel wide at that share of its alpha, by Qt's thin pen where the installed
-/// theme states `layout.raster_rule` `QtRaster` (K252, [`crate::pixels::ThinPen`]). The sides
-/// are straight: a box's corner radius is not followed. For a box whose stroke egui cannot draw
+/// theme states `layout.raster_rule` `QtRaster` (K252, [`crate::pixels::ThinPen`]). Where the
+/// lines of the sides differ and the part states a round corner, they follow the corners instead,
+/// each running out into the next ([`crate::part_box()`]). For a box whose stroke egui cannot draw
 /// as one, so that egui's frame or widget is given none: a line on one side of a field, a panel
 /// or a frame the application paints itself.
 pub fn paint_edges(painter: &egui::Painter, rect: egui::Rect, part: &PartStyle) {
+    let on = crate::PixelGrid {
+        pixels_per_point: painter.pixels_per_point(),
+        ..crate::PixelGrid::of(painter.ctx())
+    };
+    if let Some(lines) = crate::part_box::round_sides(rect, part, on) {
+        painter.add(lines);
+        return;
+    }
     let at = (painter.pixels_per_point(), installed_raster(painter.ctx()));
     painter.extend(edge_shapes(rect, part, at));
 }
@@ -324,6 +342,18 @@ pub fn fill_insets_of(part: &PartStyle) -> [f32; 4] {
     })
 }
 
+/// [`fill_insets_of`] under `part`'s lines as they are drawn at `pixels_per_point`, each as wide
+/// as [`crate::pixels::whole_line`] makes it.
+pub(crate) fn fill_insets_on(part: &PartStyle, pixels_per_point: f32) -> [f32; 4] {
+    let mut insets = fill_insets_of(part);
+    for (inset, line) in insets.iter_mut().zip(edge_strokes_of(part)) {
+        if let Some(line) = line.filter(|line| line.width > 0.0) {
+            *inset *= crate::pixels::whole_line(line.width, pixels_per_point) / line.width;
+        }
+    }
+    insets
+}
+
 /// The rectangles [`paint_edges`] paints, rounded to the physical pixels of `pixels_per_point`:
 /// for a place with no `Painter`, the install plugin's output hook (the 0.8.3 spec, E10). A
 /// line narrower than a pixel is one pixel at Qt's thin pen's share of its alpha where `raster`
@@ -344,10 +374,20 @@ pub(crate) fn edge_shapes(
                     pixel,
                     line.color.gamma_multiply(line.width * pixels_per_point),
                 ),
-                None => line,
+                None if qt => line,
+                None => egui::Stroke::new(
+                    crate::pixels::whole_line(line.width, pixels_per_point),
+                    line.color,
+                ),
             },
         )
     });
+    // where Qt's raster rule does not hold, as wide on the one side as on the other
+    let rect = if qt {
+        rect
+    } else {
+        rect.round_to_pixels(pixels_per_point)
+    };
     // a side with no line has no band
     let [in_t, in_r, in_b, in_l] =
         strokes.map(|stroke| stroke.map(|line| line.width).unwrap_or_default());
@@ -734,8 +774,8 @@ pub struct CheckedToolButton {
     /// `toolbar.button(CHECKED)`, `(CHECKED | HOVER)` and `(CHECKED |
     /// PRESSED)`'s fill, each where the theme states it for `CHECKED`;
     /// `None` where it does not, and egui's own selected fill stays in that
-    /// state; [`Unmapped`] where it is stated as layers that are all
-    /// gradients.
+    /// state; [`Unmapped`] where it is stated as layers without one colour
+    /// ([`fill_of`]).
     pub fill: [Mapped<Option<Color32>>; 3],
     /// `toolbar.button_label(CHECKED)`, `(CHECKED | HOVER)` and `(CHECKED |
     /// PRESSED)`'s colour, each where the theme states it for `CHECKED`;
@@ -868,7 +908,8 @@ pub fn focus_ring_offset(r: &ResolvedTheme) -> f32 {
 
 /// A part's focus line under its label (`FocusKind::Underline`), as [`focus_underline_of`]
 /// reads it: the line's colour, its thickness and how far its centre line lies below the
-/// label's box, in logical pixels, and whether it is shown only for a focus that followed a key.
+/// label's box, in logical pixels, whether it is shown only for a focus that followed a key, and
+/// how long it stays after the last one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FocusUnderline {
     /// The line's colour, `focus.stroke`'s.
@@ -880,6 +921,9 @@ pub struct FocusUnderline {
     /// `focus.trigger == Some(KeyboardOnly)`: shown only for a focus that followed a key
     /// ([`crate::focus_by_key`]); else, `Always`, for any focus.
     pub keyboard_only: bool,
+    /// How long the line stays after the last key press, `focus.timeout_ms`, where the theme
+    /// states it: [`crate::focus_in_time`] says whether that time is over.
+    pub timeout_ms: Option<u32>,
 }
 
 /// The focus line `part` states (`part.focus`), where it is a `FocusKind::Underline` with one
@@ -905,6 +949,7 @@ pub fn focus_underline_of(part: &PartStyle) -> Option<FocusUnderline> {
         width,
         offset: focus.offset,
         keyboard_only,
+        timeout_ms: focus.timeout_ms,
     })
 }
 
@@ -1250,13 +1295,21 @@ pub fn window_title_bar_text_color(r: &ResolvedTheme) -> Mapped<Color32> {
 /// [`Unmapped`] where the theme states no header size.
 pub fn list_header_font(r: &ResolvedTheme) -> Mapped<FontId> {
     let size = text_size(
-        &r.list.header_label(WidgetState::NONE),
+        &r.list.header_label(table_header()),
         "list.header_label(NONE).size_px",
     )?;
     Ok(FontId::proportional(text_size_or_stock(
         size,
         &egui::TextStyle::Body,
     )))
+}
+
+/// The state `list.header_label` is read in at rest: a table's, the one list that has a header.
+pub(crate) fn table_header() -> ListQuery {
+    ListQuery::new(WidgetState::NONE).variant(ListKind {
+        variant: ListVariant::Table,
+        alternate: false,
+    })
 }
 
 /// `typography.body.family`, the family name the theme states for the body
@@ -1819,7 +1872,9 @@ pub fn text_area_margin(r: &ResolvedTheme) -> Mapped<egui::Margin> {
 /// 0.37.0): egui's own frame for a mutable text,
 /// `StyleProvider<TextEditStyle>`'s (`egui-0.37.0/src/theme/default_style.rs`),
 /// but for its inner margin, [`input_margin`] where egui's is the scope's
-/// `button_padding`, and its focus stroke. egui outlines a field in the
+/// `button_padding` (its top and bottom raised together as the scope raises
+/// its own, where the text would lie above the middle of the least height),
+/// and its focus stroke. egui outlines a field in the
 /// `Active` state of the previous pass's response — pressed, focused or
 /// clicked (`egui-0.37.0/src/widget_style/mod.rs`, `Response::widget_state`)
 /// — in `visuals.selection.stroke`, the selected text's colour, which the
@@ -1852,7 +1907,10 @@ pub fn text_area_margin(r: &ResolvedTheme) -> Mapped<egui::Margin> {
 /// `:537-538`); a focus moved with no input event shows in the next pass
 /// that runs, which the application can request at once with
 /// `Context::request_repaint` (`egui/src/context.rs:1821`). Fill
-/// `ui.visuals().text_edit_bg_color()`; corner radius the state's; stroke
+/// `input.field`'s in the field's state, hovered, pressed and focused
+/// included; `ui.visuals().text_edit_bg_color()`, which egui's own frame has
+/// in every state, where it holds a fill the application gave the scope or
+/// [`fill_of`] gives none; corner radius the state's; stroke
 /// the state's `bg_stroke`, or, focused, the focused field's stroke colour
 /// at the state's own `bg_stroke.width` (not egui's `selection.stroke.width`:
 /// a width that changed with the state could change the frame's
@@ -1876,9 +1934,11 @@ pub fn text_area_margin(r: &ResolvedTheme) -> Mapped<egui::Margin> {
 /// with a half-point stroke (spec §5.4) it is half a point less on every
 /// side, in egui's own frame and this one alike.
 ///
-/// The stroke changes from state to state, from the colours above, in one of
+/// The stroke and the fill change from state to state, from the colours
+/// above, in one of
 /// three ways ([`PartStyle::stated_fades`]): by the fades `input.field(NONE)`
-/// states ([`crate::FlagFades`], kept under `id`); where it says nothing of
+/// states ([`crate::FlagFades`], kept under `id`), a fade being of one of the
+/// two or of both; where it says nothing of
 /// fades, by the `transition` `input.field` states in the state it goes to,
 /// at once where that states none; and at once where its fades are `"none"`
 /// or `[]`, its transition not read. The next frame is asked for while a
@@ -1889,30 +1949,36 @@ pub fn text_area_margin(r: &ResolvedTheme) -> Mapped<egui::Margin> {
 /// egui's would draw its one stroke on all four: its margin is
 /// [`input_margin`], each stated side's padding plus that side's own line,
 /// and the caller paints the lines of the field's state inside it with
-/// [`paint_edges`] on the field's rect.
+/// [`paint_edges`] on the field's rect. Where `input.field(FOCUSED)` alone
+/// states such lines (WinUI's accent line under the text), the frame strokes
+/// no side while the field has the focus, its margin unchanged, and the
+/// caller paints them then.
 ///
 /// # Errors
 ///
 /// [`Unmapped`] where [`input_margin`] is, or, where the resting stroke is
-/// one egui draws, the focused stroke is per side and not reduced.
+/// one egui draws, the focused stroke is one neither egui nor
+/// [`paint_edges`] draws.
 pub fn input_frame(ui: &egui::Ui, id: egui::Id, r: &ResolvedTheme) -> Mapped<egui::Frame> {
     let field = r.input.field(WidgetState::NONE);
-    let strokeless = edge_lines(&field).is_some();
-    let focus = if strokeless {
+    let focused = r.input.field(WidgetState::FOCUSED);
+    let strokeless = [&field, &focused].map(|part| edge_lines(part).is_some());
+    let focus = if strokeless.contains(&true) {
         None
     } else {
-        state_line_color(
-            &r.input.field(WidgetState::FOCUSED),
-            "input.field(FOCUSED).stroke.color",
-        )?
+        state_line_color(&focused, "input.field(FOCUSED).stroke.color")?
     };
     Ok(crate::accessors::field_frame(
         ui,
         id,
         &crate::accessors::FieldFrameSource {
-            margin: input_margin(r)?,
+            margin: crate::accessors::in_field_height(
+                input_margin(r)?,
+                ui.spacing().button_padding.y,
+            ),
             focus,
             own: None,
+            fill: &|state| field_fills(r, state, |state| r.input.field(state)),
             strokeless,
             theme: r,
             fades: field.stated_fades(),
@@ -1925,17 +1991,21 @@ pub fn input_frame(ui: &egui::Ui, id: egui::Id, r: &ResolvedTheme) -> Mapped<egu
 /// `Role::Input` scope with the id handed to `TextEdit::id`:
 /// `TextEdit::multiline(&mut s).id(id).frame(text_area_frame(ui, id, &r)?.0)`.
 /// The frame is the single-line field's, state for state, but for `text_area.field`'s
-/// margin ([`text_area_margin`]), its stroke width in every state, its
+/// margin ([`text_area_margin`]), its fill in the field's state
+/// (`text_area.field(DISABLED)`'s in the
+/// scope's disabled variant; a fill the application gave the scope stays), its
+/// stroke width in every state, its
 /// resting stroke colour, its corner radius, its focused stroke colour
 /// (`text_area.field(FOCUSED)`), each the scope's where the theme states none,
-/// and the way its stroke changes, as [`input_frame`]'s three, from
+/// and the way its stroke and fill change, as [`input_frame`]'s three, from
 /// `text_area.field`: its fades (`NONE`'s), else the transition of the state
 /// it goes to, and at once where its fades are `"none"` or `[]` or neither is
 /// stated. Returns with the frame the notes on values it draws otherwise
 /// than stated, as the atlas's: a [`crate::Note::Unmapped`] at
 /// `text_area.field(NONE).corners` where the field's radii differ corner
 /// by corner or are concentric, which keep the scope's radius
-/// ([`radius_of`]).
+/// ([`radius_of`]), and at a fill [`fill_of`] gives no colour for, the
+/// scope's then staying.
 ///
 /// The field `id` is then a text area for the pass: at Escape in its `Role::Input` scope it keeps
 /// the focus where the theme states `text_area.interaction` `QLineEdit`, not `input`'s
@@ -1950,12 +2020,15 @@ pub fn input_frame(ui: &egui::Ui, id: egui::Id, r: &ResolvedTheme) -> Mapped<egu
 /// one `egui::Stroke` holds ([`edge_strokes_of`]), the frame strokes no side,
 /// as [`input_frame`]'s: its margin is [`text_area_margin`], each stated
 /// side's padding plus that side's own line, and the caller paints the lines
-/// of the field's state inside it with [`paint_edges`] on the field's rect.
+/// of the field's state inside it with [`paint_edges`] on the field's rect;
+/// and so, while the field has the focus, where `text_area.field(FOCUSED)`
+/// alone states such lines.
 ///
 /// # Errors
 ///
 /// [`Unmapped`] where [`text_area_margin`] is, or, where the resting stroke
-/// is one egui draws, the focused stroke is per side and not reduced.
+/// is one egui draws, the focused stroke is one neither egui nor
+/// [`paint_edges`] draws.
 pub fn text_area_frame(
     ui: &egui::Ui,
     id: egui::Id,
@@ -1964,26 +2037,43 @@ pub fn text_area_frame(
     // the field is a text area: Escape follows `text_area.interaction` (K264)
     crate::plugin::mark_text_area(ui.ctx(), id);
     let field = r.text_area.field(WidgetState::NONE);
-    let strokeless = edge_lines(&field).is_some();
-    let lined = field.stated.contains(PartStated::STROKE) && !strokeless;
+    let focused = r.text_area.field(WidgetState::FOCUSED);
+    let strokeless = [&field, &focused].map(|part| edge_lines(part).is_some());
+    let [rest_strokeless, _] = strokeless;
+    let lined = field.stated.contains(PartStated::STROKE) && !rest_strokeless;
     let color = if lined {
         Some(line_color(&field, "text_area.field(NONE).stroke.color")?)
     } else {
         None
     };
-    let (width, focus) = if strokeless {
-        (None, None)
+    let width = if rest_strokeless {
+        None
     } else {
-        (
-            line_width(&field, "text_area.field(NONE).stroke.width")?,
-            state_line_color(
-                &r.text_area.field(WidgetState::FOCUSED),
-                "text_area.field(FOCUSED).stroke.color",
-            )?,
-        )
+        line_width(&field, "text_area.field(NONE).stroke.width")?
+    };
+    let focus = if strokeless.contains(&true) {
+        None
+    } else {
+        state_line_color(&focused, "text_area.field(FOCUSED).stroke.color")?
     };
     let mut notes = Vec::new();
     build::meet_corners(&field, "text_area.field(NONE).corners", &mut notes);
+    for (state, home) in [
+        (WidgetState::NONE, "text_area.field(NONE).fill"),
+        (WidgetState::HOVER, "text_area.field(HOVER).fill"),
+        (WidgetState::PRESSED, "text_area.field(PRESSED).fill"),
+        (WidgetState::FOCUSED, "text_area.field(FOCUSED).fill"),
+        (WidgetState::DISABLED, "text_area.field(DISABLED).fill"),
+    ] {
+        let part = r.text_area.field(state);
+        // the resting fill is noted once, at rest
+        if state != WidgetState::NONE && part.fill == field.fill {
+            continue;
+        }
+        if let Err(e) = fill_of(&part, home) {
+            notes.push(crate::Note::unmapped(e.home()));
+        }
+    }
     let frame = crate::accessors::field_frame(
         ui,
         id,
@@ -1995,6 +2085,7 @@ pub fn text_area_frame(
                 color,
                 radius: radius_of(&field),
             }),
+            fill: &|state| field_fills(r, state, |state| r.text_area.field(state)),
             strokeless,
             theme: r,
             fades: field.stated_fades(),
@@ -2002,6 +2093,21 @@ pub fn text_area_frame(
         },
     );
     Ok((frame, notes))
+}
+
+/// The fill of the field `at` gives, in `state` and disabled, beside `input.field`'s at rest and
+/// disabled, which the `Role::Input` scope holds; `None` for a fill egui has no colour for.
+pub(crate) fn field_fills(
+    r: &ResolvedTheme,
+    state: WidgetState,
+    at: impl Fn(WidgetState) -> PartStyle,
+) -> crate::accessors::OwnFill {
+    let (rest, off) = (WidgetState::NONE, WidgetState::DISABLED);
+    let color = |part: &PartStyle| fill_of(part, "field.fill").ok().flatten();
+    crate::accessors::OwnFill {
+        scope: [rest, off].map(|state| color(&r.input.field(state))),
+        own: [state, off].map(|state| color(&at(state))),
+    }
 }
 
 /// Lay the rest of `ui` at the text area's line, `text_area.text(NONE).line_height`
@@ -2170,6 +2276,35 @@ pub fn flat_button(
         &mut visuals.widgets,
         &build::flat_button(r, &mut notes),
         crate::style::states::Unstated::Egui(&own.visuals.widgets),
+        &mut notes,
+    );
+    notes
+}
+
+/// Lay the drop zone of `r` over `visuals`, the visuals of the scope
+/// `Ui::dnd_drop_zone` is called in with a frame of no fill and no line of its
+/// own: egui then paints the zone in its `inactive` entry, whose `bg_fill` is
+/// the scroll handle's in every scope of the atlas, and in `active` under what
+/// may be dropped there. The zone is the theme's list surface,
+/// `list.container(NONE)`, and under what may be dropped it takes the fill a
+/// rule states for a row under it, `list.row(DROP_TARGET)`, and
+/// `list.drop_indicator`'s line; what the theme states none of is egui's own
+/// in `scheme`. Call it in a scope of the zone alone: a button, a check box or
+/// a scroll bar in that scope would be painted from the same entries, so the
+/// zone's contents take the style outside it back (`Ui::set_style`). Returns
+/// the notes on values written otherwise than stated, as the atlas's.
+#[must_use = "the notes report values written otherwise than stated"]
+pub fn drop_zone(
+    r: &ResolvedTheme,
+    scheme: egui::Theme,
+    visuals: &mut egui::Visuals,
+) -> Vec<crate::Note> {
+    let own = egui::Theme::default_style(scheme);
+    let mut notes = Vec::new();
+    crate::style::variants::drop_zone_cell(
+        &mut visuals.widgets,
+        &build::drop_zone(r, &mut notes),
+        &own.visuals.widgets,
         &mut notes,
     );
     notes

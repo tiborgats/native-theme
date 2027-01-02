@@ -191,7 +191,7 @@ fn enter_presses_the_focused_or_the_default_button() -> TestResult {
     // kde-breeze's tool buttons take no focus
     let theme = patched_theme(
         Preset::KdeBreeze,
-        &format!("[widgets.toolbar]\nbutton_takes_focus = true\n{QDIALOG}"),
+        &format!("[widgets.toolbar]\nbutton_focus = \"tab_and_click\"\n{QDIALOG}"),
     );
     // what has the focus, the default button; the choices, clicks on the body's button
     let cases: [(At, Option<Choice>, &[Choice], u32); 14] = [
@@ -785,8 +785,8 @@ fn a_leaving_dialog_takes_no_keys() -> TestResult {
 
 /// On opening the first widget that takes the focus gets it, the default button where that is a
 /// push button, the close button where there is no other; a focus the program gives stays. With
-/// `toolbar.button_takes_focus` `Some(false)`, as kde-breeze's, Tab still stops at the close
-/// button, between the footer and the body.
+/// `toolbar.button_focus` `Some(ToolbarButtonFocus::Never)`, as kde-breeze's, Tab still stops at
+/// the close button, between the footer and the body.
 #[test]
 fn the_first_widget_has_the_focus_on_opening() -> TestResult {
     #[derive(Clone, Copy, Debug, PartialEq)]
@@ -797,7 +797,10 @@ fn the_first_widget_has_the_focus_on_opening() -> TestResult {
         Asks,
     }
     let theme = qdialog_breeze();
-    assert_eq!(light(&theme).toolbar.button_takes_focus, Some(false));
+    assert_eq!(
+        light(&theme).toolbar.button_focus,
+        Some(native_theme_egui::native_theme::ToolbarButtonFocus::Never)
+    );
     let cases = [
         (Body::Text, true, Some(Choice::Reject), Some("No")),
         (Body::Text, true, None, Some("Yes")),

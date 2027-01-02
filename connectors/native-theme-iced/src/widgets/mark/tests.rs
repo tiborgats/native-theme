@@ -4,6 +4,8 @@ use super::*;
 use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
 use crate::widgets::window_scale;
 
+mod fits;
+
 /// Four colours on 16 by 16: an opaque red, a yellow at a half and a blue at
 /// a quarter, each a quarter of the picture, and a green disc with its
 /// smoothed edge over all.
@@ -226,7 +228,7 @@ fn a_mark_drawn_along_is_one_dash_of_its_share() -> TestResult {
 fn a_mark_without_its_values_is_not_written() {
     let line = |points: Vec<[f32; 2]>| MarkShape::Lines {
         lines: Arc::from([Arc::from(points)]),
-        round_ends: true,
+        round: true,
     };
     let two = line(vec![[0.0, 0.0], [1.0, 1.0]]);
     assert_eq!(
@@ -455,6 +457,96 @@ fn mark_pixels_follow_the_points() -> TestResult {
     Ok(())
 }
 
+/// A V whose corner at (8, 10) of 16 turns by more than a right angle, its
+/// lines 4 wide.
+fn sharp(round: bool) -> MarkShape {
+    MarkShape::Lines {
+        lines: Arc::from([Arc::from([[0.25, 0.25], [0.5, 0.625], [0.75, 0.25]])]),
+        round,
+    }
+}
+
+/// `round` is the line cap and the line join of the SVG, round both; without
+/// it the ends are square and the corners mitred. Nothing else in the SVG
+/// depends on it.
+#[test]
+fn round_is_the_cap_and_the_join() {
+    let svg = |cap: &str, join: &str| {
+        format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" \
+             viewBox=\"0 0 16 16\"><polyline fill=\"none\" stroke=\"#000\" stroke-width=\"4\" \
+             stroke-linecap=\"{cap}\" stroke-linejoin=\"{join}\" points=\"4,4 8,10 12,4\"/></svg>"
+        )
+    };
+    for (round, want) in [
+        (true, svg("round", "round")),
+        (false, svg("square", "miter")),
+    ] {
+        assert_eq!(
+            svg_of(&sharp(round), 16.0, Some(4.0), Turn::Down),
+            Ok(want),
+            "round: {round}"
+        );
+    }
+}
+
+/// At scale 2, on tiny-skia: a round line paints no pixel farther than half
+/// its width from it, at its ends and at its corner; the mitre of a square
+/// one, 1.8 times as long, paints some below the corner, which a round line
+/// drawn with a mitred corner would too.
+#[test]
+fn a_round_corner_keeps_to_half_the_width() -> TestResult {
+    let scale = 2.0;
+    let style = black(16.0, 4.0);
+    let line = [[4.0, 4.0], [8.0, 10.0], [12.0, 4.0]].map(|[x, y]| [x + PAD, y + PAD]);
+    for round in [true, false] {
+        let (shot, window) = drawn(&sharp(round), &style, Turn::Down, scale)?;
+        let side = (window.size.width * scale) as u32;
+        let (mut inside, mut beyond, mut below) = (0, 0, 0);
+        for py in 0..side {
+            for px in 0..side {
+                let Some(pixel) = window.pixel(&shot, scale, px, py) else {
+                    continue;
+                };
+                let centre = [px as f32 + 0.5, py as f32 + 0.5];
+                let away = line
+                    .windows(2)
+                    .filter_map(|pair| match pair {
+                        [a, b] => Some(to_segment(
+                            centre,
+                            a.map(|v| v * scale),
+                            b.map(|v| v * scale),
+                        )),
+                        _ => None,
+                    })
+                    .fold(f32::INFINITY, f32::min);
+                // Half the line, 4 pixels; a pixel's corner lies 0.71 from
+                // its centre.
+                if away < 4.0 - 0.8 {
+                    inside += 1;
+                    assert!(
+                        pixel.iter().all(|c| *c <= 3),
+                        "round {round}: ({px}, {py}) {pixel:?}"
+                    );
+                }
+                if away > 4.0 + 0.8 && pixel.iter().any(|c| *c < 252) {
+                    beyond += 1;
+                    if centre[1] > line[1][1] * scale {
+                        below += 1;
+                    }
+                }
+            }
+        }
+        assert!(inside > 0, "round {round}: nothing drawn");
+        if round {
+            assert_eq!(beyond, 0, "painted beyond half the width");
+        } else {
+            assert!(below > 0, "no mitre below the corner");
+        }
+    }
+    Ok(())
+}
+
 /// The expander's arrow turns by its side and state: leading, right
 /// collapsed and down expanded; trailing, down and up.
 #[test]
@@ -468,6 +560,29 @@ fn expander_arrow_turns_by_side_and_state() {
     r.expander.arrow_side = Some(native_theme::ArrowSide::Trailing);
     assert_eq!(expander_turn(&r, false), Turn::Down);
     assert_eq!(expander_turn(&r, true), Turn::Up);
+}
+
+/// An expander's own shape is drawn in the place of the theme's arrow, as
+/// that one would be, and leaves every other arrow alone: kde-breeze whose
+/// expander has the check mark's shape draws what it draws with that shape
+/// for `marks.arrow`. Left unread the two would differ.
+#[test]
+fn an_expanders_own_arrow_is_drawn_in_the_arrows_place() -> TestResult {
+    let drawn = |r: &ResolvedTheme| -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+        let arrow: El<'static> = expander_arrow(r, true, false)?;
+        let element = crate::widgets::window_scale(Some(1.0), arrow);
+        Ok(Window::new(element, Size::new(40.0, 40.0))?.shot(1.0))
+    };
+    let r = kde();
+    assert!(r.expander.arrow_shape.is_none());
+    let check = r.marks.check.clone().ok_or("no check mark")?;
+    let (mut own, mut shared) = (r.clone(), r.clone());
+    own.expander.arrow_shape = Some(check.clone());
+    shared.marks.arrow = Some(check);
+    let drawn_own = drawn(&own)?;
+    assert!(drawn_own == drawn(&shared)?, "not as the arrow is drawn");
+    assert!(drawn_own != drawn(&r)?, "still the theme's arrow");
+    Ok(())
 }
 
 /// The colours the expander's arrow is drawn in at rest and hovered: the
@@ -517,6 +632,109 @@ fn expander_arrow_draws_its_colour_or_the_one_handed_down() -> TestResult {
         shot.chunks(4).any(|p| p.iter().take(3).any(|c| *c < 200)),
         "the renderer's chevron is drawn"
     );
+    Ok(())
+}
+
+/// The arrow of an expander's header the pointer holds down is in
+/// `expander.arrow(PRESSED)`'s colour, closed and open: macOS states it
+/// twice as strong as the one at rest, which was drawn. kde-breeze states
+/// none, and its arrow keeps its own.
+#[test]
+fn a_pressed_headers_arrow_is_in_the_colour_of_pressed() -> TestResult {
+    use native_theme::{Preset, StyleQuery, ThemeContext};
+    // The darkest red drawn on the white window, the pointer on the header
+    // and holding it, or away.
+    let darkest = |r: &ResolvedTheme,
+                   expanded: bool,
+                   is_held: bool|
+     -> Result<i16, Box<dyn std::error::Error>> {
+        let arrow: El<'static> = expander_arrow(r, expanded, false)?;
+        let header = crate::widgets::Button::<(), iced::Renderer>::expander_header(
+            r,
+            |_: &Theme, _| iced_widget::button::Style::default(),
+            arrow,
+            iced_widget::Space::new(),
+            6.0,
+        )?
+        .expanded(expanded)
+        .on_press_maybe(Some(()));
+        let mut window = Window::new(header.into(), Size::new(160.0, 60.0))?;
+        let at = Layout::new(&window.node).bounds().center();
+        let cursor = if is_held {
+            mouse::Cursor::Available(at)
+        } else {
+            mouse::Cursor::Unavailable
+        };
+        if is_held {
+            let down = mouse::Event::ButtonPressed(mouse::Button::Left);
+            let _ = window.event(iced_core::Event::Mouse(down), cursor);
+        }
+        let _ = window.frame(iced_core::time::Instant::now(), cursor);
+        let shot = window.shot_under(4.0, cursor);
+        let reds = shot.chunks(4).filter_map(|p| p.first().copied());
+        Ok(i16::from(reds.min().ok_or("no pixel")?))
+    };
+    let held = WidgetState::PRESSED;
+    for (preset, is_stated) in [(Preset::MacosTahoe, true), (Preset::KdeBreeze, false)] {
+        let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
+        for (expanded, open) in [(false, WidgetState::NONE), (true, WidgetState::OPEN)] {
+            let own = (r.expander).arrow(StyleQuery::new(held | open).asking(held));
+            assert_eq!(own.from_state.contains(IconStated::COLOR), is_stated);
+            let rest = darkest(&r, expanded, false)?;
+            let pressed = darkest(&r, expanded, true)?;
+            assert!(rest < 235, "{preset:?}, {expanded}: {rest}");
+            if is_stated {
+                assert!(pressed < rest - 30, "{expanded}: {rest}, {pressed}");
+            } else {
+                assert_eq!(pressed, rest, "{expanded}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// An open expander's arrow is in `expander.arrow(OPEN)`'s colour, hovered
+/// or not, and disabled in a header told it is open in that colour dimmed as
+/// its title is: on adwaita, which states it accent and a closed one's grey.
+/// Without the code an open arrow is the closed one's grey.
+#[test]
+fn an_open_expanders_arrow_is_in_the_colour_of_open() -> TestResult {
+    let r = native_theme::Theme::preset(native_theme::Preset::Adwaita)
+        .resolve(&native_theme::ThemeContext::light());
+    let arrow = |state: WidgetState| to_color(r.expander.arrow(state).color);
+    let [closed, open] = [WidgetState::NONE, WidgetState::OPEN].map(arrow);
+    // Blue over red: the accent's far above it, the grey's level.
+    let blueness = |color: Color| color.b - color.r;
+    assert!(blueness(open) > 0.5 && blueness(closed).abs() < 0.1);
+    // The most blue over red of the pixels drawn.
+    let bluest = |element: El<'static>| -> Result<i16, String> {
+        let mut window = Window::new(element, Size::new(160.0, 60.0))?;
+        let shot = window.shot(4.0);
+        let blue = |p: &[u8]| match p {
+            [red, _, blue, ..] => i16::from(*blue) - i16::from(*red),
+            _ => 0,
+        };
+        Ok(shot.chunks(4).map(blue).max().unwrap_or_default())
+    };
+    for hovered in [false, true] {
+        for (expanded, accent) in [(false, false), (true, true)] {
+            let drawn = bluest(expander_arrow(&r, expanded, hovered)?)?;
+            assert_eq!(drawn > 120, accent, "{expanded} {hovered}: {drawn}");
+        }
+    }
+    for expanded in [false, true] {
+        let arrow: El<'static> = expander_arrow(&r, expanded, false)?;
+        let header = crate::widgets::Button::<(), iced::Renderer>::expander_header(
+            &r,
+            crate::styles::expander(&r)?,
+            arrow,
+            iced_widget::Space::new(),
+            6.0,
+        )?
+        .expanded(expanded);
+        let drawn = bluest(header.into())?;
+        assert_eq!(drawn > 40, expanded, "disabled, {expanded}: {drawn}");
+    }
     Ok(())
 }
 
@@ -577,7 +795,7 @@ fn number_input_draws_two_arrows_and_no_letter() -> TestResult {
     Ok(())
 }
 
-/// K161: the two step buttons stand in `input.step_column`, one column
+/// K161: the two step buttons stand as `input.step_buttons` says, one column
 /// centred in the field's height, the increase button above, each half its
 /// height, the arrow centred in it; iced_aw's own places where the theme
 /// states no column. A press in a button steps.
@@ -586,7 +804,7 @@ fn number_input_draws_two_arrows_and_no_letter() -> TestResult {
 fn a_number_inputs_buttons_stand_in_the_step_column() -> TestResult {
     use iced_aw::widget::NumberInput;
     use iced_core::{Event, Vector};
-    use native_theme::{Direction, Preset, ThemeContext};
+    use native_theme::{Direction, Preset, StepButtons, ThemeContext};
 
     let size = Size::new(160.0, 60.0);
     let input = || {
@@ -604,7 +822,14 @@ fn a_number_inputs_buttons_stand_in_the_step_column() -> TestResult {
         ])
     };
     let r = kde();
-    let [gap, width, height] = r.input.step_column.ok_or("K161's column")?;
+    let Some(StepButtons::Column {
+        inset: gap,
+        width,
+        height,
+    }) = r.input.step_buttons
+    else {
+        return Err("K161's column".into());
+    };
     let mut window = Window::new(number_arrows(&r, input())?, size)?;
     let [field, up, down] = boxes(&window).ok_or("no step buttons")?;
     let column = Rectangle::new(
@@ -661,7 +886,7 @@ fn a_number_inputs_buttons_stand_in_the_step_column() -> TestResult {
     );
 
     let mut own = kde();
-    own.input.step_column = None;
+    own.input.step_buttons = None;
     let theirs = Window::new(input().into(), size)?;
     let own = Window::new(number_arrows(&own, input())?, size)?;
     assert_eq!(boxes(&own), boxes(&theirs));

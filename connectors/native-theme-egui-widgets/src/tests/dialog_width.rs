@@ -226,9 +226,10 @@ fn buttons_without_room_stand_in_a_row_each() -> TestResult {
                 ..Default::default()
             };
             pass(&ctx, input, |ui| {
+                // a body as wide as leaves each button's share past its own width (K1070)
                 let _ = Dialog::new(egui::Id::unique("narrow")).title("T").show(
                     ui.ctx(),
-                    |ui| ui.label("x"),
+                    |ui| ui.set_min_width(ui.available_width().min(500.0)),
                     |ui| {
                         let chosen = buttons(ui, NAMES[0], NAMES[1]);
                         answer.set(answer.get().or(chosen));

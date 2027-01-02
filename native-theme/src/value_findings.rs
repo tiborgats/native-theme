@@ -73,8 +73,8 @@ use crate::color::Color;
 use crate::geometry::{CornerRadius, Corners};
 use crate::preset::{Preset, Theme};
 use crate::query::{
-    ButtonKind, ButtonQuery, InputQuery, InputVariant, ListKind, ListQuery, Scheme, StatusQuery,
-    StyleQuery, TabQuery, TabVariant, ThemeContext, WidgetState,
+    ButtonKind, ButtonQuery, CalendarDay, CalendarQuery, InputQuery, InputVariant, ListKind,
+    ListQuery, Scheme, StatusQuery, StyleQuery, TabQuery, TabVariant, ThemeContext, WidgetState,
 };
 use crate::required::RequiredValue;
 use crate::roles::StatusKind;
@@ -528,6 +528,18 @@ impl<'a> Query<'a> {
         Ok(self.base()?.variant(kind))
     }
 
+    fn calendar(&self) -> Result<CalendarQuery, String> {
+        if self.shape.is_some() || self.alternate.is_some() {
+            return Err("a calendar day's query has no axis but `variant`".to_owned());
+        }
+        self.without_kind()?;
+        let day: CalendarDay = match self.variant {
+            Some(variant) => named("variant", variant)?,
+            None => CalendarDay::default(),
+        };
+        Ok(self.base()?.variant(day))
+    }
+
     fn tab(&self) -> Result<TabQuery, String> {
         if self.shape.is_some() || self.alternate.is_some() {
             return Err("a tab's query has no axis but `variant`".to_owned());
@@ -649,7 +661,7 @@ const OMITTING: [Within; 5] = [
 
 /// The static parts, each a widget's style that holds in every state, by
 /// the serialised theme's names.
-const STATIC_PARTS: [(&str, &str, Within); 33] = [
+const STATIC_PARTS: [(&str, &str, Within); 37] = [
     ("tooltip", "panel", Within::Part),
     ("tooltip", "text", Within::Text),
     ("popover", "panel", Within::Part),
@@ -659,11 +671,15 @@ const STATIC_PARTS: [(&str, &str, Within); 33] = [
     ("dialog", "title", Within::Text),
     ("dialog", "body", Within::Text),
     ("dialog", "icon", Within::Icon),
+    ("dialog", "button_row", Within::Part),
+    ("dialog", "button", Within::Part),
     ("status_bar", "bar", Within::Part),
     ("status_bar", "label", Within::Text),
     ("status_bar", "separator", Within::Part),
     ("menu", "section_label", Within::Text),
     ("calendar", "title", Within::Text),
+    ("calendar", "weekday_label", Within::Text),
+    ("calendar", "container", Within::Part),
     ("rich_text", "code", Within::Part),
     ("rich_text", "code_label", Within::Text),
     ("rich_text", "bullet", Within::Part),
@@ -807,26 +823,32 @@ fn ruled(
         ("list", "item_focus") => style(theme.list.item_focus(q.list()?)),
         ("list", "item_check") => style(theme.list.item_check(q.list()?)),
         ("list", "drop_indicator") => style(theme.list.drop_indicator(q.list()?)),
+        ("list", "selection_indicator") => style(theme.list.selection_indicator(q.list()?)),
         ("input", "field") => style(theme.input.field(q.input()?)),
         ("input", "text") => style(theme.input.text(q.input()?)),
         ("input", "placeholder") => style(theme.input.placeholder(q.input()?)),
         ("input", "helper_text") => style(theme.input.helper_text(q.input()?)),
         ("input", "step_arrow") => style(theme.input.step_arrow(q.input()?)),
+        ("input", "step_button") => style(theme.input.step_button(q.input()?)),
         ("text_area", "field") => style(theme.text_area.field(q.input()?)),
         ("text_area", "text") => style(theme.text_area.text(q.input()?)),
         ("text_area", "placeholder") => style(theme.text_area.placeholder(q.input()?)),
         ("text_area", "helper_text") => style(theme.text_area.helper_text(q.input()?)),
         ("text_area", "step_arrow") => style(theme.text_area.step_arrow(q.input()?)),
+        ("text_area", "step_button") => style(theme.text_area.step_button(q.input()?)),
         ("link", "container") => style(theme.link.container(q.style()?)),
         ("link", "label") => style(theme.link.label(q.style()?)),
         ("slider", "track") => style(theme.slider.track(q.style()?)),
         ("slider", "active_track") => style(theme.slider.active_track(q.style()?)),
         ("slider", "thumb") => style(theme.slider.thumb(q.style()?)),
+        ("slider", "thumb_dot") => style(theme.slider.thumb_dot(q.style()?)),
         ("slider", "tick") => style(theme.slider.tick(q.style()?)),
+        ("slider", "container") => style(theme.slider.container(q.style()?)),
         ("progress_bar", "track") => style(theme.progress_bar.track(q.style()?)),
         ("progress_bar", "fill") => style(theme.progress_bar.fill(q.style()?)),
         ("progress_bar", "label") => style(theme.progress_bar.label(q.style()?)),
         ("splitter", "handle") => style(theme.splitter.handle(q.style()?)),
+        ("splitter", "grip") => style(theme.splitter.grip(q.style()?)),
         ("tab", "bar") => style(theme.tab.bar(q.tab()?)),
         ("tab", "tab") => style(theme.tab.tab(q.tab()?)),
         ("tab", "label") => style(theme.tab.label(q.tab()?)),
@@ -835,11 +857,13 @@ fn ruled(
         ("tab", "close_icon") => style(theme.tab.close_icon(q.tab()?)),
         ("tab", "scroll_button") => style(theme.tab.scroll_button(q.tab()?)),
         ("tab", "scroll_arrow") => style(theme.tab.scroll_arrow(q.tab()?)),
+        ("tab", "separator") => style(theme.tab.separator(q.tab()?)),
         ("menu", "panel") => style(theme.menu.panel(q.style()?)),
         ("menu", "item") => style(theme.menu.item(q.style()?)),
         ("menu", "item_label") => style(theme.menu.item_label(q.style()?)),
         ("menu", "shortcut") => style(theme.menu.shortcut(q.style()?)),
         ("menu", "icon") => style(theme.menu.icon(q.style()?)),
+        ("menu", "check") => style(theme.menu.check(q.style()?)),
         ("menu", "submenu_arrow") => style(theme.menu.submenu_arrow(q.style()?)),
         ("menu", "separator") => style(theme.menu.separator(q.style()?)),
         ("menu", "scroller") => style(theme.menu.scroller(q.style()?)),
@@ -847,12 +871,19 @@ fn ruled(
         ("menu_bar", "bar") => style(theme.menu_bar.bar(q.style()?)),
         ("menu_bar", "item") => style(theme.menu_bar.item(q.style()?)),
         ("menu_bar", "item_label") => style(theme.menu_bar.item_label(q.style()?)),
+        ("tree", "row") => style(theme.tree.row(q.style()?)),
+        ("tree", "highlight") => style(theme.tree.highlight(q.style()?)),
+        ("tree", "selection_indicator") => style(theme.tree.selection_indicator(q.style()?)),
+        ("tree", "item_label") => style(theme.tree.item_label(q.style()?)),
+        ("tree", "arrow") => style(theme.tree.arrow(q.style()?)),
+        ("tree", "arrow_button") => style(theme.tree.arrow_button(q.style()?)),
         ("sidebar", "container") => style(theme.sidebar.container(q.style()?)),
         ("sidebar", "item") => style(theme.sidebar.item(q.style()?)),
         ("sidebar", "item_label") => style(theme.sidebar.item_label(q.style()?)),
         ("sidebar", "item_icon") => style(theme.sidebar.item_icon(q.style()?)),
         ("sidebar", "section_header") => style(theme.sidebar.section_header(q.style()?)),
         ("sidebar", "item_focus") => style(theme.sidebar.item_focus(q.style()?)),
+        ("sidebar", "selection_indicator") => style(theme.sidebar.selection_indicator(q.style()?)),
         ("toolbar", "bar") => style(theme.toolbar.bar(q.style()?)),
         ("toolbar", "button") => style(theme.toolbar.button(q.style()?)),
         ("toolbar", "button_label") => style(theme.toolbar.button_label(q.style()?)),
@@ -864,7 +895,11 @@ fn ruled(
         ("switch", "track") => style(theme.switch.track(q.style()?)),
         ("switch", "thumb") => style(theme.switch.thumb(q.style()?)),
         ("switch", "label") => style(theme.switch.label(q.style()?)),
+        ("switch", "container") => style(theme.switch.container(q.style()?)),
+        ("switch", "on_mark") => style(theme.switch.on_mark(q.style()?)),
+        ("switch", "off_mark") => style(theme.switch.off_mark(q.style()?)),
         ("combo_box", "field") => style(theme.combo_box.field(q.style()?)),
+        ("combo_box", "edit_field") => style(theme.combo_box.edit_field(q.style()?)),
         ("combo_box", "label") => style(theme.combo_box.label(q.style()?)),
         ("combo_box", "list") => style(theme.combo_box.list(q.style()?)),
         ("combo_box", "item") => style(theme.combo_box.item(q.style()?)),
@@ -872,20 +907,31 @@ fn ruled(
         ("combo_box", "chevron") => style(theme.combo_box.chevron(q.style()?)),
         ("combo_box", "edit_chevron") => style(theme.combo_box.edit_chevron(q.style()?)),
         ("combo_box", "placeholder") => style(theme.combo_box.placeholder(q.style()?)),
+        ("combo_box", "arrow_button") => style(theme.combo_box.arrow_button(q.style()?)),
+        ("combo_box", "edit_arrow_button") => style(theme.combo_box.edit_arrow_button(q.style()?)),
+        ("combo_box", "item_icon") => style(theme.combo_box.item_icon(q.style()?)),
+        ("combo_box", "item_check") => style(theme.combo_box.item_check(q.style()?)),
+        ("combo_box", "selection_indicator") => {
+            style(theme.combo_box.selection_indicator(q.style()?))
+        }
         ("segmented_control", "track") => style(theme.segmented_control.track(q.style()?)),
         ("segmented_control", "segment") => style(theme.segmented_control.segment(q.style()?)),
         ("segmented_control", "label") => style(theme.segmented_control.label(q.style()?)),
         ("segmented_control", "separator") => style(theme.segmented_control.separator(q.style()?)),
+        ("segmented_control", "indicator") => style(theme.segmented_control.indicator(q.style()?)),
         ("card", "container") => style(theme.card.container(q.style()?)),
         ("expander", "container") => style(theme.expander.container(q.style()?)),
         ("expander", "header") => style(theme.expander.header(q.style()?)),
         ("expander", "header_label") => style(theme.expander.header_label(q.style()?)),
         ("expander", "arrow") => style(theme.expander.arrow(q.style()?)),
+        ("expander", "arrow_button") => style(theme.expander.arrow_button(q.style()?)),
+        ("expander", "content") => style(theme.expander.content(q.style()?)),
         ("group_box", "container") => style(theme.group_box.container(q.style()?)),
         ("group_box", "title") => style(theme.group_box.title(q.style()?)),
         ("message", "container") => style(theme.message.container(q.status()?)),
         ("message", "label") => style(theme.message.label(q.status()?)),
         ("message", "icon") => style(theme.message.icon(q.status()?)),
+        ("message", "symbol") => style(theme.message.symbol(q.status()?)),
         ("tag", "container") => style(theme.tag.container(q.style()?)),
         ("tag", "label") => style(theme.tag.label(q.style()?)),
         ("badge", "container") => style(theme.badge.container(q.status()?)),
@@ -893,6 +939,8 @@ fn ruled(
         ("breadcrumb", "container") => style(theme.breadcrumb.container(q.style()?)),
         ("breadcrumb", "item") => style(theme.breadcrumb.item(q.style()?)),
         ("breadcrumb", "item_label") => style(theme.breadcrumb.item_label(q.style()?)),
+        ("calendar", "day") => style(theme.calendar.day(q.calendar()?)),
+        ("calendar", "day_label") => style(theme.calendar.day_label(q.calendar()?)),
         _ => Err(format!("`{widget}.{part}` is no ruled part")),
     }
 }
@@ -1059,6 +1107,7 @@ fn required(at: &str) -> Option<RequiredValue> {
         "colors.warning.foreground" => RequiredValue::StatusForeground(StatusKind::Warning),
         "colors.success.foreground" => RequiredValue::StatusForeground(StatusKind::Success),
         "colors.info.foreground" => RequiredValue::StatusForeground(StatusKind::Information),
+        "colors.shadow" => RequiredValue::ShadowColor,
         _ => return None,
     })
 }
@@ -1616,7 +1665,7 @@ mod tests {
                 entry(
                     "unstated, so",
                     "light",
-                    "layout.cursor_size_px",
+                    "dialog.button_row_max",
                     text("unstated"),
                 ),
                 "match",
@@ -1625,7 +1674,7 @@ mod tests {
                 entry(
                     "a property a part leaves unstated",
                     "light",
-                    "tab.close_button(NONE).fill",
+                    "tab.close_button(NONE).transition",
                     text("unstated"),
                 ),
                 "match",

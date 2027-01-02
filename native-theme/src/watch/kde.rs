@@ -16,6 +16,8 @@ pub(super) const WATCHED_FILES: &[&str] = &[
     "kdedefaults/kwinrc",
     "breezerc",
     "kdedefaults/breezerc",
+    "kcminputrc",
+    "kdedefaults/kcminputrc",
 ];
 
 /// The subdirectory of the config directory that holds Plasma's defaults.
@@ -289,6 +291,29 @@ mod tests {
             "no event after breezerc changed"
         );
         assert!(drop_returns(subscription));
+    }
+
+    /// A write to `kcminputrc`, whose pointer the KDE reader reads
+    /// (kde-more.md K1291), fires, and so does one to the defaults' beneath
+    /// it, where a global theme writes its own.
+    #[test]
+    fn a_write_to_kcminputrc_fires() {
+        for file in ["kcminputrc", "kdedefaults/kcminputrc"] {
+            let dir = temp_config_dir("kcminputrc");
+            std::fs::create_dir_all(dir.0.join("kdedefaults")).unwrap();
+            let (event_tx, event_rx) = mpsc::channel();
+            let subscription = super::watch_kde_dir(dir.0.clone(), move |_| {
+                let _ = event_tx.send(());
+            })
+            .unwrap();
+
+            std::fs::write(dir.0.join(file), "[Mouse]\ncursorTheme=breeze_cursors\n").unwrap();
+            assert!(
+                event_rx.recv_timeout(TIMEOUT).is_ok(),
+                "no event after {file} changed"
+            );
+            assert!(drop_returns(subscription));
+        }
     }
 
     /// A `kdedefaults` directory created after the watcher started is

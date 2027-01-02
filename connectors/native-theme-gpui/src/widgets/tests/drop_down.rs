@@ -13,6 +13,9 @@ use native_theme::WidgetState;
 
 use super::*;
 
+#[path = "drop_down_keys.rs"]
+mod toolkit_keys;
+
 /// A row of the tests' lists, disabled where `off`.
 #[derive(Clone)]
 struct Item {
@@ -72,7 +75,9 @@ impl Opened {
 struct Setup {
     preset: Preset,
     ctx: ThemeContext,
-    /// The rows, the first `count` of [`NAMES`].
+    /// The rows, the first `count` of `names`, [`NAMES`] but where a test
+    /// needs others.
+    names: &'static [&'static str],
     count: usize,
     /// The disabled row.
     off: Option<usize>,
@@ -93,6 +98,7 @@ impl Setup {
         Self {
             preset: Preset::KdeBreeze,
             ctx: ThemeContext::light(),
+            names: &NAMES,
             count: NAMES.len(),
             off: None,
             chosen: Some(0),
@@ -117,7 +123,8 @@ fn drop_window(cx: &mut TestAppContext, setup: Setup) -> (&mut VisualTestContext
         opened.log.clone(),
         opened.enters.clone(),
     );
-    let items: Vec<Item> = NAMES
+    let items: Vec<Item> = setup
+        .names
         .iter()
         .take(setup.count)
         .enumerate()
@@ -347,6 +354,54 @@ fn check_trigger(cx: &mut TestAppContext, ctx: &ThemeContext) {
     }
 }
 
+/// Backlog 3564: under the pointer the field is `combo_box.field(HOVER)`, its
+/// fill and its line, in both schemes, and at rest again once the pointer has
+/// left. gpui-component's own `Select` has no hovered look (1.2.0
+/// `select.rs`).
+#[gpui::test]
+fn the_field_under_the_pointer_is_the_hovered_one(cx: &mut TestAppContext) {
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let (rest, hovered) = (
+            r.combo_box.field(WidgetState::NONE),
+            r.combo_box.field(WidgetState::HOVER),
+        );
+        assert!(
+            !same(line_of(&rest), line_of(&hovered)),
+            "precondition: kde-breeze tells the two lines apart"
+        );
+        let (cx, _) = drop_window(
+            cx,
+            Setup {
+                ctx: ctx.clone(),
+                ..Setup::kde()
+            },
+        );
+        let trigger = field_in(bounds(cx, "dd"), &r);
+        for (at, want, what) in [
+            (point(px(600.), px(600.)), &rest, "before"),
+            (centre(trigger), &hovered, "under the pointer"),
+            (point(px(600.), px(600.)), &rest, "after"),
+        ] {
+            cx.simulate_mouse_move(at, None, Modifiers::default());
+            settle(cx);
+            let quad = framed(cx, trigger).expect("the field is painted with its line");
+            assert!(
+                quad.background
+                    .as_solid()
+                    .is_some_and(|c| same(c, fill_of(want))),
+                "{:?}, {what}: the field's fill",
+                ctx.scheme
+            );
+            assert!(
+                same(quad.border_color, line_of(want)),
+                "{:?}, {what}: the field's line",
+                ctx.scheme
+            );
+        }
+    }
+}
+
 /// windows-11 states a column of its own (38) and no `marks.arrow`.
 #[gpui::test]
 fn the_arrow_column_is_each_themes(cx: &mut TestAppContext) {
@@ -366,10 +421,93 @@ fn the_arrow_column_is_each_themes(cx: &mut TestAppContext) {
     );
 }
 
+/// `DropDown::on_part_bounds` hands over the field, its text and its arrow,
+/// each once a frame: the text as wide as its letters and not as its room,
+/// at the room's start, the arrow in the middle of its column, as large as
+/// the theme draws it; the widget is laid out as one nobody observes is.
+/// Without its two parts only the field is handed over.
+#[gpui::test]
+fn the_field_hands_over_its_text_and_its_arrow(cx: &mut TestAppContext) {
+    type Seen = Rc<RefCell<Vec<(Part, Bounds<Pixels>)>>>;
+    let seen: Seen = Rc::new(RefCell::new(Vec::new()));
+    let kept = seen.clone();
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |window, cx| {
+            let item = |title: &'static str| Item {
+                title: title.into(),
+                off: false,
+            };
+            let state = window.use_keyed_state("dd-state", cx, move |window, cx| {
+                DropDownState::new(
+                    SearchableVec::new(vec![item("Nord")]),
+                    vec![IndexPath::default()],
+                    window,
+                    cx,
+                )
+            });
+            let plain = window.use_keyed_state("plain-state", cx, move |window, cx| {
+                DropDownState::new(
+                    SearchableVec::new(vec![item("Nord")]),
+                    vec![IndexPath::default()],
+                    window,
+                    cx,
+                )
+            });
+            let kept = kept.clone();
+            let observer: PartBounds =
+                Rc::new(move |part, bounds, _, _| kept.borrow_mut().push((part, bounds)));
+            div()
+                .w(px(150.))
+                .child(DropDown::new(&state).id("dd").on_part_bounds(observer))
+                .child(DropDown::new(&plain).id("plain"))
+                .into_any_element()
+        }),
+    );
+    settle(cx);
+    seen.borrow_mut().clear();
+    repaint(cx);
+    let parts = seen.borrow().clone();
+    let of = |part: Part| -> Bounds<Pixels> {
+        let found: Vec<_> = parts.iter().filter(|(p, _)| *p == part).collect();
+        match found.as_slice() {
+            [(_, bounds)] => *bounds,
+            _ => panic!("{part:?} once a frame: {parts:?}"),
+        }
+    };
+    let (field, text, mark) = (of(Part::Frame), of(Part::Label), of(Part::Mark));
+    let (room, column) = (bounds(cx, "dd-label"), bounds(cx, "dd-arrow"));
+    assert!(
+        field.contains(&text.center()) && field.contains(&mark.center()),
+        "{text:?} and {mark:?} in {field:?}"
+    );
+    assert_eq!(text.left(), room.left(), "at the room's start");
+    assert!(
+        text.size.width > Pixels::ZERO && text.size.width < room.size.width,
+        "{text:?}, its room {room:?}"
+    );
+    assert!(
+        (f32::from(mark.center().x) - f32::from(column.center().x)).abs() <= 0.5,
+        "{mark:?} in {column:?}"
+    );
+    assert_eq!(
+        mark.size.width,
+        px(r.combo_box.chevron(WidgetState::NONE).size),
+        "the arrow's size"
+    );
+    for (observed, plain) in [("dd-label", "plain-label"), ("dd-arrow", "plain-arrow")] {
+        let (observed, plain) = (bounds(cx, observed), bounds(cx, plain));
+        assert_eq!(observed.size, plain.size);
+        assert_eq!(observed.left(), plain.left());
+    }
+}
+
 /// The open list is `combo_box.list` (K131, K2, K132): its fill and line,
 /// touching the field's lower edge and 1 px wider at each side (its side
-/// margins), ten rows of eleven 30 high from the panel's outer edge;
-/// `popover.panel` where a theme states no list.
+/// margins), ten rows of eleven, the first 31 high and the others 30 (K982),
+/// from the panel's outer edge; `popover.panel` where a theme states no list.
 #[gpui::test]
 fn the_open_list_is_the_list_part(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
@@ -403,16 +541,18 @@ fn the_open_list_is_the_list_part(cx: &mut TestAppContext) {
         "the side margins"
     );
     let row = bounds(v, "native-drop-row-0-0");
-    assert_eq!(f32::from(row.size.height), 30.0, "K132: rows 30 high");
+    assert_eq!(f32::from(row.size.height), 31.0, "K982: the first row");
+    let second = bounds(v, "native-drop-row-0-1");
+    assert_eq!(f32::from(second.size.height), 30.0, "K132: rows 30 high");
     assert_eq!(row.origin.x, panel.origin.x, "rows from the outer edge");
-    assert_eq!(f32::from(panel.size.height), 300.0, "ten rows of eleven");
+    assert_eq!(f32::from(panel.size.height), 301.0, "ten rows of eleven");
 
-    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let r = preset_resolved(Preset::Material3, &ThemeContext::light());
     assert!(r.combo_box.list(WidgetState::NONE).stated.is_empty());
     let (cx, _) = drop_window(
         cx,
         Setup {
-            preset: Preset::Adwaita,
+            preset: Preset::Material3,
             ..Setup::kde()
         },
     );
@@ -424,7 +564,7 @@ fn the_open_list_is_the_list_part(cx: &mut TestAppContext) {
         quad.background
             .as_solid()
             .is_some_and(|c| same(c, fill_of(&r.popover.panel))),
-        "adwaita: the popover's panel"
+        "material-3: the popover's panel"
     );
 }
 
@@ -537,17 +677,13 @@ fn the_closed_keys_are_qcomboboxs(cx: &mut TestAppContext) {
 }
 
 /// K185's gate: under a theme that states no `combo_box.interaction`
-/// (adwaita), the closed drop-down chooses by no key, and gpui's click on
-/// Space opens it.
+/// (adwaita, its own taken out), the closed drop-down chooses by no key, and
+/// gpui's click on Space opens it.
 #[gpui::test]
 fn without_qcombobox_the_closed_keys_choose_nothing(cx: &mut TestAppContext) {
-    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
-    assert_eq!(
-        r.combo_box.interaction, None,
-        "precondition: adwaita states no interaction"
-    );
     let setup = Setup {
         preset: Preset::Adwaita,
+        edit: |r| r.combo_box.interaction = None,
         ..Setup::kde()
     };
     let (cx, opened) = drop_window(cx, setup);
@@ -1226,6 +1362,17 @@ fn matches_are_found_on_character_boundaries() {
     assert!(match_ranges("Breeze", "").is_empty());
 }
 
+/// "İ" is two characters in lowercase, so in "İİİ" the second one ends a
+/// match of the dot above and an "i" and begins the next. Without the check
+/// the ranges are 0..4 and 2..6, and that letter stands twice in the row.
+#[test]
+fn a_letter_of_two_lowercase_ones_is_in_one_match() {
+    use crate::widgets::drop_down::match_ranges;
+    let one = 0..4;
+    let found = match_ranges("İİİ", "\u{307}i");
+    assert_eq!(found, std::slice::from_ref(&one));
+}
+
 /// The trigger rings on a focus by key, round the field.
 #[gpui::test]
 fn the_ring_is_the_themes(cx: &mut TestAppContext) {
@@ -1830,19 +1977,26 @@ fn the_editable_field_is_the_input_part_with_its_arrow(cx: &mut TestAppContext) 
 }
 
 /// Under every preset that states neither the arrow's column nor its inset
-/// for an editable field, its arrow stands as far from the field's trailing
+/// for an editable field, nor another size of it, nor the box behind it
+/// (adwaita's, gnome-rows.md GN-92.28, whose bounds are then the arrow's),
+/// its arrow stands as far from the field's trailing
 /// edge as a plain drop-down's from its own and is as large, in both
 /// reading directions.
 #[gpui::test]
 fn an_editable_fields_arrow_stands_as_a_plain_ones(cx: &mut TestAppContext) {
-    use native_theme::Direction;
+    use native_theme::{Direction, IconStated};
     let (mut told, mut faults) = (0, Vec::new());
     for &preset in Preset::ALL {
         for direction in [Direction::Ltr, Direction::Rtl] {
             let context = ThemeContext::light().with_direction(direction);
             let r = preset_resolved(preset, &context);
             let combo = &r.combo_box;
-            if combo.arrow_area_width.is_some() || combo.edit_arrow_inset.is_some() {
+            let own = combo.edit_chevron(WidgetState::NONE);
+            if combo.arrow_area_width.is_some()
+                || combo.edit_arrow_inset.is_some()
+                || own.stated.contains(IconStated::SIZE)
+                || !combo.edit_arrow_button(WidgetState::NONE).stated.is_empty()
+            {
                 continue;
             }
             told += 1;
@@ -1905,6 +2059,8 @@ fn an_editable_fields_arrow_is_coloured_as_a_plain_ones(cx: &mut TestAppContext)
             }
             told += 1;
             r.marks.arrow = kde.marks.arrow.clone();
+            // macos-monterey's plain one is a pair of chevrons of its own.
+            r.combo_box.chevron_shape = None;
             r.apply_patch(&patch);
             for (off, over) in [(false, false), (false, true), (true, false)] {
                 let inks = |name: &'static str, build: Build| {

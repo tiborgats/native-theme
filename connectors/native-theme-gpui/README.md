@@ -45,8 +45,9 @@ switches:
   editor's search panel, and dialogs, sheets and toasts, built on
   `gpui-base`'s headless primitives.
 - **Widget icons** (`icons::WidgetIcons`, feature `svg-rasterize`, default):
-  serves the icons `gpui-component`'s widgets draw by its 107 `IconName`s from
-  the theme's icon set (Lucide, Material, or a freedesktop icon theme) in place
+  serves the icons `gpui-component`'s widgets draw by its 108 `IconName`s from
+  the theme's icon set (Lucide, Material, a freedesktop icon theme, SF Symbols on
+  macOS or Segoe Fluent on Windows) in place
   of `gpui-component`'s Lucide glyphs.
 
 `native-theme-gpui` re-exports `native-theme` as
@@ -60,25 +61,25 @@ each crate sits.
 
 | Crate | Required |
 |---|---|
-| `gpui-component` | =1.1.0 |
-| `gpui-base` | =1.1.0 |
+| `gpui-component` | =1.2.0 |
+| `gpui-base` | =1.2.0 |
 | `gpui` (official GPUI, named `gpui` in the manifest) | 0.3.0 |
-| `gpui-kit` (GPUI as the code names it; the showcase) | =1.1.0 |
+| `gpui-kit` (GPUI as the code names it; the showcase) | =1.2.0 |
 | `rust-version` | 1.100.0 |
 
-GPUI Kit is pinned exactly: on GPUI Kit 1.2.0 the connector's tests fail
-(the segmented control's keys and focus line, the number field's page step), so 0.8.3 builds
-on 1.1.0 alone, and 0.8.4 moves to 1.2.0. Every other row is a floor. Cargo
+GPUI Kit is pinned exactly, because a minor release of it changes how its
+controls behave (1.2.0 made a toggle group one Tab stop, and a number field's
+page keys step by ten). Every other row is a floor. Cargo
 may resolve any later semver-compatible release, but only the *Verified* line
 below claims the connector builds on one: patch releases of these crates have
 broken it before (gpui-component 0.6.2 removed `ThemeColor::tiles`, which the
 published 0.5.8 wrote).
 
-With feature `gpui-fast`, builds on GPUI Fast (`gpui-fast`) exactly 0.1.24,
-the release `gpui-kit` 1.1.0 was built with; the connector's feature pins it.
+With feature `gpui-fast`, builds on GPUI Fast (`gpui-fast`) exactly 0.1.25,
+the release `gpui-kit` 1.2.0 was built with; the connector's feature pins it.
 
 **Known limitation:** an application that also uses egui 0.38 cannot resolve
-with GPUI Kit 1.1.0: `gpui_platform_web` 0.3.0, which official GPUI's platform
+with GPUI Kit 1.2.0: `gpui_platform_web` 0.3.0, which official GPUI's platform
 crate requires exactly, pins `unicode-properties` at `=0.1.3`, and egui 0.38's
 `epaint` asks for 0.1.5 ([zed-industries/gpui#565](https://github.com/zed-industries/gpui/issues/565)).
 Upstream's fix, PR #567, lifts it once a `gpui_platform_web` with it is
@@ -100,7 +101,7 @@ CHANGELOG.
 ```toml
 [dependencies]
 native-theme-gpui = { version = "0.8", features = ["native"] }
-gpui-kit = "=1.1.0"       # or gpui-component + gpui-base + gpui directly
+gpui-kit = "=1.2.0"       # or gpui-component + gpui-base + gpui directly
 ```
 
 Initialize `gpui-kit`, install `WidgetIcons` (optional, for themed built-in
@@ -109,9 +110,9 @@ scheme last so both schemes are cached for `Theme::change`):
 
 ```rust,no_run
 use gpui_kit::{App, AppContext as _, WindowOptions};
-use native_theme_gpui::apply;
 use native_theme_gpui::icons::{ThemeIcons, WidgetIcons};
 use native_theme_gpui::native_theme::{Scheme, Theme};
+use native_theme_gpui::{apply, display_backend};
 # use gpui_kit::{Context, IntoElement, Render, Window, div};
 # struct MyView;
 # impl Render for MyView {
@@ -122,7 +123,8 @@ use native_theme_gpui::native_theme::{Scheme, Theme};
 
 fn install(icons: &WidgetIcons, cx: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let theme = Theme::from_system_or_default();
-    let os = theme.context().clone();
+    let mut os = theme.context().clone();
+    os.display_backend = display_backend(cx);
     let light = theme.resolve(&os.clone().with_scheme(Scheme::Light));
     let dark = theme.resolve(&os.clone().with_scheme(Scheme::Dark));
     let (other, shown) = if os.scheme == Scheme::Dark {
@@ -191,11 +193,12 @@ and `gpui_component::…`.
 ### Bundled preset (light + dark)
 
 ```rust,no_run
-use native_theme_gpui::apply;
 use native_theme_gpui::native_theme::{Preset, Scheme, Theme};
+use native_theme_gpui::{apply, display_backend};
 
 # fn f(cx: &mut gpui_kit::App) -> Result<(), Box<dyn std::error::Error>> {
-let os = Theme::from_system_or_default().context().clone();
+let mut os = Theme::from_system_or_default().context().clone();
+os.display_backend = display_backend(cx);
 let theme = Theme::preset(Preset::Adwaita);
 apply(&theme.resolve(&os.clone().with_scheme(Scheme::Light)), cx)?;
 apply(&theme.resolve(&os.with_scheme(Scheme::Dark)), cx)?;
@@ -279,17 +282,20 @@ installed theme, so they follow a light/dark switch.
 Key builders in `geometry` (see the API reference on docs.rs for the full list):
 
 - **Controls:** `button`, `button_label`, `button_disabled`, `button_checked`,
-  `toggle`, `input`, `input_height`, `input_fill`, `text_area`,
+  `toggle`, `toggle_checked` (a `Toggle` that is on, disabled or not),
+  `toggle_segment_checked` (one that is on in a segmented `ToggleGroup`),
+  `input`, `input_height`, `input_fill`, `text_area`,
   `text_area_xsmall`, `editor`,
-  `inline_code`, `blockquote`, `list_marker`, `paragraph_gap`, `input_token`, `select`, `combobox`, `combo_box_fill`, `checkbox`, `radio`, `link`,
+  `inline_code`, `blockquote`, `list_marker`, `paragraph_gap`, `input_token`, `input_token_selected`, `select`, `combobox`, `combo_box_fill`, `checkbox`, `radio`, `link`,
   `progress`, `input_group_button`.
 - **Chrome & containers:** `title_bar`, `title_bar_inactive`, `toolbar`,
   `toolbar_button_rest`, `toolbar_button_checked`, `status_bar`, `list`,
   `list_item`, `list_item_selected`, `table`, `data_table_size`,
-  `list_header_height`, `group_box` (the frame, the title and the content of a
+  `list_header_height`, `data_table_bordered` (whether the theme states a line
+  round a list, for `DataTable::bordered`), `group_box` (the frame, the title and the content of a
   `Normal` `GroupBox`), `group_box_content` (a card's look), `sidebar` (its
-  width), `tag`, `status_tag`, `accordion`, `accordion_title`,
-  `accordion_hover`, `scrollbar_gutter`.
+  width), `calendar` (its box on a page), `tag`, `status_tag`, `accordion`, `accordion_title`,
+  `accordion_hover`, `accordion_content`, `scrollbar_gutter`.
 - **Overlays & layout:** `dialog`, `dialog_max_width`, `dialog_entrance`,
   `dialog_placement`, `dialog_footer`, `dialog_title`, `dialog_description`, `popover`, `tooltip`,
   `tooltip_content`, `menu_item`, `spinner_size`, `icon_size_*`, `widget_gap`,
@@ -317,7 +323,8 @@ and then `geometry::title_bar_inactive`, draws the same colours, gpui-component'
 inactive theme leaves a value unstated. The
 client frame gpui-component draws round a client-decorated window keeps the installed theme's
 line in an inactive window, as it reads the one installed `window_border`, which knows no
-window's activation (`[toolkit]`). Where the theme leaves the title bar's fill, the title's
+window's activation (`[toolkit]`), and in a tiled one, whose own line (`window.tiled.line`)
+`widgets::tiled_line_unmapped` then names. Where the theme leaves the title bar's fill, the title's
 colour or the window's frame line unstated (a scheme colour the reader could not read), the
 bar keeps gpui-component's own there, the other values drawn as stated, and
 `geometry::title_bar_unmapped` and `geometry::title_bar_inactive_unmapped` name what is left
@@ -331,7 +338,7 @@ unstated (a scheme colour the reader could not read), with nothing in their plac
 
 Single-line controls (`button`, `input`, `select`, `combobox`, `menu_item`,
 `list_item`) take the theme's stated height at `text_scale <= 1.0` and grow
-around scaled text when `text_scale > 1.0`. A button's, a field's and a combo
+around scaled text when `text_scale > 1.0`, a button at every scale. A button's, a field's and a combo
 box's is a least height: where the theme states the text's line, the vertical
 padding and the stroke, and they come to more, that sum is the height (KDE's
 field, 28 at least, is 32 at its 10 pt font). A text is laid at the line its
@@ -356,7 +363,8 @@ stated side once the editor's own padding at `Size::Medium`, the
 `Textarea`'s default, is taken off (10 across, 8 down); a stated side below it
 stays the editor's. For a `Textarea` sized `with_size(Size::XSmall)`, as
 `widgets::TextField::area` sizes it, use `text_area_xsmall`, which takes off
-that size's 4 across and 0 down instead. To fix its height, call
+that size's 4 across and 0 down instead; `TextField::area` also draws a side
+stated below 4 where it is stated. To fix its height, call
 `Styled::h(area, height)` after the builder, fully qualified (`area.h(..)` is
 `Textarea::h`, which upstream applies before the refinement).
 
@@ -447,44 +455,49 @@ gpui-component's where the theme's cannot be seen:
 
 | Widget | Replaces `gpui-component` hardcoded look with |
 |---|---|
-| `Button`, `ButtonIcon` | `button.body`, `button.label` and `button.icon` (or `toolbar.button*`) at each state of its variant: the body drawn by a `PartFrame`, a primary, flat or link button with its own line or none; a toggled button drawn checked that still answers the pointer; the icon at `button.icon`'s size, `icon_text_gap` before the label; a disabled one's body, label and icon each faded once by `button.disabled_opacity` where the theme states them no disabled look, the label and the icon with an opaque body as one; a loading one with the theme's `Spinner` in the icon's place and colour, inert and faded to 0.8 as gpui-component's; the theme's focus ring, kept until the focus moves, faded with a button disabled meanwhile; the tooltip as its description, or its name with no label; a toolbar button that takes no focus where `toolbar.button_takes_focus` says so, a toolbar's text-only button drawn as a push button where `toolbar.text_button_as_push_button` is true (GN-51), and `toolbar.button(NONE).margin` round its box, part of the button (a dialog's close button keeps its stated place); with a `Menu` opened under it at a press (`Button::menu`), down while that is open |
+| `Button`, `ButtonIcon` | `button.body`, `button.label` and `button.icon` (or `toolbar.button*`) at each state of its variant: the body drawn by a `PartFrame`, a primary, flat or link button with its own line or none; a toggled button drawn checked that still answers the pointer; the icon at `button.icon`'s size, `icon_text_gap` before the label; a disabled one's body, label and icon each faded once by `button.disabled_opacity` where the theme states them no disabled look, the label and the icon with an opaque body as one; a loading one with the theme's `Spinner` in the icon's place and colour, inert and faded to 0.8 as gpui-component's; the theme's focus ring, kept until the focus moves, faded with a button disabled meanwhile; the tooltip as its description, or its name with no label; a toolbar button that takes no focus, or takes it by the Tab key and not by a press, where `toolbar.button_focus` says so, a toolbar's text-only button drawn as a push button where `toolbar.text_button_as_push_button` is true (GN-51), one that shows a text in `toolbar.text_button_stroke`'s line in each state `toolbar.button` states none for, one showing its icon alone `toolbar.image_button_width` wide where stated, the icon in its middle (MAC-60.59), and `toolbar.button(NONE).margin` round its box, part of the button (a dialog's close button keeps its stated place); with a `Menu` opened under it at a press (`Button::menu`), down while that is open |
 | `ToolbarItem` | gpui-component's `Toolbar`'s centring of an item: the item placed in the bar's row as Qt places a tool button, its own height kept, its top half the spare room rounded down to a whole logical pixel |
-| `Menu`, `MenuBuilder`, `MenuItem`, `MenuBar`, `ContextMenuExt` | `menu.panel` and rows of `menu.item`, `item_label`, `shortcut` and `icon` per state, a label too long for a row of exact height (`menu.item`'s `max_size`), or for a panel as wide as gpui-component's greatest (31.25 rem) where the theme states no `menu.width_columns`, cut with an ellipsis, separators, section headings, check boxes and radio buttons in a column of their own, and submenus opening after `timings.menu_hover_open_ms`; titles in `menu_bar.*` that open such menus; and one at the pointer on a right click (`native_context_menu`). Keys as `QMenu`'s and `QMenuBar`'s; with `mnemonics`, labels read as Qt reads `&File` and their letters as KDE's keys |
+| `Menu`, `MenuBuilder`, `MenuItem`, `MenuBar`, `ContextMenuExt` | `menu.panel` and rows of `menu.item`, `item_label`, `shortcut` and `icon` per state, a label too long for a row of exact height (`menu.item`'s `max_size`), or for a panel as wide as gpui-component's greatest (31.25 rem) where the theme states no `menu.width_columns`, cut with an ellipsis, separators, section headings, check boxes and radio buttons in a column of their own, their check `menu.check_shape`, else `marks.check`, a mark without a box as `menu.check` states it and in the row's text colour where it states none, and submenus, their arrow `menu.submenu_arrow_shape`, else `marks.arrow`, opening after `timings.menu_hover_open_ms`; one cut to the window with scrollers that go on a step each `menu.scroll_step_ms`, or page keys that scroll it by `menu.page_scroll` of its view, where the theme states them; titles in `menu_bar.*` that open such menus; and one at the pointer on a right click (`native_context_menu`). Keys as `QMenu`'s and `QMenuBar`'s; with `mnemonics`, labels read as Qt reads `&File` and their letters as KDE's keys |
 | `Link` | `link.label` at rest, hovered, pressed and disabled: colour, underline (or none) and font, at its stated line; a Tab stop that Enter and a click activate, opening its `href`, ringed by the theme's focus ring after a key |
-| `Checkbox`, `Radio`, `RadioGroup` | Theme indicator size, state fills/strokes, the theme's check and half-checked marks (`Marks`) drawn along their line over the indicator's `transition`, the line under the pointer over the whole row (under `button.interaction` `QAbstractButton` a check box's indicator and text alone, the row past its text neither hovered nor toggled, K1072), and exact radio dot diameter growing over the dot's `transition` |
-| `Switch` | Theme track & thumb dimensions, corners, state fills, label side, gap stretching, and the thumb sliding over its `transition` |
-| `Slider` | Theme rail/active/thumb sizes, fills, rest/hover/focus thumb outlines, horizontal or vertical axis, tick marks at the values the application names (`Slider::ticks`), Page Up / Page Down, `SetValue` from assistive technology, and `Release` after a key's `Change`; under `slider.interaction` `QSlider` the wheel and the presses as Qt's `QSlider` takes them (Limits) |
-| `ProgressBar` | Theme track/fill height, minimum width, corners, border, indeterminate sweep or the theme's moving stripes (against the reading direction where the theme states `indeterminate_reversed`, kde-breeze where Breeze's step moves them more than half a pair a frame, K532; still at a period of 0, and under reduced motion unless the theme states `indeterminate_ignores_motion`, as kde-breeze does: Breeze's stripes move with its animations off, K56, K110), and a known value that jumps where its `transition` is 0; with `show_value` the percent beside the groove in `progress_bar.label`, `label_gap` after it and `label_end_inset` before the bar's end, in room for "100%", none on a loading bar; `disabled` asks its parts with `DISABLED` and fades each once by `colors.disabled_opacity` where the theme states it no disabled look, the fill and the lines over the window's background, so the groove does not show through them, or over the colour the bar stands on where the application names it (`ProgressBar::backdrop`: a card's, a dialog's, which no theme can tell) |
-| `Spinner` | The theme's kind: the icon set's busy icon turned once per period in the theme's square, or the animated loading indicator (or themed 240° arc when absent), sized per `Size` with `min_diameter` floor; `running(false)` fades it out over `spinner.fade` and `running(true)` in, its room kept, as Kirigami's busy indicator (K68), one first drawn appearing at once |
-| `TabBar`, `Tab` | Theme bar/tab fills, hover states fading over their `transition`, selected outline (below scale 1, where it is open at its bottom as kde-breeze's, the selected tab as Breeze's Qt paints it: one path whose foot lies below the bar, its line's band on the bar's last device row, K440), outward WinUI 3 folder-tab corners, the indicator line on every tab whose `tab.indicator` states a fill for its own state (adwaita's hovered and pressed tabs, GN-78), without a `tab.layout` the bar's line whole under every tab but the selected one, as gpui-component's, and scroll tracking; the focused tab's ring inside its edge, or the line under its label's box centred in the tab inside its padding where the theme states an underline (KDE's), whose tabs Left, Right, Home and End then also select; `disabled` as a whole; under `tab.layout` `GtkNotebook` (adwaita, GN-46, GN-77) the bar's stroke along its whole bottom under the tabs and, where they overflow, a scroll button at each end with only whole tabs between them, widened, the strip moving by whole tabs only to show a current tab it hid; under `tab.interaction` `GtkNotebook` (GN-81) a press on a scroll button steps one tab, never going round, and repeats while held, a right press goes to the end tab, every press focuses the notebook, and Left, Right, Ctrl+Page Up / Page Down (going round), Home and End choose the tab |
-| `SegmentedControl`, `Segment` | `segmented_control.segment` per state and position as a `PartFrame`, the track only where stated, the line between segments, `segment_gap` (an overlap paints the highlighted segment last), right to left mirrored |
-| `TextField` | gpui-component's `Input`, `Textarea` and gpui-base's `NumberInput` framed by `input.field` / `text_area.field` at rest, hovered, focused and disabled as a `PartFrame`, ringed where the theme rings a focused field; the text, placeholder, selected text, caret and a misspelled word's wave in the theme's colours; no caret in a focused read-only field where `caret.shown_in_read_only` is false (the application's `Input::readonly`); where `input.caret_typing` is `SolidUntilRelease`, a single-line field's caret kept shown while keys come and its blink started again, shown, at each key's release; a disabled field's frame, text, placeholder, decorations and arrows each faded once by `disabled_opacity` where the theme states them no disabled look; the number field's step arrows `marks.arrow` in `input.step_arrow`'s colours, placed by `input.step_column` |
+| `Checkbox`, `Radio`, `RadioGroup` | Theme indicator size, state fills/strokes, the theme's check and half-checked marks (`Marks`) drawn along their line over the indicator's `transition`, or a check alone over `checkbox.check_reveal_transition`, the line under the pointer over the whole row (under `button.interaction` `QAbstractButton` a check box's indicator and text alone, the row past its text neither hovered nor toggled, K1072), exact radio dot diameter growing over the dot's `transition`, and the focus where the theme states it: a ring round the indicator (`checkbox.indicator`, `radio.indicator`), a ring round the indicator with its label or a line under the label (`checkbox.container`, `radio.container`; `CheckboxLook::focus_unmapped` and `radio_focus_unmapped` name one it cannot draw, a fill) |
+| `Switch` | Theme track & thumb dimensions, corners, state fills, label side, gap stretching, the marks of on and off (`on_mark`, `off_mark`) where `show_state_glyphs` asks for them, the focus ring round the track, or round the track and the label where `switch.container` states a focus, the thumb sliding over its `transition`, and the track's colour going over its own, that of the state it goes to |
+| `Slider` | Theme rail/active/thumb sizes, across at least `slider.container`'s `min_size` with the rail and the thumb in the middle of it, fills, rest/hover/focus thumb outlines, horizontal or vertical axis, the dot of `slider.thumb_dot` in the thumb at each state's size where the theme states one, the focus ring round the thumb, and round the whole slider where the theme states one for `slider.container`, tick marks at the values the application names (`Slider::ticks`), Page Up / Page Down, `SetValue` from assistive technology, and `Release` after a key's `Change`; under `slider.interaction` `QSlider` the wheel and the presses as Qt's `QSlider` takes them, under `GtkScale` these and the keys as GTK's does (Limits) |
+| `ProgressBar` | Theme track/fill height, minimum width, corners, border, indeterminate sweep or the theme's moving stripes (against the reading direction where the theme states `indeterminate_reversed`, kde-breeze where Breeze's step moves them more than half a pair a frame, K532; still at a period of 0, and under reduced motion unless the theme states `indeterminate_ignores_motion`, as kde-breeze does: Breeze's stripes move with its animations off, K56, K110), and a known value that jumps where its `transition` is 0; a fill at least `progress_bar.fill`'s stated width long, at 0 and where a busy one rests at an end (`indeterminate_rest_ms`) too; with `show_value` the percent beside the groove in `progress_bar.label`, `label_gap` after it and `label_end_inset` before the bar's end, in room for "100%", or above the groove by `label_gap` where `label_layout` is `GtkProgressBar`, none on a loading bar; `disabled` asks its parts with `DISABLED` and fades each once by `colors.disabled_opacity` where the theme states it no disabled look, the fill and the lines over the window's background, so the groove does not show through them, or over the colour the bar stands on where the application names it (`ProgressBar::backdrop`: a card's, a dialog's, which no theme can tell) |
+| `Spinner` | The theme's kind: the icon set's busy icon turned once per period in the theme's square, or the animated loading indicator (or themed 240° arc when absent), sized per `Size` from `min_diameter` to `max_diameter`, centred in a larger place, its arc's stroke `spinner.stroke_at` that size; `running(false)` fades it out over `spinner.fade` and `running(true)` in, its room kept, as Kirigami's busy indicator (K68), one first drawn appearing at once |
+| `TabBar`, `Tab` | Theme bar/tab fills, hover states fading over their `transition`, selected outline (below scale 1, where it is open at its bottom as kde-breeze's, the selected tab as Breeze's Qt paints it: one path whose foot lies below the bar, its line's band on the bar's last device row, K440), outward WinUI 3 folder-tab corners, a tab's `margin` as paint alone (its box and those corners drawn off its place, its label where it was), the indicator line on every tab whose `tab.indicator` states a fill for its own state (adwaita's hovered and pressed tabs, GN-78), the line between two tabs where `tab.separator` states a fill for the flags of both, without a `tab.layout` the bar's line whole under every tab but the selected one, the bottom side of `tab.bar`'s stroke where stated, else gpui-component's, and scroll tracking; the focused tab's ring inside its edge, or the line under its label's box centred in the tab inside its padding where the theme states an underline (KDE's), whose tabs Left, Right, Home and End then also select; `disabled` as a whole; under `tab.layout` `GtkNotebook` (adwaita, GN-46, GN-77) the bar's stroke along its whole bottom under the tabs and, where they overflow, a scroll button at each end with only whole tabs between them, widened, the strip moving by whole tabs only to show a current tab it hid; under `tab.interaction` `GtkNotebook` (GN-81) a press on a scroll button steps one tab, never going round, and repeats while held, a right press goes to the end tab, every press focuses the notebook, and Left, Right, Ctrl+Page Up / Page Down (going round), Home and End choose the tab |
+| `SegmentedControl`, `Segment` | `segmented_control.segment` per state and position as a `PartFrame`, its `margin` as paint alone, the track only where stated, the line between segments as high as `segmented_control.separator` states, in the middle of the gap and by the states of both its neighbours, the line along a segment's foot where `segmented_control.indicator` states a fill for its state, `segment_gap` (an overlap paints the highlighted segment last), right to left mirrored |
+| `TextField` | gpui-component's `Input`, `Textarea` and gpui-base's `NumberInput` framed by `input.field` / `text_area.field` at rest, hovered, focused and disabled as a `PartFrame`, ringed where the theme rings a focused field; the text, placeholder, selected text, caret and a misspelled word's wave in the theme's colours; no caret in a focused read-only field where `caret.shown_in_read_only` is false (the application's `Input::readonly`); where `input.caret_typing` is `SolidUntilRelease`, a single-line field's caret kept shown while keys come and its blink started again, shown, at each key's release; a caret of the field's own where the theme states one gpui-base cannot draw, another width than 1 px (`caret.width`), a fade (`caret.fade_ms`), two unequal blink times or a blink that answers keys as GTK's do (`Unaffected`: a letter leaves it alone, an arrow starts it again; `RestartsAtKey`: every key does; the next fade then a whole cycle less one fade later; under both a press of the pointer leaves its phase and puts its end off), which stays shown after `caret.blink_timeout_ms` and answers typing by `input.caret_typing` or `text_area.caret_typing`; a disabled field's frame, text, placeholder, decorations and arrows each faded once by `disabled_opacity` where the theme states them no disabled look; the number field's step arrows `marks.arrow` in `input.step_arrow`'s colours, placed by `input.step_buttons`: one above the other in a `Column`, beside each other with a minus and a plus in a `Row`, each on `input.step_button`'s box, named by `TextField::step_button_unmapped` where gpui cannot draw it |
 | `TextField::time` | gpui-base's `TimeField` in the single-line field's frame, its figures all of one width |
-| `TextField::number_field`, `NumberFieldState` | KDE's spin box over the number field's frame: typed text judged as Qt's `QSpinBox` and `QDoubleSpinBox` judge it (refused text keeps the text and the caret; unfinished text gives way to the number on Enter, the loss of the focus and a step; white space at the ends dropped; the decimal separator typed on the separator steps over it; the application's decimal and group separators); a step selects the number; where the theme states `input.interaction`, Page Up and Page Down are ten steps and so is a step with Control (Command on macOS); a held arrow repeats by `timings.spin_repeat_delay_ms` and `spin_repeat_interval_ms`; the arrows are drawn at their bound by the number, not the text; a focus by Tab selects the number; the wheel steps where `input.wheel_steps` is true, a part of a notch stepping by none and a touchpad's scroll in pixels never (K1081); Escape goes on to the window; a number, range or step that is not finite and a separator that is a digit, a sign, `e` or `E`, or a decimal one that is white space, are refused and reported by `NumberFieldState::fault` (white space such as U+00A0 may group digits) |
-| `DropDown`, `DropDownState` | `combo_box.field`, `label` and `chevron` at each state, the arrow from `marks.arrow`; the list in `combo_box.list` with rows of `combo_box.item`, fading in, and out over `combo_box.list_exit_transition`; the keys of KDE's combo box, closed and open; one value or several, searched or not, a match set on `colors.find_highlight` (`match_highlighted`) |
-| `EditableDropDown` | A `TextField` over the application's `InputState` with the list's arrow, `combo_box.edit_chevron`, at its end: in its own column where the theme states `combo_box.arrow_area_width`, else as far inside the field as a `DropDown`'s, and as large and in the colour of a `DropDown`'s where `edit_chevron` states no size or no colour |
-| `ColorField` | KDE's colour combo box over the application's own colours, its rows a list's (`list.highlight`, `list.item_label`) round the colours' boxes of `combo_box.swatch`; a `ColorChoice::custom` row asks the application for a colour of the user's own, as the field has no picker (gpui-component's `ColorSelect` has one, in its own frame) |
-| `DateField`, `DateLocale`, `DateWords` | The drop-down's trigger and, open, a calendar of `calendar.*`, `list.item_label` and `list.highlight` in `menu.panel`, its weekday names, other months' days and today KDE's date picker's where `calendar.table_placement` is `KDateTable` and gpui-component's calendar's elsewhere: the month's and the year's button and the arrows, the grid with today, the chosen day and the free days, and below it today's button, a field to type the date in and the year's weeks, the controls of each row `layout.widget_gap` apart where the theme states no `KDateTable`; dates are `jiff::civil::Date` (jiff 1) |
+| `TextField::number_field`, `NumberFieldState` | KDE's spin box over the number field's frame: typed text judged as Qt's `QSpinBox` and `QDoubleSpinBox` judge it (refused text keeps the text and the caret; unfinished text gives way to the number on Enter, the loss of the focus and a step; white space at the ends dropped; the decimal separator typed on the separator steps over it; the application's decimal and group separators); a step selects the number; Page Up and Page Down are ten steps, and under Qt's `input.interaction` so is a step with Control (Command on macOS); under `GtkEntry` (adwaita) any text may be typed and is read at Enter, at a step and as the focus leaves, the number it begins with, else 0, brought into the range (GN-89.30), a step leaves the caret before the number, Control with Page Up or Page Down and a secondary click on an arrow go to the range's ends, and a middle press is ten steps (GN-89.27 to GN-89.29); under `WinUiTextBox` (windows-11) Page Up and Page Down move it by `NumberFieldState::large_step`, 10 unless set, and an emptied field holds no number, which `value()` and `NumberFieldEvent::Change` tell as `None` (windows.md E62, E64); a held arrow repeats by `timings.spin_repeat_delay_ms` and `spin_repeat_interval_ms`; the arrows are drawn at their bound by the number, not the text; a focus by Tab selects the number; the wheel steps where `input.wheel_steps` is true, a part of a notch stepping by none and a touchpad's scroll in pixels never (K1081); Escape goes on to the window; a number, range or step that is not finite and a separator that is a digit, a sign, `e` or `E`, or a decimal one that is white space, are refused and reported by `NumberFieldState::fault` (white space such as U+00A0 may group digits) |
+| `DropDown`, `DropDownState` | `combo_box.field`, `label` and `chevron` at each state, the arrow from `combo_box.chevron_shape`, else `marks.arrow`, in the middle of the box `combo_box.arrow_button` where that is stated; the list in `combo_box.list` with rows of `combo_box.item`, the selected one's bar of `combo_box.selection_indicator`, fading in, and out over `combo_box.list_exit_transition`; the keys of KDE's combo box, closed and open; one value or several, searched or not, a match set on `colors.find_highlight` (`match_highlighted`); the open list at most as high as `combo_box.list`'s `max_size`; where `combo_box.item_check_placement` states a place, the chosen row's mark there, `marks.check` as `combo_box.item_check` states it; an icon before a row's text by `row_icon`, in `combo_box.item_icon` with `combo_box.item_icon_text_gap` and `combo_box.item_icon_room`. What a theme that states `combo_box.item` leaves of its rows' text to gpui-component is named by `drop_down_rows_unmapped` |
+| `EditableDropDown` | A `TextField` over the application's `InputState`, its corners `combo_box.edit_field`'s where the theme states them, else `combo_box.field`'s, which the box behind the arrow takes at the field's end where it states none and the rings where they state none, with the list's arrow, `combo_box.edit_chevron`, at its end: in its own column where the theme states `combo_box.arrow_area_width`, else as far inside the field as a `DropDown`'s, on the box of `combo_box.edit_arrow_button` at the field's end where that is stated, else of `combo_box.arrow_button`; where the theme states `combo_box.edit_arrow_focus` the arrow and the text have a ring each (`combo_box.edit_focus`), none while the list is open; as large and in the colour of a `DropDown`'s where `edit_chevron` states no size or no colour; an icon before a row's text by `row_icon`, as a `DropDown`'s |
+| `ColorField` | KDE's colour combo box over the application's own colours, its rows a list's (`list.highlight`, `list.item_label`) round the colours' boxes of `combo_box.swatch`, the chosen one's bar of `combo_box.selection_indicator`; a `ColorChoice::custom` row asks the application for a colour of the user's own, as the field has no picker (gpui-component's `ColorSelect` has one, in its own frame) |
+| `DateField`, `DateLocale`, `DateWords` | The drop-down's trigger and, open, a calendar of `calendar.*`, `list.item_label` and `list.highlight` in `calendar.popup`, or in `menu.panel` where the theme states none, its weekday names, other months' days and today KDE's date picker's where `calendar.table_placement` is `KDateTable` and gpui-component's calendar's elsewhere: the month's and the year's button and the arrows, the grid with today, the chosen day, the free days and the days that may not be chosen (`calendar.refused_day_fill`, and `calendar.refused_day_strike`'s line over them, on today in its number's colour), the weekdays' names as `calendar.weekday_label` letters them where no `calendar.table_placement` is stated, each day's box and number as `calendar.day` and `calendar.day_label` state them for a day of the month, today and another month's day, and below it today's button, a field to type the date in and the year's weeks, and where the theme states `calendar.popup_date_actions` a menu's separator and rows of dates counted from today; the controls of each row `layout.widget_gap` apart where the theme states no `KDateTable`; its content scrolls in a window lower than it is; dates are `jiff::civil::Date` (jiff 1) |
 | `Pagination` | Flat `Button`s for the pages, the current one checked, and a menu of the pages a gap stands for |
+| `group_box_mnemonic` | gpui-component's `GroupBox` in `geometry::group_box`'s styles (`group_box.*`, the title inside the frame or on it as `group_box.title_placement` says), at rest or disabled, its title read with mnemonics: Alt and the letter give the focus to the first Tab stop in it |
 | `CodeEditor`, `SearchWords` | An `Editor`'s search panel: `TextField`s and flat `Button`s over gpui-base's search session, opened by the editor's own keys in place of gpui-component's panel, with every option that one has |
-| `open_dialog`, `open_sheet`, `show_toast` | Overlays from `dialog.*` (panel, title, body, the buttons' order and icons, scrim, place, entrance and exit), `card.container` (a sheet) and `popover.panel` with `popover.text` (a toast), shown over the window; a dialog keeps the focus within |
-| `Message` | `message.container`, `message.label` and the theme's own icon of the status kind, in its own colours, at `message.icon`'s size, where an `Alert` draws an icon in one colour; an optional title and close button |
+| `open_dialog`, `open_sheet`, `show_toast` | Overlays from `dialog.*` (panel, title, body, the buttons' order and icons, how they share or leave a row too narrow for them (`dialog.button_row_shares`, `dialog.button_row_stacks`), the equal shares a theme may divide the row into at every width, a button that needs more having it, the column more than `dialog.button_row_max` buttons stand in, `dialog.button_stack_gap` apart, in a column of three or more `dialog.button_stack_cancel_gap` before the rejecting one, what `dialog.button` states of their own look, where the title and the text stand (`dialog.text_align`), the title's gap before the close button, scrim, place, entrance and exit, the fill of `dialog.button_row` under the buttons, `dialog.area_line` where and while `dialog.area_line_placement` says, with `dialog.area_line_shade` on the one over the buttons), `card.container` over `colors.window.background` (a sheet) and `popover.panel` with `popover.text` (a toast), shown over the window; a dialog keeps the focus within |
+| `Popover` | `popover.panel` with `popover.text` on gpui-base's popover, fading in over the panel's `transition` and out over `popover.exit_transition`, at its full size on both ways (Limits, an overlay's growth), hearing nothing on its way out; on the other side of its trigger where the window has room there alone; where `popover.arrow` states its least width and height, a triangle as wide at the panel and as high, in its fill or the panel's, its sides in its stroke, its tip on the trigger's edge at the trigger's middle, clear of the panel's round corners, and none where the panel lies over the trigger |
+| `Message` | `message.container`, `message.label` and the theme's own icon of the status kind, in its own colours, or in `message.icon`'s where the theme draws it in one, at `message.icon`'s size, with the symbol a set lays on it (Windows' disc) in `message.symbol`'s size and colour, where an `Alert` draws an icon in one colour; an optional title and close button, the title and the text where `message.label_align` says between the icon and the button |
 | `Tag` | `tag.container` and `tag.label` at rest, hovered, pressed and chosen (`Tag::selected`), a Tab stop with `Tag::on_click`, and a button that takes it away with `Tag::on_remove`; a tag that answers nothing is gpui-component's with `geometry::tag`, one of a status `geometry::status_tag` |
 | `Badge` | `badge.container` and `badge.label` of a status kind, by itself or counting at the corner of its children; one line high |
 | `Breadcrumb`, `BreadcrumbItem` | `breadcrumb.container` as one bar that answers the pointer, its items `breadcrumb.item` and `item_label` at each state, the last at `SELECTED`, with `marks.arrow` in `arrow_room` between two; each item with a handler is a link that Enter activates |
-| `Sidebar`, `SidebarItem` | `sidebar.container` with its line on the edge towards the content alone, or on the sides the theme states one by one, `sidebar.item`, `item_label` and `item_icon` at each state (`SELECTED`, and `UNFOCUSED_VIEW` without the focus), sections under `section_header`; what the theme leaves unstated of the panel or of an item at rest is gpui-component's (its fill, line, row height and paddings), and only where it states neither in any state is the whole gpui-component's own `Sidebar`; one Tab stop, its keys gpui-component's `SidebarMenu`'s but where the theme states `sidebar.interaction`: there Up, Down, Home and End choose the item they reach, Page Up and Page Down, with Control too, the item the whole rows it shows less one away, as KDE's page list (probe Q1, K469; probe Q6, K506, K507: none with one whole row and a part, one with less than one whole row, an item taller than the view then shown from its top), Left and Right, with Control too, do nothing and go nowhere else (K468), and Enter and Space choose the current one, Control with Space or with a press on the current item leaving it current and drawn unselected; while it has the focus `item_focus` round the current item, as a list's current row, which `kde-breeze` states on an unselected item alone (K278); a press on an item scrolls nothing, and the double-click interval and 100 ms later the item then current is scrolled whole, a key, a scroll or a double click in between ending the wait, as KDE's page list waits (probe Q1, K465, K466); a right or a middle press chooses the item at the press as a list's, the handler told a click of that button (K467), each press of any button starting the wait anew and pairing into a double click only with the press just before it, the press after a pair a first press (probe Q10, K537; probe Q11, K549); a double click chooses nothing again, so Control and a double click on the current item turn it over once (K446, K554), and of the right or the middle button leaves the wait the first press started (K552); a press on no item gives the side bar the focus and changes nothing else (K538, K539); `disabled` as a whole |
+| `Sidebar`, `SidebarItem` | `sidebar.container` with its line on the edge towards the content alone, or on the sides the theme states one by one, `sidebar.item`, `item_label` and `item_icon` at each state (`SELECTED`, and `UNFOCUSED_VIEW` without the focus), the bar of `selection_indicator` at the chosen item's start, sections under `section_header`; what the theme leaves unstated of the panel or of an item at rest is gpui-component's (its fill, line, row height and paddings), and only where it states neither in any state is the whole gpui-component's own `Sidebar`; one Tab stop, its keys gpui-component's `SidebarMenu`'s but where the theme states `sidebar.interaction`: there Up, Down, Home and End choose the item they reach, Page Up and Page Down, with Control too, the item the whole rows it shows less one away, as KDE's page list (probe Q1, K469; probe Q6, K506, K507: none with one whole row and a part, one with less than one whole row, an item taller than the view then shown from its top), Left and Right, with Control too, do nothing and go nowhere else (K468), and Enter and Space choose the current one, Control with Space or with a press on the current item leaving it current and drawn unselected; while it has the focus `item_focus` round the current item, as a list's current row, which `kde-breeze` states on an unselected item alone (K278); after a key the focus ring round the current item, `sidebar.item`'s own where the theme states one for it; a press on an item scrolls nothing, and the double-click interval and 100 ms later the item then current is scrolled whole, a key, a scroll or a double click in between ending the wait, as KDE's page list waits (probe Q1, K465, K466); a right or a middle press chooses the item at the press as a list's, the handler told a click of that button (K467), each press of any button starting the wait anew and pairing into a double click only with the press just before it, the press after a pair a first press (probe Q10, K537; probe Q11, K549); a double click chooses nothing again, so Control and a double click on the current item turn it over once (K446, K554), and of the right or the middle button leaves the wait the first press started (K552); a press on no item gives the side bar the focus and changes nothing else (K538, K539); `disabled` as a whole or item by item, a disabled item passed over by the keys; an item's own context menu (`SidebarItem::context_menu`) at a right press and at Shift+F10, under GNOME's at the Menu key too, there the chosen item's (gnome-rows.md GN-89.14) |
 | `Separator` | Theme `separator.thickness` (≥ 1 device px) and `separator.color`; a vertical one as tall as its row |
-| `TitleBar`, `CaptionLabels` | gpui-component's `TitleBar` with the window's caption buttons as `window.caption_layout` lays them, in the title bar's direction (`ThemeContext::title_bar_direction`; from right to left close the leftmost, kde-more.md K915, K972): on Linux in a window that draws its own decoration, gpui-component's controls off and the bar's own drawn, each where the window supports it, calling gpui's minimise, zoom or close, at `window.caption_button` and `window.caption_icon` where stated (under `window.window_icon_rule` `KWinDecoration` a hovered or pressed state whose fill is unstated drawn as the button at rest, elsewhere gpui-component's look where not; in an inactive window the looks of the theme given to `TitleBar::inactive`, kde-more.md K1125). Pass the system's colours the theme was resolved from to `TitleBar::system_colors` (KDE: `SystemOverrides::colors_for` the theme's scheme and contrast): where the scheme's title text is one KWin reads as invalid (`OsColors::kde_title_text_invalid`) the bar draws no minimize, maximize or restore glyph and the close glyph only in a state whose colour the theme states, as KWin draws them (kde-more.md K1235, K1242); without them every glyph is drawn. In a full-screen window it draws nothing, its children included, where the theme states `window.fullscreen_title_bar` `false` (`kde-breeze`, K107). Under a theme with no layout, gpui-component's bar and controls |
+| `TitleBar`, `CaptionLabels` | gpui-component's `TitleBar` with the window's caption buttons as `window.caption_layout` lays them, in the title bar's direction (`ThemeContext::title_bar_direction`; from right to left close the leftmost, kde-more.md K915, K972): on Linux in a window that draws its own decoration, gpui-component's controls off and the bar's own drawn, each where the window supports it, calling gpui's minimise, zoom or close, at `window.caption_button` and `window.caption_icon` where stated (under `window.window_icon_rule` `KWinDecoration` a hovered or pressed state whose fill is unstated drawn as the button at rest, elsewhere gpui-component's look where not; in an inactive window the looks of the theme given to `TitleBar::inactive`, kde-more.md K1125). Pass the system's colours the theme was resolved from to `TitleBar::system_colors` (KDE: `SystemOverrides::colors_for` the theme's scheme and contrast): where the scheme's title text is one KWin reads as invalid (`OsColors::kde_title_text_invalid`) the bar draws no minimize, maximize or restore glyph and the close glyph only in a state whose colour the theme states, as KWin draws them (kde-more.md K1235, K1242); without them every glyph is drawn. In a full-screen window it draws nothing, its children included, where the theme states `window.fullscreen_title_bar` `false` (`kde-breeze`, K107). The title given to `TitleBar::title` stands at the leading end, in the middle of the bar or at the trailing end as `window.title_align` states; where the theme states none it is a child as the others. In an inactive window the other children are drawn at `window.inactive_content_opacity` where the theme states it, the title and the buttons not. Under a theme with no layout, gpui-component's bar and controls |
 | `PartFrame`, `FrameParts` | A part's box as stated: its shadow layers (cut out of the box, CSS's exact blur), fill, line inside the box or per side, the fill ending where its alignment says, inner shadows, opacity; rest, hovered and pressed looks mixed over the stated `transition`; a panel fading in |
 | `Mark` | A theme's check mark, half-checked mark or arrow (`Marks`), turned to each side and mirrored right to left |
-| `Tooltip`, `hosted_tooltip` | `tooltip.panel` drawn by a `PartFrame` with `tooltip.text` in it, for gpui's `.tooltip()`; `hosted_tooltip(element, text, window, cx)` gives any element with an id one at the theme's times (`timings.tooltip_*`), fading in and out as stated, the innermost control's under the pointer, its text as the element's description unless `aria_description` is called after it, and `Button::tooltip` uses it |
-| `h_resizable`, `v_resizable`, `splitter_handle`, `DockSkin` | `splitter.handle` at rest, under the pointer and held, `splitter.divider_width` thick, in gpui-base's resize handles and a dock's splits |
-| `Expander`, `ExpanderItem` | `expander.*` on gpui-base's accordion parts: the title row `expander.header` at rest, hovered and pressed, at least its stated height and growing with its text, its padding, the arrow `marks.arrow` at `expander.arrow` on its `arrow_side`, `arrow_gap` from the title, the content `content_indent` in, each item framed, all in one frame or none by `frame_enabled`, a title row rounded where it meets the frame's corners; each title row a Tab stop that Space and Enter turn, as KDE's `KCollapsibleGroupBox`, ringed by `expander.header(FOCUSED).focus` where stated (`ExpanderLook::ring_unmapped` names it where not); `disabled` as a whole, but for what its items hold |
-| `ScrollBar`, `ScrollBars`, `scroll_area`, `WheelChain` | `scrollbar.track` and `scrollbar.thumb` per orientation and state (the track's line per side, the handle's pen and corners, the pointer on the bar, a view without the focus), the handle at its full share and at least `min_thumb_length`, a strip beside the content where the bar does not float, `layout.overscroll` and `layout.scroll_chaining`; told its view by `of_view`, a bar is drawn focused with it and a press on the bar gives the view the focus; `disabled` with its view |
+| `Tooltip`, `hosted_tooltip` | `tooltip.panel` drawn by a `PartFrame` with `tooltip.text` in it, for gpui's `.tooltip()`; `hosted_tooltip(element, text, window, cx)` gives any element with an id one at the theme's times (`timings.tooltip_*`, the sooner next one counted from where `tooltip_reshow_from` says), fading in and out as stated, closed by a press, a key, the wheel, the focus or the window going inactive as `tooltip.dismissal` says: `QToolTip` (K930, K974, K1284), `GtkTooltip` (GN-92.19 to GN-92.21) or `WinUiToolTip` (W-125, W-126), the innermost control's under the pointer, its text as the element's description unless `aria_description` is called after it, and `Button::tooltip` uses it |
+| `h_resizable`, `v_resizable`, `splitter_handle`, `DockSkin` | `splitter.handle` at rest, under the pointer and held, `splitter.divider_width` thick, with `splitter.grip` over its middle where the theme states a fill for it, in gpui-base's resize handles and a dock's splits; the pointer takes a handle in gpui-base's band of 9, or in a wider `splitter.grab_width`, and `splitter_unmapped` names a narrower one, or a grip stated in a form that is not drawn |
+| `Expander`, `ExpanderItem` | `expander.*` on gpui-base's accordion parts: the title row `expander.header` at rest, hovered and pressed, at least its stated height and growing with its text, its padding, the arrow `expander.arrow_shape`, else `marks.arrow`, at `expander.arrow` on its `arrow_side`, in the middle of the box `expander.arrow_button` where that states a size, `arrow_gap` from the title, the content `content_indent` in, or where `expander.content` is stated in its box, from the title row to the frame's line and rounded below as the frame, each item framed, all in one frame or none by `frame_enabled`, a title row rounded where it meets the frame's corners; each title row a Tab stop that Space and Enter turn, as KDE's `KCollapsibleGroupBox`, ringed by `expander.header(FOCUSED).focus` where stated (`ExpanderLook::ring_unmapped` names it where not); `disabled` as a whole, but for what its items hold |
+| `ScrollBar`, `ScrollBars`, `scroll_area`, `WheelChain` | `scrollbar.track` and `scrollbar.thumb` per orientation and state (the track's line per side, its painted width `scrollbar.track_painted_width` in the middle of its own where stated narrower, the handle's pen and corners, the pointer on the bar, a view without the focus), the widths of both by state, gone to over the part's `transition`, as is a floating track's look (GNOME's trough under the pointer); the handle as far from the view's edge as its `margin` on that side states (the left one right to left), gone to with its width, in the middle of the track where the theme states none; the groove as far inside the two ends of its view as the track's `margin` there states, the handle running within it less the track's `padding` there, the pointer's bar whole (gpui-base's own `Scrollbar` takes no such lengths: its groove and its handle's run reach both ends); the handle at its full share and at least `min_thumb_length`, its own `margin` at its two ends counted in and not drawn, a press in it on the handle, a strip beside the content where the bar does not float, what shows one that floats as `scrollbar.reveal` states it and how long (`timings.scrollbar_auto_hide_ms`), coming and going over `scrollbar.reveal_transition` and `scrollbar.hide_transition`, at once where the theme states only what shows it, `layout.overscroll`, `layout.scroll_chaining` and, in a `scroll_area`, `layout.scroll_edge_fade`; told its view by `of_view`, a bar is drawn focused with it and a press on the bar gives the view the focus; `disabled` with its view |
 | `diff_sized` | gpui-component's `Diff` with its code at `typography.monospace`'s size, which the `Diff` alone multiplies by the window's rem over 16; its headers and line numbers are then as large as gpui-component draws them at a rem of 16 px |
 | `TableSource`, `TableMirror`, `TableCx`, `TablePlace` | A `DataTable`'s columns laid from the right right to left: the application's table asked by its own columns, a column resized from its left edge (under `list.header_line_placement` `AliasedClipped` by the pointer's rounded places in the header, K1118), the widths, the selection and the sort kept across a change of direction, the table at the room's right with `list.header_rest` and its separator in the header's empty area (kde-more.md K246, K256); in a place, a table that selects cells or rows keeps a current cell, moved by the keys and Tab, framed in `list.item_focus`, its disabled rows (`TableSource::row_disabled`) stepped over and drawn disabled (K271, K273 to K277) |
 | `CurrentItem`, `CurrentKey`, `CurrentView`, `CurrentAct` | A view's current item apart from its selection, as a Qt view keeps its current index: made current by the focus, a choice and the keys, kept when its selection is cleared, disabled rows stepped over (`CurrentItem::key_skipping`), rows inserted and removed followed (`CurrentItem::inserted`, `CurrentItem::removed_skipping`) (kde-more.md K271, K273 to K277) |
-| `ViewFrame` | `list.container` round a list, a table or a tree and its scroll bars: the fill, the line hovered and focused by the theme's fades or transition, the padding, and the theme's focus indicator where it states no focused line |
+| `ItemSelection`, `SelectionMode`, `SelectionUnit`, `RowSelection` | The selected rows, columns or cells of a view, kept as a Qt item view keeps them in its selection mode (one, several, a run, each turned over by a click, none) from the presses, the headers' sections and the keys, with Shift from an anchor and with Control, and followed through rows inserted, removed and reordered; `TableSource::selection_mode` has a `TableMirror` keep one for its table, `RowSelection` is a list's or a tree's with its current row (kde-more.md K1172, K1173, K1182 to K1184, K1258 to K1279) |
+| `SelectingList`, `SelectingListDelegate`, `SelectRow`, `SelectingTree`, `TreePlace`, `TreeArrow`, `TreeSelection` | gpui-component's `List` and `Tree` selecting by a `RowSelection` as the item views of the toolkit do whose `list.interaction` the theme states, a list's rows counted through all its sections, a tree's by its items as folders open and close; elsewhere each as it selects itself. A tree's rows lay `tree.*` themselves: the indentation, the arrow, whose box turns the folder when `tree.toggles_at_press` says, `tree.highlight` and `tree.selection_indicator` where they differ from a list's, the branch lines, and the sliding of a folder's rows (`tree.rows_transition`), mirrored right to left. An application's own lead is `SelectingTree::own_lead` with a `TreeArrow`; gpui-component's own `Tree` takes the look by `ListRow::tree` and a `TreePlace` |
+| `KeyMenuPlace`, `KeyMenuSlot` | Where the Menu key opens a table's, a list's or a tree's context menu under Qt's item views, the current item's centre, else the view's middle (`TableSource::menu_key`, `SelectingListDelegate::menu_key`, `SelectingTree::menu_key`), and `NativeContextMenu::key_menu`'s menu opened there (kde-more.md K1185, K1186, K1218 to K1223) |
+| `ViewFrame` | `list.container` round a list, a table or a tree and its scroll bars: the fill, the line hovered and focused by the theme's fades or transition, the padding, and the theme's focus indicator where it states no focused line; where it states a focus for `list.row` and a `list.interaction`, the view's current row has that ring and the frame only one of its own |
 
 ```rust,no_run
 use gpui_kit::SharedString;
@@ -524,21 +537,36 @@ enabled tab and reveals it, the strip scrolling a tab the bar clips into view, w
 without an `on_click` handler, and `TabBar::track_scroll` takes the
 application's own `ScrollHandle`. A `RadioGroup` is one Tab stop, which Tab
 enters on the checked radio, and the arrow keys move the focus and the
-selection to the next or previous enabled radio in it. A `SegmentedControl`
-makes every enabled segment a Tab stop of its own, in order, as Kirigami's
-segments are; Space chooses the focused one, at its release, and the arrow
-keys move nothing. A theme-drawn `Checkbox`, `Radio` and `Switch` toggle on
+selection to the next or previous enabled radio in it. Where the theme
+states `button.interaction` `QAbstractButton` a `SegmentedControl` makes every enabled segment
+a Tab stop of its own, in order, as Kirigami's segments are; Space chooses
+the focused one, at its release, and the arrow keys move nothing; elsewhere
+it is one Tab stop, as gpui-base's `ToggleGroup`, the arrow keys moving the
+focus and choosing nothing. A theme-drawn `Checkbox`, `Radio` and `Switch` toggle on
 Space, at its release, as Qt's buttons do. On all four Enter, its press and
-its release, goes on to the window. The `Slider` and the number field
+its release, goes on to the window. Where the theme states
+`button.interaction` `GtkButton` (adwaita), Space and Enter act on all four
+and on a `Button` at the key's press, a held key's repeats and its release
+doing nothing, and a press of the pointer gives all but the `Switch` the
+focus (gnome-rows.md GN-89.25, GN-89.26). Under `WinUiButton` Space holds each
+of them down from the key's press, a `Switch` without drawing it pressed, and acts at its release, another key between
+the two dropping it, Enter does the same on a `Button` and a segment and
+nothing on the others, a left press gives the focus, the keypad's `+` and `-`
+check and uncheck a `Checkbox`, and a `RadioGroup`'s arrows stop at its ends,
+Right and Left going to the radio that lies there (none in one column; windows.md E144),
+and with Control move the focus alone. Under `NsButton` a press of the pointer
+gives none of them the focus. Where `button.takes_tab` is false, Tab passes
+all of them by, and a `Slider` and a `DropDown` too. The `Slider` and the number field
 (`TextField::number` and `TextField::number_field`, which draw no text of
 their own to be named by) take an `accessibility_label`, the name a screen
 reader announces.
 
 ## Widget icons
 
-`icons::WidgetIcons` (feature `svg-rasterize`, default) intercepts all 107
+`icons::WidgetIcons` (feature `svg-rasterize`, default) intercepts all 108
 `gpui-component` `IconName` lookups and serves monochrome glyphs from Lucide,
-Material, or the active freedesktop icon theme:
+Material, the active freedesktop icon theme, SF Symbols on macOS or Segoe
+Fluent on Windows, a symbol's or a glyph's pixels inside an SVG:
 
 1. Construct `let icons = WidgetIcons::new();`
 2. Wrap your asset source and give the wrapper to `Application::with_assets`:
@@ -565,8 +593,11 @@ follows the colour scheme (Breeze) in the theme's colours, as KDE's own icon
 loader does. `WidgetIcons::icon(name, size)` is an element for an
 application's own widgets: the theme's drawing for that size (looked up at the
 logical size, rasterized at the window's scale), a one-colour icon as a mask
-in its `.text_color(...)`, an icon of several colours as an image in its own
-colours, `.selected(true)` in the selection's colours. `icons.reload(cx)`
+in its `.text_color(...)`, an icon of several colours, or of one that is not the
+text's in the theme's colour scheme (Breeze's red trash can), as an image in its
+own colours, `.selected(true)` in the selection's colours; `.on_fill(true)`, for
+an icon on a coloured fill, draws the second in `.text_color(...)` too, as the
+theme-drawn primary and destructive buttons and the badge do. `icons.reload(cx)`
 loads the icons again; `apply` does it where the icon theme's `index.theme` or
 `icon-theme.cache` changed since they were loaded.
 
@@ -574,16 +605,18 @@ What the handle leaves as it is:
 
 - A set that lacks one of `ESSENTIAL_ICONS` (the window controls, `Close`,
   `ChevronDown`, `Check`, `Minus`, `Plus`) in either mode, or gives no icon at
-  all, is not served, and the widgets keep gpui-component's glyphs rather than
+  all, as SF Symbols off macOS and Segoe Fluent off Windows, is not served, and
+  the widgets keep gpui-component's glyphs rather than
   draw controls the user cannot see (`icons.set_essentials` replaces the
-  list). SF Symbols and Segoe Fluent are not served either; load them by role
-  ([Role icons & custom icons](#role-icons--custom-icons)).
+  list).
 - In a served set, an icon the set lacks is drawn empty, and so is one the set
   has only in several colours in gpui-component's own widgets, since they draw
-  icons as one-colour masks (`WidgetIcons::icon` draws it in its colours);
+  icons as one-colour masks (`WidgetIcons::icon` draws it in its colours), and
+  an icon whose one colour is its own takes the widget's;
   under Lucide, `StarFill` keeps gpui-component's glyph. gpui-component's
-  resolver is given a path and no size, so its widgets' freedesktop icons are
-  looked up at 16 px; `WidgetIcons::icon` looks up the size it draws at.
+  resolver is given a path and no size, so its widgets' icons are
+  looked up at 16 px, but for `Inbox`, which they draw at 48 and at 28 and which
+  is looked up at 48; `WidgetIcons::icon` looks up the size it draws at.
 - Native menus on macOS and Windows, a `gpui_kit_assets::IconName` rendered by
   itself, the Markdown task box's mark and an `Icon` built from bytes do not go
   through the resolver.
@@ -602,24 +635,26 @@ What the handle leaves as it is:
 | `material-icons`, `lucide-icons` | yes | Bundled Material Symbols and Lucide sets |
 | `system-icons` | yes | Platform icons (freedesktop, SF Symbols, Segoe Fluent; implies `material-icons`) |
 | `svg-rasterize` | yes | In-process SVG rasterization (`resvg`) and `icons::WidgetIcons` |
-| `system-fonts` | yes | Platform font substitution (`fontconfig` on Linux) |
+| `system-fonts` | yes | Platform font substitution (`fontconfig` on Linux); the bold faces of a variable interface font for official GPUI on Linux |
 | `gpui-pre` | yes | Builds on official GPUI (`gpui` 0.3.0); the feature keeps the name gpui-kit gives it |
-| `gpui-fast` | no | GPUI Fast (`gpui-fast` 0.1.24+) is the engine; with the default features off here and on gpui-kit, a desktop build holds no official GPUI engine crate |
+| `gpui-fast` | no | GPUI Fast (`gpui-fast` 0.1.25) is the engine; with the default features off here and on gpui-kit, a desktop build holds no official GPUI engine crate |
 | `native` | no | OS theme readers (`Theme::from_system`) |
 | `watch` | no | `on_theme_change(window, cx, ...)` live OS watcher (requires a reader feature) |
 | `serde`, `toml` | no | Forwarded to `native-theme` (`Theme::from_toml`, `ThemePatch::from_toml`, etc.) |
 
 Without `native` (or native-theme's `kde`, `portal`, `macos` or `windows`, one
 platform each), `Theme::from_system()` returns `Error::FeatureDisabled` on KDE,
-GNOME, macOS and Windows, and the `adwaita` preset on another Linux desktop;
+macOS and Windows, and the `adwaita` preset on GNOME and Budgie (with a
+diagnostic that the desktop's settings are not read) and on another Linux
+desktop;
 `Theme::from_system_or_default()`, as in the quick start, then gives the
 platform's preset. Without `svg-rasterize`, an SVG icon reaches GPUI as bytes it
 decodes in the background: an element paints nothing the first time it comes
 up, and GPUI picks the raster size (`icons::to_image_source` documents it).
 
-- **GPUI backends:** gpui-kit 1.1.0 builds on official GPUI 0.3.0 (the
+- **GPUI backends:** gpui-kit 1.2.0 builds on official GPUI 0.3.0 (the
   default, through the feature that keeps its name, `gpui-pre`) or GPUI Fast
-  0.1.24, a fork of GPUI with retained rendering and layout. The engine is
+  0.1.25, a fork of GPUI with retained rendering and layout. The engine is
   a feature of gpui-kit, gpui-component, gpui-base and this crate, and the two
   cores' types are distinct, so they must switch together: this crate's
   default `gpui-pre` feature turns on `gpui-kit/gpui-pre` and
@@ -637,13 +672,13 @@ up, and GPUI picks the raster size (`icons::to_image_source` documents it).
   beside this crate's default `gpui-pre` does not build, and
   `gpui-component/gpui-fast` alone leaves gpui-kit on official GPUI, which
   then fails to compile. gpui-kit itself takes both engines' features at
-  once, GPUI Fast then its engine (gpui-base 1.1.0 `lib.rs`, which stops the
+  once, GPUI Fast then its engine (gpui-base 1.2.0 `lib.rs`, which stops the
   build only where neither is on). Linux's `x11` (since gpui-kit 0.11.0)
   and `web-threads` (since 0.12.0) are default features of gpui-kit, which this
   crate does not turn on: an application that turns gpui-kit's default
   features off asks for what it needs there. The documentation on docs.rs is
   built on official GPUI.
-- **gpui:** GPUI Kit 1.1.0 requires official GPUI at exactly `=0.3.0`, so
+- **gpui:** GPUI Kit 1.2.0 requires official GPUI at exactly `=0.3.0`, so
   `gpui` moves with GPUI Kit.
 - **Accessibility:** the theme is resolved for a `ThemeContext`
   (`Theme::from_system()` reads the OS's into it). `text_scale` scales the
@@ -651,10 +686,40 @@ up, and GPUI picks the raster size (`icons::to_image_source` documents it).
   `App::reduce_motion` on, unless the application chose otherwise through
   `set_motion_preference`, the call for a motion setting of its own (one made
   through gpui-base's `set_reduce_motion_preference` is not seen here, and the
-  next `apply` may switch motion off over it); `reduced_transparency` hides the overlay behind a
+  next `apply` may switch motion off over it), and a bar drawn by `ScrollBar` still comes and goes as
+  the theme states it for `MotionPreference::Reduced` (Windows' fades, windows-rows.md W-99), at once under
+  `None` and where the application chose `Reduce`; `reduced_transparency` hides the overlay behind a
   dialog or sheet, which stays modal; `contrast` selects the theme's own
   raised-contrast colours where its preset or the system states them.
   Re-resolve and re-`apply` whenever a setting changes.
+- **Font families:** `font_family(&family)` gives the name GPUI draws a stated
+  family by, as `apply` and the builders ask it: on macOS GPUI's names of the
+  system fonts for "SF Pro" and "SF Mono"; on Windows "Segoe UI Variable
+  Text", DirectWrite's name of the text design, for "Segoe UI Variable"; and
+  with feature `system-fonts` the family the platform substitutes for one the
+  system lacks. Name a family to GPUI yourself through it.
+- **Bold text in a variable font on Linux:** official GPUI draws a font file
+  with a weight axis, as GNOME's Adwaita Sans is, at its default weight alone.
+  With feature `system-fonts`, `apply` makes the weight 700 and those the
+  theme's typography states from the file of the interface's family, once
+  each, and hands them to GPUI (`TextSystem::add_fonts`), where that family
+  has no bold face of its own. gpui-component's medium text (500) is then drawn
+  in the regular face, as before, and its semibold (600) in the bold one. The
+  outlines carry no hints; the kerning, the glyphs a font puts in the place of
+  others by weight (`GSUB`'s feature variations) and its metrics that change
+  by weight (`MVAR`) stay the default weight's; italic text and other families
+  are drawn as GPUI draws them. A letter the family
+  lacks (Arabic or Chinese in Adwaita Sans) is looked for in the text's own
+  weight, as GPUI does beside every bold face: a family that has no face of
+  that weight is passed over for another that has the letter, and a fallback
+  font with a weight axis is laid out at that weight and drawn at its default
+  one, so its letters can stand too far apart. GPUI Fast draws the weights
+  itself.
+- **X11 or Wayland:** `display_backend(cx)` names what GPUI draws its windows
+  through on Linux, for the context's `display_backend`, as the quick start
+  sets it. GNOME gives a program on X11, Xwayland in a Wayland session too, a
+  font size that holds its text scale already; told the backend, the theme
+  does not apply that scale twice. `None` headless and on the other systems.
 - **Display scale:** `Theme::from_system()` cannot know the window's scale,
   so an application that builds its context sets it from the window it
   draws in, `ctx.with_display_scale(window.scale_factor())`, and resolves
@@ -677,6 +742,19 @@ up, and GPUI picks the raster size (`icons::to_image_source` documents it).
   theme's trigger, and on any focus where the theme states none. A click on a
   `TabBar` tab focuses it and, where the theme shows the ring for keyboard
   focus only, draws no ring.
+  A ring, or a line under a label, whose theme states a time for it
+  (`focus_ring.timeout_ms`, or a part's own `focus.timeout_ms`) goes that
+  long after the last key press in its window and comes back with the next, a
+  modifier alone being none; that of a focus a click gave stays until a key
+  is pressed.
+  A ring comes over the transition its theme states for it
+  (`focus_ring.transition`, or a part's own `focus.transition`) and goes over
+  the other (`focus_ring.exit_transition`, `focus.exit_transition`), by its
+  colours and, where the theme states how far outside its place it begins
+  (`focus_ring.travel`, `focus.travel`), by its edges' places too, and turns
+  back from where it stands; under reduced motion, and
+  where the one or the other is not stated or lasts 0 ms, it is there or gone
+  at once. A line under a label follows the transition of its part.
 
 ## Common recipes
 
@@ -686,12 +764,14 @@ For theme data (accent, palette, `ThemePatch`), layer it on `Theme` before
 resolving so it survives mode switches and reaches all builders:
 
 ```rust,no_run
-use native_theme_gpui::apply;
 use native_theme_gpui::native_theme::{Color, Theme};
+use native_theme_gpui::{apply, display_backend};
 
 # fn f(cx: &mut gpui_kit::App) -> Result<(), Box<dyn std::error::Error>> {
 let theme = Theme::from_system()?.with_accent(Color::from_hex("#ff6600")?);
-apply(&theme.resolve_current(), cx)?;
+let mut os = theme.context().clone();
+os.display_backend = display_backend(cx);
+apply(&theme.resolve(&os), cx)?;
 # Ok(())
 # }
 ```
@@ -716,7 +796,7 @@ native-theme-gpui = { version = "0.8", features = ["native", "watch"] }
 ```rust,no_run
 use native_theme_gpui::native_theme::Theme;
 use native_theme_gpui::native_theme::watch::ThemeSubscription;
-use native_theme_gpui::{apply, on_theme_change};
+use native_theme_gpui::{apply, display_backend, on_theme_change};
 
 struct MyView {
     _theme_watcher: Option<ThemeSubscription>, // stops watching when dropped
@@ -725,7 +805,9 @@ struct MyView {
 # fn f(window: &mut gpui_kit::Window, cx: &mut gpui_kit::Context<MyView>) {
 let _theme_watcher = on_theme_change(window, cx, |_event, _window, cx| {
     if let Ok(theme) = Theme::from_system() {
-        let _ = apply(&theme.resolve_current(), cx);
+        let mut os = theme.context().clone();
+        os.display_backend = display_backend(cx);
+        let _ = apply(&theme.resolve(&os), cx);
     }
 })
 .ok();
@@ -741,6 +823,106 @@ switching between them. KDE Plasma, GNOME, Budgie, macOS and Windows are
 watched; on another desktop, or without a reader feature, `on_theme_change`
 returns `Error::WatchUnavailable`, and `Error::ReaderFailed` where the watcher
 cannot start.
+
+### Windows: the title bar's scheme, and settings no event reports
+
+On Windows GPUI gives a window's title bar the system's scheme, whatever the
+theme shows, and gives it that again when the system's changes. An application
+that shows a scheme of its own sets the title bar with
+`native_theme::set_title_bar_scheme`, which takes the window's handle: with
+each theme it applies, when the window's appearance changed (GPUI's own call is
+over by then) and at each activation of the window.
+
+Windows also reports some settings to no watcher: the animation switch, the
+caret's blink time, the double-click time and a few more. A user changes them in
+the Settings window and comes back, so read `UnwatchedSettings` before the first
+theme and again at each activation, and read the theme again where the two
+differ. The read runs on a background thread here, so that a slow one does not
+hold the window. On the other platforms `UnwatchedSettings` holds nothing, and
+no window has a handle the title bar could be set by.
+
+```toml
+[dependencies]
+native-theme-gpui = { version = "0.8", features = ["native", "watch"] }
+raw-window-handle = "0.6"
+```
+
+```rust,no_run
+use gpui_kit::{Context, Subscription, Task, Window};
+use native_theme_gpui::native_theme::watch::UnwatchedSettings;
+use native_theme_gpui::native_theme::{Scheme, Theme, detect, set_title_bar_scheme};
+use native_theme_gpui::{apply, display_backend};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+struct MyView {
+    scheme: Option<Scheme>,       // the applied theme's, `None` before one is
+    unwatched: UnwatchedSettings, // read before that theme
+    reading: Option<Task<()>>,
+    _title_bar: [Subscription; 2],
+}
+
+impl MyView {
+    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let _title_bar = [
+            cx.observe_window_appearance(window, |view: &mut Self, window, _cx| {
+                view.show_title_bar(window)
+            }),
+            cx.observe_window_activation(window, |view: &mut Self, window, cx| {
+                if window.is_window_active() {
+                    view.on_activated(window, cx);
+                }
+            }),
+        ];
+        let mut view = Self {
+            scheme: None,
+            unwatched: UnwatchedSettings::read(),
+            reading: None,
+            _title_bar,
+        };
+        view.read_theme(window, cx);
+        view
+    }
+
+    // Also what `on_theme_change`'s callback does.
+    fn read_theme(&mut self, window: &Window, cx: &mut Context<Self>) {
+        detect::invalidate_caches();
+        if let Ok(theme) = Theme::from_system() {
+            let mut os = theme.context().clone();
+            os.display_backend = display_backend(cx); // Linux: X11 or Wayland
+            let resolved = theme.resolve(&os);
+            if apply(&resolved, cx).is_ok() {
+                self.scheme = Some(resolved.context.scheme);
+                self.show_title_bar(window);
+            }
+        }
+    }
+
+    fn show_title_bar(&self, window: &Window) {
+        if let Some(scheme) = self.scheme
+            && let Ok(handle) = HasWindowHandle::window_handle(window)
+            && let RawWindowHandle::Win32(handle) = handle.as_raw()
+            && let Err(error) = set_title_bar_scheme(handle.hwnd, scheme)
+        {
+            eprintln!("{error}");
+        }
+    }
+
+    fn on_activated(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_title_bar(window);
+        let read = cx.background_executor().spawn(async { UnwatchedSettings::read() });
+        // Kept, so that a newer read ends an older one still under way.
+        self.reading = Some(cx.spawn_in(window, async move |view, cx| {
+            let now = read.await;
+            let _ = view.update_in(cx, |view, window, cx| {
+                if view.unwatched != now {
+                    view.unwatched = now;
+                    view.read_theme(window, cx);
+                }
+            });
+        }));
+    }
+}
+```
 
 ### Role icons & custom icons
 
@@ -862,7 +1044,7 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   states none), `AppMenuBar`'s bar and titles, a
   hovered `ListItem`'s outline, a `DataTable`'s own header and sort button,
   an open `Select`'s fill and frame, and the focus of an open `ColorPicker`'s
-  swatches, each a Tab stop drawn with no focus look (gpui-component 1.0.0's
+  swatches, each a Tab stop drawn with no focus look (gpui-component 1.2.0's
   `ColorPicker` builds gpui-base's `ColorSwatch` with no focus style). The `widgets` module replaces the
   checkbox, radio, switch, slider, progress bar, spinner, tab bar and
   separator, a `List`'s rows (`widgets::ListRow`, a `ListDelegate`'s item)
@@ -882,11 +1064,32 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   round content whose handle the application holds
   (`widgets::ScrollBars`, `widgets::scroll_area`; an editor's through
   `set_scrollbar_renderer`, each bar told the editor's focus handle by
-  `ScrollBar::of_view`). A `MessageScroller` (its list's handle is
-  private), a `Tree`, a `Command` and `Settings` keep gpui-base's bar, which
+  `ScrollBar::of_view` and its side by `ScrollBar::placement`, the context's
+  `placement()`). Right to left an editor's bar stays at the right unless the
+  application places it at the left, where gpui-base keeps the text off the
+  bar's width while there is no bar too; and a text of several lines begins at
+  the left, as gpui-base aligns a single line alone. A `MessageScroller`
+  (its list's handle is private), a `Tree`, a `Command` and `Settings` keep gpui-base's bar, which
   `apply` themes. The roadmap's
   [Upstream receivers for the gpui connector](../../ROADMAP.md#upstream-receivers-for-the-gpui-connector)
   lists the changes proposed upstream.
+- **gpui-component's `Sidebar`:** its `SidebarMenuItem` fills the chosen item
+  with `sidebar_accent`, the theme's `sidebar.item(SELECTED)` fill, and the item
+  under the pointer with the same colour at 80 %, lettered
+  `sidebar_accent_foreground` (gpui-component 1.2.0 `sidebar/menu.rs`,
+  `PreparedItem::render`), laid over the item's own style: no other colour
+  reaches the hovered item, so `sidebar.item(HOVER)` is not drawn there.
+  `widgets::Sidebar` draws it.
+- **gpui-component's `InputGroup`:** it fills itself in a dark theme alone, with
+  its border's colour (gpui-component 1.2.0 `input/group.rs`,
+  `GroupAppearance::new`). Refine an enabled one with
+  `geometry::input_fill(r, false)` for the platform's fill, as the showcase
+  does; a disabled one lays its own over the caller's.
+- **gpui-component's `AlertDialog`:** the buttons it builds from its
+  `DialogButtonProps` are gpui-component's, a `Danger` one solid in
+  `button_danger` (gpui-component 1.2.0 `dialog/dialog.rs`,
+  `DialogButtonProps::render_ok`). Give it a footer of `widgets::Button`s
+  (`AlertDialog::footer`) for the platform's destructive button.
 - **Dialogs, sheets and toasts:** `widgets::open_dialog`, `open_sheet` and
   `show_toast` draw the theme's in a window whose `Root` was opened after the
   first `apply` (`widgets::has_overlay_host`); in one opened before, or where
@@ -905,9 +1108,37 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   that opened a dialog, held on, does nothing there until it is let go; in
   gpui-component's dialog, which opens where the theme's cannot, it accepts as
   gpui-component binds it. An entrance
-  stated as `ScaleFade` is drawn as a fade: gpui scales no element. How far a
+  stated as `ScaleFade` grows the dialog's box from `dialog.entrance_scale`
+  about its middle, its title, body and buttons at their full size and cut
+  off at the box, as gpui scales no element, and the pointer finds them where
+  they are at rest from the start; it is a fade where the theme
+  states no scale, and in gpui-component's dialog. A dialog's opacity comes
+  over `dialog.entrance_fade_transition` where the theme states one, else
+  over `dialog.entrance_transition`, and goes over `dialog.exit_transition`,
+  as the dialog does; the scrim behind it comes over
+  `dialog.scrim_transition` where the theme states one, else with that
+  opacity, and goes with the dialog, but in gpui-component's dialog, whose
+  scrim comes by its own. How far a
   sheet reaches into the window is the application's to say, as no field of
   the model states it, and gpui-component's own extent where it does not.
+  `dialog.text_align` places a dialog's title and its text (`Dialog::text`);
+  its children stand at the leading edge, as a child does not say what it is.
+  Under `StartWithBody` only the application can say that a child counts as
+  the text, as the check box that keeps the dialog from being shown again
+  does (`Dialog::has_body_text`). Under `StartWithContent` any child counts as
+  a control of the application's, and the lines of the text are counted from
+  its laid height, so a long one stands in the middle in the first frame. A
+  dialog of
+  gpui-component's own reads none of `dialog.button`,
+  `dialog.button_row_shares`, `dialog.button_row_max`,
+  `dialog.button_stack_gap`, `dialog.button_stack_cancel_gap` and
+  `dialog.text_align`.
+- **Paint off a tab's place:** gpui-component's own `TabBar`, of every
+  variant, draws each tab at its place, whatever `tab.tab`'s `margin`.
+- **An inactive title bar's content:** gpui fades no group of elements as
+  one, so at `window.inactive_content_opacity` each child of a
+  `widgets::TitleBar` is faded by itself, and where two overlap the lower one
+  shows through; gpui-component's own `TitleBar` fades none.
 - **Date field:** where the theme states `calendar.table_placement`
   `KDateTable` (kde-breeze), its calendar follows KDE's date picker, measured at scales
   1, 1.25, 1.5 and 2: right to left its columns are mirrored, the highlight
@@ -916,8 +1147,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   the right end and at scale 1 by the table's width and its left edge in
   the panel. The
   language is the application's
-  (`DateLocale`, with `DateWords` for what a screen reader says), English with
-  the week from Monday by default.
+  (`DateLocale`, with `DateWords` for what a screen reader says and the rows
+  of dates), English with the week from Monday by default.
 - **KDE's placings only where the theme states them:** a `widgets::ToolbarItem`
   puts an odd spare pixel below its child where the theme states
   `toolbar.item_centring` (K266), and is centred as gpui-component's
@@ -932,15 +1163,19 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `widgets::ProgressBar` shows its value (`show_value`) only where the theme
   states `progress_bar.label_layout` (K237), and none elsewhere, as
   gpui-component's `Progress`; a `widgets::Checkbox`'s mark is drawn along
-  its line only where the theme states `checkbox.check_reveal` (K178), and
-  fades in whole on gpui-component's spring elsewhere.
+  its line only where the theme states `checkbox.check_reveal` (K178), over
+  `checkbox.check_reveal_transition` at full strength where that is stated, is
+  whole and gone at once where the theme states none beside the indicator's
+  `transition` (adwaita, GN-92.9), and fades in whole on gpui-component's
+  spring elsewhere.
 - **Keys and presses only where the theme states them:** the connector's own
   widgets take KDE's keys and press rules where the theme states their
   interaction (kde-breeze), and elsewhere a press or a click chooses, the
   application's handlers are told, and gpui's own focus traversal, text
   editing and click kinds stand, with no key of a platform's: a
   `widgets::Sidebar` answers no right or middle press without
-  `sidebar.interaction` (K278), and its keys are gpui-component's
+  `sidebar.interaction` (K278), but a right press on an item that has a
+  context menu, which it opens, and its keys are gpui-component's
   `SidebarMenu`'s there: Up, Down, Home and End move the current item and
   choose nothing, Enter and Space choose it; a `widgets::Menu` and `widgets::MenuBar`
   answer no key without `menu.interaction` (K555) but Escape, which closes
@@ -952,10 +1187,14 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   and Space opening it, its open list taking gpui-component's `List`'s keys,
   the pointer not moving the current row, a single choice checked and
   Escape closing it, as gpui-component's `Select`; a
-  number field takes no Page Up, Page Down or step-modifier step without
-  `input.interaction` (K264), gpui-base's Up and Down stepping by one; the
-  date field's month menu opens under its button, not over it with the shown
-  month's row, without `calendar.table_placement` `KDateTable` (K187); a
+  number field's keys are gpui-base's without `input.interaction` (K264), Up
+  and Down stepping by one and Page Up and Page Down by ten, and Control
+  (Command on macOS) adds no step to them, to an arrow or to the wheel; a
+  `widgets::SegmentedControl` is gpui-base's `ToggleGroup` without
+  `button.interaction`, one Tab stop whose Left, Right, Home and End move
+  the focus and choose nothing, Enter and Space choosing the focused
+  segment; the date field's month menu opens under its button, not over it
+  with the shown month's row, without `calendar.table_placement` `KDateTable` (K187); a
   drop-down's arrow turns on the focus a click gives only where the theme
   states `combo_box.interaction` (K44); a sorting table header answers the
   pointer and keeps its click from the table, and a disabled `ViewFrame`
@@ -984,23 +1223,47 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   a touchpad's scroll none, only under `tab.interaction` `QTabBar` (K231,
   K936, K937), gpui-base's `Tabs` elsewhere; the Alt+letter keys answer only where
   `typography.mnemonic_underline` is stated; a scroll bar's track press
-  holds the handle that jumped there, focuses the view and takes every
-  button, and its held handle keeps its hover, only under
-  `scrollbar.interaction` `QScrollBar` (K345, K212, K206), gpui-base's bar
-  elsewhere; a held slider thumb is drawn pressed only under
+  focuses the view and takes every button, and its held handle keeps its
+  hover, only under `scrollbar.interaction` `QScrollBar` (K212, K206),
+  gpui-base's bar elsewhere, but that a press on the track holds the handle
+  that jumped there under every theme, as Qt's does (K345), and a press in line with a floating handle holds it on all of
+  the bar's width and, at an end of its track, in the track's margin there,
+  where the track states no `padding` at that end;
+  a scroll bar that hides is shown by a pointer that moves
+  anywhere in the view (`scrollbar.reveal` `ScrollOrPointer`), and waits
+  `timings.scrollbar_auto_hide_ms`, only where the connector draws it: a bar
+  gpui-component places itself has gpui-base's modes, none of which is that
+  (gpui-base 1.2.0 `src/scrollbar.rs`, `ScrollbarMode`), its wait of 2
+  seconds and its own fades; a bar the pointer leaves for the outside of the window hides as
+  one it leaves for the page, where Windows' stays shown until the pointer is
+  back (windows-rows.md W-79, W-99), which no field of the model states; a
+  held slider thumb is drawn pressed only under
   `slider.interaction` `QSlider`, hovered as gpui-component's elsewhere,
-  and only under it a slider of one value takes the wheel over it, three
+  but that WinUI's (`WinUiSlider`) takes the focus and the thumb at a left
+  press anywhere on it and no page key, and AppKit's (`NsSlider`) takes the
+  focus at no press, moves a twentieth of its range by Right from left to
+  right, alone and with Option, no less than one step, and goes to its ends by Page Up and Page Down;
+  and only under `QSlider` a slider of one value takes the wheel over it, three
   single steps a notch, a page step with Control or Shift, sideways too, and
   no touchpad's turn in pixels (K919, K1013), gives the focus at every
   press, pages towards a left press on the rail and on to the range's end
   while it is held, 500 ms and then every 50 ms (K920, K1014, K1033), and
   puts the thumb under a middle press and holds it (K920), gpui-base's
   slider, which takes no wheel and puts the thumb under a left press,
-  elsewhere. Not so under `QSlider`: a thumb taken off its centre is
+  elsewhere, but that GNOME's (`GtkScale`) has its own keys, wheel and
+  presses too (gnome-rows.md GN-93.1 to GN-93.3). Not so under `GtkScale`: a
+  thumb held still for 1.2 s and then dragged goes with the pointer, where
+  GTK's goes slower by an amount that was not measured; a vertical slider has
+  its greatest value at the top, where GTK's has its least unless the
+  application turns it round, and up goes up in both; and a turn of the wheel
+  that another part of the window takes first, drawn before the slider, is no
+  input between a key and a press, whose ring then shows. Not so under
+  `QSlider`: a thumb taken off its centre is
   dragged by its centre, which gpui-base's thumb puts under the pointer
   at the first move, where Qt keeps the place it was taken at (K1015); a
   range of two thumbs keeps gpui-base's pointer, as `QSlider` has none; a
-  radio's dot grows under `radio.dot_reveal` and a switch's track fills up
+  radio's dot grows under `radio.dot_reveal`, and is whole and gone at once
+  where `radio.dot`'s `transition` takes no time; a switch's track fills up
   to the thumb under `switch.slide_fill`, gpui-component's spring and
   state colours elsewhere. Not so: a tab bar's Control with Left and Right
   and Control with Tab (K936), which gpui-base's `Tabs` leaves unanswered
@@ -1008,6 +1271,83 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   onto it, as each tab's focus handle is gpui-base's own (`tabs.rs`,
   `Tab::render`), and from the page Control with Tab never reaches a bar
   that does not hold the page.
+- **GNOME's, macOS's and Windows' keys and presses:** where the theme states
+  GNOME's, macOS's or Windows' `interaction`, a `SelectingList`, a
+  `SelectingTree`, a `Sidebar`, a `Menu`, a `MenuBar`, a `DropDown`, an
+  `EditableDropDown`, a number field (not macOS's) and a text field (macOS's
+  alone) answer the keys and the buttons as measured or read there
+  (gnome-rows.md GN-23, GN-27 to GN-29, GN-83, GN-84, GN-86, GN-89, GN-92.22 to GN-92.35;
+  macos-rows.md F2I, MENUS, MAC-57; windows.md E35 to E67, E103 to E109, E116 to E126;
+  windows-rows.md W-127). In
+  GNOME's `EditableDropDown` a typed text is no row's, also where it is a
+  row's title, and a text the application sets is the row's of that title. A
+  key of a closed control that was not measured does what it does where the
+  theme states nothing; an open menu or list keeps it, an application's
+  shortcut alone going on. Only the keys of Windows' and GNOME's menus, the
+  letters of Windows' drop-down and GNOME's Tab in an open list go round at
+  an end. A list's row and a side bar's item are chosen at the button's
+  release under GNOME's and Windows', at the press under macOS's, unless
+  `list.selects_at_press` or `sidebar.selects_at_press` states the other;
+  whether a press gives the list
+  the focus is `list.takes_focus_at_press`, under Windows' the release gives
+  it. A letter goes to the first row that begins with what was typed under
+  macOS's, the typed beginning given up when no row has it and at any other
+  key, a press or the focus leaving, since the time after which the platform
+  gives it up was not measured; under Windows' it chooses in a drop-down
+  alone, a new word after a second, and neither case, accents nor width are
+  told apart (E149), in no language: Windows keeps the letters a user's
+  language has as its own apart, as Hungarian's ö from o. A `TableMirror` table
+  that selects rows answers under GNOME's as a `GtkColumnView` and under
+  macOS's as the list, both an `NSTableView` (macos-rows.md F2I-3, MAC-48.1):
+  the letters go by the first column's text, Left, Right and the page keys,
+  which no row reads, do as gpui-component's, and so do Shift and Command in a
+  table whose source names no selection mode. Every other table keeps
+  gpui-component's keys under all three: GTK's column view and macOS' table
+  select rows alone, and WinUI has no table with columns (windows.md E102).
+- **Where the GNOME rules are not GTK's:** a list of one selectable row
+  follows `GtkListBox`, one of several, a tree and a table of rows
+  `GtkListView` and `GtkColumnView`. A disabled row is passed over by the
+  keys and never selected, where GTK selects an insensitive one while the
+  focus stays (GN-89.10). A press held longer than the double-click time
+  still selects at its release, where a `GtkListBox` does nothing (GN-89.9):
+  the model holds no double-click time. In a list of several rows a plain
+  Down after Ctrl+Down goes to the next row and selects it, where GTK
+  selects the focused one (GN-89.2). A press on a tree's arrow let go on the
+  ground off the rows does nothing, where GTK's selects the row (GN-95.6). A
+  `Switch` is not dragged (GN-89.25).
+- **A tree's folders:** a click turns a folder on its arrow alone where the
+  theme states when it does (`tree.toggles_at_press`: kde-breeze, adwaita,
+  windows-11); under macOS's rules, where that was not read, and in a tree
+  whose rows draw no arrow, a click anywhere on the row does. gpui-component's
+  own `Tree` turns it at every click on the row, draws no arrow, line or
+  indentation of its own and slides no rows: it takes the theme's look from
+  its rows (`ListRow::tree`), and the rest only through `SelectingTree`. A
+  disabled folder stays as it is under every theme, which gpui-base's tree
+  has so, where Qt's arrow turns one in an enabled view (kde-more.md K1306).
+  While a folder's rows slide, the rows under it are drawn by a sheet laid
+  for the while: a press goes to the row at its new place, whatever the
+  application lays in the sliding one, and a selected row of a folder that
+  closes shows without its highlight. The application's closure is asked for
+  the closing rows too, each with its own entry and the index it had, which
+  is another row's by then or past the last one: it draws from the entry. The
+  branch lines are known down to 64 levels. macOS' arrow is drawn on a
+  selected, a pressed and a disabled row as at rest, its colours there not
+  read.
+- **Where the WinUI and AppKit buttons are not theirs:** gpui names the
+  keypad's `+` and `-` apart from the main keyboard's on Linux alone
+  (`gpui_platform_linux` 0.3.0 `src/linux/platform.rs`, `keystroke_from_xkb`;
+  `gpui_platform_windows` 0.3.0 `src/keyboard.rs`, `get_key_from_vkey`), so on
+  Windows and macOS the main keyboard's check and uncheck a `Checkbox` under
+  `WinUiButton` too. A modifier key pressed alone while Space or Enter is held
+  does not drop the press, as gpui tells it as no key's press. Which key works
+  a focused button under `NsButton`, and under `NsSlider` a slider's Left, Up,
+  Down, Home and End, its Right from right to left, on a vertical one and with
+  a modifier other than Option, and the press on its rail, were not measured:
+  gpui's and gpui-base's own stand. `Radio`s outside a `RadioGroup` leave the arrow keys
+  alone, where WinUI's move the focus among those of one parent, round the
+  ends, and choose nothing: gpui hands an element that renders neither its
+  parent nor its siblings (`RenderOnce::render`), and gpui-base's radios know
+  each other only inside its group.
 - **A selected row's edge tints:** a selected alternate row of a striped
   `TableMirror` table tints the device row its edge cuts by
   `list.selected_edge_fill` (kde-breeze, K747 to K752) only where Qt and gpui
@@ -1025,7 +1365,12 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `text_area.caret_typing` `ShownAtPress` keeps Qt's blink's own phase
   (K807), and a line of both directions draws no direction flag where
   `caret.direction_mark` `QtFlag` states Qt's (K808): gpui-base keeps its
-  blink's phase and state to itself.
+  blink's phase and state to itself. `caret.width`, `caret.fade_ms`, two
+  unequal blink times and the blink's answer to keys and presses under
+  `Unaffected` and `RestartsAtKey` are `widgets::TextField`'s:
+  gpui-component's own `Input` and `Textarea` outside it,
+  `widgets::CodeEditor`, the time field and a text area with several carets
+  keep gpui-base's caret, 1 px wide, in equal phases that change at once.
 - **Tooltips:** `widgets::hosted_tooltip`, and so `widgets::Button`'s, needs a
   window whose `Root` was opened after the first `apply`
   (`widgets::has_overlay_host`); in another, and on a phone, it is gpui's own
@@ -1036,9 +1381,26 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   after one of gpui-component's, or before one, the whole delay is waited.
   Under kde-breeze the last 200 of the 600 ms over which ours vanishes, at an
   opacity of 0.013 and less, fall under one of gpui-component's that comes.
+  What a press, a key or the wheel does to a tooltip still to come is measured
+  for KDE and GNOME, where ours does the same; under `WinUiToolTip` a left
+  press calls it off and Ctrl does not. Under
+  `GtkTooltip` a modifier alone closes at its press only while something in the
+  window has the focus, else at its release, as gpui tells it. Under
+  `WinUiToolTip` ours cannot tell whether a control captures the pointer, so a
+  left press closes a label's tooltip too; and a container that has the focus
+  itself counts as the control in it having it, where a focused part inside
+  the control does not.
 - **Menus and lists that vanish:** `widgets::Menu` leaves over
   `menu.exit_transition`, a drop-down's list over
-  `combo_box.list_exit_transition`; gpui-component removes its own menus and
+  `combo_box.list_exit_transition`. A menu unrolls by `menu.unroll`, a submenu
+  by `menu.submenu_unroll`, a list by `combo_box.list_unroll`, rolling up by
+  `combo_box.list_exit_unroll`: cut off at the end away from its opener, its
+  place, its width and what it covers the whole panel's from the first frame;
+  rows that slide (`content_moves`) answer the pointer where they are drawn.
+  A menu or a list without a text field closed by a click on a row stands
+  `timings.menu_linger_ms` first, whole and hearing nothing, the row's item
+  run at once; a submenu, and one closed otherwise, goes without it.
+  gpui-component removes its own menus and
   lists at once. A list that was searched goes at once too, as its other rows
   come back when the search ends.
 - **Mnemonics:** `MenuBar::mnemonics` and `MenuBuilder::mnemonics` read the
@@ -1047,10 +1409,18 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   its `&` as written. The connectors give no automatic mnemonics: the
   application writes `&` as in Qt; KXmlGui's automatic choice of letters is
   KDE's application framework's. `Button`, `Checkbox`, `Radio` and `TabBar`
-  read theirs with their own `mnemonics`. While Alt is held the line under
-  the marked letter shows where the theme places it as Qt's band
-  (`typography.mnemonic_line`, `kde-breeze`; gpui draws no line of its own
-  elsewhere), the label drawn in Qt's pieces. Qt's band lies under the
+  read theirs with their own `mnemonics`, a group box's title is read by
+  `widgets::group_box_mnemonic`. The line under the marked letter
+  shows as `typography.mnemonic_underline` says: while Alt is held, once it
+  has been down for `typography.mnemonic_delay_ms` where stated, always or
+  never; under `NoMnemonics` (macOS) the keys are off too. For a line that comes and
+  goes with Alt the application gives its window's outer element to
+  `widgets::mnemonic_line_root`, as gpui tells a modifier's press to the
+  elements round the focused one alone; without it the line comes with the
+  next frame drawn for another reason. Where the theme places the line as
+  Qt's band (`typography.mnemonic_line`, `kde-breeze`) the label is drawn in
+  Qt's pieces; where it states no place, the line is the one gpui draws
+  under underlined text. Qt's band lies under the
   system's font hinting the theme read (`typography.rendering.hinting`;
   medium or full at a scale of 1 round the face's descent, and its ascent,
   which lays the baseline the line is placed from, K783, K1024); where it
@@ -1069,10 +1439,21 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
 - **Transitions:** one whose parameters draw no curve leaves its part's look
   as stated and changes it at once; `widgets::transitions_unmapped` names
   each.
+- **An overlay's growth:** a popover keeps its full size as it opens and
+  closes, whatever `popover.entrance_scale` states, and fades over the
+  growth's transition. A dialog's box grows from `dialog.entrance_scale` and
+  goes back to it, its content at its full size and cut off at the box.
+  gpui scales no element with its text:
+  `Window::paint_glyph` paints every glyph at its own size under no
+  transformation, in GPUI Fast too, whose `Window::with_glyph_transformation`
+  is private to it, and a text laid out at another size in each frame would
+  break its lines anew. `widgets::entrance_scales_unmapped` names each scale.
 - **Fades by state:** where a theme states a part's `fades`, each following
   some of the part's states with a progress of its own, the widgets mix its
   fill, line, opacity and shadows, a tab's and a check label's focus line and
-  a step arrow's and an editable combo box's arrow's colour. A part that
+  a step arrow's and an editable combo box's arrow's colour; a fade that
+  follows `DISABLED` is drawn of a button and a segment, any other part being
+  disabled at once. A part that
   states fades, an empty list too, does not read its `transition`: a fade of
   any other property, or of a part the widgets draw by its `transition`
   alone, is a change at once, and `widgets::fades_unmapped` names each.
@@ -1085,7 +1466,7 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   crate-private, so the whole bar would be one's own, and what it needs is
   private too: only gpui-component makes `DockToggleEvent`, which tells an
   application that the user folded or unfolded a dock; the skin's close
-  button setting and GPUI Kit 1.1.0's tab variant setting have no getter; the drag preview
+  button setting and GPUI Kit 1.2.0's tab variant setting have no getter; the drag preview
   (`DragPanelPreview`) has a private field; and the tooltips and menu
   entries are translated through gpui-component's own locale. A panel's own
   buttons can be `widgets::Button`s in `Panel::title_suffix`.
@@ -1101,9 +1482,18 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   which paints it in one of gpui's layers, so every text, path and icon of
   the table is drawn above all of its fills while what is painted after the
   table (a bar laid over it, a sheet) stays above the whole of it.
-- **Lists and tables:** `widgets::ListRow` draws `list.highlight` at the
+  The focus ring a theme states for `list.row` lies above the cells in it
+  too; outside one a selected cell covers the ring where it lies over it.
+- **Lists and tables:** a selected row takes the bar of
+  `list.selection_indicator` at its highlight's start where the theme states
+  its fill. `widgets::ListRow` draws `list.highlight` at the
   row's state inset by its margin, with its outline, and letters the row in
-  `list.item_label`, right to left from the right; it draws nothing of its
+  `list.item_label`, right to left from the right; in a list with alternate
+  rows or grid lines, which every row is told (`ListRow::striped`, by a
+  `SelectingList` where `SelectingListDelegate::striped` says so), the
+  highlight is the row's whole box with square corners where the theme states
+  `list.striped_highlight_fills_row`, as a table's rows are in any theme
+  here; it draws nothing of its
   own for a right-clicked row (the model states no such state). Tell it and
   `TableParts` whether the view has the focus (`view_focused`): a selected
   row of a view without it is drawn with `UNFOCUSED_VIEW`, Qt's Inactive
@@ -1143,6 +1533,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   rows gives the focus and keeps the current cell and the selection
   (K274 to K277), also where the theme states no `list.interaction` and the
   keys and presses are gpui-component's `DataTable`'s;
+  Control with Home and End moves the current cell in a table that selects
+  columns or nothing too, whose source names no selection mode (K256,
+  K1182, K1184), and a press on a column's header in one that selects
+  nothing makes the column's first cell current (K1184);
   `CurrentItem::removed_skipping` and `inserted` keep the
   current item with its row, and `TableMirror::rows_inserted` and
   `rows_removed` the table's selection too. Where the current row is
@@ -1186,7 +1580,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   the focus out included, nor a press on the scroll bar's handle released
   where it was pressed (a move under half a device pixel is no scroll); a
   press on a disabled row or below the rows starts none, and a theme that
-  states no interval or no `timings.row_reveal_extra_ms` none. A second press of the same button on the same
+  states no interval or no `timings.row_reveal_extra_ms` none; a
+  `SelectingList` and a `SelectingTree` wait by the same rule. A second press of the same button on the same
   cell, less than the interval after the first press and within the
   theme's double-click distance of it on each axis
   (`timings.double_click_distance_px`, kde-breeze's 5 px; gpui's own count
@@ -1247,12 +1642,16 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   over the whole cell, hovered and pressed where the cell sorts, at
   `SELECTED` where `HeadCell::selected` says so; `list.header_separator`
   after every section but the one `HeadCell::last` marks; the sort arrow),
+  the grid's lines `list.grid_width` wide (K818; gpui-component's 1 px
+  where the theme states none),
   a row's selected fill, the fill and outline under the pointer (where the
   theme states `list.interaction` the hovered cell's, as KDE's table draws
   it, K217, K275 (1); elsewhere what a click selects: the whole row, past
   the last column too, and in a table that selects cells, which a
   `TablePlace` tells, the cell), the grid
-  (`list.grid_shown`) and a selected row's or cell's text (`TableCell`).
+  (`list.grid_shown`) and a selected row's or cell's text (`TableCell`), and
+  lays a cell's content in the middle of a row higher than it, where
+  gpui-component's own cell lays it at the top.
   Hand it the table's `header_row_height` and a column's own paddings
   (`HeadCell::paddings`, `TableCell::paddings`), so its parts fill the cells
   gpui-component lays. The application sorts in `HeadCell::on_sort`, which a
@@ -1264,7 +1663,7 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   own 1 px line in `table_row_border` (`list.grid_color`), `border` under
   the pointer, at the column's right edge after the cell; inside a
   `widgets::TableLayer` the header's separator is drawn over it, outside one
-  under it. On GPUI Fast 0.1.24 the line lies over the separator in every
+  under it. On GPUI Fast 0.1.25 the line lies over the separator in every
   table, `[toolkit]`: there the line comes after the separator in the scene
   that holds both, at a later draw order in a bordered table and in a
   borderless one outside a `widgets::TableLayer`, at the same order and a
@@ -1396,13 +1795,17 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   paints the room below its last row in the disabled colours, inside a
   `TableLayer`, and `striped` where the application stripes it; its own
   scroll bars stay as they are, so lay `ScrollBars` there.
-  A `Tree` takes the rows as `ListItem::from(ListRow)`.
+  A `Tree` takes the rows as `ListItem::from(ListRow)`, each given its place
+  (`ListRow::tree`).
 - **Theme parts with no widget to draw them:** `list.drop_indicator` (no list,
   tree or table here takes a drag and drop of its rows), `toolbar.handle` (no
-  toolbar can be moved), and `toolbar.extension_button` with its
+  toolbar can be moved), `toolbar.extension_button` with its
   `toolbar.extension_arrow` (no toolbar gathers the items it has no room for
   into a menu: gpui-base's `Toolbar` lays them out and moves the focus,
-  nothing more). The theme states them, and no call of this connector reads
+  nothing more), `toolbar.menu_arrow_room` (a `Button` with a menu opens it
+  from anywhere on it, and has no part of its own for that), and
+  `input.helper_text` and `text_area.helper_text` (no field here shows a text
+  beside itself). The theme states them, and no call of this connector reads
   them.
 - **Labels of several lines:** a `Button`, `Checkbox`, `Radio`, `Switch`,
   `SegmentedControl`, `Expander` title, `Message`, tooltip, dialog title and
@@ -1422,35 +1825,49 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   with at least three solid sides of one colour is drawn as that uniform
   stroke (`Stroke::prevailing`), the fourth side's colour not drawn. Another
   per-side stroke leaves gpui-component's own line on its widgets (the
-  sidebar's takes the stated side's colour); `geometry::status_bar` and
+  sidebar's takes the stated side's colour), and `lines_unmapped` names each
+  such line of a theme by its home; `geometry::status_bar` and
   `geometry::toolbar` draw every side the theme states, each its own width,
   and the theme-drawn controls draw one whose sides share one colour on
-  those sides; both report one of several colours `Unmapped`.
+  those sides; both report one of several colours `Unmapped`, but for the
+  controls whose frame draws each side in its own (the switch's track and
+  knob, the progress bar, a chosen tab without flares; `border_colors` of
+  their looks), which report only sides no two opposite ones of which are
+  one line.
   `widgets::PartFrame` draws a part's box itself: its line lies inside the box
   and its fill ends where the line's alignment says (under the whole line, at
   its centre line or at its inner edge), and a per-side stroke is a quad per
-  side, each in its own colour; beside a round corner it draws the
-  prevailing line (`Stroke::prevailing`) where the sides reduce to one, the
-  fourth side's colour not drawn (Windows' darker bottom edge on its round
-  buttons, combo boxes and text fields), and reports the part `Unmapped`
-  where they do not.
-  Every other painter fills a part under the whole of its line: every widget
-  gpui-component draws, and in `widgets` a selected tab that curves out at its
-  feet (`tab.active_outward_corner_radius`) or whose line `PartFrame` cannot
-  draw (kde-breeze's, open at its bottom beside its round upper corners,
-  K249), a quad with its border, where KDE's current tab is one path filled
-  to its pen's centre line (probe G1, K440): a known error, the limits
-  row of the selected tab's fill. A slider's handle whose theme states its
-  line is a `PartFrame` in every state. Under an opaque line that shows on
+  side, each in its own colour; beside a round corner, where all four sides
+  have a line and the left and the right, or the top and the bottom one,
+  share theirs, that line is the corners' and a side of another colour or
+  width (Windows' darker bottom edge on its round buttons, combo boxes and
+  text fields) is drawn on its own edge, as high as it is wide. Of other sides it
+  draws the prevailing line there (`Stroke::prevailing`) where they reduce
+  to one, and reports the part `Unmapped` where they do not.
+  Every other painter, every widget gpui-component draws, fills a part under
+  the whole of its line. A selected tab that curves out at its feet
+  (`tab.active_outward_corner_radius`) or whose line `PartFrame` cannot draw
+  (kde-breeze's, open at its bottom beside its round upper corners, K249)
+  ends its fill by the line's alignment too, and down its flares a
+  translucent line outside the fill is drawn in its colour on the bar. A
+  slider's handle whose theme states its line is a `PartFrame` in every
+  state. Under an opaque line that shows on
   the pixels the line covers partly, the rim of a round corner, where Breeze shows what
   lies behind the part (kde-more.md K215): a button up to 20 steps of 255 on 56
   pixels, a slider's handle 37 on 96, a selected row 83 on 64, a pressed menu
   item 71 on 64, a text field 7 on 40, a panel on its window 9 on 40, on a
   contrasting ground 112 on 60 (design run 13, `kde-measure/fill-extent/`).
-  Continuous (squircle) corners render
-  circular, a pill as gpui-component's full radius; differing per-corner or
-  concentric radii are `Unmapped`. A layered fill is drawn in its fallback
-  solid colour, and an all-gradient one is `Unmapped`. A table's header
+  `widgets::PartFrame` draws continuous corners (macOS 26's and iOS's) as a
+  path of their own, the shadows round them on the same curve, and a linear
+  gradient as gpui's between each two of its stops, one of more than two only
+  along a side; an inner shadow, a focus ring, a view cut to its frame's
+  corners and every part gpui-component draws render them circular. A pill is gpui-component's full radius; differing per-corner
+  radii outside `PartFrame`, and concentric ones, are `Unmapped`. Any other
+  layered fill is drawn in its fallback solid colour, and one of other
+  gradients alone is `Unmapped`. gpui-component's own theme takes one colour a
+  part: `apply` fails for a fill of gradients alone at rest where it takes that
+  part's (a button, a progress bar, a slider, a switch), not for a checked
+  one. A table's header
   (`list.header`) or its rest (`list.header_rest`) with a line along its top,
   left or right side is `Unmapped` for every table, `widgets::TableParts::new`
   failing: a bordered `TablePlace` rounds the header's top corners, which such
@@ -1480,6 +1897,13 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   it; GPUI puts a quad's straight edges on device pixels, so off the device
   grid such a pixel shows the fill wholly or not at all, and the two mix by
   area at the round corners only.
+- **Toggles:** gpui-component fills a `Toggle` that is on with `accent`, its
+  menus' highlight, and has no token of its own for it. Lay
+  `geometry::toggle_checked` over it for the theme's checked push button, or
+  `geometry::toggle_segment_checked` in a segmented `ToggleGroup` for the
+  theme's selected segment; `widgets::SegmentedControl` draws the whole
+  control. The hover of a `Toggle` that is off stays `accent`: it sets that
+  style itself, over the caller's.
 - **Buttons:** this is gpui-component's `Button` with `geometry::*` and
   `variants::*`; `widgets::Button` draws each variant's line and a checked
   button's hover and press. gpui-component draws a `.primary()` Button without
@@ -1515,7 +1939,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `button.interaction` `QAbstractButton`, which takes neither (K1075).
 - **Text fields:** `widgets::TextField` fades each part of a disabled field
   once, by `disabled_opacity`, but not one the theme states another look for
-  while disabled; the selection and a misspelled word's wave, which no theme
+  while disabled; an opacity stated for a step button's arrow while disabled
+  is that button's own, at its bound too, and a disabled field's comes over
+  it; the selection and a misspelled word's wave, which no theme
   states a disabled look of, are always faded; the text on a faded fill, the
   selected text on the selection's, as one with it where that fill is opaque,
   but the letters an application decorates, which fade alone. gpui-base halves the alpha
@@ -1525,13 +1951,17 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   masked (password) field draws no decoration: its whole text takes the
   selected text's colour while all of it is selected, and so do a prefix and
   a suffix that take the field's text colour; with a part of it selected it
-  keeps the text's colour. The number field's step column is placed by
+  keeps the text's colour. A column of the number field's step buttons is placed by
   `TextField` itself, at the trailing end, so it is mirrored right to left
   (gpui-base lays its own column in a row it does not mirror).
-  `TextField::number_field` takes a notch of the wheel as 3 of gpui's lines,
-  what gpui's Linux platform sends; on Windows a wheel setting other than
-  3 lines steps more or less than once a notch, and macOS was not read
-  (limits.md's row of gpui's number field on macOS and Windows, for 0.8.4).
+  Under a theme that states `input.wheel_steps` true, `TextField::number_field`
+  takes a notch of the wheel as 3 of gpui's lines. That is what gpui sends on
+  Linux, and on Windows while the system's wheel setting is 3; with another
+  setting a notch there is more or less than a step. On macOS gpui hands on the
+  lines the system counts, so a turn it counts as one line is a third of a step
+  (macos-rows.md F2I-8). Under `WinUiTextBox` each event of the wheel is one
+  step, whatever its size, and only while the field has the focus (windows.md
+  E66).
   A text field's context
   menu is a `widgets::Menu` with gpui-component's rows where the menu is not
   the system's (all but macOS and Windows), lettered in English unless the
@@ -1544,15 +1974,16 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   application without `widgets`, they keep upstream's look whatever the
   theme states. A `Textarea` pads its text by its `Size`'s editor padding
   inside the root (`Size::Medium`, upstream's default, 10 across and 8 down);
-  sized `Size::XSmall`, as `widgets::TextField::area` sizes it, that is 4
-  across and 0 down, and a stated side below it (adwaita's 0 across) stays
-  the editor's there as well (`geometry::text_area`, at `Size::Medium`, and
-  `geometry::text_area_xsmall`). An `Input` halves the
-  alpha of a disabled field's text and placeholder (gpui-base 1.0.0
+  sized `Size::XSmall` that is 4 across and 0 down, and a stated side below
+  it (adwaita's 0 across) stays the editor's there as well
+  (`geometry::text_area`, at `Size::Medium`, and
+  `geometry::text_area_xsmall`); `widgets::TextField::area` draws it as
+  stated. An `Input` halves the
+  alpha of a disabled field's text and placeholder (gpui-base 1.2.0
   `input/base/element.rs`), and rings a focused field in `ring` as *Focus
   look* says; `widgets::TextField` hands that text at twice its alpha and
   draws the theme's frame and ring in place of upstream's. A `Select` draws
-  its arrow in `muted_foreground` in every state (gpui-component 1.0.0
+  its arrow in `muted_foreground` in every state (gpui-component 1.2.0
   `select.rs`, `Caret`); `widgets::DropDown` draws it in
   `combo_box.chevron(state)`. A segmented `TabBar` pads its segments
   `SEGMENTED_TRACK_PADDING` (0.25 rem) left and right inside its track;
@@ -1568,7 +1999,7 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   40 and 3, K743), each where the theme states it, and `geometry::paragraph_gap`
   gives `block_spacing` (kde-breeze's 6, K797) for
   `TextViewStyle::paragraph_gap`, divided by the window's rem size. gpui-base
-  refines only the marker's column of an item's first line (gpui-base 1.0.0
+  refines only the marker's column of an item's first line (gpui-base 1.2.0
   `text/node.rs`, `render_list_item_row`), so the rest of the list stays its
   own: the glyph "•" or the number, not `rich_text.bullet`'s disc
   (kde-breeze's 6 x 6, K743); a continuation paragraph and a nested list
@@ -1586,7 +2017,7 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `strikeOutPos` a third of the ascent above the baseline (kde-more.md
   K1006), is not laid where gpui-base's Markdown strikes a text out.
 - **A password field's mask:** gpui-base draws each character of a masked
-  `Input` as its own `MASK_CHAR`, "•" U+2022 (gpui-base 1.0.0 `input/mod.rs`,
+  `Input` as its own `MASK_CHAR`, "•" U+2022 (gpui-base 1.2.0 `input/mod.rs`,
   crate-private), so `input.password_mask` (kde-breeze's "●" U+25CF, K823)
   cannot be honoured; nor can an `input.password_reveal_ms` above 0, as
   gpui-base's `Input` has no setting for how long a typed character shows.
@@ -1611,7 +2042,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   under `kde-breeze`) but not a stated visible width: its one refinement lands
   on the `Accordion`, edged on every side, and on each `AccordionItem`, edged
   at the bottom, so upstream's 1 px stands where the macOS presets and
-  `ios-13` state 0.5 px. gpui-component's `Accordion` draws its arrow, a
+  `ios-13` state 0.5 px. `geometry::accordion_content`, for
+  `AccordionItem::content_style`, gives `expander.content`'s fill and padding
+  but leaves the last item's lower corners square, which
+  `widgets::Expander` rounds. gpui-component's `Accordion` draws its arrow, a
   `ChevronDown` after the title, itself; `widgets::Expander` draws the theme's
   arrow, side and frame.
 - **Match highlight:** a `Select`, `Combobox` or `Command` with
@@ -1646,8 +2080,23 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   (gpui_renderer_wgpu 0.3.0 and gpui-fast-wgpu 0.1.23 `cosmic_text_system.rs`,
   `rasterize_glyph`, `layout_line_no_separators`), and the subpixel order is the
   platform's, read from the output (gpui_platform_linux 0.3.0 `window.rs`):
-  the theme only switches LCD on or off. A theme that states no rendering,
-  as every bundled preset, leaves the application's mode.
+  the theme only switches LCD on or off. A theme that states neither
+  antialiasing nor a subpixel order leaves the application's mode. windows-11
+  states greyscale, as WinUI draws its text greyscale with ClearType on too:
+  gpui's text then has no LCD colours on Windows or elsewhere, and a mode the
+  application set itself is replaced while the theme is installed. How a
+  glyph's coverage becomes its alpha (`typography.rendering.coverage`) has no
+  public setting: gpui's wgpu renderer corrects it by a gamma and a contrast
+  only its environment variables change (`GPUI_FONTS_GAMMA`,
+  `GPUI_FONTS_GRAYSCALE_ENHANCED_CONTRAST`,
+  `GPUI_FONTS_SUBPIXEL_ENHANCED_CONTRAST`; gpui_renderer_wgpu 0.3.0
+  `wgpu_renderer.rs`), so there dark text is lighter than GNOME's and KDE's and
+  light text heavier, as both lay the coverage as it is. Unset, the variables
+  stand at a gamma of 1.8 and a greyscale contrast of 1, what windows-11
+  states for its greyscale text. On Windows gpui takes the gamma and the
+  contrasts of DirectWrite's own settings instead (gpui_platform_windows 0.3.0
+  `direct_write.rs`, `system_font_rendering_params`), whatever the theme
+  states.
 - **A text's width as Qt measures it:** where the theme states
   `typography.text_metrics` `QtFontMetrics` (kde-breeze), a
   `widgets::DropDown` sized to its rows measures each row and its placeholder as KDE's Qt does
@@ -1680,7 +2129,7 @@ cargo run -p native-theme-gpui --example showcase-gpui --features watch
 
 It shows gpui-component's widgets under the native presets and palettes, with
 live theme switching, a widget inspector that shows what the theme sets on the
-widget under the pointer, a 140-field colour map and a 107-icon gallery. Its
+widget under the pointer, a 140-field colour map and a 108-icon gallery. Its
 flags include `--theme`, `--palette`, `--variant`, `--tab`, `--icon-set` and
 `--screenshot` (macOS and Windows; on Linux the capture scripts take the
 window).
@@ -1698,7 +2147,8 @@ window).
 ### macOS
 
 Captured on GitHub's `macos-26` runner (macOS 26.7.2); `macos-monterey` covers
-macOS 12–15, `macos-tahoe` is macOS 26+.
+macOS 12–15, `macos-tahoe` is macOS 26. `macos-golden-gate`,
+macOS 27, is not captured on that runner.
 
 | Light | Dark |
 |---|---|
