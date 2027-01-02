@@ -13,9 +13,9 @@
 //! bar are opaque in fills and lines of their own, is the scheme's own
 //! (measured/macos-rows.md MAC-65.15 to MAC-65.18), and the one of Increase
 //! Contrast alone its `translucent` one. On macOS 27 it switches Increase
-//! Contrast on alone (MAC-65.11), and the two were not read on together: with
-//! both a menu, a popover and an alert have the normal level's opaque fill
-//! and shadow.
+//! Contrast on alone (MAC-65.1), and with both the panels but the tooltip are
+//! not opaque and have no contrast line, only the glass's
+//! (measured/macos-rows.md MAC-68.2, MAC-68.3, MAC-68.6).
 //!
 //! "probe-ic" in the citations is the OS probe's report with Increase
 //! Contrast on, `docs/evidence/os-probe/2026-10-26-run-40348854007/`
@@ -399,7 +399,6 @@ pub(super) const MONTEREY_LIGHT: SchemeColors = {
         // off, measured/macos-rows.md RUNA-1.2, RUNA-1.11, RUNA-1.10); outside the opaque panels it
         // is the same (measured, measured/macos-rows.md MAC-65.16)
         contrast_outer_lines: Some([0.70, 0.70, 0.70]),
-        contrast_outer_lines_opaque: true,
         // the three fills are the normal level's (the same rows, RUNA-1.1, RUNA-1.9), and the
         // tooltip's
         translucent: TranslucentLook {
@@ -556,7 +555,6 @@ pub(super) const MONTEREY_DARK: SchemeColors = {
         tooltip_rim: PanelRim::Line(FieldEdge::all(srgb8(0xbebe_beff))),
         // #000000bd and #000000b7, #000000bc and #000000b8, #000000ce and #000000be
         contrast_outer_lines: Some([0.69, 0.69, 0.71]),
-        contrast_outer_lines_opaque: true,
         translucent: TranslucentLook {
             menu_row: Some(srgb8(0x177b_e4bf)),
             menu_rim: lit_top(0xcbcb_cbeb, 0xcccc_ccea),
@@ -670,9 +668,10 @@ pub(super) const TAHOE_LIGHT: SchemeColors = {
         toolbar_checked_hover: Some(srgb8(0x0036_bcff)),
         // `toolbar.button`, fill and stroke, at rest, hovered and held, its label and its icon
         // (measured, measured/macos-rows.md MAC-57.32, MAC-62.16)
-        toolbar_button_rest: Some(srgb8(0xf8f8_f8ff)),
+        // and, at rest and held with Reduce Transparency on, MAC-65.14
+        toolbar_button_rest: Some(srgb8(0xf1f1_f1ff)),
         toolbar_button_hover: srgb8(0xd3d3_d3ff),
-        toolbar_button_pressed: srgb8(0xa1a1_a1ff),
+        toolbar_button_pressed: srgb8(0x9d9d_9dff),
         toolbar_button_edge: Some(FieldEdge::all(srgb8(0x0d0d_0dff))),
         toolbar_button_active_edges: Some([srgb8(0x0b0b_0bff), srgb8(0x0909_09ff)]),
         toolbar_label: srgb8(0x0000_00ff),
@@ -697,7 +696,6 @@ pub(super) const TAHOE_LIGHT: SchemeColors = {
         // measured/macos-rows.md RUNA-1.6, RUNA-1.13), outside the opaque panels too (measured,
         // MAC-65.16)
         contrast_outer_lines: Some([0.69, 0.70, 0.67]),
-        contrast_outer_lines_opaque: true,
         translucent: TranslucentLook {
             // (measured, measured/macos-rows.md RUNA-1.5, MAC-58.15)
             menu_background: srgb8(0xf8f8_f8f1),
@@ -710,6 +708,7 @@ pub(super) const TAHOE_LIGHT: SchemeColors = {
                 super::TAHOE_LIGHT.tooltip_background,
                 PanelRim::Line(FieldEdge::all(srgb8(0xffff_ffb3))),
             )),
+            toolbar_button: Some((srgb8(0xf8f8_f8ff), srgb8(0xa1a1_a1ff))),
             // (measured, measured/macos-rows.md RUNA-1.7)
             menu_row: Some(srgb8(0x0b82_ffbf)),
             // (measured, measured/macos-rows.md RUNA-1.12, MAC-58.6)
@@ -802,7 +801,6 @@ pub(super) const TAHOE_DARK: SchemeColors = {
         tooltip_rim: PanelRim::Line(FieldEdge::all(srgb8(0xbfbf_bfff))),
         // #000000bb and #000000b6, #000000be and #000000b9, #000000c8 and #000000b6
         contrast_outer_lines: Some([0.69, 0.70, 0.67]),
-        contrast_outer_lines_opaque: true,
         translucent: TranslucentLook {
             menu_background: srgb8(0x1515_15f6),
             menu_rim: PanelRim::Line(FieldEdge::all(srgb8(0xf8f8_f8ff))),
@@ -854,17 +852,30 @@ pub(super) const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
     tag_fill: Some(srgb8(0xb2ce_fbe5)),
     // measured on the normal level's accent
     toolbar_checked_hover: None,
-    // `toolbar.button.fill` at rest and its side line, the other two the normal level's (measured,
-    // measured/macos-rows.md MAC-57.32)
-    toolbar_button_rest: Some(srgb8(0xfafa_faff)),
+    // `toolbar.button.fill` at rest and held (measured, measured/macos-rows.md MAC-68.8), its side
+    // line, the other two the normal level's (MAC-57.32)
+    toolbar_button_rest: Some(srgb8(0xffff_ffff)),
+    toolbar_button_pressed: srgb8(0xebeb_ebff),
     toolbar_button_edge: Some(FieldEdge {
         top: srgb8(0xeded_edff),
         side: srgb8(0xc3c3_c3ff),
         bottom: srgb8(0xeaea_eaff),
     }),
     // from the pixel outside the left edge, the only one read, #0000003a, and #0000004b for both
-    // the popover and the alert (derived, measured/macos-rows.md MAC-58.15, MAC-58.7)
+    // the popover and the alert (derived, measured/macos-rows.md MAC-58.15, MAC-58.7), as with
+    // Reduce Transparency on (measured, MAC-68.3)
     contrast_outer_lines: Some([0.12, 0.20, 0.12]),
+    // with Reduce Transparency on the panels' fills are not opaque, and the glass's line stays
+    // (measured, measured/macos-rows.md MAC-68.2, MAC-68.3)
+    menu_background: srgb8(0xffff_ffe5),
+    menu_rim: lit_ends(0xffff_fffd, 0xffff_fff7),
+    popover_background: srgb8(0xffff_ffe5),
+    popover_rim: lit_ends(0xffff_fffd, 0xffff_fff6),
+    dialog_background: srgb8(0xffff_ffe5),
+    dialog_rim: lit_ends(0xffff_fffd, 0xffff_fff7),
+    // the tooltip's are (measured, measured/macos-rows.md MAC-68.6)
+    tooltip_background: srgb8(0xfafa_faff),
+    tooltip_rim: PanelRim::Line(FieldEdge::all(srgb8(0xfefe_feff))),
     // the text of a disabled button, field, segment and menu item, and a menu's shortcuts and
     // headings, in dark the disabled text's own #ffffff7f (measured, measured/macos-rows.md
     // MAC-65.12)
@@ -872,15 +883,11 @@ pub(super) const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
     segment_disabled_label: srgb8(0x0000_008e),
     // `window.title.color` in a window that is not key (measured, measured/macos-rows.md MAC-66.21)
     title_inactive: Some(srgb8(0x7f7f_7fff)),
-    // `tooltip.text`, `tooltip.panel.stroke`: #f6f6f6f7 and, in dark, #585858da with the panel's
-    // #dededee6 and #2b2b2bd2 under them (measured, measured/macos-rows.md MAC-65.10), and the line
-    // outside it, black at 0.20 and 0.22, of which the shadow has what the normal level's read 0.25
-    // and 0.51 leave over the line stated there (derived, the same row)
+    // `tooltip.text` (measured, measured/macos-rows.md MAC-65.10), and the line outside the panel,
+    // black at 0.20 and 0.22, of which the shadow has what the normal level's read 0.25 and 0.51
+    // leave over the line stated there (derived, the same row), the same with Reduce Transparency
+    // on (MAC-68.6)
     tooltip_foreground: Some(srgb8(0x0000_00ff)),
-    tooltip_rim: PanelRim::Line(FieldEdge::all(layer_above(
-        srgb8(0xf6f6_f6f7),
-        srgb8(0xdede_dee6),
-    ))),
     contrast_tooltip_line: Some(0.125),
     // `window.frame.shadows`, its line, in a window that is not key too, fainter than the normal
     // level's (measured, measured/macos-rows.md MAC-66.20); the alert's own line is
@@ -897,6 +904,20 @@ pub(super) const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
         popover_rim: lit_ends(0xffff_fff3, 0xfdfd_fded),
         dialog_background: srgb8(0xffff_ffbf),
         dialog_rim: lit_ends(0xffff_fff3, 0xfdfd_fded),
+        // `tooltip.panel.stroke`: #f6f6f6f7 and, in dark, #585858da with the panel's #dededee6 and
+        // #2b2b2bd2 under them (measured, measured/macos-rows.md MAC-65.10)
+        tooltip: Some((
+            super::GOLDEN_GATE_LIGHT.tooltip_background,
+            PanelRim::Line(FieldEdge::all(layer_above(
+                srgb8(0xf6f6_f6f7),
+                srgb8(0xdede_dee6),
+            ))),
+        )),
+        // at rest (measured, measured/macos-rows.md MAC-57.32), held the normal level's
+        toolbar_button: Some((
+            srgb8(0xfafa_faff),
+            super::GOLDEN_GATE_LIGHT.toolbar_button_pressed,
+        )),
         title_bar_line: srgb8(0x5959_59ff),
         ..translucent::GOLDEN_GATE_LIGHT
     },
@@ -935,21 +956,37 @@ pub(super) const GOLDEN_GATE_DARK: SchemeColors = SchemeColors {
     toolbar_button_pressed_still: None,
     // #00000040, and #0000006b for both the popover and the alert
     contrast_outer_lines: Some([0.12, 0.32, 0.12]),
+    menu_background: srgb8(0x1e1e_1eef),
+    menu_rim: lit_ends(0x6f6f_6ff3, 0x4d4d_4df2),
+    popover_background: srgb8(0x1d1d_1df5),
+    popover_rim: lit_ends(0x6a6a_6af7, 0x4b4b_4bf4),
+    dialog_background: srgb8(0x1d1d_1df5),
+    dialog_rim: lit_ends(0x6d6d_6df7, 0x4c4c_4cf6),
+    tooltip_background: srgb8(0x2828_28ff),
+    tooltip_rim: PanelRim::Line(FieldEdge::all(srgb8(0x4f4f_4fff))),
     segment_disabled_label: srgb8(0xffff_ff7f),
     title_inactive: Some(srgb8(0xcaca_caff)),
     tooltip_foreground: Some(srgb8(0xffff_ffff)),
-    tooltip_rim: PanelRim::Line(FieldEdge::all(layer_above(
-        srgb8(0x5858_58da),
-        srgb8(0x2b2b_2bd2),
-    ))),
     contrast_tooltip_line: Some(0.125),
     window_shadow: panel_shadow(0.135, 0.7, 40.0, 18.0),
     window_inactive_shadow: panel_shadow(0.14, 0.465, 15.7, 6.6),
     dialog_shadow: Some(super::GOLDEN_GATE_DARK.window_shadow),
-    // `window.frame.stroke`, key and not (measured, measured/macos-rows.md MAC-66.20)
-    window_rim: lit_top(0x4f4f_4fff, 0x4949_49ff),
-    window_inactive_rim: lit_top(0x4b4b_4bff, 0x4444_44ff),
+    // `window.frame.stroke`, key and not (measured, measured/macos-rows.md MAC-68.7)
+    window_rim: PanelRim::Line(FieldEdge::all(srgb8(0x4b4b_4bff))),
+    window_inactive_rim: PanelRim::Line(FieldEdge::all(srgb8(0x4747_47ff))),
     translucent: TranslucentLook {
+        // (measured, measured/macos-rows.md MAC-66.20)
+        window_rims: Some((
+            lit_top(0x4f4f_4fff, 0x4949_49ff),
+            lit_top(0x4b4b_4bff, 0x4444_44ff),
+        )),
+        tooltip: Some((
+            super::GOLDEN_GATE_DARK.tooltip_background,
+            PanelRim::Line(FieldEdge::all(layer_above(
+                srgb8(0x5858_58da),
+                srgb8(0x2b2b_2bd2),
+            ))),
+        )),
         menu_background: srgb8(0x1e1e_1eec),
         menu_rim: lit_ends(0x7070_70f1, 0x4e4e_4ef0),
         popover_background: srgb8(0x2020_20e4),

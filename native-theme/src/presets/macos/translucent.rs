@@ -34,6 +34,10 @@ pub(super) struct TranslucentLook {
     /// The tooltip's fill and line; `None` where the opaque look's are its
     /// own here too.
     pub(super) tooltip: Option<(Color, PanelRim)>,
+    /// The same of a toolbar button's fill at rest and held.
+    pub(super) toolbar_button: Option<(Color, Color)>,
+    /// The same of the window's line, key and not.
+    pub(super) window_rims: Option<(PanelRim, PanelRim)>,
 }
 
 /// A line read at a panel's top and its left side. Its right side is taken as
@@ -72,6 +76,8 @@ pub(super) fn lay_translucent_over(c: &mut SchemeColors) {
         title_bar_inactive_background,
         title_bar_line,
         tooltip,
+        toolbar_button,
+        window_rims,
     } = c.translucent;
     c.menu_background = menu_background;
     c.menu_rim = menu_rim;
@@ -87,6 +93,14 @@ pub(super) fn lay_translucent_over(c: &mut SchemeColors) {
     if let Some((background, rim)) = tooltip {
         c.tooltip_background = background;
         c.tooltip_rim = rim;
+    }
+    if let Some((rest, held)) = toolbar_button {
+        c.toolbar_button_rest = Some(rest);
+        c.toolbar_button_pressed = held;
+    }
+    if let Some((key, inactive)) = window_rims {
+        c.window_rim = key;
+        c.window_inactive_rim = inactive;
     }
 }
 
@@ -114,6 +128,8 @@ pub(super) const MONTEREY_LIGHT: TranslucentLook = TranslucentLook {
     // (measured, measured/macos-rows.md F2W-4.4)
     title_bar_line: srgb8(0xc4c4_c4ff),
     tooltip: None,
+    toolbar_button: None,
+    window_rims: None,
 };
 
 /// `macos-monterey`'s dark scheme, each value from [`MONTEREY_LIGHT`]'s row.
@@ -132,6 +148,8 @@ pub(super) const MONTEREY_DARK: TranslucentLook = TranslucentLook {
     title_bar_inactive_background: Some(srgb8(0x2424_24ff)),
     title_bar_line: srgb8(0x0000_00ff),
     tooltip: None,
+    toolbar_button: None,
+    window_rims: None,
 };
 
 /// `macos-tahoe`'s light scheme.
@@ -158,6 +176,8 @@ pub(super) const TAHOE_LIGHT: TranslucentLook = TranslucentLook {
     // `window.title_bar.stroke`, its lower side (measured, measured/macos-rows.md F2W-4.4)
     title_bar_line: srgb8(0xe6e6_e6ff),
     tooltip: None,
+    toolbar_button: None,
+    window_rims: None,
 };
 
 /// `macos-tahoe`'s dark scheme, each value from [`TAHOE_LIGHT`]'s row.
@@ -175,6 +195,8 @@ pub(super) const TAHOE_DARK: TranslucentLook = TranslucentLook {
     title_bar_inactive_background: None,
     title_bar_line: srgb8(0x2323_23ff),
     tooltip: None,
+    toolbar_button: None,
+    window_rims: None,
 };
 
 /// `macos-golden-gate`'s light scheme. In dark a panel's top is lit over some
@@ -200,6 +222,8 @@ pub(super) const GOLDEN_GATE_LIGHT: TranslucentLook = TranslucentLook {
     // `window.title_bar.stroke`, its lower side (measured, measured/macos-rows.md MAC-58.27)
     title_bar_line: srgb8(0xe5e5_e5ff),
     tooltip: None,
+    toolbar_button: None,
+    window_rims: None,
 };
 
 /// `macos-golden-gate`'s dark scheme, each value from [`GOLDEN_GATE_LIGHT`]'s
@@ -217,4 +241,6 @@ pub(super) const GOLDEN_GATE_DARK: TranslucentLook = TranslucentLook {
     title_bar_inactive_background: None,
     title_bar_line: srgb8(0x2b2b_2bff),
     tooltip: None,
+    toolbar_button: None,
+    window_rims: None,
 };

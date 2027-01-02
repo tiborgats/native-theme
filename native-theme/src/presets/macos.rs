@@ -698,9 +698,6 @@ struct SchemeColors {
     /// under Increase Contrast, laid over their shadows
     /// ([`lay_outer_lines_over`]).
     contrast_outer_lines: Option<[f32; 3]>,
-    /// Whether it was read with Reduce Transparency on too; where not, it is
-    /// laid with it off alone.
-    contrast_outer_lines_opaque: bool,
     /// The same of the line outside the tooltip.
     contrast_tooltip_line: Option<f32>,
     /// The line between two groups of a menu; `None` where it is the border.
@@ -1553,7 +1550,6 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     switch_thumb_shadow: None,
     dialog_shadow: None,
     contrast_outer_lines: None,
-    contrast_outer_lines_opaque: false,
     popover_background_end: None,
     menu_separator: None,
     contrast_edges: ContrastEdges::NONE,
@@ -2130,7 +2126,6 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     switch_thumb_shadow: Some(&MONTEREY_DARK_SWITCH_KNOB_SHADOW),
     dialog_shadow: None,
     contrast_outer_lines: None,
-    contrast_outer_lines_opaque: false,
     popover_background_end: None,
     menu_separator: None,
     contrast_edges: ContrastEdges::NONE,
@@ -2645,7 +2640,6 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     switch_thumb_shadow: Some(&TAHOE_LIGHT_KNOB_SHADOW),
     dialog_shadow: None,
     contrast_outer_lines: None,
-    contrast_outer_lines_opaque: false,
     popover_background_end: None,
     menu_separator: None,
     contrast_edges: ContrastEdges::NONE,
@@ -3178,7 +3172,6 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     switch_thumb_shadow: Some(&TAHOE_DARK_KNOB_SHADOW),
     dialog_shadow: None,
     contrast_outer_lines: None,
-    contrast_outer_lines_opaque: false,
     popover_background_end: None,
     menu_separator: None,
     contrast_edges: ContrastEdges::NONE,
@@ -3803,16 +3796,10 @@ struct Generation {
     menu_check_column: [f32; 2],
     /// A separator's distance from the panel's sides.
     menu_separator_inset: f32,
-    /// The line of a submenu's arrow; `None` where it was not read.
-    menu_submenu_arrow_stroke: Option<f32>,
+    /// The line of a submenu's arrow.
+    menu_submenu_arrow_stroke: f32,
     /// A submenu's opening after the pointer comes onto its item.
     menu_hover_open_ms: u32,
-    /// A submenu's closing after the pointer went to another item; `None`
-    /// where it was not read.
-    menu_hover_close_ms: Option<u32>,
-    /// A heading's size and weight in a menu; `None` where they were not
-    /// read.
-    menu_heading_font: Option<(f32, u16)>,
     /// A menu's stay after a click on one of its items.
     menu_linger_ms: u32,
     tab_min_height: f32,
@@ -4347,14 +4334,10 @@ const MONTEREY: Generation = Generation {
     menu_separator_inset: 14.0,
     // `menu.submenu_arrow.stroke_width`: 1.7, its ends round (measured, measured/macos-rows.md
     // MAC-65.24)
-    menu_submenu_arrow_stroke: Some(1.7),
+    menu_submenu_arrow_stroke: 1.7,
     // `timings.menu_hover_open_ms`: 213, the earliest of the openings read (measured, macos.md
     // E16, measured/macos-rows.md MENUS-6.1)
     menu_hover_open_ms: 213,
-    menu_hover_close_ms: None,
-    // `menu.section_label`, size and weight: 11 pt semibold (measured, measured/macos-rows.md
-    // MAC-63.27)
-    menu_heading_font: Some((11.0, 600)),
     // `timings.menu_linger_ms`: 118 after the button goes up (measured, measured/macos-rows.md
     // MAC-60.32)
     menu_linger_ms: 118,
@@ -5064,16 +5047,11 @@ const TAHOE: Generation = Generation {
     // `menu.separator.margin`: 16 (measured, measured/macos-rows.md MENUS-4.8)
     menu_separator_inset: 16.0,
     // `menu.submenu_arrow.stroke_width`: 1.8, its ends round (measured, measured/macos-rows.md
-    // MAC-65.24)
-    menu_submenu_arrow_stroke: Some(1.8),
+    // MAC-65.24; on macOS 27 too, MAC-68.11)
+    menu_submenu_arrow_stroke: 1.8,
     // `timings.menu_hover_open_ms`: 221, the earliest of the openings read (measured, macos.md
     // E16, measured/macos-rows.md MENUS-6.1)
     menu_hover_open_ms: 221,
-    // `timings.menu_hover_close_ms`: 0, at once (measured, measured/macos-rows.md MAC-63.23)
-    menu_hover_close_ms: Some(0),
-    // `menu.section_label`, size and weight: 11 pt semibold (measured, measured/macos-rows.md
-    // MAC-63.27)
-    menu_heading_font: Some((11.0, 600)),
     // `timings.menu_linger_ms`: 116 after the button goes up (measured, measured/macos-rows.md
     // MAC-60.32)
     menu_linger_ms: 116,
@@ -5359,11 +5337,7 @@ const GOLDEN_GATE: Generation = Generation {
     // `tab.tab.focus`: round the chosen tab's raised shape and centred on its edge, 2 out and 2 in
     // (measured, measured/macos-rows.md MAC-65.48)
     tab_ring_offset: -2.0,
-    // not read on macOS 27: a heading's font and a submenu's arrow in a menu (MAC-63.27,
-    // MAC-65.24), how a submenu closes (MAC-63.23) and how a drag is counted (MAC-66.5)
-    menu_heading_font: None,
-    menu_submenu_arrow_stroke: None,
-    menu_hover_close_ms: None,
+    // how a drag is counted was not read on macOS 27 (MAC-66.5)
     drag_threshold_px: 4.0,
     drag_rule: None,
     // `window.caption_icon.size`: a cross of 8 x 8, a bar of 9 x 3 and two triangles in a box of
@@ -5768,6 +5742,10 @@ const MENU_ITEM_INSET: f32 = 5.0;
 /// opening one (measured/macos.md A4; MENUS-4.5).
 const MENU_SUBMENU_OFFSET: [f32; 2] = [-5.0, -5.0];
 
+/// A menu's heading, its size in points and its weight (measured,
+/// measured/macos-rows.md MAC-63.27, MAC-68.11).
+const MENU_HEADING_FONT: (f32, u16) = (11.0, 600);
+
 /// The line of a menu's check: the check box's (fits.md M9, M12).
 const MENU_CHECK_MARK_STROKE_WIDTH: f32 = 2.0;
 
@@ -5995,9 +5973,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         scheme_colors.toolbar_button_pressed = pressed;
     }
     let opaque = ctx.reduced_transparency || !ctx.backdrop_blur;
-    if !ctx.reduced_transparency || scheme_colors.contrast_outer_lines_opaque {
-        lay_outer_lines_over(&mut scheme_colors);
-    }
+    lay_outer_lines_over(&mut scheme_colors);
     if !opaque {
         lay_translucent_over(&mut scheme_colors);
     }
@@ -6132,7 +6108,8 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
             scrollbar_auto_hide_ms: Some(g.motions.scrollbar_auto_hide_ms),
             tooltip_linger_ms: Some(g.motions.tooltip_linger_ms),
             menu_hover_open_ms: Some(g.menu_hover_open_ms),
-            menu_hover_close_ms: g.menu_hover_close_ms,
+            // at once (measured, measured/macos-rows.md MAC-63.23, MAC-68.19)
+            menu_hover_close_ms: Some(0),
             menu_linger_ms: Some(g.menu_linger_ms),
             key_repeat_delay_ms: Some(KEY_REPEAT_DELAY_MS),
             // A press held for 10 s still clicks at its release (measured, macos.md E16,
@@ -9354,10 +9331,8 @@ fn menu(
         )
         .build();
     let rest_label = laid_over(label(&typography.body, None), os, units);
-    let heading = match g.menu_heading_font {
-        Some((pt, weight)) => resized(rest_label.clone(), Some(FontSize::Pt(pt)), weight, units),
-        None => rest_label.clone(),
-    };
+    let (pt, weight) = MENU_HEADING_FONT;
+    let heading = resized(rest_label.clone(), Some(FontSize::Pt(pt)), weight, units);
     let heading = standing(heading, g.menu_heading_baseline);
     // `menu.shortcut.color`, `menu.section_label.color`: disabledControlTextColor (measured,
     // measured/macos.md A5, measured/macos-rows.md MENUS-4.1, MAC-58.18)
@@ -9420,11 +9395,10 @@ fn menu(
     // `menu.submenu_arrow`: in the item's label, hovered too (measured, measured/macos-rows.md
     // MENUS-4.4)
     let submenu_arrow = RuleBuilder::new(IconStyle::default())
-        .base([IconProp::Size(MENU_SUBMENU_ARROW_SIZE)])
-        .base(
-            g.menu_submenu_arrow_stroke
-                .map(|width| IconProp::StrokeWidth(Some(width))),
-        )
+        .base([
+            IconProp::Size(MENU_SUBMENU_ARROW_SIZE),
+            IconProp::StrokeWidth(Some(g.menu_submenu_arrow_stroke)),
+        ])
         .base(roles.window.foreground.map(IconProp::Color))
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
@@ -9463,22 +9437,18 @@ fn menu(
         IconProp::StrokeWidth(Some(MENU_CHECK_MARK_STROKE_WIDTH)),
     ]));
     menu.submenu_offset = Some(MENU_SUBMENU_OFFSET);
-    // `menu.section_label`: a disabled item's colour (measured, macos.md E31), and its font where
-    // it is known
-    for prop in std::iter::once(TextProp::Color(quiet))
-        .chain(g.menu_heading_font.into_iter().flat_map(|_| {
-            [
-                TextProp::SizePx(heading.size_px),
-                TextProp::Weight(heading.weight),
-            ]
-        }))
-        .chain(line_props(&heading))
+    // `menu.section_label`: a disabled item's colour (measured, macos.md E31), in its own font
+    for prop in [
+        TextProp::Color(quiet),
+        TextProp::SizePx(heading.size_px),
+        TextProp::Weight(heading.weight),
+    ]
+    .into_iter()
+    .chain(line_props(&heading))
     {
         menu.section_label.apply(&prop);
     }
-    if g.menu_heading_font.is_some() {
-        menu.section_label.defined_size = heading.defined_size;
-    }
+    menu.section_label.defined_size = heading.defined_size;
     // `menu.interaction`: NSMenu's keys and presses (measured, measured/macos-rows.md F2I-11.1)
     menu.interaction = Some(MenuInteraction::NsMenu);
     menu
