@@ -1,8 +1,8 @@
 # Updating Platform Constants for New OS Versions
 
-native-theme ships platform-specific values extracted from authoritative sources
-(KDE Breeze metrics, Apple HIG measurements, WinUI3 Fluent specs, libadwaita/GTK4
-defaults). When a new OS version ships (e.g., KDE Plasma 7, Windows 12, the next macOS or
+native-theme ships platform-specific values taken from authoritative sources
+(KDE Breeze metrics, Apple's HIG and AppKit, WinUI 3, libadwaita and GTK 4) and,
+where no source states a value, measured on the platform itself. When a new OS version ships (e.g., KDE Plasma 7, Windows 12, the next macOS or
 GNOME release), these values may need updating.
 
 Every preset is a builder in compiled Rust, one module per platform in
@@ -11,7 +11,9 @@ Every preset is a builder in compiled Rust, one module per platform in
 `macos-golden-gate`), `material.rs` (`material-3`) and `ios.rs` (`ios-13`),
 with the scaffold they share in `helpers.rs`. A builder states each value with its source in a `//`
 comment above it, a `docs/platform-facts.md` row by its section
-(`platform-facts.md (§2.3)`), never a line number;
+(`platform-facts.md (§2.3)`), never a line number, or a row of a fact file in
+[`docs/todo_v0.8.3_correct-values-facts/`](todo_v0.8.3_correct-values-facts/) by
+its number (`gnome-rows.md GN-47`, `windows-rows.md W-67`);
 `scripts/check_preset_citations.py` reads every citation.
 
 Each builder's golden snapshots, `native-theme/tests/snapshots/<preset>.<scheme>.json`
@@ -163,19 +165,23 @@ WinUI3 Fluent Design specifications, the OS probe's reads
   in `WINDOWS_GENERATIONS` ([A new generation, a new preset](#a-new-generation-a-new-preset))
 - `native-theme/src/windows.rs` and `native-theme/src/reader/windows.rs` -- the
   Windows reader: the system metrics, read at 96 DPI in logical pixels, the
-  colours, the fonts and the caret's blink time; the reader states no WinUI3
-  design sizes
+  colours, the family of WinUI's text, the caret's blink, the times of tooltips,
+  double clicks and submenus, whether scroll bars hide and two registry values;
+  the reader states no WinUI 3 design sizes, the size of the text among them
 
 **What to look for:**
 
 - New system metric indices added to `GetSystemMetricsForDpi`.
 - Changed WinUI3 Fluent Design spacing values (padding, margins, control sizes).
 - New `UIColorType` variants for additional system colors.
-- Changes to default font (Segoe UI Variable) or font size.
+- Changes to WinUI's text family (Segoe UI Variable, Segoe UI where it is missing,
+  the language's own font for Japanese and Korean) or its size (14 px), which is not
+  that of Windows' message font.
 - Changes to default corner radius values.
-- The tooltip show delay (`ToolTipService` waits 2 × `SPI_GETMOUSEHOVERTIME`,
-  800 at the hover time of 400 the OS probe reads), `ContentDialog`'s entrance
-  (scale and fade), and whether WinUI has gained a column header:
+- The tooltip show delay (`ToolTipService` waits 2 × the system's hover time,
+  800 at the 400 the OS probe reads), `ContentDialog`'s motion (the preset states
+  no entrance and a fade of 167 ms as it goes), and whether WinUI has gained a
+  column header:
   `docs/platform-facts.md` §2.7, §2.22 and §2.15.
 - `GetCaretBlinkTime` on the runner image (530 on the WinUI host's), and
   whether WinUI's text box still stops blinking after 5 s:
@@ -191,13 +197,15 @@ WinUI3 Fluent Design specifications, the OS probe's reads
    [A new generation, a new preset](#a-new-generation-a-new-preset) says.
 5. Test on the target Windows version: `cargo test -p native-theme --features windows,serde`.
 
-**Note:** The Windows reader reads its system metrics (scrollbar width and thumb
-length, border width, icon sizes) through `GetSystemMetricsForDpi`
+**Note:** The Windows reader reads its system metrics (border width, icon sizes,
+the drag and double-click distances) through `GetSystemMetricsForDpi`
 at 96 DPI (`USER_DEFAULT_SCREEN_DPI`), which gives the unscaled value in logical
 pixels, the model's unit; at the system DPI it would be device pixels. Verify
-these still return correct values on the new Windows version. The fonts
-(`NONCLIENTMETRICSW`) are likewise read through `SystemParametersInfoForDpi` at
-96 DPI, so a point resolves to 96/72 logical pixels at any display scale.
+these still return correct values on the new Windows version. The scroll bars'
+sizes and the fonts of `NONCLIENTMETRICSW` are Win32's, not WinUI's, and give the
+theme nothing. A setting whose change no event reports belongs in
+`UnwatchedSettings` (`native-theme/src/watch/`), which an application reads again
+as its window is activated.
 
 ---
 
@@ -218,7 +226,8 @@ probe's API reads and renders (`tools/os-probe`)
   generation table
 - `native-theme/src/macos.rs` and `native-theme/src/reader/macos.rs` -- the
   macOS reader, which states only what macOS reports (the `NSColor` mappings,
-  the fonts, the scroller style, the accessibility options) and no design size
+  the fonts, the scroller style, the accessibility options, full keyboard
+  access, font smoothing and the shapes of toolbar buttons) and no design size
 
 **What to look for:**
 
@@ -227,12 +236,14 @@ probe's API reads and renders (`tools/os-probe`)
 - Changes to default system font family or size.
 - Changes to the default corner radius.
 - New accessibility or Dynamic Type behaviors.
-- A documented tooltip delay or dialog motion: AppKit states neither, so the
-  presets leave them unstated; and the `NSTableHeaderView` height the OS probe
+- The tooltip delay and a sheet's motion, which AppKit documents nowhere and the
+  presets state as measured; and the `NSTableHeaderView` height the OS probe
   reads (28 on macOS 14, 15 and 26): `docs/platform-facts.md` §2.7, §2.22 and
   §2.15.
-- A measured caret blink: no source gives macOS's yet, so the presets leave it
-  unstated: `docs/platform-facts.md` §2.4.
+- The caret's blink (shown 650 ms, hidden 350, each edge a fade of about 120),
+  measured too: `docs/platform-facts.md` §2.4.
+- The look under Increase Contrast, Reduce Transparency and the shapes of toolbar
+  buttons, and with each accent.
 
 **Process:**
 
@@ -255,8 +266,14 @@ builder's snapshot tests run on any OS.
 
 ## GNOME (Adwaita / libadwaita)
 
-**Source:** libadwaita source code (<https://gitlab.gnome.org/GNOME/libadwaita>),
-GTK4 source, freedesktop portal specification
+**Source:** libadwaita and GTK 4 drawn and measured as a black box, without their
+source (the fact files
+[`gnome-black-box.md`](todo_v0.8.3_correct-values-facts/gnome-black-box.md), which
+tells how, and
+[`gnome-rows.md`](todo_v0.8.3_correct-values-facts/measured/gnome-rows.md));
+`docs/platform-facts.md`, whose GNOME column also cites libadwaita's stylesheets
+(<https://gitlab.gnome.org/GNOME/libadwaita>); the freedesktop portal
+specification
 
 **Files to update:**
 
@@ -264,12 +281,14 @@ GTK4 source, freedesktop portal specification
 - `native-theme/src/gnome/mod.rs` and `native-theme/src/reader/portal.rs` --
   the GNOME reader: the portal's and gsettings' values (accent, color scheme,
   contrast, fonts, text scale, accessibility, the caret's blink, the icon
-  theme); it holds no color or size constants
+  theme, the pointer's theme and size, the title bar's buttons, the double click
+  and the drag distance, hinting and antialiasing, the switch's shapes); it holds
+  no color or size constants
 
 **What to look for:**
 
-- Changed default values in libadwaita CSS or SCSS source files (colors, padding,
-  corner radius, font sizes).
+- Widgets that come out otherwise in the new libadwaita: colors, paddings, corner
+  radii, font sizes, and the motion of popovers, dialogs, switches and scroll bars.
 - Changed default font family (GNOME 48+ uses "Adwaita Sans" / "Adwaita Mono";
   earlier versions used "Cantarell" / "Source Code Pro").
 - New CSS custom properties (`--window-bg-color`, `--accent-bg-color`, etc.).
@@ -282,8 +301,10 @@ GTK4 source, freedesktop portal specification
 
 **Process:**
 
-1. Clone or pull latest libadwaita from <https://gitlab.gnome.org/GNOME/libadwaita>.
-2. Compare the CSS variable defaults and the widget sizes with the values
+1. Install the new GTK and libadwaita and measure the widgets again as
+   `gnome-black-box.md` describes: each in every state, light, dark and under high
+   contrast.
+2. Compare the colors, the widget sizes and the timings with the values
    `presets/adwaita.rs` cites.
 3. Update any changed values, each from its `docs/platform-facts.md` row.
 4. If the portal or gsettings keys changed, update `gnome/mod.rs`.
@@ -297,9 +318,13 @@ GTK4 source, freedesktop portal specification
 A builder states a size, a colour or a timing only from a source in
 `docs/platform-facts.md` (or another source its citation names). Where the
 platform documents none, the value is left unstated: the model carries no
-value made up for it, and a connector keeps its toolkit's own there. A value
-a builder states without a source is cited `(uncited)`, which
-`check_preset_citations.py` counts.
+value made up for it, and a connector keeps its toolkit's own there.
+
+`check_preset_citations.py` holds the corrected presets to this: KDE's, GNOME's,
+Windows' and macOS'. It refuses a value cited `(uncited)`, a citation of a row no
+fact file has, and a `no platform source: <reason>` without its reason or beside a
+value that is stated. `material-3` and `ios-13` still have values cited
+`(uncited)`, which the script counts, until 0.8.5 corrects them.
 
 The bundled palettes (Catppuccin, Nord, Dracula, …) recolour a preset and
 state no size, so a platform change reaches them through the preset they lie
@@ -335,8 +360,9 @@ detected motion.
    compiler asks for its arm. Then give the desktop an arm in
    `read_linux_desktop` (`native-theme/src/preset.rs`), gated on the feature,
    and, for a preset of its own, in `Preset::detect`. The theme watcher picks its backend by desktop too,
-   in `linux_backend()` in `native-theme/src/watch/mod.rs`, whose wildcard arm
-   leaves a desktop it does not name unwatched.
+   in `linux_backend()` in `native-theme/src/watch/mod.rs`, which
+   watches a desktop it does not name by the portal alone (feature `portal`): a
+   setting the portal does not forward needs the desktop's own means.
 5. **Tests:** Add the reader's fixtures and their snapshots, and tests for the
    reader.
 6. **CI:** Add the platform to the CI matrix in `.github/workflows/ci.yml` if

@@ -1276,9 +1276,9 @@ fn a_patch_states_the_popup_placement() {
     );
 }
 
-/// `layout.context_menu_dismissal`: kde-breeze (K705, K706), adwaita (gnome.md E34) and the macOS
-/// presets (F2I-7.1) state it, every other preset states none and takes it from a patch, and a patch
-/// that states nothing leaves it.
+/// `layout.context_menu_dismissal`: kde-breeze (K705, K706), adwaita (gnome.md E34), the macOS
+/// presets (F2I-7.1) and windows-11 (W-148) state it, every other preset states none and takes it
+/// from a patch, and a patch that states nothing leaves it.
 #[test]
 fn a_patch_states_the_context_menu_dismissal() {
     assert_eq!(
@@ -1286,10 +1286,7 @@ fn a_patch_states_the_context_menu_dismissal() {
         Some(ContextMenuDismissal::OutsidePressConsumed)
     );
     for &preset in Preset::ALL {
-        if matches!(
-            preset,
-            Preset::Windows11 | Preset::Ios13 | Preset::Material3
-        ) {
+        if matches!(preset, Preset::Ios13 | Preset::Material3) {
             let theme = Theme::preset(preset).resolve_current();
             assert_eq!(theme.layout.context_menu_dismissal, None, "{preset:?}");
             let patched = Theme::preset(preset)
@@ -1913,6 +1910,76 @@ fn a_patch_states_the_combo_box_edit_focus() {
     );
 }
 
+/// Three data macOS alone states and a heading's place, which KDE states too and Windows but for the
+/// room above it (macos-rows.md MAC-61.1, 61.9, 61.10, 61.14, kde-more.md K1298, windows-rows.md
+/// W-66): a patch states each of them on adwaita, which has none, a length that is no number and a
+/// ring of no finite offset are refused, and `spacing_scale` scales the rooms, not the heading's
+/// height, as no other height.
+#[test]
+fn a_patch_states_the_data_macos_alone_states() {
+    let data = |theme: &ResolvedTheme| {
+        let sidebar = &theme.sidebar;
+        (
+            theme.list.sorted_header_weight,
+            [
+                theme.button.icon_inset,
+                sidebar.section_header_room_above,
+                sidebar.section_header_inset,
+                sidebar.section_header_height,
+            ],
+            theme.expander.arrow_focus.is_some(),
+        )
+    };
+    for &preset in Preset::ALL {
+        let stated = data(&Theme::preset(preset).resolve_current());
+        let rooms = [Some(13.0), Some(16.0), Some(19.0)];
+        let want = match preset {
+            Preset::MacosMonterey => (Some(600), [Some(8.0), rooms[0], rooms[1], rooms[2]], true),
+            Preset::MacosTahoe | Preset::MacosGoldenGate => {
+                (Some(600), [None, rooms[0], rooms[1], rooms[2]], true)
+            }
+            Preset::KdeBreeze => (None, [None, Some(8.0), Some(10.0), Some(26.0)], false),
+            Preset::Windows11 => (None, [None, None, Some(16.0), Some(40.0)], false),
+            _ => (None, [None; 4], false),
+        };
+        assert_eq!(stated, want, "{preset:?}");
+    }
+    let adwaita = |length: f32, offset| {
+        let ring = FocusIndicator::new(
+            FocusKind::Ring,
+            Stroke::uniform(1.0, RED),
+            Stroke::None,
+            offset,
+            None,
+            None,
+        );
+        let stated = widgets(
+            WidgetPatchMap::new()
+                .button(ButtonPatch::new().icon_inset(length))
+                .list(ListPatch::new().sorted_header_weight(700))
+                .sidebar(
+                    SidebarPatch::new()
+                        .section_header_room_above(length)
+                        .section_header_inset(length)
+                        .section_header_height(length),
+                )
+                .expander(ExpanderPatch::new().arrow_focus(ring)),
+        );
+        let theme = Theme::preset(Preset::Adwaita).with_patch(stated);
+        data(
+            &theme
+                .with_patch(ThemePatch::new().spacing_scale(SCALE))
+                .resolve_current(),
+        )
+    };
+    let room = Some(4.0 * SCALE);
+    assert_eq!(
+        adwaita(4.0, 1.0),
+        (Some(700), [room, room, room, Some(4.0)], true)
+    );
+    assert_eq!(adwaita(f32::NAN, f32::NAN), (Some(700), [None; 4], false));
+}
+
 /// A patch of a combo box's `field` focus and of its list's margin states neither
 /// `combo_box.edit_focus` nor `edit_list_as_plain`: under windows-11, which leaves both `None`, the
 /// two datums stay unstated and the patched focus and margin stand on `field` and `list`, which
@@ -2129,8 +2196,8 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().toolbar(ToolbarPatch::new().menu_arrow_room(20.0)))
 }
 
-/// `toolbar.image_button_width` (MAC-60.59): macOS 15's and 27's presets alone state it; a patch
-/// states it on macos-tahoe, where the arrow's room alone states none; it is a width, which the
+/// `toolbar.image_button_width` (MAC-60.59, MAC-63.4): macOS' presets alone state it; a patch
+/// states it on adwaita, where the arrow's room alone states none; it is a width, which the
 /// spacing scale leaves as it is.
 #[test]
 fn a_patch_states_the_toolbar_image_button_width() {
@@ -2138,23 +2205,23 @@ fn a_patch_states_the_toolbar_image_button_width() {
         let theme = Theme::preset(preset).resolve_current();
         let want = match preset {
             Preset::MacosMonterey => Some(40.0),
-            Preset::MacosGoldenGate => Some(36.0),
+            Preset::MacosTahoe | Preset::MacosGoldenGate => Some(36.0),
             _ => None,
         };
         assert_eq!(theme.toolbar.image_button_width, want, "{preset:?}");
     }
-    let tahoe = |patch: ThemePatch| {
-        Theme::preset(Preset::MacosTahoe)
+    let adwaita = |patch: ThemePatch| {
+        Theme::preset(Preset::Adwaita)
             .with_patch(patch)
             .resolve_current()
             .toolbar
             .image_button_width
     };
     let room = ToolbarPatch::new().menu_arrow_room(20.0);
-    assert_eq!(tahoe(widgets(WidgetPatchMap::new().toolbar(room))), None);
+    assert_eq!(adwaita(widgets(WidgetPatchMap::new().toolbar(room))), None);
     let width = ToolbarPatch::new().image_button_width(44.0);
     assert_eq!(
-        tahoe(widgets(WidgetPatchMap::new().toolbar(width))),
+        adwaita(widgets(WidgetPatchMap::new().toolbar(width))),
         Some(44.0)
     );
     let scaled = Theme::preset(Preset::MacosGoldenGate)

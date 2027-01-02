@@ -45,9 +45,10 @@ pub struct ThemeContext {
     /// The bold-text setting. No reader sets it and no preset follows it:
     /// macOS has no such setting (measured/macos-rows.md MAC-55.1, MAC-56.5).
     pub bold_text: bool,
-    /// The button-shapes setting (macOS' "Show toolbar button shapes", up to
-    /// macOS 26): it outlines the toolbar's buttons of `macos-monterey`, and
-    /// no other preset follows it.
+    /// The button-shapes setting: macOS' "Show toolbar button shapes", up to
+    /// macOS 26, which outlines the toolbar's buttons of `macos-monterey`,
+    /// and its "Show borders" from macOS 27 on, which gives every control of
+    /// `macos-golden-gate` a line. No other preset follows it.
     pub button_shapes: bool,
     /// The differentiate-without-colour setting (macOS): the macOS presets
     /// show the marks of a switch's states

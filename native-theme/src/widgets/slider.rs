@@ -94,11 +94,12 @@ pub enum SliderInteraction {
     ///
     /// * **The keys** (F2I-9.1, MAC-48.2): Right raises the value by 5 % of
     ///   the range, and Option changes nothing; Page Up goes to the greatest
-    ///   value, Page Down to the least.
-    /// * **A press** gives no focus (F2F-2.1).
+    ///   value, Page Down to the least. On 26 Up raises it by 5 % and Down
+    ///   lowers it, and Home and End do nothing (MAC-63.18).
+    /// * **A press** gives no focus (F2F-2.1); on the groove it takes the knob
+    ///   to the pointer, at the press (MAC-63.18, on 26).
     ///
-    /// Not measured, and so left to the toolkit's own under this rule: Left,
-    /// Up, Down, Home and End, and what a press on the groove does.
+    /// Not measured, and so left to the toolkit's own under this rule: Left.
     NsSlider,
     /// GTK 4's `GtkScale` (gnome-rows.md GN-92.6, GN-93.1 to GN-93.3). Its
     /// step and its page are two amounts the application gives; a scale from

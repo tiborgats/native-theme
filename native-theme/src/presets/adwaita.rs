@@ -3526,6 +3526,12 @@ fn entry_ring(roles: &ColorRoles, motion: Motion) -> FocusIndicator {
     ring
 }
 
+/// `ring`, which a press on its control leaves.
+fn kept_at_press(mut ring: FocusIndicator) -> FocusIndicator {
+    ring.kept_at_press = Some(true);
+    ring
+}
+
 /// A part's own focus ring, [`keyboard_ring`] at the part's `offset`, where
 /// libadwaita includes `focus-ring` with an `$offset` of its own (the global
 /// ring is the mixin's default, `-$width`, _drawing.scss:12 at libadwaita
@@ -5076,7 +5082,13 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
             PartProp::MaxSize([Some(SLIDER_THUMB_DIAMETER); 2]),
             // `slider.thumb`, `slider.tick` margin: gnome-rows.md GN-91.10 (measured): none
             PartProp::Margin(Edges::ZERO),
-            focus_ring(roles, SLIDER_THUMB_FOCUS_RING_OFFSET, motion),
+            // `slider.thumb` focus: gnome-rows.md GN-93.3 (measured): a press leaves the ring the
+            // keyboard showed
+            PartProp::Focus(Some(Arc::new(kept_at_press(keyboard_ring(
+                roles,
+                SLIDER_THUMB_FOCUS_RING_OFFSET,
+                motion,
+            ))))),
             // `slider.thumb` transition: gnome-rows.md GN-92.6 (measured): its fill in one frame
             PartProp::Transition(Some(NO_TRANSITION)),
         ])
@@ -6554,9 +6566,13 @@ fn combo_box(
         .build();
     // `combo_box.edit_focus`, `combo_box.edit_arrow_focus`: gnome-rows.md GN-92.28 (measured): 2 px
     // inside the entry's own edge whenever it has the focus, and inside the arrow's where the
-    // keyboard shows it
+    // keyboard shows it, a press on the arrow leaving it
     combo_box.edit_focus = Some(entry_ring(roles, motion));
-    combo_box.edit_arrow_focus = Some(keyboard_ring(roles, FOCUS_RING_OFFSET, motion));
+    combo_box.edit_arrow_focus = Some(kept_at_press(keyboard_ring(
+        roles,
+        FOCUS_RING_OFFSET,
+        motion,
+    )));
     // `combo_box.edit_arrow_button`: gnome-rows.md GN-92.28 (measured): the arrow is a button
     // beside the entry, square where the two meet, with a button's corners at its end. At rest both
     // have one fill; hovered, pressed, and with the list open as pressed, the arrow's is a button's
@@ -6965,6 +6981,8 @@ fn tree(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TreeWi
     tree.indent = Some(TREE_INDENT);
     tree.arrow_gap = Some(TREE_ARROW_GAP);
     tree.arrow_shape = Some(arrow_mark(&TREE_ARROW_MARK_LINE));
+    // `tree.arrow_mirrored`: gnome-rows.md GN-95.3 (measured)
+    tree.arrow_mirrored = Some(true);
     // `tree.toggles_at_press`: gnome-rows.md GN-89.12, GN-95.6 (measured)
     tree.toggles_at_press = Some(false);
     // `tree.highlight_after_arrow`: gnome-rows.md GN-95.4 (measured)

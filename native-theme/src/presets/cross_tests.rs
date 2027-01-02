@@ -3,13 +3,13 @@
 
 use crate::color::Color;
 use crate::geometry::{Corners, Edges, Stroke};
-use crate::layout::{TitleAlign, TitlePlacement};
+use crate::layout::{ContextMenuDismissal, TitleAlign, TitlePlacement};
 use crate::motion::{PanelUnroll, Timing, Transition};
 use crate::paint::Paint;
 use crate::preset::{Preset, Theme};
 use crate::query::{Contrast, Direction, MotionPreference, Scheme, ThemeContext, WidgetState};
 use crate::reader::SystemOverrides;
-use crate::style::{FocusTravel, PartStated, PartStyle};
+use crate::style::{FocusTravel, FocusTrigger, PartStated, PartStyle};
 use crate::widgets::{ButtonInteraction, MarkReveal, ResolvedTheme, SliderInteraction};
 
 /// The macOS presets, oldest first.
@@ -88,7 +88,8 @@ type Marks = [Option<([f32; 2], f32, Edges, [Option<Color>; 3])>; 2];
 
 /// What a switch draws to tell on and off without colour: GNOME's bar and ring in both states
 /// (gnome-rows.md GN-83.24, GN-84.22), macOS' bar in an on switch, a disabled one too from 26 on
-/// (macos-rows.md MAC-53.2, MAC-56.3). Without the marks the connectors drew their own, or none.
+/// (macos-rows.md MAC-53.2, MAC-56.3), and its ring in one that is off (MAC-63.8, MAC-65.44).
+/// Without the marks the connectors drew their own, or none.
 #[test]
 fn the_switch_marks_are_stated() {
     let states = [
@@ -97,7 +98,6 @@ fn the_switch_marks_are_stated() {
         WidgetState::CHECKED | WidgetState::DISABLED,
     ];
     let white = Color::from_srgb8(0xff, 0xff, 0xff, 0xff);
-    let bar = Color::from_srgb8(0xfc, 0xfc, 0xfc, 0xff);
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
         let text = match ctx.scheme {
             Scheme::Light => Color::from_srgb8(0x00, 0x00, 0x06, 0xcc),
@@ -112,15 +112,38 @@ fn the_switch_marks_are_stated() {
                     Some(([2.0, 12.0], 1.0, left(12.0), gnome)),
                     Some(([10.0, 10.0], 5.0, Edges::new(0.0, 8.0, 0.0, 0.0), gnome)),
                 ],
-                Preset::MacosMonterey => [
-                    Some(([1.0, 6.0], 0.0, left(10.0), [None, Some(white), None])),
-                    None,
-                ],
-                Preset::MacosTahoe | Preset::MacosGoldenGate => [
-                    Some(([2.0, 8.0], 1.0, left(11.0), [None, Some(bar), Some(bar)])),
-                    None,
-                ],
+                Preset::MacosMonterey => {
+                    let ring = match ctx.scheme {
+                        Scheme::Light => Color::from_srgb8(0x00, 0x00, 0x00, 0x54),
+                        Scheme::Dark => Color::from_srgb8(0xff, 0xff, 0xff, 0x54),
+                    };
+                    let right = Edges::new(0.0, 8.0, 0.0, 0.0);
+                    [
+                        Some(([1.0, 6.0], 0.0, left(10.0), [None, Some(white), None])),
+                        Some(([6.0, 6.0], 3.0, right, [Some(ring), None, None])),
+                    ]
+                }
+                Preset::MacosTahoe | Preset::MacosGoldenGate => {
+                    let (bar, ring) = match ctx.scheme {
+                        Scheme::Light => (white, Color::from_srgb8(0x00, 0x00, 0x00, 0x42)),
+                        Scheme::Dark => (
+                            Color::from_srgb8(0xfe, 0xfe, 0xfe, 0xff),
+                            Color::from_srgb8(0xff, 0xff, 0xff, 0x3f),
+                        ),
+                    };
+                    let right = Edges::new(0.0, 9.0, 0.0, 0.0);
+                    [
+                        Some(([2.0, 8.0], 1.0, left(11.0), [None, Some(bar), Some(bar)])),
+                        Some(([6.0, 6.0], 3.0, right, [Some(ring), None, None])),
+                    ]
+                }
                 _ => [None, None],
+            };
+            // the width of the ring's line
+            let line = match preset {
+                Preset::MacosMonterey => 1.0,
+                Preset::MacosTahoe | Preset::MacosGoldenGate => 1.5,
+                _ => 2.0,
             };
             let marks: [[PartStyle; 3]; 2] = [
                 states.map(|state| theme.switch.on_mark(state)),
@@ -130,7 +153,7 @@ fn the_switch_marks_are_stated() {
                 for (index, style) in styles.iter().enumerate() {
                     let paint = match (&style.fill, &style.stroke) {
                         (Paint::Solid(color), Stroke::None) => Some(*color),
-                        (Paint::None, Stroke::Uniform { width, color, .. }) if *width == 2.0 => {
+                        (Paint::None, Stroke::Uniform { width, color, .. }) if *width == line => {
                             Some(*color)
                         }
                         _ => None,
@@ -183,6 +206,81 @@ fn stated_by_macos<T: Copy + PartialEq + std::fmt::Debug>(
     }
 }
 
+/// A ring the keyboard showed is there again with its window on Windows (windows-rows.md W-147) and
+/// is gone under KDE (kde-more.md K949, K1009, K1010); a press on the control takes it away on
+/// Windows (windows-rows.md W-51, W-167) and leaves it under KDE (kde-more.md K949, K961) and, where
+/// it was read, on a slider's knob and an editable combo box's arrow, under GNOME (gnome-rows.md
+/// GN-93.3, GN-92.28). No other preset has a row for either, and nothing is stated beside an
+/// indicator every focus shows. KDE's line under an expander's title is drawn for the focus itself
+/// (K201), and no window made active again was read of it.
+#[test]
+fn a_keyboard_ring_s_return_with_its_window_and_its_stay_at_a_press_are_the_platform_s() {
+    for (preset, theme) in every_theme() {
+        let (returns, kept) = match preset {
+            Preset::Windows11 => (Some(true), Some(false)),
+            Preset::KdeBreeze => (Some(false), Some(true)),
+            _ => (None, None),
+        };
+        let none = WidgetState::NONE;
+        let on = |part: PartStyle| part.focus.as_deref().cloned();
+        let gnome = (preset == Preset::Adwaita).then_some(true);
+        for ring in [
+            on(theme.slider.thumb(none)),
+            theme.combo_box.edit_arrow_focus.clone(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            assert_eq!(ring.kept_at_press, kept.or(gnome), "{preset:?} {ring:?}");
+        }
+        let rings = [
+            Some(theme.focus_ring.clone()),
+            theme.combo_box.edit_focus.clone(),
+            on(theme.button.body(none)),
+            on(theme.checkbox.container(none)),
+            on(theme.checkbox.indicator(none)),
+            on(theme.radio.container(none)),
+            on(theme.radio.indicator(none)),
+            on(theme.slider.container(none)),
+            on(theme.input.field(none)),
+            on(theme.text_area.field(none)),
+            on(theme.combo_box.field(WidgetState::FOCUS_VISIBLE)),
+            on(theme.segmented_control.segment(none)),
+            on(theme.sidebar.item(none)),
+            on(theme.tab.tab(WidgetState::SELECTED)),
+            on(theme.list.row(none)),
+            on(theme.switch.container(none)),
+            on(theme.switch.track(none)),
+        ];
+        for ring in rings.into_iter().flatten() {
+            let keyboard = ring.trigger == Some(FocusTrigger::KeyboardOnly);
+            let want = (returns.filter(|_| keyboard), kept.filter(|_| keyboard));
+            let stated = (ring.returns_with_window, ring.kept_at_press);
+            assert_eq!(stated, want, "{preset:?} {ring:?}");
+        }
+        if let Some(line) = on(theme.expander.header(none)) {
+            let stated = (line.returns_with_window, line.kept_at_press);
+            assert_eq!(stated, (None, None), "{preset:?}");
+        }
+    }
+}
+
+/// What a press outside an open context menu does: WinUI uses up the left one and lets the right
+/// one through (windows-rows.md W-148), the other desktops use up both (kde-more.md K705,
+/// gnome-rows.md GN-84.8, macos.md E16).
+#[test]
+fn a_right_press_goes_through_winui_s_menu() {
+    for (preset, theme) in every_theme() {
+        let want = match preset {
+            Preset::Windows11 => Some(ContextMenuDismissal::LeftPressConsumed),
+            Preset::KdeBreeze | Preset::Adwaita => Some(ContextMenuDismissal::OutsidePressConsumed),
+            _ if MACOS.contains(&preset) => Some(ContextMenuDismissal::OutsidePressConsumed),
+            _ => None,
+        };
+        assert_eq!(theme.layout.context_menu_dismissal, want, "{preset:?}");
+    }
+}
+
 /// A macOS menu stays a moment after a click on one of its items (macos-rows.md MAC-60.32).
 #[test]
 fn macos_menus_linger() {
@@ -229,15 +327,15 @@ fn macos_squares_a_chosen_row_among_stripes() {
     stated_by_macos([true; 3], |theme| theme.list.striped_highlight_fills_row);
 }
 
-/// The title of a box stands on top of its frame on macOS 15 and 26, 13 and 11 from the frame's
-/// leading side, its line, 14 high, down to the frame and on 26 over its first 2
-/// (macos-rows.md MAC-CTL-13.1, 13.2); macOS 27's was not read, and the others' stand inside.
+/// The title of a box stands on top of its frame on macOS, 12 on macOS 15 and 11 on macOS 26 and 27
+/// from the frame's leading side, its line, 14 high, down to the frame and on 26 and 27 over its
+/// first 2 (macos-rows.md MAC-CTL-13.1, 13.2, MAC-61.2); the others' stand inside.
 #[test]
 fn macos_titles_stand_over_the_frame() {
     for (preset, theme) in every_theme() {
         let want = match preset {
-            Preset::MacosMonterey => Some(Edges::new(0.0, 13.0, 0.0, 13.0)),
-            Preset::MacosTahoe => Some(Edges::new(0.0, 11.0, -2.0, 11.0)),
+            Preset::MacosMonterey => Some(Edges::new(0.0, 12.0, 0.0, 12.0)),
+            Preset::MacosTahoe | Preset::MacosGoldenGate => Some(Edges::new(0.0, 11.0, -2.0, 11.0)),
             _ => None,
         };
         let group_box = &theme.group_box;
@@ -247,16 +345,14 @@ fn macos_titles_stand_over_the_frame() {
             assert_eq!(group_box.title_padding, want, "{preset:?}");
             assert_eq!(group_box.title_align, Some(TitleAlign::Start));
             assert_eq!(group_box.title(WidgetState::NONE).size_px, 11.0);
-        } else if MACOS.contains(&preset) {
-            assert_eq!(group_box.title_padding, None);
-            assert_eq!(group_box.title_align, None);
         }
     }
 }
 
 /// An overlay scroll bar of GNOME comes and goes on a cubic ease-out of 1000 ms, whole to 8 bits
 /// after the 870 that gnome-rows.md GN-84.19 reads; WinUI's is there at once and goes in 123, with
-/// the animations off too (windows-rows.md W-99).
+/// the animations off too (windows-rows.md W-99), and macOS' in 250 (macos-rows.md MAC-64.10,
+/// MAC-65.34, MAC-67.12).
 #[test]
 fn adwaitas_bar_fades_in_and_out() {
     let adwaita = Transition {
@@ -276,11 +372,22 @@ fn adwaitas_bar_fades_in_and_out() {
         delay_ms: 0,
         timing: Timing::Linear,
     };
+    let macos = Transition {
+        duration_ms: 250,
+        delay_ms: 0,
+        timing: Timing::CubicBezier(0.42, 0.0, 0.58, 1.0),
+    };
+    let at_once = Transition {
+        duration_ms: 0,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    };
     for (preset, theme) in every_theme() {
         let bar = &theme.scrollbar;
         let want = match preset {
             Preset::Adwaita => [Some(adwaita); 2],
             Preset::Windows11 => [None, Some(windows)],
+            _ if MACOS.contains(&preset) => [Some(at_once), Some(macos)],
             _ => [None; 2],
         };
         let stated = [bar.reveal_transition, bar.hide_transition];
@@ -414,12 +521,22 @@ fn winui_panels_unroll() {
 /// The model held nothing of a tree, so an application drew its arrow and chose its indentation:
 /// KDE's 20 a level, 6 to the text and 5 to an icon, its arrow apart from the row (kde-more.md
 /// K1305, K1308); GNOME's 20 and 4, at the release (gnome-rows.md GN-95.1, GN-95.6); WinUI's 16,
-/// the text right after a box of 40 (windows.md E150, E153); macOS' 13 and 5, no more read
-/// (macos-rows.md MAC-60.70); the phones state none.
+/// the text right after a box of 40 (windows.md E150, E153); macOS' 13 and 5 (macos-rows.md
+/// MAC-60.70), at the release and the highlight under the arrow too (MAC-63.13, MAC-63.14,
+/// MAC-65.50, MAC-65.51);
+/// the phones state none. Right to left the closed arrow points to the
+/// left on KDE and GNOME (kde-more.md K1310, gnome-rows.md GN-95.3) and to the right as before on
+/// Windows (windows-rows.md W-152); on macOS its direction was not read.
 #[test]
 fn each_desktop_states_its_tree() {
     for (preset, theme) in every_theme() {
         let tree = &theme.tree;
+        let mirrored = match preset {
+            Preset::KdeBreeze | Preset::Adwaita => Some(true),
+            Preset::Windows11 => Some(false),
+            _ => None,
+        };
+        assert_eq!(tree.arrow_mirrored, mirrored, "{preset:?}");
         let sizes = [tree.indent, tree.arrow_gap, tree.arrow_icon_gap];
         let ways = [tree.toggles_at_press, tree.highlight_after_arrow];
         let arrow = tree.arrow(WidgetState::NONE);
@@ -448,7 +565,7 @@ fn each_desktop_states_its_tree() {
             ),
             _ if MACOS.contains(&preset) => (
                 [Some(13.0), Some(5.0), None],
-                [None; 2],
+                [Some(false); 2],
                 8.15,
                 [None; 2],
                 14.0,
@@ -477,6 +594,33 @@ fn each_desktop_states_its_tree() {
     }
 }
 
+/// The height of a side bar section's heading, the room above it and its text's distance from the
+/// side: KDE's text, 18 high, stands 12 from the top and 4 from the bottom of 34 (kde-more.md
+/// K1298), Windows' in the middle of 40 (windows-rows.md W-66), macOS' in 19 (macos-rows.md
+/// MAC-61.10); no other preset has a row.
+#[test]
+fn a_side_bar_s_heading_has_its_place() {
+    for (preset, theme) in every_theme() {
+        let sidebar = &theme.sidebar;
+        let want = match preset {
+            Preset::KdeBreeze => {
+                let text = sidebar.section_header(WidgetState::NONE).line_height;
+                assert_eq!((26.0 - text) / 2.0, 4.0);
+                [Some(26.0), Some(8.0), Some(10.0)]
+            }
+            Preset::Windows11 => [Some(40.0), None, Some(16.0)],
+            _ if MACOS.contains(&preset) => [Some(19.0), Some(13.0), Some(16.0)],
+            _ => [None; 3],
+        };
+        let place = [
+            sidebar.section_header_height,
+            sidebar.section_header_room_above,
+            sidebar.section_header_inset,
+        ];
+        assert_eq!(place, want, "{preset:?}");
+    }
+}
+
 /// The first level's arrow stands from the other side of the row right to left, on Windows 4
 /// (windows.md E150, E155) and on macOS 14.
 #[test]
@@ -493,14 +637,15 @@ fn a_tree_s_first_arrow_is_mirrored() {
     }
 }
 
-/// The rows of a tree slide on KDE alone, 250 ms at the factors 1 and 2 and at once at 0 (kde-more.md
-/// K1309; 0.5 is derived from them), and come at once on GNOME and Windows (gnome-rows.md GN-95.7,
-/// windows.md E154); macOS' was not read.
+/// The rows of a tree slide on KDE, 250 ms at the factors 1 and 2 and at once at 0 (kde-more.md
+/// K1309; 0.5 is derived from them), and on macOS, 200 ms (macos-rows.md MAC-63.15, MAC-65.52), and
+/// come at once on GNOME and Windows (gnome-rows.md GN-95.7, windows.md E154).
 #[test]
-fn a_tree_s_rows_slide_on_kde_alone() {
+fn a_tree_s_rows_slide_on_kde_and_macos() {
     for (preset, theme) in every_theme() {
         let want = match preset {
             Preset::KdeBreeze => Some((250, Timing::QuadInOut)),
+            _ if MACOS.contains(&preset) => Some((200, Timing::CubicBezier(0.0, 0.0, 0.58, 1.0))),
             Preset::Adwaita | Preset::Windows11 => Some((0, Timing::Linear)),
             _ => None,
         };

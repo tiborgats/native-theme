@@ -25,7 +25,7 @@ use super::layout::{
 };
 use super::marks::{MarkShape, Marks};
 use super::motion::{
-    CaretSpec, DialogEntranceStyle, DragRule, PanelUnroll, Timing, TooltipCharTime,
+    CaretSpec, DialogEntranceStyle, DragRule, PanelSlide, PanelUnroll, Timing, TooltipCharTime,
     TooltipReshowFrom, Transition, UiTimings,
 };
 use super::paint::{BlendMode, GradientStop, Paint, PaintLayer};
@@ -707,6 +707,9 @@ sparse! {
         decoration: opt TextDecoration,
         /// `blend_mode`.
         blend_mode: opt BlendMode,
+        /// `plate`.
+        #[cfg_attr(feature = "serde", serde(with = "crate::serial::nullable"))]
+        plate: opt Option<Color>,
         /// `centre_baseline`, applied after every other property, so after
         /// those of the face and the size, which clear it.
         centre_baseline: opt f32,
@@ -730,6 +733,7 @@ impl TextPatch {
             self.optical_size.map(TextProp::OpticalSize),
             self.decoration.map(TextProp::Decoration),
             self.blend_mode.map(TextProp::BlendMode),
+            self.plate.map(TextProp::Plate),
             self.centre_baseline.map(TextProp::CentreBaseline),
             self.line_gap.map(TextProp::LineGap),
         ]
@@ -757,6 +761,9 @@ impl TextPatch {
         }
         if let Some(decoration) = &self.decoration {
             check::decoration(&at("decoration"), decoration)?;
+        }
+        if let Some(Some(plate)) = &self.plate {
+            check::color(&at("plate"), plate)?;
         }
         if let Some(offset) = &self.centre_baseline {
             check::finite(&at("centre_baseline"), offset)?;
@@ -791,6 +798,9 @@ sparse! {
         /// icon's base: a rule that requires a state may not state them.
         #[cfg_attr(feature = "serde", serde(with = "crate::serial::nullable"))]
         fades: opt Option<Arc<[FlagFade<IconStated>]>>,
+        /// `plate`.
+        #[cfg_attr(feature = "serde", serde(with = "crate::serial::nullable"))]
+        plate: opt Option<Color>,
     }
 }
 
@@ -806,6 +816,7 @@ impl IconPatch {
             self.stroke_width.map(IconProp::StrokeWidth),
             self.blend_mode.map(IconProp::BlendMode),
             self.fades.clone().map(IconProp::Fades),
+            self.plate.map(IconProp::Plate),
         ]
         .into_iter()
         .flatten()
@@ -825,6 +836,9 @@ impl IconPatch {
         }
         if let Some(Some(width)) = &self.stroke_width {
             check::size(&at("stroke_width"), width)?;
+        }
+        if let Some(Some(plate)) = &self.plate {
+            check::color(&at("plate"), plate)?;
         }
         if let Some(Some(fades)) = &self.fades {
             for (index, fade) in fades.iter().enumerate() {
@@ -1282,6 +1296,7 @@ widget_patch! {
         parts { body: PartPatch, label: TextPatch, icon: IconPatch }
         set { icon_text_gap: f32 => size }
         opt {
+            icon_inset: f32 => size,
             disabled_opacity: f32 => unit,
             even_label_box: bool => none,
             interaction: ButtonInteraction => none,
@@ -1517,6 +1532,7 @@ widget_patch! {
             icon_size: f32 => size,
             icon_room: f32 => size,
             sort_arrow_gap: f32 => size,
+            sorted_header_weight: u16 => none,
             header_align: TitleAlign => none,
             grid_color_disabled: Color => color,
             grid_line_after_last_column: bool => none,
@@ -1548,6 +1564,7 @@ widget_patch! {
             arrow_gap: f32 => size,
             arrow_icon_gap: f32 => size,
             arrow_shape: MarkShape => mark,
+            arrow_mirrored: bool => none,
             toggles_at_press: bool => none,
             highlight_after_arrow: bool => none,
             branch_line: Stroke => stroke,
@@ -1576,6 +1593,9 @@ widget_patch! {
             icon_inset: f32 => size,
             icon_text_gap: f32 => size,
             icon_room: f32 => size,
+            section_header_height: f32 => size,
+            section_header_room_above: f32 => size,
+            section_header_inset: f32 => size,
             interaction: SidebarInteraction => none,
             selects_at_press: bool => none,
         }
@@ -1691,6 +1711,7 @@ widget_patch! {
             content_indent: f32 => size,
             frame_enabled: bool => none,
             arrow_shape: MarkShape => mark,
+            arrow_focus: FocusIndicator => focus,
         }
     }
 }
@@ -1790,6 +1811,8 @@ widget_patch! {
             year_bevel: BevelFrame => bevel,
             year_field_chars: f32 => positive,
             table_placement: DateTablePlacement => none,
+            popup_entrance_slide: PanelSlide => slide,
+            popup_exit_transition: Transition => transition,
             popup_date_actions: bool => none,
             interaction: CalendarInteraction => none,
         }
@@ -1838,6 +1861,7 @@ widget_patch! {
         set {}
         opt {
             entrance_scale: f32 => size,
+            entrance_slide: PanelSlide => slide,
             exit_transition: Transition => transition,
         }
     }
@@ -2162,6 +2186,7 @@ macro_rules! finite_without_numbers {
 
 finite_without_numbers!(
     bool,
+    u16,
     u32,
     char,
     TabLayout,
@@ -2284,6 +2309,12 @@ impl Finite for RowCheckPlacement {
 impl Finite for PanelUnroll {
     fn all_finite(&self) -> bool {
         self.hidden.is_finite() && self.transition.all_finite()
+    }
+}
+
+impl Finite for PanelSlide {
+    fn all_finite(&self) -> bool {
+        self.distance.is_finite() && self.transition.all_finite()
     }
 }
 
@@ -2568,6 +2599,7 @@ impl Finite for TextProp {
             | Self::CentreBaseline(value)
             | Self::LineGap(value) => value.is_finite(),
             Self::OpticalSize(size) => size.all_finite(),
+            Self::Plate(plate) => plate.all_finite(),
             Self::Decoration(decoration) => {
                 decoration.color.all_finite() && decoration.thickness.all_finite()
             }
@@ -2586,6 +2618,7 @@ impl Finite for IconProp {
             Self::Size(value) | Self::Opacity(value) => value.is_finite(),
             Self::Color(color) => color.all_finite(),
             Self::StrokeWidth(width) => width.all_finite(),
+            Self::Plate(plate) => plate.all_finite(),
             Self::Fades(fades) => fades
                 .iter()
                 .flat_map(|fades| fades.iter())
@@ -2902,6 +2935,7 @@ impl Rescale {
         self.frame(&mut theme.list.container);
         theme.calendar.year_popup.padding = year_popup_padding;
         self.gap(&mut theme.button.icon_text_gap);
+        self.optional_gap(&mut theme.button.icon_inset);
         self.gap(&mut theme.checkbox.label_gap);
         self.gap(&mut theme.radio.label_gap);
         self.optional_gap(&mut theme.switch.label_gap);
@@ -2935,6 +2969,8 @@ impl Rescale {
         self.optional_gap(&mut theme.sidebar.icon_inset);
         self.optional_gap(&mut theme.sidebar.icon_text_gap);
         self.optional_gap(&mut theme.sidebar.icon_room);
+        self.optional_gap(&mut theme.sidebar.section_header_room_above);
+        self.optional_gap(&mut theme.sidebar.section_header_inset);
         self.optional_padding(&mut theme.dialog.header_padding);
         self.optional_padding(&mut theme.dialog.footer_padding);
         self.optional_padding(&mut theme.group_box.title_padding);
@@ -3780,9 +3816,9 @@ pub(crate) mod check {
         ArcMotion, BevelFrame, Color, ColorSwatch, CornerRadius, Corners, DayStrike,
         DialogButtonRole, DialogButtonShares, DialogTextAlign, Edges, Error, FlagFade,
         FocusIndicator, GradientStop, IndeterminateMotion, MarkShape, MenuSection, Paint,
-        PaintLayer, PanelUnroll, ProgressStripes, RowCheckPlacement, SelectedEdgeFill, ShadowLayer,
-        SidebarWidth, SpinnerSpokes, StepButtons, Stroke, TextDecoration, Timing, Transform,
-        Transition,
+        PaintLayer, PanelSlide, PanelUnroll, ProgressStripes, RowCheckPlacement, SelectedEdgeFill,
+        ShadowLayer, SidebarWidth, SpinnerSpokes, StepButtons, Stroke, TextDecoration, Timing,
+        Transform, Transition,
     };
     use crate::style::{IconStated, PartStated};
     use std::sync::Arc;
@@ -4407,6 +4443,12 @@ pub(crate) mod check {
     /// A panel's unrolling: a part of its height, and a transition.
     pub(super) fn unroll(path: &str, value: &PanelUnroll) -> Result<(), Error> {
         unit(&format!("{path}.hidden"), &value.hidden)?;
+        transition(&format!("{path}.transition"), &value.transition)
+    }
+
+    /// A panel's slide: a size, and a transition.
+    pub(super) fn slide(path: &str, value: &PanelSlide) -> Result<(), Error> {
+        size(&format!("{path}.distance"), &value.distance)?;
         transition(&format!("{path}.transition"), &value.transition)
     }
 

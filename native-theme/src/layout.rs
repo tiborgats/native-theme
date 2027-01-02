@@ -530,6 +530,17 @@ pub enum ContextMenuDismissal {
     /// button under a left press shows after the menu closed (its pixels
     /// change; the hover look is likely, not verified).
     OutsidePressConsumed,
+    /// WinUI's menu (windows-rows.md W-148): a press outside the open
+    /// context menu closes it at the press. A left press is used up: the
+    /// widget under it gets neither the press nor a click. A right press
+    /// goes through to what lies there, whose own context menu then opens as
+    /// that widget says; on the button the open menu belongs to, it closes
+    /// the menu and opens no new one. A left press on the window's own title
+    /// bar leaves the menu open, at its release too.
+    ///
+    /// Not measured: a press on the page where no widget lies, the middle
+    /// button, a right press on the title bar.
+    LeftPressConsumed,
 }
 
 /// Whether a dialog's accepting button stands before or after its rejecting

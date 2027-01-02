@@ -328,7 +328,9 @@ pub struct UiTimings {
     /// after which a further tooltip shows, in milliseconds.
     pub tooltip_reshow_delay_ms: Option<u32>,
     /// How long a tooltip stays after the pointer has left its control, in
-    /// milliseconds.
+    /// milliseconds. `macos-tahoe` states 265, read on a tooltip that had
+    /// stood for 3.4 s; AppKit keeps one that came half a second before for
+    /// 540 to 600 ms (MAC-64.7), which one number cannot say.
     pub tooltip_linger_ms: Option<u32>,
     /// How long an open menu, and the list of a drop-down that is no text
     /// field, stays after a click ran one of its items, in milliseconds: then
@@ -344,8 +346,9 @@ pub struct UiTimings {
     /// rule.
     ///
     /// kde-breeze states it, 10 without a reader (K83), and adwaita, 8
-    /// (gnome.md E25), each the session's setting with one; no other preset
-    /// states it.
+    /// (gnome.md E25), each the session's setting with one; so do windows-11
+    /// (windows.md E87) and the macOS presets, 3 on macOS 15 and 26, where a
+    /// move of 4 starts the drag (EVENTS-3.1, MAC-62.5).
     pub drag_threshold_px: Option<f32>,
     /// How a press's move is measured against
     /// [`drag_threshold_px`](Self::drag_threshold_px), read only where that
@@ -489,9 +492,10 @@ pub enum DragRule {
     /// pixels (K724, measured at scale 2: at 10, device moves (21, 0),
     /// (11, 11) and (0, 21) start a drag, (20, 0) and (10, 10) do not).
     Manhattan,
-    /// |dx| or |dy| alone is greater than the distance, GNOME's and Windows'
-    /// rule (gnome.md E57, measured: at 8, (8, 8) starts none, (9, 0) and
-    /// (0, 9) do; windows.md E87).
+    /// |dx| or |dy| alone is greater than the distance, GNOME's, Windows' and
+    /// macOS 26's rule (gnome.md E57, measured: at 8, (8, 8) starts none,
+    /// (9, 0) and (0, 9) do; windows.md E87; macos-rows.md MAC-62.5: at 3,
+    /// (3, 3) starts none, (4, 0) and (4, 4) do).
     PerAxis,
 }
 
@@ -574,6 +578,37 @@ impl PanelUnroll {
         Self {
             hidden,
             content_moves,
+            transition,
+        }
+    }
+}
+
+/// A panel that slides to its place as it opens: a popover, a calendar's
+/// popup. It starts [`distance`](Self::distance) from its place on the side
+/// of what opened it, below its anchor so much higher, above it so much
+/// lower, and its size and its look do not change on the way. The fade of
+/// the panel's own [`transition`](crate::PartStyle::transition) runs beside
+/// it, each from the moment the panel opens.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
+pub struct PanelSlide {
+    /// How far from its place the panel starts, in logical pixels, 0 or more.
+    pub distance: f32,
+    /// The way from there to its place.
+    pub transition: Transition,
+}
+
+impl PanelSlide {
+    /// A slide of `distance` logical pixels over `transition`.
+    #[must_use]
+    pub const fn new(distance: f32, transition: Transition) -> Self {
+        Self {
+            distance,
             transition,
         }
     }

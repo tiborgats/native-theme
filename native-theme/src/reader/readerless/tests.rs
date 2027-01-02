@@ -32,33 +32,17 @@ fn prints(value: &str) -> io::Result<Output> {
     ended(0, format!("{value}\n").as_bytes(), "")
 }
 
-/// The default context with the text scale of `desktop`, whose one command gives `output`; no file
-/// may be read.
+/// The default context with the text scale of `desktop`, whose one command gives `output`.
 fn by_command(
     desktop: LinuxDesktop,
     output: io::Result<Output>,
 ) -> (ThemeContext, Option<DiagnosticEntry>) {
-    lay_text_scale(
-        ThemeContext::default(),
-        desktop,
-        |_, _| output,
-        |path| panic!("{path} is read"),
-    )
-}
-
-/// The default context with the text scale of LXQt, whose file gives `content`; no command may run.
-fn by_file(content: io::Result<String>) -> (ThemeContext, Option<DiagnosticEntry>) {
-    lay_text_scale(
-        ThemeContext::default(),
-        LinuxDesktop::LxQt,
-        |program, _| panic!("{program} is run"),
-        |_| content,
-    )
+    lay_text_scale(ThemeContext::default(), desktop, |_, _| output)
 }
 
 /// Backlog 1155: each desktop's text scale is its own setting's, Cinnamon's factor or a font resolution
-/// over 96, and the X11 font size holds all of it (gnome.md E41 to E52). Before, the context's scale was
-/// 1.0 on all four.
+/// over 96, and the X11 font size holds all of it (gnome.md E41 to E49). Before, the context's scale was
+/// 1.0 on all three.
 #[test]
 fn each_desktop_s_setting_is_its_text_scale() {
     for (desktop, value, scale) in [
@@ -82,62 +66,40 @@ fn each_desktop_s_setting_is_its_text_scale() {
         );
         assert_eq!(diagnostic, None, "{desktop:?} {value}");
     }
-    let session = "[General]\ndpi=48\n\n[Font]\nantialias=true\ndpi=144\nhinting=true\n";
-    let (context, diagnostic) = by_file(Ok(session.to_owned()));
-    assert_eq!(context.text_scale, 1.5);
-    assert_eq!(context.x11_font_text_scale, Some(1.5));
-    assert_eq!(diagnostic, None);
 }
 
-/// Each desktop's own tool is run, with the arguments that print its key, and LXQt's own file is read.
+/// Each desktop's own tool is run, with the arguments that print its key.
 #[test]
-fn each_desktop_s_own_tool_or_file_is_read() {
+fn each_desktop_s_own_tool_is_run() {
     for (desktop, command) in BY_COMMAND {
         let ran = RefCell::new(String::new());
-        let _ = lay_text_scale(
-            ThemeContext::default(),
-            desktop,
-            |program, args| {
-                *ran.borrow_mut() = format!("{program} {}", args.join(" "));
-                prints("96")
-            },
-            |path| panic!("{path} is read"),
-        );
+        let _ = lay_text_scale(ThemeContext::default(), desktop, |program, args| {
+            *ran.borrow_mut() = format!("{program} {}", args.join(" "));
+            prints("96")
+        });
         assert_eq!(*ran.borrow(), command, "{desktop:?}");
     }
-    let read = RefCell::new(String::new());
-    let _ = lay_text_scale(
-        ThemeContext::default(),
-        LinuxDesktop::LxQt,
-        |program, _| panic!("{program} is run"),
-        |path| {
-            *read.borrow_mut() = path.to_owned();
-            Ok(String::new())
-        },
-    );
-    assert_eq!(*read.borrow(), "lxqt/session.conf");
 }
 
-/// MATE's default, 0.0, and Xfce's -1 are no resolution (E111, E112), not one out of range; a
-/// `session.conf` without the key leaves LXQt's default, 96 (E50). None of them scales the text, and
-/// none is a fault to report.
+/// MATE's default, 0.0, and Xfce's -1 are no resolution (E111, E112), not one out of range. Neither
+/// scales the text, and neither is a fault to report.
 #[test]
 fn a_setting_that_is_not_set_scales_nothing() {
     for (context, diagnostic) in [
         by_command(LinuxDesktop::Mate, prints("0.0")),
         by_command(LinuxDesktop::Xfce, prints("-1")),
-        by_file(Ok(String::new())),
-        by_file(Ok("[General]\ndpi=144\n[Font]\nhinting=true\n".to_owned())),
     ] {
         assert_eq!(context, ThemeContext::default());
         assert_eq!(diagnostic, None);
     }
 }
 
-/// A desktop no source names a setting for keeps the default: nothing is run and nothing read.
+/// A desktop no source names a setting for keeps the default: nothing is run. LXQt is one of them: its
+/// `[Font] dpi` enlarges no text and reaches no X11 font size (E50, E52).
 #[test]
 fn another_desktop_is_asked_nothing() {
     for desktop in [
+        LinuxDesktop::LxQt,
         LinuxDesktop::Hyprland,
         LinuxDesktop::Sway,
         LinuxDesktop::River,
@@ -146,12 +108,12 @@ fn another_desktop_is_asked_nothing() {
         LinuxDesktop::CosmicDe,
         LinuxDesktop::Unknown,
     ] {
-        let (context, diagnostic) = lay_text_scale(
-            ThemeContext::dark(),
-            desktop,
-            |program, _| panic!("{desktop:?}: {program} is run"),
-            |path| panic!("{desktop:?}: {path} is read"),
-        );
+        let ran = RefCell::new(String::new());
+        let (context, diagnostic) = lay_text_scale(ThemeContext::dark(), desktop, |program, _| {
+            *ran.borrow_mut() = program.to_owned();
+            prints("1.5")
+        });
+        assert_eq!(*ran.borrow(), "", "{desktop:?}");
         assert_eq!(context, ThemeContext::dark());
         assert_eq!(diagnostic, None);
     }
@@ -166,7 +128,6 @@ fn a_text_scale_is_not_applied_again_on_x11() {
         by_command(LinuxDesktop::Cinnamon, prints("1.5")).0,
         by_command(LinuxDesktop::Mate, prints("144.0")).0,
         by_command(LinuxDesktop::Xfce, prints("144")).0,
-        by_file(Ok("[Font]\ndpi=144\n".to_owned())).0,
     ];
     for context in read {
         for (backend, session, applied) in [
@@ -262,30 +223,6 @@ fn nonsense_and_values_out_of_range_are_reported() {
         let read = by_command(desktop, prints(outside));
         assert_not_taken(read, "", "is outside");
     }
-    for file in ["[Font]\ndpi=\n", "[Font]\ndpi=large\n"] {
-        assert_not_taken(
-            by_file(Ok(file.to_owned())),
-            "`[Font] dpi`",
-            "is not a number",
-        );
-    }
-    for file in ["[Font]\ndpi=0\n", "[Font]\ndpi=96000\n"] {
-        assert_not_taken(by_file(Ok(file.to_owned())), "`[Font] dpi`", "is outside");
-    }
-}
-
-/// A `session.conf` that cannot be read is reported, a missing one too: whether a fresh LXQt account has
-/// one is not known (E50).
-#[test]
-fn a_file_that_cannot_be_read_is_reported() {
-    let missing = Err(io::Error::from(io::ErrorKind::NotFound));
-    assert_not_taken(by_file(missing), "`[Font] dpi`", "unreadable");
-    assert_eq!(
-        by_file(Err(io::Error::from(io::ErrorKind::PermissionDenied)))
-            .1
-            .map(|diagnostic| diagnostic.source),
-        Some("lxqt/session.conf")
-    );
 }
 
 /// However much a tool prints, the report stays short ([`assert_not_taken`] bounds it).

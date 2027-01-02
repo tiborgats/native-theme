@@ -247,9 +247,14 @@ pub enum ButtonInteraction {
     ///   Full Keyboard Access on or off.
     /// * **Tab** (F2F-1.1, F2F-1.2) reaches the control as
     ///   [`takes_tab`](ButtonWidget::takes_tab) says.
+    /// * **Space** (MAC-63.17, on macOS 26) acts at the key's press, and the
+    ///   control is drawn held for 110 to 150 ms whenever the key goes up; on
+    ///   the chosen radio button it does nothing, and in a segmented control,
+    ///   where Left and Right move the focus alone, it chooses the focused
+    ///   segment. **Return** does nothing.
     ///
-    /// Not measured, and so left to the toolkit's own under this rule: which
-    /// key works a focused button, and whether at its press or its release.
+    /// Not measured, and so left to the toolkit's own under this rule: the
+    /// arrows among radio buttons.
     NsButton,
 }
 
@@ -261,6 +266,12 @@ pub struct ButtonWidget {
     pub origin: WidgetOrigin,
     /// The space between the icon and the label, in logical pixels.
     pub icon_text_gap: f32,
+    /// The distance from the body's edge to the icon's box where the icon
+    /// leads the label or stands alone, counted as the body's padding is, in
+    /// logical pixels: at the leading side, and at both sides where the icon
+    /// stands alone; the body's own padding stays at every other side.
+    /// `None` where no source states it (the icon stands at the padding).
+    pub icon_inset: Option<f32>,
     /// The opacity of the disabled button; `None` where no source states it.
     /// A part for which the theme states a disabled colour of its own, other
     /// than the enabled one, is drawn in that colour as stated and not faded
@@ -325,6 +336,7 @@ impl ButtonWidget {
         Self {
             origin,
             icon_text_gap,
+            icon_inset: None,
             disabled_opacity,
             even_label_box: None,
             interaction: None,
@@ -1337,21 +1349,38 @@ pub enum ListInteraction {
     /// `GtkColumnView`'s focused arrow.
     GtkListBox,
     /// AppKit's `NSTableView` and `NSOutlineView`, on macOS 15 and 26
-    /// (macos-rows.md):
+    /// (macos-rows.md; what MAC-62, MAC-63 and MAC-64 read, on 26 alone):
     ///
-    /// * **The keys** (F2I-3.1, F2I-3.2): Down and Up select the next and
-    ///   the previous row; End scrolls to the end and leaves the selection.
+    /// * **The keys** (F2I-3.1, F2I-3.2, MAC-63.19): Down and Up select the
+    ///   next and the previous row and stay at the last and the first; with
+    ///   nothing selected Down takes the first row and Up the last. Option
+    ///   with Down or Up selects the last and the first row. Home, End, Page
+    ///   Up and Page Down scroll and leave the selection, a page being the
+    ///   visible height less 10. Space, Return and Escape do nothing, nor in
+    ///   a table Left and Right.
     /// * **Typed letters** (F2I-3.3) select the first row that begins with
-    ///   them, letters typed one soon after the other together.
+    ///   them, letters typed one soon after the other together; a pause of
+    ///   about 1.25 s ends the word (MAC-62.4, MAC-63.21).
     /// * **Several selected rows** (F2I-3.4): Shift+click selects the range
-    ///   from the row clicked before, Command+click adds its row.
+    ///   from the row clicked before, and Shift with Down or Up extends it
+    ///   and goes back over it (MAC-63.19); Command+click turns its row over,
+    ///   and so does a second one (MAC-62.3).
+    /// * **The pointer** (MAC-63.20): a press selects the row and takes the
+    ///   focus; on one of several selected rows it drops the others about
+    ///   0.55 s after the release. Dragged over the rows it selects the
+    ///   range. The secondary button selects nothing.
+    /// * **A header's press** (MAC-63.16), where columns can be selected,
+    ///   selects the column and drops the selected rows; where they cannot,
+    ///   the rows stay.
     /// * **A row shown in part** that is clicked is selected, and scrolled
-    ///   whole 0.45 to 0.65 s later (MAC-48.1).
-    /// * **A tree** (F2I-4.1): Right expands the selected row; Left goes from
-    ///   a child to its parent and collapses an expanded row.
+    ///   whole 0.45 to 0.65 s later (MAC-48.1), on 26 at the release, in one
+    ///   jump (MAC-64.9).
+    /// * **A tree** (F2I-4.1, MAC-63.19): Right expands the selected row;
+    ///   Left goes from a child to its parent and collapses an expanded row;
+    ///   with Option either acts on every level below too, as Option+click on
+    ///   the arrow does (MAC-63.14).
     ///
-    /// Not measured: Page Down and Home, the time after which typed letters
-    /// begin anew, Command+A in a program with a main menu (F2I-3.5).
+    /// Not measured: Command+A in a program with a main menu (F2I-3.5).
     NsTableView,
     /// WinUI 3's `ListView`, as the source of WinUI 2.7.2 has it
     /// (windows.md); by default it selects one row, the selection following
@@ -1460,6 +1489,10 @@ pub struct ListWidget {
     /// which stands flush with the header's trailing padding, in logical
     /// pixels; `None` where no source states it.
     pub sort_arrow_gap: Option<f32>,
+    /// The weight of a sorted column's title, over
+    /// [`header_label`](ListParts::header_label)'s, which the others keep;
+    /// `None` where no source states it: the same.
+    pub sorted_header_weight: Option<u16>,
     /// How a table's column header aligns its title in its section, between
     /// the header's side paddings and, in a sorted column, before the sort
     /// arrow's room; `None` where no source states it (the toolkit's own).
@@ -1491,8 +1524,9 @@ pub struct ListWidget {
     /// Whether in a list or a table that shows alternate rows or grid lines
     /// the highlight is the row's whole box with square corners, in place of
     /// [`highlight`](Self::highlight)'s margin and corners (`true`), or as in
-    /// any other (`false`). AppKit's was read with both shown
-    /// (macos-rows.md MAC-60.58); which of the two does it is not known.
+    /// any other (`false`). AppKit's was read in a table of three columns
+    /// with a header, both shown (macos-rows.md MAC-60.58); in one of one
+    /// column without a header neither does it, on macOS 26 (MAC-63.6).
     /// `None` where no source states it: as in any other.
     pub striped_highlight_fills_row: Option<bool>,
     /// The colour of the device row that holds the edge between a selected
@@ -1633,6 +1667,7 @@ impl ListWidget {
             icon_size: None,
             icon_room: None,
             sort_arrow_gap: None,
+            sorted_header_weight: None,
             header_align: None,
             grid_color_disabled: None,
             grid_line_after_last_column: None,

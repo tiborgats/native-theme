@@ -463,6 +463,14 @@ row = 'macos-rows.md MAC-60.3'
 reason = "a pressed row: white on the accent's own fill for it"
 
 [[reason]]
+presets = ["macos-tahoe"]
+pairs = ["sidebar.item_label"]
+colours = ["#ffffff on #0076fb", "#ffffff on #1c96ff"]
+at = ["selected"]
+row = 'macos-rows.md MAC-61.8'
+reason = "the chosen row: white on the source list's own fill, the one a press gives"
+
+[[reason]]
 presets = ["macos-golden-gate"]
 pairs = ["{menu,combo_box}.item_label", "menu.shortcut"]
 colours = ["#ffffff on #007aff"]
@@ -470,7 +478,69 @@ at = ["hover"]
 row = 'macos-rows.md MAC-58.16; macos-rows.md MAC-56.2; macos-rows.md MAC-60.22'
 reason = "the highlighted item and its shortcut: white on the accent, opaque"
 
-[[open]]
+[[reason]]
+presets = ["macos-*"]
+pairs = ["calendar.weekday_label"]
+colours = ["#0000007f on #ffffff"]
+row = 'macos-rows.md MAC-61.15'
+reason = "the weekday letters in secondaryLabelColor on the picker's white"
+
+[[reason]]
+presets = ["macos-*"]
+pairs = ["calendar.day_label"]
+colours = ["#00000042 on #ffffff", "#ffffff3f on #292929"]
+at = ["other_month"]
+row = 'macos-rows.md MAC-61.15'
+reason = "the days of the months beside the shown one"
+
+[[reason]]
+presets = ["macos-*"]
+pairs = ["calendar.day_label"]
+colours = ["#0060e5 on #dcdcdc", "#26a0ff on #464646"]
+at = ["today selected"]
+row = 'macos-rows.md MAC-61.15'
+reason = "today's number keeps its colour on the chosen day's fill"
+
+[[reason]]
+presets = ["macos-monterey"]
+pairs = ["combo_box.placeholder"]
+colours = [
+  "#0000003f on #f0f0f0", "#0000003f on #ffffff", "#ffffff3f on #656565", "#ffffff3f on #7c7c7c",
+]
+row = 'macos-rows.md MAC-61.5'
+reason = "AppKit's own placeholderTextColor, as a text field's, here on the pop-up button's bezel"
+
+[[reason]]
+presets = ["macos-tahoe", "macos-golden-gate"]
+pairs = ["combo_box.placeholder"]
+colours = ["#0000007f on #d5d5d5", "#0000007f on #ebebeb", "#ffffff8c on #434343"]
+row = 'macos-rows.md MAC-61.5'
+reason = "AppKit's own placeholderTextColor, as a text field's, here on the pop-up button's bezel"
+
+[[reason]]
+presets = ["macos-*"]
+pairs = ["sidebar.section_header"]
+colours = ["#777777 on #f6f6f6", "#797979 on #383838", "#b6b6b6 on #f6f6f6"]
+row = 'macos-rows.md MAC-61.10'
+reason = "a source list's heading, in the colour read"
+
+[[reason]]
+presets = ["macos-golden-gate"]
+pairs = ["sidebar.item_label"]
+colours = ["#ffffff on #007aff"]
+at = ["selected"]
+row = 'macos-rows.md MAC-61.8'
+reason = "the chosen row: white on the source list's own fill"
+
+[[reason]]
+presets = ["macos-tahoe"]
+pairs = ["sidebar.item_label"]
+colours = ["#0070f5 on #ececec", "#007aff on #454545"]
+at = ["selected unfocused_view"]
+row = 'macos-rows.md MAC-61.8'
+reason = "the chosen row without the focus: its text in the accent, on grey"
+
+[[reason]]
 presets = ["macos-*"]
 pairs = ["button.label"]
 colours = [
@@ -478,7 +548,8 @@ colours = [
   "#ff383c on #ffcdce",
 ]
 at = ["destructive pressed"]
-question = "a destructive button, pressed: MAC-27.1 and MAC-58.11 read it at rest alone, and the presets keep the red on the pressed bezel. A line of 'To measure' in the report of 0.8.4's macOS unit (reports/A4-macos.md)"
+row = 'macos-rows.md MAC-27.1, MAC-58.11, MAC-62.2, MAC-66.13'
+reason = "an alert's destructive button, held: unknown, as it was read at rest alone, and the presets keep its red on the pressed bezel; in a plain window it is the plain button, held too. A capture between press and release would answer it"
 
 # ---------------------------------------------------------------------------
 # A text whose colour the preset does not state
@@ -506,30 +577,26 @@ row = 'todo_v0.8.4_open-entries.md "WinUI and AppKit write none"'
 reason = "AppKit's bar writes no value"
 
 [[reason]]
-presets = ["macos-golden-gate"]
-pairs = ["tooltip.text"]
-colours = ["unstated"]
-at = ["dark"]
-row = 'macos-rows.md MAC-52.1'
-reason = "the help tag's ink in dark is lighter than controlTextColor at any coverage, so its colour is not known"
-
-[[reason]]
 presets = ["macos-*"]
 pairs = ["menu_bar.item_label"]
 colours = ["unstated"]
 row = 'platform-facts.md "displayed within the system-wide menu bar"'
 reason = "the menu bar is the system's, and no application draws its titles"
 
-[[open]]
+[[reason]]
 presets = ["macos-*"]
-pairs = [
-  "calendar.day_label",
-  "combo_box.placeholder",
-  "{input,text_area}.helper_text",
-  "sidebar.section_header",
-]
+pairs = ["{input,text_area}.helper_text"]
 colours = ["unstated"]
-question = "the preset states this text and not its colour, so each toolkit draws its own, on the ground the preset states. Which colour does the platform draw it in, if it has the text? Each is a line of 'To measure' in the report of 0.8.4's macOS unit (reports/A4-macos.md)"
+row = 'macos-rows.md MAC-61.16'
+reason = "AppKit names no colour for a text under a field"
+
+[[reason]]
+presets = ["macos-*"]
+pairs = ["calendar.day_label"]
+colours = ["unstated"]
+at = ["selected"]
+row = 'macos-rows.md MAC-61.15'
+reason = "the chosen day's number while the picker has the focus, and a refused day's: unknown. The picker as first responder, and one with a least date, would answer it"
 
 # ---------------------------------------------------------------------------
 # The palettes, by cause. What a palette's definition and the preset without it
@@ -703,7 +770,7 @@ colours = ["#3760bf on #dadde5", "#657b83 on #f7f1df"]
 row = 'kde-more.md K125'
 reason = "the path in the location bar, which KDE fills with AlternateBase, an alternate row's fill: the view's colour a little towards the text, which has 4.13 on the view itself"
 
-[[open]]
+[[reason]]
 presets = [
   "macos-monterey+alucard", "macos-monterey+catppuccin-frappe",
   "macos-monterey+catppuccin-macchiato", "macos-monterey+dracula", "macos-monterey+gruvbox-dark",
@@ -715,7 +782,8 @@ colours = [
   "#de5735 on #e1dfcf", "#e78284 on #595e75", "#ed8796 on #50556d", "#fb4934 on #6c6358",
 ]
 at = ["destructive pressed"]
-question = "a destructive button, pressed: the preset keeps the red on the pressed bezel, at 1.03 in the dark scheme without a palette, and so the palette's red stands on the palette's pressed bezel. The question is the preset's own, above: read a destructive button pressed, and the palette follows it"
+row = 'macos-rows.md MAC-27.1, MAC-62.2'
+reason = "an alert's destructive button, held: unknown on every macOS, as above, and the palette's red stands on the palette's pressed bezel as the preset's own does, at 1.03 in the dark scheme without a palette"
 
 [[reason]]
 presets = [
@@ -796,18 +864,18 @@ reason = "a selection without the focus: the palette's view moved towards its te
 
 [[reason]]
 presets = [
-  "macos-monterey+catppuccin-latte", "macos-monterey+solarized-dark",
-  "macos-monterey+solarized-light", "macos-tahoe+catppuccin-latte", "macos-tahoe+solarized-light",
-  "macos-tahoe+tokyo-night-day",
+  "macos-golden-gate+solarized-dark", "macos-monterey+catppuccin-latte",
+  "macos-monterey+solarized-dark", "macos-monterey+solarized-light",
+  "macos-tahoe+catppuccin-latte", "macos-tahoe+solarized-light", "macos-tahoe+tokyo-night-day",
 ]
 pairs = ["toolbar.button_label"]
 colours = [
   "#3760bf on #bec7df", "#3760bf on #c7cee1", "#4c4f69 on #b2b6c3", "#4c4f69 on #bbbfcb",
   "#4c4f69 on #bdc1cd", "#657b83 on #d2d2c5", "#657b83 on #dedbcc", "#657b83 on #e6e1d0",
-  "#839496 on #244c56",
+  "#839496 on #234b55", "#839496 on #244c56",
 ]
 at = ["hover", "pressed"]
-row = 'macos.md 34; macos-rows.md MAC-34.1; macos-rows.md MAC-57.18'
+row = 'macos.md 34; macos-rows.md MAC-34.1; macos-rows.md MAC-57.18; macos-rows.md MAC-67.5'
 reason = "a toolbar button, hovered or pressed, and one that is on in macOS 15: the palette's surface moved towards its text as far as AppKit's fill is moved towards its own, so the text loses contrast where AppKit's has more to lose"
 
 [[reason]]
@@ -851,3 +919,33 @@ colours = [
 ]
 row = 'windows-rows.md W-19, W-64'
 reason = "the InfoBar's text on the palette's window, tinted with the status colour as far as WinUI tints its own; the text has 4.13 and 4.52 on the window itself"
+
+[[reason]]
+presets = ["macos-*+*"]
+pairs = ["combo_box.placeholder"]
+colours = [
+  "#1f1f1f3f on #e1dfcf", "#1f1f1f7f on #d8d6c7", "#3760bf3f on #c5cde1", "#3760bf7f on #bfc8df",
+  "#3c38363f on #caba9a", "#3c38367f on #c4b595", "#4242433f on #e6e6e6", "#4242437f on #dfdfdf",
+  "#4c4f693f on #c3c7d2", "#4c4f697f on #bec2ce", "#657b833f on #e4e0cf", "#657b837f on #dfdccc",
+  "#8394963f on #1d4751", "#8394968c on #15404b", "#9da5b43f on #3a3e48", "#9da5b48c on #32363f",
+  "#c0caf53f on #343644", "#c0caf58c on #292a36", "#c6d0f53f on #595e75", "#c6d0f58c on #50546a",
+  "#cad3f53f on #50556d", "#cad3f58c on #464b61", "#cdd6f43f on #4d4f63", "#cdd6f48c on #424457",
+  "#ebdbb23f on #6c6358", "#ebdbb28c on #615951", "#eceff43f on #5b616f", "#eceff48c on #4f5564",
+  "#f8f8f23f on #575965", "#f8f8f28c on #4a4c59",
+]
+at = ["pressed"]
+row = 'macos-rows.md MAC-61.5'
+reason = "the placeholder while the pop-up button is held: the palette's text at the alpha of AppKit's placeholderTextColor, on the palette's pressed bezel, which moves towards that text; without a palette it has 1.53 to 4.27 there"
+
+[[reason]]
+presets = [
+  "macos-monterey+catppuccin-frappe", "macos-tahoe+one-dark", "macos-tahoe+solarized-light",
+  "macos-tahoe+tokyo-night-day",
+]
+pairs = ["sidebar.item_label"]
+colours = [
+  "#3760bf on #d2d7e3", "#657b83 on #f0ebdb", "#9da5b4 on #40454e", "#c6d0f5 on #585e75",
+]
+at = ["selected unfocused_view"]
+row = 'macos-rows.md MAC-61.8'
+reason = "a source list's chosen row without the focus: the palette's ground moved towards its text as far as AppKit's grey is moved from its own, under the palette's text, so the text loses contrast where AppKit's has more to lose"

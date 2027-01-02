@@ -212,12 +212,16 @@ pub enum ComboBoxInteraction {
     GtkDropDown,
     /// AppKit's `NSPopUpButton`, on macOS 15 and 26 (macos-rows.md
     /// F2I-5.1): Space, Down and Option+Down open the list; a letter on the
-    /// closed button neither opens it nor changes the choice. The open list
+    /// closed button neither opens it nor changes the choice. On 26 Up and
+    /// Option+Up open it too, and Return, Home, End, the page keys, Left,
+    /// Right and the wheel do nothing (MAC-63.24). The open list
     /// is a menu and answers as
     /// [`MenuInteraction::NsMenu`](crate::MenuInteraction::NsMenu).
     ///
     /// An editable combo box (`NSComboBox`, F2I-5.2): Down alone opens the
-    /// list, Option+Down does not; Space and letters are typed.
+    /// list, Option+Down does not; Space and letters are typed. In the open
+    /// list, on 26 (MAC-63.25), Up and Down move the marked row and leave the
+    /// text, Return takes the marked row and closes, Escape closes.
     NsPopUpButton,
     /// WinUI 3's `ComboBox`, as the source of WinUI 2.7.2 has it
     /// (windows.md), with what was measured of it (windows-rows.md W-91):
@@ -240,8 +244,8 @@ pub enum ComboBoxInteraction {
     /// * **Open** (E59): Up, Down, Home, End and the page keys move the
     ///   focused row, and the choice waits. Enter and Space choose the row
     ///   and close the list. Escape, F4, Alt+Up and Alt+Down close it;
-    ///   Escape brings back the row chosen at the opening. Tab closes it and
-    ///   goes on. Left and Right are taken and do nothing. Ctrl with Enter
+    ///   Escape brings back the row chosen at the opening. Tab closes it and,
+    ///   on a plain box, goes on. Left and Right are taken and do nothing. Ctrl with Enter
     ///   or Space on the chosen row clears the choice.
     /// * **What the closing keys take, plain** (E103): F4, Alt+Up, Alt+Down
     ///   and Tab leave the focused row and keep the one chosen before; only
@@ -260,7 +264,9 @@ pub enum ComboBoxInteraction {
     ///   the closed box; the row that matches is marked and scrolled into
     ///   view, and chosen only as the list closes. F4, Tab and Enter close
     ///   the list and take the row moved to or typed, a text that is no row
-    ///   going to the application. Escape brings back the row and the text
+    ///   going to the application; Tab then goes on to no other control: the
+    ///   focus stays in the text, all of it selected (windows-rows.md
+    ///   W-143). Escape brings back the row and the text
     ///   of the opening. With the focus in the text Alt+Up and Alt+Down do
     ///   not close the list: they move as Up and Down do.
     /// * **The pointer** (E60) opens the list at the button's release, over
@@ -510,7 +516,7 @@ pub struct ComboBoxParts {
     pub chevron: IconStyle,
     /// The chevron of an editable combo box.
     pub edit_chevron: IconStyle,
-    /// The text shown while nothing is chosen.
+    /// The text a plain combo box shows while nothing is chosen.
     pub placeholder: TextStyle,
     /// The box behind the chevron.
     pub arrow_button: PartStyle,
@@ -795,9 +801,12 @@ impl ComboBoxWidget {
         self.edit_chevron.eval(&query.into())
     }
 
-    /// The text style for `query` of the text a combo box shows while
-    /// nothing is chosen, plain and editable alike; it states nothing where
-    /// no source states it (the toolkit's own).
+    /// The text style for `query` of the text a plain combo box shows while
+    /// nothing is chosen; it states nothing where no source states it (the
+    /// toolkit's own). The hint of an editable one is its text field's,
+    /// [`input.placeholder`](crate::widgets::InputWidget::placeholder):
+    /// GNOME's plain box shows its text in full ink, which in a field would
+    /// look like a typed one (gnome-rows.md GN-92.14).
     #[must_use]
     pub fn placeholder(&self, query: impl Into<StyleQuery>) -> TextStyle {
         self.placeholder.eval(&query.into())

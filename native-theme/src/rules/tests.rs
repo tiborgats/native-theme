@@ -437,6 +437,7 @@ fn stated_bits_follow_the_applied_properties() {
                         color: None,
                         thickness: None,
                     }),
+                    TextProp::Plate(Some(GREEN)),
                 ],
             ),
             (
@@ -463,6 +464,7 @@ fn stated_bits_follow_the_applied_properties() {
                 IconProp::Weight(500),
                 IconProp::RenderingMode(IconRenderingMode::Palette),
                 IconProp::StrokeWidth(Some(1.5)),
+                IconProp::Plate(Some(RED)),
             ],
         )],
     );
@@ -913,11 +915,19 @@ fn each_text_prop_alone_states_exactly_its_property() {
                 ..d()
             },
         ),
+        (
+            TextProp::Plate(Some(RED)),
+            TextStyle {
+                plate: Some(RED),
+                stated: TextStated::PLATE,
+                ..d()
+            },
+        ),
     ];
-    // Eleven variants, each once.
+    // Twelve variants, each once.
     let variants: HashSet<_> = cases.iter().map(|(p, _)| discriminant(p)).collect();
-    assert_eq!(variants.len(), 11);
-    assert_eq!(cases.len(), 11);
+    assert_eq!(variants.len(), 12);
+    assert_eq!(cases.len(), 12);
     for (prop, expected) in cases {
         assert_eq!(applied(d(), prop.clone()), expected, "{prop:?}");
     }
@@ -990,11 +1000,19 @@ fn each_icon_prop_alone_states_exactly_its_property() {
                 ..d()
             },
         ),
+        (
+            IconProp::Plate(Some(RED)),
+            IconStyle {
+                plate: Some(RED),
+                stated: IconStated::PLATE,
+                ..d()
+            },
+        ),
     ];
-    // Eight variants, each once.
+    // Nine variants, each once.
     let variants: HashSet<_> = cases.iter().map(|(p, _)| discriminant(p)).collect();
-    assert_eq!(variants.len(), 8);
-    assert_eq!(cases.len(), 8);
+    assert_eq!(variants.len(), 9);
+    assert_eq!(cases.len(), 9);
     for (prop, expected) in cases {
         assert_eq!(applied(d(), prop.clone()), expected, "{prop:?}");
     }

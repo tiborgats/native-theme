@@ -1,21 +1,17 @@
 //! The theme change watcher of the Linux desktops without a reader
 //! ([`crate::reader::readerless`]): the portal's signals, and for the
 //! desktop's own text scale setting, which the portal does not forward, the
-//! monitor command of the desktop's tool, or a watch of the file it is kept
-//! in.
+//! monitor command of the desktop's tool.
 
 use std::any::Any;
 use std::io::{self, BufRead, BufReader, Read};
-use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use notify::Watcher;
-
 use super::ThemeChangeEvent;
 use crate::detect::LinuxDesktop;
-use crate::reader::readerless::{Source, text_scale_setting};
+use crate::reader::readerless::{Tool, text_scale_setting};
 
 /// Watch the settings of `desktop`, one that no reader reads: those the
 /// portal forwards, as [`super::gnome::watch_gnome`] does, and the desktop's
@@ -32,39 +28,20 @@ pub(crate) fn watch_readerless(
     super::gnome::watch_portal(
         crate::reader_names::DESKTOP_WATCHER,
         move |changed| {
-            let config_home = crate::detect::xdg_config_home();
-            text_scale_setting(desktop)
-                .and_then(|setting| monitor(&setting.source, config_home, changed))
+            text_scale_setting(desktop).and_then(|setting| monitor(&setting.tool, changed))
         },
         callback,
     )
 }
 
-/// Send a message into `changed` for every change of `source`, a file of
-/// which lies in `config_home`, until what this returns is dropped. Where the
-/// tool is not installed no message comes, and `None` is returned where the
-/// watch cannot start (the file's folder does not exist): the portal's
-/// settings are watched all the same, and a read reports what is missing.
-fn monitor(
-    source: &Source,
-    config_home: Option<PathBuf>,
-    changed: mpsc::Sender<()>,
-) -> Option<Box<dyn Any>> {
-    match source {
-        Source::Command {
-            program,
-            monitor,
-            named,
-            ..
-        } => {
-            let monitor = CommandMonitor::start(program, monitor, named, changed).ok()?;
-            Some(Box::new(monitor))
-        }
-        Source::File { path, .. } => {
-            let watcher = watch_file(config_home?.join(path), changed).ok()?;
-            Some(Box::new(watcher))
-        }
-    }
+/// Send a message into `changed` for every change of the setting `tool`
+/// gives, until what this returns is dropped. Where the tool is not installed
+/// no message comes, and `None` is returned where the watch cannot start: the
+/// portal's settings are watched all the same, and a read reports what is
+/// missing.
+fn monitor(tool: &Tool, changed: mpsc::Sender<()>) -> Option<Box<dyn Any>> {
+    let monitor = CommandMonitor::start(tool.program, tool.monitor, tool.named, changed).ok()?;
+    Some(Box::new(monitor))
 }
 
 /// The shell script that runs a monitor command, its arguments, for as long
@@ -167,35 +144,6 @@ fn forward(output: impl Read, named: &str, changed: &mpsc::Sender<()>) {
             break;
         }
     }
-}
-
-/// Send a message into `changed` for every write, creation and removal of
-/// the file at `path`, whose folder must exist, until the returned watcher is
-/// dropped. The folder is watched, as the file is replaced by a rename.
-/// Reads are not changes: the callback's own read would raise the next event.
-fn watch_file(
-    path: PathBuf,
-    changed: mpsc::Sender<()>,
-) -> notify::Result<notify::RecommendedWatcher> {
-    let folder = path
-        .parent()
-        .ok_or_else(notify::Error::path_not_found)?
-        .to_path_buf();
-    let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-        let written = event.is_ok_and(|event| {
-            matches!(
-                event.kind,
-                notify::EventKind::Modify(_)
-                    | notify::EventKind::Create(_)
-                    | notify::EventKind::Remove(_)
-            ) && event.paths.contains(&path)
-        });
-        if written {
-            let _ = changed.send(());
-        }
-    })?;
-    watcher.watch(&folder, notify::RecursiveMode::NonRecursive)?;
-    Ok(watcher)
 }
 
 #[cfg(test)]

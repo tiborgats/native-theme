@@ -724,7 +724,10 @@ impl WindowChrome {
         self.caption_button.eval(&caption_query(kind, state))
     }
 
-    /// The style of the caption button `kind`'s icon in `state`.
+    /// The style of the caption button `kind`'s icon in `state`. On macOS 26
+    /// the three buttons' marks are clear at rest and all three show with the
+    /// pointer on any one of them (macos-rows.md MAC-64.12): `state` is the
+    /// one button's, and that the three show together is the connector's.
     #[must_use]
     pub fn caption_icon(&self, kind: CaptionButtonKind, state: WidgetState) -> IconStyle {
         self.caption_icon.eval(&caption_query(kind, state))

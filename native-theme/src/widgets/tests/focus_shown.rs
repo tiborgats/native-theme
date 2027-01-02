@@ -24,6 +24,17 @@ const KEYS: WidgetState = WidgetState::FOCUSED.union(WidgetState::FOCUS_VISIBLE)
 const NO_RING: &[(Preset, &str, &str)] = &[
     // The caret alone shows it.
     (Preset::Adwaita, "text area", "gnome.md 3.17; GN-40"),
+    (
+        Preset::MacosMonterey,
+        "text area",
+        "macos-rows.md MAC-65.28",
+    ),
+    (Preset::MacosTahoe, "text area", "macos-rows.md MAC-64.4"),
+    (
+        Preset::MacosGoldenGate,
+        "text area",
+        "macos-rows.md MAC-67.4",
+    ),
     // A chosen segment has the focus's line already, and a segment has no ring.
     (
         Preset::KdeBreeze,
@@ -33,15 +44,6 @@ const NO_RING: &[(Preset, &str, &str)] = &[
     // The keys pass a plain card by.
     (Preset::KdeBreeze, "card", "kde-more.md K1295"),
     (Preset::Windows11, "card", "windows.md E141"),
-    // AppKit draws no ring round a list; what a chosen row of a source list becomes without the
-    // focus, as a table's turns grey, is not read.
-    (Preset::MacosMonterey, "side bar", "macos-rows.md MAC-30.3"),
-    (Preset::MacosTahoe, "side bar", "macos-rows.md MAC-30.3"),
-    (
-        Preset::MacosGoldenGate,
-        "side bar",
-        "macos-rows.md MAC-30.3",
-    ),
 ];
 
 /// A control in one look: its name, its parts there and with the keyboard's focus, and the frame

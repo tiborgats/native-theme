@@ -24,6 +24,9 @@ pub(super) struct TranslucentLook {
     pub(super) menu_row: Option<Color>,
     pub(super) popover_background: Color,
     pub(super) popover_rim: PanelRim,
+    /// The popover's of [`SchemeColors::contrast_outer_lines`], where it is
+    /// another than the opaque look's.
+    pub(super) popover_outer_line: Option<f32>,
     /// The alert's: a sheet's fill and line are others, and one field holds
     /// both (measured/macos-rows.md MAC-18.3, MAC-18.8, MAC-58.2).
     pub(super) dialog_background: Color,
@@ -31,6 +34,13 @@ pub(super) struct TranslucentLook {
     pub(super) title_bar_background: Color,
     pub(super) title_bar_inactive_background: Option<Color>,
     pub(super) title_bar_line: Color,
+    /// The tooltip's fill and line; `None` where the opaque look's are its
+    /// own here too.
+    pub(super) tooltip: Option<(Color, PanelRim)>,
+    /// The same of a toolbar button's fill at rest and held.
+    pub(super) toolbar_button: Option<(Color, Color)>,
+    /// The same of the window's line, key and not.
+    pub(super) window_rims: Option<(PanelRim, PanelRim)>,
 }
 
 /// A line read at a panel's top and its left side. Its right side is taken as
@@ -63,22 +73,42 @@ pub(super) fn lay_translucent_over(c: &mut SchemeColors) {
         menu_row,
         popover_background,
         popover_rim,
+        popover_outer_line,
         dialog_background,
         dialog_rim,
         title_bar_background,
         title_bar_inactive_background,
         title_bar_line,
+        tooltip,
+        toolbar_button,
+        window_rims,
     } = c.translucent;
     c.menu_background = menu_background;
     c.menu_rim = menu_rim;
     c.menu_row = menu_row;
     c.popover_background = popover_background;
+    c.popover_background_end = None;
     c.popover_rim = popover_rim;
+    c.contrast_outer_lines = c
+        .contrast_outer_lines
+        .map(|[menu, popover, dialog]| [menu, popover_outer_line.unwrap_or(popover), dialog]);
     c.dialog_background = dialog_background;
     c.dialog_rim = dialog_rim;
     c.title_bar_background = title_bar_background;
     c.title_bar_inactive_background = title_bar_inactive_background;
     c.title_bar_line = title_bar_line;
+    if let Some((background, rim)) = tooltip {
+        c.tooltip_background = background;
+        c.tooltip_rim = rim;
+    }
+    if let Some((rest, held)) = toolbar_button {
+        c.toolbar_button_rest = Some(rest);
+        c.toolbar_button_pressed = held;
+    }
+    if let Some((key, inactive)) = window_rims {
+        c.window_rim = key;
+        c.window_inactive_rim = inactive;
+    }
 }
 
 /// `macos-monterey`'s light scheme, read on macOS 15.
@@ -104,6 +134,10 @@ pub(super) const MONTEREY_LIGHT: TranslucentLook = TranslucentLook {
     // `window.title_bar.stroke`, its lower side, of the active window and of an inactive one
     // (measured, measured/macos-rows.md F2W-4.4)
     title_bar_line: srgb8(0xc4c4_c4ff),
+    tooltip: None,
+    toolbar_button: None,
+    window_rims: None,
+    popover_outer_line: None,
 };
 
 /// `macos-monterey`'s dark scheme, each value from [`MONTEREY_LIGHT`]'s row.
@@ -121,6 +155,10 @@ pub(super) const MONTEREY_DARK: TranslucentLook = TranslucentLook {
     title_bar_background: srgb8(0x3434_34ff),
     title_bar_inactive_background: Some(srgb8(0x2424_24ff)),
     title_bar_line: srgb8(0x0000_00ff),
+    tooltip: None,
+    toolbar_button: None,
+    window_rims: None,
+    popover_outer_line: None,
 };
 
 /// `macos-tahoe`'s light scheme.
@@ -146,6 +184,10 @@ pub(super) const TAHOE_LIGHT: TranslucentLook = TranslucentLook {
     title_bar_inactive_background: None,
     // `window.title_bar.stroke`, its lower side (measured, measured/macos-rows.md F2W-4.4)
     title_bar_line: srgb8(0xe6e6_e6ff),
+    tooltip: None,
+    toolbar_button: None,
+    window_rims: None,
+    popover_outer_line: None,
 };
 
 /// `macos-tahoe`'s dark scheme, each value from [`TAHOE_LIGHT`]'s row.
@@ -162,6 +204,10 @@ pub(super) const TAHOE_DARK: TranslucentLook = TranslucentLook {
     title_bar_background: srgb8(0x1b1b_1bff),
     title_bar_inactive_background: None,
     title_bar_line: srgb8(0x2323_23ff),
+    tooltip: None,
+    toolbar_button: None,
+    window_rims: None,
+    popover_outer_line: None,
 };
 
 /// `macos-golden-gate`'s light scheme. In dark a panel's top is lit over some
@@ -186,6 +232,10 @@ pub(super) const GOLDEN_GATE_LIGHT: TranslucentLook = TranslucentLook {
     title_bar_inactive_background: None,
     // `window.title_bar.stroke`, its lower side (measured, measured/macos-rows.md MAC-58.27)
     title_bar_line: srgb8(0xe5e5_e5ff),
+    tooltip: None,
+    toolbar_button: None,
+    window_rims: None,
+    popover_outer_line: None,
 };
 
 /// `macos-golden-gate`'s dark scheme, each value from [`GOLDEN_GATE_LIGHT`]'s
@@ -202,4 +252,8 @@ pub(super) const GOLDEN_GATE_DARK: TranslucentLook = TranslucentLook {
     title_bar_background: srgb8(0x2323_23ff),
     title_bar_inactive_background: None,
     title_bar_line: srgb8(0x2b2b_2bff),
+    tooltip: None,
+    toolbar_button: None,
+    window_rims: None,
+    popover_outer_line: None,
 };

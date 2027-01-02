@@ -861,7 +861,7 @@ impl<'de> Deserialize<'de> for PartStated {
 
 /// Each property bit of an icon and its name, in bit order: an icon patch's
 /// key.
-const ICON_PROPERTY_NAMES: [(IconStated, &str); 8] = [
+const ICON_PROPERTY_NAMES: [(IconStated, &str); 9] = [
     (IconStated::SIZE, "size"),
     (IconStated::COLOR, "color"),
     (IconStated::OPACITY, "opacity"),
@@ -870,6 +870,7 @@ const ICON_PROPERTY_NAMES: [(IconStated, &str); 8] = [
     (IconStated::STROKE_WIDTH, "stroke_width"),
     (IconStated::BLEND_MODE, "blend_mode"),
     (IconStated::FADES, "fades"),
+    (IconStated::PLATE, "plate"),
 ];
 
 /// The names of the properties set, in bit order (`["color"]`).
@@ -1223,6 +1224,9 @@ impl Serialize for TextStyle {
         if has(TextStated::BLEND_MODE) {
             map.serialize_entry("blend_mode", &self.blend_mode)?;
         }
+        if has(TextStated::PLATE) {
+            map.serialize_entry("plate", &NoneOr(&self.plate))?;
+        }
         if let Some(size) = &self.defined_size {
             map.serialize_entry("defined_size", size)?;
         }
@@ -1264,6 +1268,9 @@ impl Serialize for IconStyle {
         }
         if has(IconStated::FADES) {
             map.serialize_entry("fades", &NoneOr(&self.fades))?;
+        }
+        if has(IconStated::PLATE) {
+            map.serialize_entry("plate", &NoneOr(&self.plate))?;
         }
         map.end()
     }
@@ -1396,7 +1403,8 @@ macro_rules! ruled_widget {
 
 ruled_widget! {
     ButtonWidget {
-        origin, icon_text_gap, disabled_opacity, even_label_box, interaction, takes_tab;
+        origin, icon_text_gap, icon_inset, disabled_opacity, even_label_box, interaction,
+        takes_tab;
         body, label, icon
     }
     InputWidget {
@@ -1449,22 +1457,22 @@ ruled_widget! {
     MenuBarWidget { origin, item_gap, menu_offset; bar, item, item_label }
     ListWidget {
         origin, grid_color, grid_shown, grid_width, alternate_rows, ascending_arrow_up, icon_inset,
-        icon_text_gap, icon_size, icon_room, sort_arrow_gap, header_align, grid_color_disabled,
-        grid_line_after_last_column, rows_end_at_last_column, striped_highlight_fills_row,
+        icon_text_gap, icon_size, icon_room, sort_arrow_gap, sorted_header_weight, header_align,
+        grid_color_disabled, grid_line_after_last_column, rows_end_at_last_column, striped_highlight_fills_row,
         selected_edge_fills, header_line_placement, header_min_section_size, interaction, takes_focus_at_press,
         selects_at_press;
         container, row, highlight, item_label, header, header_label, header_separator, sort_arrow,
         item_icon, header_rest, item_focus, item_check, drop_indicator, selection_indicator
     }
     TreeWidget {
-        origin, indent, arrow_gap, arrow_icon_gap, arrow_shape, toggles_at_press,
+        origin, indent, arrow_gap, arrow_icon_gap, arrow_shape, arrow_mirrored, toggles_at_press,
         highlight_after_arrow, branch_line, branch_line_disabled, branch_line_arrow_room,
         rows_transition;
         row, highlight, selection_indicator, item_label, arrow, arrow_button
     }
     SidebarWidget {
-        origin, item_gap, width, icon_inset, icon_text_gap, icon_room, interaction,
-        selects_at_press;
+        origin, item_gap, width, icon_inset, icon_text_gap, icon_room, section_header_height,
+        section_header_room_above, section_header_inset, interaction, selects_at_press;
         container, item, item_label, item_icon, section_header, item_focus, selection_indicator
     }
     ToolbarWidget {
@@ -1489,7 +1497,7 @@ ruled_widget! {
         track, segment, label, separator, indicator
     }
     ExpanderWidget {
-        origin, arrow_side, arrow_gap, content_indent, frame_enabled, arrow_shape;
+        origin, arrow_side, arrow_gap, content_indent, frame_enabled, arrow_shape, arrow_focus;
         container, header, header_label, arrow, arrow_button, content
     }
     CardWidget { origin; container }
@@ -1507,7 +1515,8 @@ ruled_widget! {
         origin, holiday, title, weekday_label, cell_min_height, cell_extra_width,
         highlight_margin,
         refused_day_fill, refused_day_hover_fill, refused_day_strike, year_popup, year_bevel, year_field_chars,
-        table_placement, popup, popup_date_actions, interaction, container;
+        table_placement, popup, popup_entrance_slide, popup_exit_transition, popup_date_actions,
+        interaction, container;
         day, day_label
     }
 }

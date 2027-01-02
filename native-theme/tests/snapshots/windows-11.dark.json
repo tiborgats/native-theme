@@ -257,7 +257,7 @@
     "cursor_size_px": 32.0,
     "cursor_theme": null,
     "popup_placement": null,
-    "context_menu_dismissal": null,
+    "context_menu_dismissal": "left_press_consumed",
     "overlay_dialog_placement": null,
     "raster_rule": null
   },
@@ -268,7 +268,7 @@
     "tooltip_reshow_ms": 200,
     "tooltip_reshow_from": "closed",
     "tooltip_reshow_delay_ms": 400,
-    "tooltip_linger_ms": 200,
+    "tooltip_linger_ms": 105,
     "menu_linger_ms": null,
     "double_click_ms": 500,
     "drag_threshold_px": 4.0,
@@ -329,6 +329,8 @@
     "offset_sides": null,
     "corners": null,
     "trigger": "keyboard_only",
+    "returns_with_window": true,
+    "kept_at_press": false,
     "timeout_ms": null,
     "transition": null,
     "exit_transition": null,
@@ -432,7 +434,12 @@
     },
     "title_bar_maximized": {
       "fill": "#202020",
-      "corners": "none"
+      "stroke": "none",
+      "corners": "none",
+      "min_size": [
+        "none",
+        23.0
+      ]
     },
     "tools_area": {},
     "title": {
@@ -457,6 +464,7 @@
   "button": {
     "origin": "native",
     "icon_text_gap": 8.0,
+    "icon_inset": null,
     "disabled_opacity": 1.0,
     "even_label_box": null,
     "interaction": "win_ui_button",
@@ -1965,6 +1973,8 @@
           "offset_sides": 5.0,
           "corners": 8.0,
           "trigger": "keyboard_only",
+          "returns_with_window": true,
+          "kept_at_press": false,
           "timeout_ms": null,
           "transition": null,
           "exit_transition": null,
@@ -2321,6 +2331,8 @@
           "offset_sides": 5.0,
           "corners": 8.0,
           "trigger": "keyboard_only",
+          "returns_with_window": true,
+          "kept_at_press": false,
           "timeout_ms": null,
           "transition": null,
           "exit_transition": null,
@@ -2625,6 +2637,8 @@
           "offset_sides": 5.0,
           "corners": 8.0,
           "trigger": "keyboard_only",
+          "returns_with_window": true,
+          "kept_at_press": false,
           "timeout_ms": null,
           "transition": null,
           "exit_transition": null,
@@ -2947,6 +2961,8 @@
           "offset_sides": 5.0,
           "corners": 6.5,
           "trigger": "keyboard_only",
+          "returns_with_window": true,
+          "kept_at_press": false,
           "timeout_ms": null,
           "transition": null,
           "exit_transition": null,
@@ -3061,13 +3077,25 @@
         "stroke": "none",
         "corners": 1.5,
         "min_size": [
-          "none",
+          0.0,
           3.0
         ],
         "max_size": [
           "none",
           3.0
-        ]
+        ],
+        "transition": {
+          "duration_ms": 367,
+          "delay_ms": 0,
+          "timing": {
+            "cubic_bezier": [
+              0.1,
+              0.9,
+              0.2,
+              1.0
+            ]
+          }
+        }
       }
     },
     "label": {
@@ -3146,8 +3174,8 @@
           "orientation": "vertical",
           "track": {
             "margin": {
-              "top": 0.0,
-              "bottom": 0.0
+              "top": 1.0,
+              "bottom": 1.0
             }
           }
         },
@@ -3155,8 +3183,8 @@
           "orientation": "horizontal",
           "track": {
             "margin": {
-              "right": 0.0,
-              "left": 0.0
+              "right": 1.0,
+              "left": 1.0
             }
           }
         },
@@ -3767,6 +3795,7 @@
     },
     "item": {
       "base": {
+        "fill": "none",
         "stroke": "none",
         "corners": 4.0,
         "padding": {
@@ -4165,6 +4194,7 @@
     "icon_size": null,
     "icon_room": null,
     "sort_arrow_gap": null,
+    "sorted_header_weight": null,
     "header_align": null,
     "grid_color_disabled": null,
     "grid_line_after_last_column": null,
@@ -4222,6 +4252,8 @@
           "offset_sides": null,
           "corners": null,
           "trigger": "keyboard_only",
+          "returns_with_window": true,
+          "kept_at_press": false,
           "timeout_ms": null,
           "transition": null,
           "exit_transition": null,
@@ -4430,7 +4462,26 @@
     "indent": 16.0,
     "arrow_gap": 0.0,
     "arrow_icon_gap": null,
-    "arrow_shape": null,
+    "arrow_shape": {
+      "lines": [
+        [
+          [
+            0.15625,
+            0.34375
+          ],
+          [
+            0.5,
+            0.6875
+          ],
+          [
+            0.84375,
+            0.34375
+          ]
+        ]
+      ],
+      "round": true
+    },
+    "arrow_mirrored": false,
     "toggles_at_press": true,
     "highlight_after_arrow": false,
     "branch_line": null,
@@ -4571,7 +4622,7 @@
       "base": {
         "size": 8.0,
         "color": "#ffffff",
-        "stroke_width": 0.6666667
+        "stroke_width": 0.5
       },
       "rules": [
         {
@@ -4665,6 +4716,9 @@
     "icon_inset": 12.0,
     "icon_text_gap": 16.0,
     "icon_room": null,
+    "section_header_height": 40.0,
+    "section_header_room_above": null,
+    "section_header_inset": 16.0,
     "interaction": "win_ui_navigation_view",
     "selects_at_press": null,
     "container": {
@@ -4714,6 +4768,8 @@
           "offset_sides": 2.0,
           "corners": 3.0,
           "trigger": "keyboard_only",
+          "returns_with_window": true,
+          "kept_at_press": false,
           "timeout_ms": null,
           "transition": null,
           "exit_transition": null,
@@ -5480,6 +5536,8 @@
           "offset_sides": null,
           "corners": null,
           "trigger": "keyboard_only",
+          "returns_with_window": true,
+          "kept_at_press": false,
           "timeout_ms": null,
           "transition": null,
           "exit_transition": null,
@@ -6378,6 +6436,7 @@
     "content_indent": 16.0,
     "frame_enabled": true,
     "arrow_shape": null,
+    "arrow_focus": null,
     "container": {
       "base": {
         "fill": "none",
@@ -6574,8 +6633,27 @@
   },
   "popover": {
     "origin": "native",
-    "entrance_scale": null,
-    "exit_transition": null,
+    "entrance_scale": 1.0,
+    "entrance_slide": {
+      "distance": 50.0,
+      "transition": {
+        "duration_ms": 367,
+        "delay_ms": 0,
+        "timing": {
+          "cubic_bezier": [
+            0.1,
+            0.9,
+            0.2,
+            1.0
+          ]
+        }
+      }
+    },
+    "exit_transition": {
+      "duration_ms": 83,
+      "delay_ms": 0,
+      "timing": "linear"
+    },
     "panel": {
       "fill": "#2c2c2c",
       "stroke": {
@@ -6598,6 +6676,11 @@
         "right": 16.0,
         "bottom": 17.0,
         "left": 16.0
+      },
+      "transition": {
+        "duration_ms": 83,
+        "delay_ms": 83,
+        "timing": "linear"
       }
     },
     "arrow": {},
@@ -6749,7 +6832,11 @@
   "tooltip": {
     "origin": "native",
     "glides": false,
-    "exit_transition": null,
+    "exit_transition": {
+      "duration_ms": 167,
+      "delay_ms": 0,
+      "timing": "linear"
+    },
     "dismissal": "win_ui_tool_tip",
     "panel": {
       "fill": "#2c2c2c",
@@ -6777,7 +6864,12 @@
       "max_size": [
         320.0,
         "none"
-      ]
+      ],
+      "transition": {
+        "duration_ms": 167,
+        "delay_ms": 0,
+        "timing": "linear"
+      }
     },
     "text": {
       "family": "Segoe UI",
@@ -7326,7 +7418,32 @@
         "right": 0.0,
         "bottom": 0.0,
         "left": 0.0
+      },
+      "transition": {
+        "duration_ms": 83,
+        "delay_ms": 83,
+        "timing": "linear"
       }
+    },
+    "popup_entrance_slide": {
+      "distance": 50.0,
+      "transition": {
+        "duration_ms": 367,
+        "delay_ms": 0,
+        "timing": {
+          "cubic_bezier": [
+            0.1,
+            0.9,
+            0.2,
+            1.0
+          ]
+        }
+      }
+    },
+    "popup_exit_transition": {
+      "duration_ms": 0,
+      "delay_ms": 0,
+      "timing": "linear"
     },
     "popup_date_actions": null,
     "interaction": null,

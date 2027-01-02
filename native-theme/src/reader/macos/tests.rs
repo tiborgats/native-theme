@@ -260,6 +260,33 @@ fn the_colours_are_filed_under_the_contrast_they_were_read_at() {
     }
 }
 
+/// The button shapes are the running version's own setting: macOS 26 writes
+/// `ButtonShapesEnabled` with Increase Contrast and draws nothing by it
+/// (measured/macos-rows.md MAC-64.14), and macOS 27 draws nothing by
+/// `showToolbarButtonShapes` (MAC-68.12).
+#[test]
+fn the_button_shapes_are_read_from_the_version_s_own_setting() {
+    for (major, toolbar, borders) in [(15, true, false), (26, true, false), (27, false, true)] {
+        let shapes = |toolbar_button_shapes, show_borders| {
+            context_from_settings(&MacosSettings {
+                version: OsVersion {
+                    major,
+                    ..read().version
+                },
+                unwatched: UnwatchedMacosSettings {
+                    toolbar_button_shapes,
+                    show_borders,
+                    ..UnwatchedMacosSettings::default()
+                },
+                ..read()
+            })
+            .button_shapes
+        };
+        assert_eq!(shapes(Number(1), Number(0)), toolbar, "macOS {major}");
+        assert_eq!(shapes(Absent, Number(1)), borders, "macOS {major}");
+    }
+}
+
 /// Full keyboard access is on at 2, off at 0 and where the default is absent
 /// (measured/macos-rows.md MAC-21.1, MAC-30.1); any other value is not
 /// stated, and a diagnostic names it. Font smoothing is stated where its
@@ -325,6 +352,13 @@ fn a_user_default_that_is_no_number_is_reported() {
             "showToolbarButtonShapes",
             UnwatchedMacosSettings {
                 toolbar_button_shapes: NotANumber,
+                ..none
+            },
+        ),
+        (
+            "ButtonShapesEnabled",
+            UnwatchedMacosSettings {
+                show_borders: NotANumber,
                 ..none
             },
         ),

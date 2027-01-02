@@ -141,9 +141,9 @@ pub struct ToolbarWidget {
     /// padding holds round an image too: the image and the button's padding.
     /// Read on macOS (measured/macos-rows.md MAC-57.16, MAC-60.59): 36 on 27,
     /// a circle, where a title has 12 on either side; 40 on 15, read round
-    /// one image, 17 wide, so whether another one keeps the 40 is not known.
-    /// On 26 an image alone has the title's 8 on either side, and nothing is
-    /// stated.
+    /// one image, 17 wide, so whether another one keeps the 40 is not known;
+    /// on 26 36 at least, and the image with the title's 8 on either side
+    /// where that is wider (MAC-63.4).
     pub image_button_width: Option<f32>,
     /// Whether a button in the bar that shows a text and no icon is drawn as
     /// a push button (`true`): [`ButtonWidget::body`](crate::ButtonWidget::body)'s

@@ -9,7 +9,7 @@ use crate::patch::{
     TreeRule,
 };
 use crate::style::IconStyle;
-use crate::{ButtonInteraction, DayStrike, PanelUnroll, SliderInteraction};
+use crate::{ButtonInteraction, DayStrike, PanelSlide, PanelUnroll, SliderInteraction};
 
 /// WinUI's, AppKit's and GTK's variant of a button's and a slider's interaction, by its name in a
 /// theme file.
@@ -72,6 +72,7 @@ fn a_tree_is_read_back() -> TestResult {
         .arrow_gap(6.0)
         .arrow_icon_gap(5.0)
         .arrow_shape(shape.clone())
+        .arrow_mirrored(false)
         .toggles_at_press(false)
         .highlight_after_arrow(true)
         .branch_line(Stroke::uniform(1.0, RED))
@@ -91,6 +92,7 @@ fn a_tree_is_read_back() -> TestResult {
         "arrow_gap = 6.0",
         "arrow_icon_gap = 5.0",
         "arrow_shape = { lines = [[[0.3, 0.4], [0.5, 0.6], [0.7, 0.4]]], round = false }",
+        "arrow_mirrored = false",
         "toggles_at_press = false",
         "highlight_after_arrow = true",
         "branch_line = { width = 1.0, color = \"#ff0000\" }",
@@ -112,6 +114,7 @@ fn a_tree_is_read_back() -> TestResult {
     );
     assert_eq!(tree.arrow_shape, Some(shape));
     assert_eq!(theme.marks.arrow, base.marks.arrow);
+    assert_eq!(tree.arrow_mirrored, Some(false));
     assert_eq!(tree.toggles_at_press, Some(false));
     assert_eq!(tree.highlight_after_arrow, Some(true));
     assert_eq!(tree.branch_line, Some(Stroke::uniform(1.0, RED)));
@@ -137,6 +140,7 @@ fn a_tree_is_read_back() -> TestResult {
             tree.arrow_gap.is_some(),
             tree.arrow_icon_gap.is_some(),
             tree.arrow_shape.is_some(),
+            tree.arrow_mirrored.is_some(),
             tree.toggles_at_press.is_some(),
             tree.highlight_after_arrow.is_some(),
             tree.branch_line.is_some(),
@@ -145,6 +149,54 @@ fn a_tree_is_read_back() -> TestResult {
             tree.rows_transition.is_some(),
         ];
         assert_eq!(stated, lines.map(|other| other == line), "{line}");
+    }
+    Ok(())
+}
+
+/// The plate behind a text and behind an icon: stated by the hovered rule, stated as none by the
+/// pressed one, and unstated at rest; a colour that is no colour is refused.
+#[test]
+fn a_plate_is_read_back() -> TestResult {
+    let rule = |states, plate| {
+        TreeRule::new()
+            .states(states)
+            .arrow(IconPatch::new().plate(plate))
+            .item_label(TextPatch::new().plate(plate))
+    };
+    let patch = ThemePatch::new()
+        .tree(rule(WidgetState::HOVER, Some(RED)))
+        .tree(rule(WidgetState::PRESSED, None));
+    let file = "[[widgets.tree.rules]]\nstates = [\"hover\"]\n\
+                arrow = { plate = \"#ff0000\" }\nitem_label = { plate = \"#ff0000\" }\n\n\
+                [[widgets.tree.rules]]\nstates = [\"pressed\"]\n\
+                arrow = { plate = \"none\" }\nitem_label = { plate = \"none\" }\n";
+    let tree = read_back(&patch, file)?.tree;
+    for (state, plate, stated) in [
+        (WidgetState::NONE, None, false),
+        (WidgetState::HOVER, Some(RED), true),
+        (WidgetState::HOVER | WidgetState::PRESSED, None, true),
+    ] {
+        let (text, icon) = (tree.item_label(state), tree.arrow(state));
+        assert_eq!((text.plate, icon.plate), (plate, plate), "{state:?}");
+        assert_eq!(text.stated.contains(TextStated::PLATE), stated, "{state:?}");
+        assert_eq!(icon.stated.contains(IconStated::PLATE), stated, "{state:?}");
+    }
+    let broken = Some(Color { r: f32::NAN, ..RED });
+    for (patch, path) in [
+        (
+            TreeRule::new().arrow(IconPatch::new().plate(broken)),
+            "widgets.tree.rules[0].arrow.plate",
+        ),
+        (
+            TreeRule::new().item_label(TextPatch::new().plate(broken)),
+            "widgets.tree.rules[0].item_label.plate",
+        ),
+    ] {
+        let refused = ThemePatch::new().tree(patch).validate();
+        assert!(
+            refused.is_err_and(|e| e.to_string().contains(path)),
+            "{path}"
+        );
     }
     Ok(())
 }
@@ -444,6 +496,55 @@ fn the_weekdays_names_are_read_back() -> TestResult {
     Ok(())
 }
 
+const SLIDE: PanelSlide = PanelSlide::new(50.0, SLOW);
+
+/// [`SLIDE`] in a theme file, `distance` in its place.
+macro_rules! slide_file {
+    ($section:literal, $field:literal, $distance:literal) => {
+        concat!(
+            "[widgets.",
+            $section,
+            "]\n",
+            $field,
+            " = { distance = ",
+            $distance,
+            ", transition = { duration_ms = 1000, delay_ms = 0, timing = \"linear\" } }\n"
+        )
+    };
+}
+
+a_field_is_read_back! {
+    /// `popover.entrance_slide`; the size it grows from states none.
+    a_popover_s_slide_is_read_back:
+    popover.entrance_slide = SLIDE;
+    ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().popover(PopoverPatch::new().entrance_slide(SLIDE)));
+    slide_file!("popover", "entrance_slide", "50.0");
+    "[widgets.popover]\nentrance_scale = 1.0\n"
+}
+
+a_field_is_read_back! {
+    /// `calendar.popup_entrance_slide`; how the popup goes states none.
+    a_calendar_popup_s_slide_is_read_back:
+    calendar.popup_entrance_slide = SLIDE;
+    ThemePatch::new().widget_rules(
+        WidgetPatchMap::new().calendar(CalendarPatch::new().popup_entrance_slide(SLIDE)),
+    );
+    slide_file!("calendar", "popup_entrance_slide", "50.0");
+    "[widgets.calendar]\npopup_exit_transition = { duration_ms = 0, delay_ms = 0, timing = \"linear\" }\n"
+}
+
+a_field_is_read_back! {
+    /// `calendar.popup_exit_transition`; a menu's own states none.
+    a_calendar_popup_s_going_is_read_back:
+    calendar.popup_exit_transition = SLOW;
+    ThemePatch::new().widget_rules(
+        WidgetPatchMap::new().calendar(CalendarPatch::new().popup_exit_transition(SLOW)),
+    );
+    "[widgets.calendar]\npopup_exit_transition = { duration_ms = 1000, delay_ms = 0, timing = \"linear\" }\n";
+    "[widgets.menu]\nexit_transition = { duration_ms = 1000, delay_ms = 0, timing = \"linear\" }\n"
+}
+
 /// The numbers a theme file is refused for, each by its path.
 #[test]
 fn numbers_out_of_their_range_are_refused() -> TestResult {
@@ -467,6 +568,14 @@ fn numbers_out_of_their_range_are_refused() -> TestResult {
         (
             unroll_file!("combo_box", "list_exit_unroll", "-0.1"),
             "combo_box.list_exit_unroll.hidden",
+        ),
+        (
+            slide_file!("popover", "entrance_slide", "-1.0"),
+            "popover.entrance_slide.distance",
+        ),
+        (
+            slide_file!("calendar", "popup_entrance_slide", "inf"),
+            "calendar.popup_entrance_slide.distance",
         ),
     ] {
         let refused = invalid(ThemePatch::from_toml(file))?;

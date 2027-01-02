@@ -89,6 +89,8 @@ pub enum TextProp {
     Decoration(TextDecoration),
     /// `blend_mode`.
     BlendMode(BlendMode),
+    /// `plate`.
+    Plate(Option<Color>),
     /// `centre_baseline`, restated after a prop of the face or the size
     /// (which clears it) where the metrics of the face it names are measured;
     /// it has no `stated` bit.
@@ -118,6 +120,8 @@ pub enum IconProp {
     /// `fades`, read at the icon's base: a rule that requires a state
     /// states it for no reader.
     Fades(Option<Arc<[FlagFade<IconStated>]>>),
+    /// `plate`.
+    Plate(Option<Color>),
 }
 
 /// Matches a widget's variant value `V` against a rule's matcher `M`.
@@ -347,6 +351,33 @@ impl<T, P, M> RuleSet<T, P, M> {
         let mut props = self.props.to_vec();
         props.iter_mut().for_each(prop);
         self.props = Arc::from(props);
+    }
+
+    /// The rule set of another part, of the base `base`, that changes where
+    /// this one does: each rule states there what `follow` makes of its
+    /// properties, one of which nothing is left falling away.
+    pub(crate) fn followed_by<U, Q>(
+        &self,
+        base: U,
+        follow: impl Fn(&P) -> Option<Q>,
+    ) -> RuleSet<U, Q, M>
+    where
+        U: Patched<Q>,
+        M: Clone,
+    {
+        self.rules
+            .iter()
+            .fold(
+                RuleBuilder::with_exclusive(base, self.exclusive),
+                |builder, entry| {
+                    let mut props = self.own_props(entry).iter().filter_map(&follow).peekable();
+                    match props.peek() {
+                        Some(_) => builder.rule(entry.selector.clone(), props),
+                        None => builder,
+                    }
+                },
+            )
+            .build()
     }
 
     /// The rule set with each property of its rules that `keep` refuses
@@ -1074,6 +1105,10 @@ fn apply_text(style: &mut TextStyle, prop: &TextProp, mark: StateMark) {
             style.blend_mode = *v;
             TextStated::BLEND_MODE
         }
+        TextProp::Plate(v) => {
+            style.plate = *v;
+            TextStated::PLATE
+        }
         TextProp::CentreBaseline(v) => {
             style.centre_baseline = Some(*v);
             TextStated::default()
@@ -1129,6 +1164,10 @@ fn apply_icon(style: &mut IconStyle, prop: &IconProp, mark: StateMark) {
         IconProp::Fades(v) => {
             style.fades = v.clone();
             IconStated::FADES
+        }
+        IconProp::Plate(v) => {
+            style.plate = *v;
+            IconStated::PLATE
         }
     };
     style.stated |= bits;

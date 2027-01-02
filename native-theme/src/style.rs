@@ -49,6 +49,27 @@ pub struct FocusIndicator {
     /// When the indicator is shown; `None` when the theme states no rule and
     /// the toolkit's own focus trigger applies.
     pub trigger: Option<FocusTrigger>,
+    /// Whether an indicator that [`trigger`](Self::trigger) shows for the
+    /// keyboard alone is there again when its window is made active again,
+    /// where it was there as the window went to the back: `Some(true)` on
+    /// Windows (windows-rows.md W-147), `Some(false)` under KDE
+    /// (kde-more.md K949, K1009, K1010). One that was not there then does
+    /// not come. Wherever it is stated, either way, the indicator is not
+    /// drawn while its window is in the back (W-147, K961). `None` where no
+    /// source states it: the connector keeps its own rule, for a window in
+    /// the back too; nothing is stated beside another `trigger`.
+    pub returns_with_window: Option<bool>,
+    /// Whether an indicator that [`trigger`](Self::trigger) shows for the
+    /// keyboard alone stays when the control that has the focus is pressed by
+    /// the pointer: `Some(true)` under KDE, where the press leaves the focus
+    /// as the keyboard gave it (kde-more.md K949, K961); `Some(false)` on
+    /// Windows, where the press makes it the pointer's (windows-rows.md
+    /// W-167), and the next key in that control brings the indicator back.
+    /// Where the press also brings the window to the front,
+    /// [`returns_with_window`](Self::returns_with_window) is asked first,
+    /// then this. `None` where no source states it: the connector keeps its
+    /// own rule; nothing is stated beside another `trigger`.
+    pub kept_at_press: Option<bool>,
     /// How long the indicator stays after the last key press, in
     /// milliseconds: then it goes until a key brings it back. An indicator a
     /// click shows, where `trigger` lets it, has had no key and stays.
@@ -74,6 +95,8 @@ pub struct FocusIndicator {
 impl FocusIndicator {
     /// An indicator of these fields, its
     /// [`offset_sides`](Self::offset_sides),
+    /// [`returns_with_window`](Self::returns_with_window),
+    /// [`kept_at_press`](Self::kept_at_press),
     /// [`timeout_ms`](Self::timeout_ms),
     /// [`transition`](Self::transition),
     /// [`exit_transition`](Self::exit_transition) and
@@ -95,6 +118,8 @@ impl FocusIndicator {
             offset_sides: None,
             corners,
             trigger,
+            returns_with_window: None,
+            kept_at_press: None,
             timeout_ms: None,
             transition: None,
             exit_transition: None,
@@ -191,11 +216,10 @@ pub enum FocusKind {
     serde(rename_all = "snake_case")
 )]
 pub enum FocusTrigger {
-    /// Only when the focus came from the keyboard. Under KDE the focus a
-    /// control gets back when its window is made active again is not from
-    /// the keyboard: a line edit's, a check box's and a segmented tool
-    /// button's ring, and a Kirigami switch's, are gone then (kde-more.md
-    /// K949, K1009, K1010).
+    /// Only when the focus came from the keyboard. Whether the focus a
+    /// control gets back when its window is made active again is still the
+    /// keyboard's differs from platform to platform:
+    /// [`FocusIndicator::returns_with_window`] states it.
     KeyboardOnly,
     /// Whenever the part has the focus. Under KDE a tab bar's focus line is
     /// drawn for every focus, the window made active again included
@@ -1180,6 +1204,15 @@ pub struct TextStyle {
     pub decoration: TextDecoration,
     /// How the text blends with what lies below.
     pub blend_mode: BlendMode,
+    /// A plate of this colour behind the text, over the fill of the part it
+    /// stands on and under its glyphs: for each line of the text, as wide as
+    /// the line's advance and as high as its line height, with square
+    /// corners. `None`: no plate. WinUI draws one under a contrast theme
+    /// (windows-rows.md W-154), and [`color`](Self::color) is then the colour
+    /// that stands on the plate, not on the part's fill: where a toolkit
+    /// cannot draw the plate, the text needs the colour the part's fill asks
+    /// for.
+    pub plate: Option<Color>,
     /// Which properties the theme states.
     pub stated: TextStated,
     /// Which properties got their value from a rule that requires a state
@@ -1205,6 +1238,7 @@ impl Default for TextStyle {
             line_gap: None,
             decoration: TextDecoration::default(),
             blend_mode: BlendMode::Normal,
+            plate: None,
             stated: TextStated::default(),
             from_state: TextStated::default(),
         }
@@ -1238,8 +1272,10 @@ impl TextStated {
     pub const DECORATION: Self = Self(1 << 9);
     /// `blend_mode` is stated.
     pub const BLEND_MODE: Self = Self(1 << 10);
+    /// `plate` is stated.
+    pub const PLATE: Self = Self(1 << 11);
     /// Every property.
-    pub const ALL: Self = Self((1 << 11) - 1);
+    pub const ALL: Self = Self((1 << 12) - 1);
 }
 
 bit_set!(TextStated, u16);
@@ -1410,6 +1446,10 @@ pub struct IconStyle {
     /// and read with no state flag; `None` with the bit set states that
     /// there are none. [`stated_fades`](Self::stated_fades) reads both.
     pub fades: Option<Arc<[FlagFade<IconStated>]>>,
+    /// A plate of this colour behind an icon that stands as a glyph of a
+    /// font, as [`TextStyle::plate`] behind a text: the icon's own square,
+    /// over the part's fill and under the glyph. `None`: no plate.
+    pub plate: Option<Color>,
     /// Which properties the theme states.
     pub stated: IconStated, // e.g. `SIZE` clear where no source states the glyph's size (issue #4 `Z3`)
     /// Which properties got their value from a rule that requires a state
@@ -1429,6 +1469,7 @@ impl Default for IconStyle {
             stroke_width: None,
             blend_mode: BlendMode::Normal,
             fades: None,
+            plate: None,
             stated: IconStated::default(),
             from_state: IconStated::default(),
         }
@@ -1450,7 +1491,7 @@ impl IconStyle {
 
 /// One bit per `IconStyle` property the theme states.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct IconStated(u8);
+pub struct IconStated(u16);
 
 impl IconStated {
     /// `size` is stated.
@@ -1469,11 +1510,13 @@ impl IconStated {
     pub const BLEND_MODE: Self = Self(1 << 6);
     /// `fades` is stated.
     pub const FADES: Self = Self(1 << 7);
+    /// `plate` is stated.
+    pub const PLATE: Self = Self(1 << 8);
     /// Every property.
-    pub const ALL: Self = Self(u8::MAX);
+    pub const ALL: Self = Self((1 << 9) - 1);
 }
 
-bit_set!(IconStated, u8);
+bit_set!(IconStated, u16);
 
 impl From<IconStated> for u32 {
     fn from(stated: IconStated) -> Self {
@@ -1579,7 +1622,7 @@ mod tests {
     #[test]
     fn text_and_icon_stated_not_masking() {
         assert_eq!(!TextStated::default(), TextStated::ALL);
-        assert_eq!((!TextStated::BLEND_MODE).bits() >> 11, 0);
+        assert_eq!((!TextStated::BLEND_MODE).bits() >> 12, 0);
         assert_eq!(!IconStated::default(), IconStated::ALL);
         assert_eq!(
             !IconStated::SIZE,
@@ -1594,6 +1637,7 @@ mod tests {
             IconStated::STROKE_WIDTH,
             IconStated::BLEND_MODE,
             IconStated::FADES,
+            IconStated::PLATE,
         ]
         .into_iter()
         .fold(IconStated::default(), |acc, b| acc | b);

@@ -302,7 +302,7 @@ const PART_PROPERTIES: [&str; 24] = [
 ];
 
 /// The properties of `TextStyle` a home reads.
-const TEXT_PROPERTIES: [&str; 12] = [
+const TEXT_PROPERTIES: [&str; 13] = [
     "family",
     "color",
     "size_px",
@@ -315,10 +315,11 @@ const TEXT_PROPERTIES: [&str; 12] = [
     "optical_size",
     "decoration",
     "blend_mode",
+    "plate",
 ];
 
 /// The properties of `IconStyle` a home reads.
-const ICON_PROPERTIES: [&str; 7] = [
+const ICON_PROPERTIES: [&str; 8] = [
     "size",
     "color",
     "opacity",
@@ -326,6 +327,7 @@ const ICON_PROPERTIES: [&str; 7] = [
     "rendering_mode",
     "stroke_width",
     "blend_mode",
+    "plate",
 ];
 
 /// Whether `property` is a property of a part, a text or an icon.
@@ -862,7 +864,10 @@ fn continuous_radius<'a>(
 /// The properties and fields measured in logical pixels (docs/archive/v0.8.0-spec.md
 /// §§2, 4-5; `PartStyle`, `TextStyle`, `IconStyle` and the widgets' metrics
 /// document each "in logical pixels"), by their last segment.
-const LENGTHS: [&str; 95] = [
+const LENGTHS: [&str; 98] = [
+    "section_header_height",
+    "section_header_room_above",
+    "section_header_inset",
     "indent",
     "arrow_icon_gap",
     "branch_line_arrow_room",
@@ -985,7 +990,8 @@ const MARK_SHAPES: [&str; 4] = [
 /// view (`menu.page_scroll`) or of a panel's height (`PanelUnroll::hidden`),
 /// a count of text lines (`dialog.text_align`'s `body_lines`) or a length in
 /// font sizes (`DayStrike::side_em`).
-const UNITLESS: [&str; 32] = [
+const UNITLESS: [&str; 33] = [
+    "sorted_header_weight",
     "page_scroll",
     "hidden",
     "body_lines",
@@ -1026,7 +1032,8 @@ const UNITLESS: [&str; 32] = [
 /// (`icons.sizes.*`), a padding's, a margin's or a window frame border's
 /// side (`frame_borders`, in logical pixels), a stroke's width, a
 /// caret's width, the width of a refused day's line (`DayStrike`), the edges
-/// of a focus ring's way in (`FocusTravel`), the radius of corners in the serialised form's `{ radius,
+/// of a focus ring's way in (`FocusTravel`), how far away a panel's slide
+/// begins (`PanelSlide`), the radius of corners in the serialised form's `{ radius,
 /// curve }` (`CornerRadius`, in logical pixels), a shadow layer's offsets,
 /// blur and spread (`ShadowLayer`, in logical pixels) and every name in
 /// `LENGTHS`; `ms` for a tooltip's time per character
@@ -1086,6 +1093,7 @@ pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
             "width",
         ) => Some("px"),
         (Some("travel"), "outer" | "inner") => Some("px"),
+        (Some("entrance_slide" | "popup_entrance_slide"), "distance") => Some("px"),
         (Some("column"), "width" | "height") => Some("px"),
         (Some("equal"), "min_shares") => None,
         (Some("corners"), "radius") => Some("px"),
@@ -2097,6 +2105,8 @@ mod tests {
             ("menu.page_scroll", None),
             ("menu.unroll.hidden", None),
             ("menu.unroll.transition.duration_ms", Some("ms")),
+            ("popover.entrance_slide.distance", Some("px")),
+            ("calendar.popup_entrance_slide.distance", Some("px")),
             ("calendar.refused_day_strike.width", Some("px")),
             ("calendar.refused_day_strike.side_em", None),
             ("dialog.button_stack_cancel_gap", Some("px")),

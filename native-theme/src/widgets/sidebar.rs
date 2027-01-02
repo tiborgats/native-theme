@@ -69,7 +69,9 @@ pub enum SidebarInteraction {
     /// AppKit's source list, an `NSTableView` or an `NSOutlineView`, on macOS
     /// 15 and 26: it answers as
     /// [`ListInteraction::NsTableView`](crate::ListInteraction::NsTableView)
-    /// in every case read (macos-rows.md F2I-3.1 to F2I-3.5, MAC-48.1).
+    /// in every case read (macos-rows.md F2I-3.1 to F2I-3.5, MAC-48.1,
+    /// MAC-63.19 to MAC-63.21) but one: a press dragged over the rows takes
+    /// the choice along and selects no range (MAC-63.20).
     NsOutlineView,
     /// WinUI 3's `NavigationView` with its pane at the side, as the source
     /// of WinUI 2.7.2 has it (windows.md):
@@ -93,10 +95,14 @@ pub enum SidebarInteraction {
     ///   the item does nothing.
     /// * **Tab** (E49): the menu is one stop and the footer another; Tab
     ///   into a group goes to its selected item, Tab from any item leaves
-    ///   the group. Where the group has no selected one (E108), Tab goes to
-    ///   its first item that can take the focus and Shift+Tab to its last,
-    ///   inside an open parent the last child shown; the item that had the
-    ///   focus before is not remembered, and nothing is selected by it.
+    ///   the group, Shift+Tab too but from an open parent's child (below).
+    ///   Where the group has no selected one (E108), Tab goes to its first
+    ///   item that can take the focus and Shift+Tab to its last, inside an
+    ///   open parent the last child shown; the item that had the focus before
+    ///   is not remembered, and nothing is selected by it.
+    ///   Shift+Tab from the last child of an open parent goes to the parent
+    ///   itself, and only from there out of the group (windows-rows.md
+    ///   W-144; the step after the parent was not pressed).
     ///
     /// Not read: a disabled item, Ctrl or Shift with these keys but Tab, the
     /// right and the middle button, an item shown in part.
@@ -169,6 +175,16 @@ pub struct SidebarWidget {
     /// line and the icon, plus this, and the item's padding comes on top;
     /// `None` where no source states it (the larger of the two alone).
     pub icon_room: Option<f32>,
+    /// The least height of a section's heading, its text centred in it, in
+    /// logical pixels: a higher line of text makes it as high as the line.
+    /// `None` where no source states it (the toolkit's own).
+    pub section_header_height: Option<f32>,
+    /// The room above a section's heading that stands after other rows, in
+    /// logical pixels; `None` where no source states it (the toolkit's own).
+    pub section_header_room_above: Option<f32>,
+    /// The distance of a heading's text from the sidebar's side, in logical
+    /// pixels; `None` where no source states it (the toolkit's own).
+    pub section_header_inset: Option<f32>,
     /// How the list of pages answers the keyboard and the pointer; `None`
     /// where no source states it (the toolkit's own). A connector runs the
     /// stated model whatever the sidebar's look, and where it is `None`
@@ -224,6 +240,9 @@ impl SidebarWidget {
             icon_inset: None,
             icon_text_gap: None,
             icon_room: None,
+            section_header_height: None,
+            section_header_room_above: None,
+            section_header_inset: None,
             interaction: None,
             selects_at_press: None,
             container,

@@ -1,7 +1,7 @@
 //! The popover (spec §5).
 
 use super::WidgetOrigin;
-use crate::motion::Transition;
+use crate::motion::{PanelSlide, Transition};
 use crate::style::{PartStyle, TextStyle};
 
 /// A popover: a panel anchored to a control, with an arrow pointing at it.
@@ -23,6 +23,10 @@ pub struct PopoverWidget {
     /// keeps its size whatever this states and fades alone: no source
     /// measures a growth without a tip to grow from.
     pub entrance_scale: Option<f32>,
+    /// How the popover slides to its place as it opens, beside the fade the
+    /// panel's [`transition`](PartStyle::transition) times; it goes without
+    /// one. `None` where no source states it: it does not move.
+    pub entrance_slide: Option<PanelSlide>,
     /// How the panel vanishes: its opacity from 1 to 0 over this transition;
     /// `None` where no source states it (it is gone at once).
     pub exit_transition: Option<Transition>,
@@ -45,6 +49,7 @@ impl PopoverWidget {
         Self {
             origin,
             entrance_scale: None,
+            entrance_slide: None,
             exit_transition: None,
             panel,
             arrow,
