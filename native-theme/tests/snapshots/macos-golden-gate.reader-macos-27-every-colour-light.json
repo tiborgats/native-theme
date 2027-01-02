@@ -6834,8 +6834,14 @@
     "color": "#00000052",
     "disabled_color": null,
     "diameter": 32.0,
+    "diameters": {
+      "mini": 10.0,
+      "small": 16.0,
+      "large": 32.0,
+      "extra_large": 32.0
+    },
     "min_diameter": 10.0,
-    "max_diameter": null,
+    "max_diameter": 32.0,
     "stroke_width": 2.0,
     "stroke_scales": null,
     "room": null,

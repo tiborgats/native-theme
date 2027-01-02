@@ -60,10 +60,12 @@ pub(crate) const fn physical_edges(edges: Edges, direction: Direction) -> Edges 
     }
 }
 
-/// `builder` with the scroll handle `distance` from its groove's side at the
-/// edge of the view where `selector` holds: the trailing side of an upright
-/// bar, which stands at the end `direction` reads towards, and the bottom of
-/// a flat one ([`ScrollbarWidget`](crate::widgets::ScrollbarWidget)).
+/// `builder`, a scroll bar's handle or its groove, with a margin of `distance`
+/// on its side at the edge of the view where `selector` holds, the handle's
+/// from its groove's side there, the groove's from the view's: the trailing
+/// side of an upright bar, which stands at the end `direction` reads towards,
+/// and the bottom of a flat one
+/// ([`ScrollbarWidget`](crate::widgets::ScrollbarWidget)).
 pub(crate) fn from_the_edge(
     builder: RuleBuilder<PartStyle, PartProp>,
     selector: RuleSelector,

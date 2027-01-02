@@ -3290,6 +3290,33 @@ fn the_spinner_is_a_wheel_of_spokes_that_turns_under_reduced_motion() {
     }
 }
 
+/// The spinner at every control size (macos-rows.md MAC-63.1, MAC-65.37): of 15's extra large one,
+/// which no run read, the preset states nothing and the regular one's stands; none is larger than
+/// the greatest.
+#[test]
+fn the_spinner_has_a_diameter_of_its_own_at_each_control_size() {
+    for (preset, theme) in every_theme() {
+        let spinner = &theme.spinner;
+        let drawn = [
+            ControlSize::Mini,
+            ControlSize::Small,
+            ControlSize::Regular,
+            ControlSize::Large,
+            ControlSize::ExtraLarge,
+        ]
+        .map(|size| spinner.diameter_at(size));
+        assert_eq!(
+            drawn,
+            [10.0, 16.0, 32.0, 32.0, 32.0].map(Some),
+            "{preset:?}"
+        );
+        assert_eq!(spinner.max_diameter, Some(32.0), "{preset:?}");
+        let extra_large = spinner.diameters.and_then(|sizes| sizes.extra_large);
+        let read = preset != Preset::MacosMonterey;
+        assert_eq!(extra_large, read.then_some(32.0), "{preset:?}");
+    }
+}
+
 /// The busy bar's fill slides to and fro up to macOS 15 and grows and
 /// shrinks on macOS 26 (macos.md E50); unstated, a connector draws its
 /// toolkit's own run.

@@ -380,7 +380,8 @@ pub use typography::{
 pub use widgets::win_ui_search_key;
 pub use widgets::{
     ArcMotion, ArcTurns, IndeterminateMotion, IndeterminateSegment, RowCheckPlacement,
-    ScrollbarReveal, SidebarWidth, SpinnerSpokes, StepButtons, ToolbarButtonFocus,
+    ScrollbarReveal, SidebarWidth, SpinnerDiameters, SpinnerSpokes, StepButtons,
+    ToolbarButtonFocus,
 };
 pub use widgets::{
     BadgeParts, BadgeWidget, BevelFrame, BreadcrumbParts, BreadcrumbWidget, CalendarParts,

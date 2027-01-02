@@ -13,13 +13,13 @@ use crate::patch::{
     SegmentedControlRule, SidebarPatch, SidebarRule, SliderRule, SpinnerPatch, SplitterPatch,
     SplitterRule, TabRule, TimingsPatch, ToolbarPatch, TooltipPatch, WindowPatch,
 };
-use crate::query::CalendarDay;
+use crate::query::{CalendarDay, ControlSize};
 use crate::style::{FocusTravel, PartStyle, TextStated};
 use crate::typography::MnemonicUnderline;
 use crate::widgets::{
     ArcMotion, ArcTurns, CaretTyping, IndeterminateMotion, IndeterminateSegment,
     ProgressLabelLayout, ResolvedTheme, RowCheckPlacement, ScrollbarReveal, SidebarWidth,
-    SpinnerSpokes, StepButtons, ToolbarButtonFocus,
+    SpinnerDiameters, SpinnerSpokes, SpinnerWidget, StepButtons, ToolbarButtonFocus,
 };
 
 /// `patch` over ios-13, after a check that `file` reads as `patch` and that `patch`, written as a
@@ -997,6 +997,64 @@ a_field_is_read_back! {
         .widget_rules(WidgetPatchMap::new().spinner(SpinnerPatch::new().max_diameter(64.0)));
     "[widgets.spinner]\nmax_diameter = 64.0\n";
     "[widgets.spinner]\nmin_diameter = 16.0\n"
+}
+
+a_field_is_read_back! {
+    /// `spinner.diameters`; the greatest diameter states none.
+    a_spinner_s_diameters_at_the_control_sizes_are_read_back:
+    spinner.diameters = SpinnerDiameters::new(10.0, 16.0, 40.0);
+    ThemePatch::new().widget_rules(
+        WidgetPatchMap::new()
+            .spinner(SpinnerPatch::new().diameters(SpinnerDiameters::new(10.0, 16.0, 40.0))),
+    );
+    "[widgets.spinner]\ndiameters = { mini = 10.0, small = 16.0, large = 40.0 }\n";
+    "[widgets.spinner]\nmax_diameter = 64.0\n"
+}
+
+/// A spinner's diameter at a control size: the regular one's its own, another's only where stated,
+/// the extra large one the regular one's where the theme states the others alone.
+#[test]
+fn a_spinner_s_diameter_at_a_control_size_is_the_stated_one() {
+    let mut spinner = Theme::preset(Preset::Ios13).resolve_current().spinner;
+    spinner.diameter = 24.0;
+    let drawn = |spinner: &SpinnerWidget| {
+        [
+            ControlSize::Mini,
+            ControlSize::Small,
+            ControlSize::Regular,
+            ControlSize::Large,
+            ControlSize::ExtraLarge,
+        ]
+        .map(|size| spinner.diameter_at(size))
+    };
+    assert_eq!(drawn(&spinner), [None, None, Some(24.0), None, None]);
+    let mut sizes = SpinnerDiameters::new(10.0, 16.0, 40.0);
+    spinner.diameters = Some(sizes);
+    assert_eq!(drawn(&spinner), [10.0, 16.0, 24.0, 40.0, 24.0].map(Some));
+    sizes.extra_large = Some(48.0);
+    spinner.diameters = Some(sizes);
+    assert_eq!(drawn(&spinner), [10.0, 16.0, 24.0, 40.0, 48.0].map(Some));
+}
+
+/// A diameter at a control size that is no size is refused at its own path.
+#[test]
+fn a_spinner_s_diameter_that_is_no_size_is_refused() -> TestResult {
+    for (size, sizes) in [
+        ("mini", "mini = -1.0, small = 1.0, large = 1.0"),
+        ("small", "mini = 1.0, small = inf, large = 1.0"),
+        ("large", "mini = 1.0, small = 1.0, large = -1.0"),
+        (
+            "extra_large",
+            "mini = 1.0, small = 1.0, large = 1.0, extra_large = -1.0",
+        ),
+    ] {
+        let file = format!("[widgets.spinner]\ndiameters = {{ {sizes} }}");
+        assert_eq!(
+            invalid(ThemePatch::from_toml(&file))?,
+            format!("widgets.spinner.diameters.{size}")
+        );
+    }
+    Ok(())
 }
 
 a_field_is_read_back! {

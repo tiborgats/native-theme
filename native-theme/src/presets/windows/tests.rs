@@ -993,11 +993,13 @@ fn right_to_left_mirrors_the_unequal_sides() {
                 Edges::new(0.0, 12.0, 0.0, 22.0),
             ]
         );
-        // And nothing else differs, but the scroll handle's side, which
-        // `the_scroll_bar_s_parts_stand_and_end_as_winui_s` reads, and the
-        // tree's arrow's, which `a_tree_s_first_arrow_is_mirrored` reads.
+        // And nothing else differs, but the sides of the scroll bar's groove
+        // and its handle, which `the_scroll_bar_s_parts_stand_and_end_as_winui_s`
+        // reads, and the tree's arrow's, which `a_tree_s_first_arrow_is_mirrored`
+        // reads.
         let mut same = rtl.clone();
         same.context = ltr.context.clone();
+        same.scrollbar.track = ltr.scrollbar.track.clone();
         same.scrollbar.thumb = ltr.scrollbar.thumb.clone();
         same.tree.arrow_button = ltr.tree.arrow_button.clone();
         same.list = ltr.list.clone();
@@ -4278,9 +4280,11 @@ fn dots_grow_and_the_scroll_bar_waits() {
 /// The scroll bar's indicator and its thumb stand 3 from the groove's outer edge (W-55), the
 /// groove's ends are round at twice the thumb's corners (ScrollBar_themeresources.xaml at
 /// microsoft-ui-xaml 2.7.2): with no margin the indicator of 2 stood in the middle of the 12, and
-/// the groove had each toolkit's own ends. The groove ends 1 before its view's ends (W-158) and keeps
-/// 12 at each, and 3 at each end of the handle are not drawn, at rest too (W-133): without the 12
-/// the handle ran under the arrows' places, and without the 3 all the 30 of the shortest were drawn.
+/// the groove had each toolkit's own ends. The groove stands 1 in from its view's edge and ends 1
+/// before its view's ends, so that two bars leave a corner of 14 by 14 (W-158), and keeps 12 at each
+/// end, and 3 at each end of the handle are not drawn, at rest too (W-133): without the 1 the bar
+/// lay against the view's edge, without the 12 the handle ran under the arrows' places, and without
+/// the 3 all the 30 of the shortest were drawn.
 #[test]
 fn the_scroll_bar_s_parts_stand_and_end_as_winui_s() {
     let along_upright = PartStated::MARGIN_TOP
@@ -4291,9 +4295,17 @@ fn the_scroll_bar_s_parts_stand_and_end_as_winui_s() {
         | PartStated::MARGIN_RIGHT
         | PartStated::PADDING_LEFT
         | PartStated::PADDING_RIGHT;
-    for (direction, edge) in [
-        (Direction::Ltr, Edges::new(3.0, 3.0, 3.0, 0.0)),
-        (Direction::Rtl, Edges::new(3.0, 0.0, 3.0, 3.0)),
+    for (direction, edge, [at_edge, inner]) in [
+        (
+            Direction::Ltr,
+            Edges::new(3.0, 3.0, 3.0, 0.0),
+            [PartStated::MARGIN_RIGHT, PartStated::MARGIN_LEFT],
+        ),
+        (
+            Direction::Rtl,
+            Edges::new(3.0, 0.0, 3.0, 3.0),
+            [PartStated::MARGIN_LEFT, PartStated::MARGIN_RIGHT],
+        ),
     ] {
         let theme = Theme::preset(Preset::Windows11)
             .resolve(&ThemeContext::light().with_direction(direction));
@@ -4307,26 +4319,45 @@ fn the_scroll_bar_s_parts_stand_and_end_as_winui_s() {
             assert_eq!(upright.margin, edge, "{direction:?} {state:?}");
             let flat = bar.thumb(at(Orientation::Horizontal));
             assert_eq!(flat.margin, Edges::new(0.0, 3.0, 3.0, 3.0), "{state:?}");
-            for (orientation, ends, room) in [
+            let beside = match direction {
+                Direction::Ltr => Edges::new(1.0, 1.0, 1.0, 0.0),
+                Direction::Rtl => Edges::new(1.0, 0.0, 1.0, 1.0),
+            };
+            for (orientation, [stated, unstated], room, arrows) in [
                 (
                     Orientation::Vertical,
-                    along_upright,
-                    Edges::symmetric(1.0, 0.0),
+                    [along_upright | at_edge, inner],
+                    beside,
+                    Edges::symmetric(12.0, 0.0),
                 ),
                 (
                     Orientation::Horizontal,
-                    along_flat,
-                    Edges::symmetric(0.0, 1.0),
+                    [
+                        along_flat | PartStated::MARGIN_BOTTOM,
+                        PartStated::MARGIN_TOP,
+                    ],
+                    Edges::new(0.0, 1.0, 1.0, 1.0),
+                    Edges::symmetric(0.0, 12.0),
                 ),
             ] {
-                let arrows = Edges::symmetric(12.0 * room.top, 12.0 * room.left);
                 let track = bar.track(at(orientation));
                 assert!(track.stated.contains(PartStated::CORNERS), "{state:?}");
                 assert_eq!(track.corners, Corners::uniform(6.0), "{state:?}");
-                assert!(track.stated.contains(ends), "{orientation:?} {state:?}");
+                assert!(track.stated.contains(stated), "{orientation:?} {state:?}");
+                assert!(
+                    !track.stated.contains(unstated),
+                    "{orientation:?} {state:?}"
+                );
                 assert_eq!(track.margin, room, "{orientation:?} {state:?}");
                 assert_eq!(track.padding, arrows, "{orientation:?} {state:?}");
             }
+            // what the upright bar takes across its view, and the flat one's own room at its end
+            let [upright, flat] =
+                [Orientation::Vertical, Orientation::Horizontal].map(|way| bar.track(at(way)));
+            let across = upright.min_size[0].map(|groove| {
+                groove + upright.margin.left + upright.margin.right + flat.margin.right
+            });
+            assert_eq!(across, Some(14.0), "{direction:?} {state:?}");
         }
     }
 }

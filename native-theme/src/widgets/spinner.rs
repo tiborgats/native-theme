@@ -6,6 +6,7 @@ use std::time::Duration;
 use super::WidgetOrigin;
 use crate::color::Color;
 use crate::motion::{Transition, within_cycle};
+use crate::query::ControlSize;
 
 /// What a spinner is drawn as.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -57,6 +58,42 @@ impl SpinnerSpokes {
             length,
             width,
             opacities: opacities.into(),
+        }
+    }
+}
+
+/// The diameters of a spinner in the control sizes other than
+/// [`ControlSize::Regular`], whose is [`SpinnerWidget::diameter`], in logical
+/// pixels ([`SpinnerWidget::diameter_at`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
+pub struct SpinnerDiameters {
+    /// At [`ControlSize::Mini`].
+    pub mini: f32,
+    /// At [`ControlSize::Small`].
+    pub small: f32,
+    /// At [`ControlSize::Large`].
+    pub large: f32,
+    /// At [`ControlSize::ExtraLarge`]; `None` where no source states it: the
+    /// regular one's.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub extra_large: Option<f32>,
+}
+
+impl SpinnerDiameters {
+    /// These diameters, the extra large one unstated.
+    #[must_use]
+    pub fn new(mini: f32, small: f32, large: f32) -> Self {
+        Self {
+            mini,
+            small,
+            large,
+            extra_large: None,
         }
     }
 }
@@ -171,8 +208,13 @@ pub struct SpinnerWidget {
     /// The colour a disabled spinner is drawn in, its opacity in the alpha;
     /// `None` where no source states it.
     pub disabled_color: Option<Color>,
-    /// The outer diameter, in logical pixels.
+    /// The outer diameter, in logical pixels; where
+    /// [`diameters`](Self::diameters) are stated, at [`ControlSize::Regular`].
     pub diameter: f32,
+    /// The outer diameters in the other control sizes, AppKit's
+    /// (macos-rows.md MAC-63.1); `None` where the platform's spinner has no
+    /// control sizes or no source states them.
+    pub diameters: Option<SpinnerDiameters>,
     /// The least diameter it is drawn at, in logical pixels.
     pub min_diameter: f32,
     /// The greatest diameter it is drawn at, in logical pixels: in a larger
@@ -232,6 +274,7 @@ impl SpinnerWidget {
             color,
             disabled_color: None,
             diameter,
+            diameters: None,
             min_diameter,
             max_diameter: None,
             stroke_width,
@@ -244,6 +287,23 @@ impl SpinnerWidget {
             spokes: None,
             arc_motion: None,
             ignores_motion: None,
+        }
+    }
+
+    /// The outer diameter in the control size `size`, in logical pixels:
+    /// [`diameter`](Self::diameter) at [`ControlSize::Regular`], else that of
+    /// [`diameters`](Self::diameters); `None` where the theme states none for
+    /// another size: the toolkit's own ladder holds.
+    #[must_use]
+    pub fn diameter_at(&self, size: ControlSize) -> Option<f32> {
+        match size {
+            ControlSize::Regular => Some(self.diameter),
+            ControlSize::Mini => self.diameters.map(|sizes| sizes.mini),
+            ControlSize::Small => self.diameters.map(|sizes| sizes.small),
+            ControlSize::Large => self.diameters.map(|sizes| sizes.large),
+            ControlSize::ExtraLarge => self
+                .diameters
+                .map(|sizes| sizes.extra_large.unwrap_or(self.diameter)),
         }
     }
 

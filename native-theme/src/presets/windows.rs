@@ -1606,10 +1606,11 @@ const SCROLLBAR_GROOVE_CORNER_RADIUS: f32 = 6.0;
 // `scrollbar.thumb.margin`: 3 from the groove's outer edge, the indicator and the thumb (measured,
 // windows-rows.md W-55)
 const SCROLLBAR_THUMB_MARGIN: f32 = 3.0;
-// `scrollbar.track.margin` at the bar's ends: 1, the bar's own from its view's edges
-// (ScrollViewerScrollBarMargin; windows-rows.md W-158, measured); the groove reaches both ends of
-// the bar, HorizontalTrackRect and VerticalTrackRect span its five cells with a Margin of 0 (W-133)
-const SCROLLBAR_GROOVE_END_MARGIN: f32 = 1.0;
+// `scrollbar.track.margin`, at the bar's ends and on its side at the view's edge: 1, the bar's own
+// from its view's edges (ScrollViewerScrollBarMargin; windows-rows.md W-158, measured); the groove
+// reaches both ends of the bar, HorizontalTrackRect and VerticalTrackRect span its five cells with
+// a Margin of 0 (W-133)
+const SCROLLBAR_GROOVE_MARGIN: f32 = 1.0;
 // `scrollbar.track.padding` at the bar's ends: an arrow's button as long as ScrollBarSize, 12,
 // which keeps its room at rest too (windows-rows.md W-133)
 const SCROLLBAR_ARROW_LENGTH: f32 = 12.0;
@@ -5241,10 +5242,10 @@ fn across_in(
 /// contrast*), in the button text's outline (windows-rows.md W-123), which
 /// the groove has under high contrast alone. The handle has no outline and no
 /// shadow. The bar waits before it widens and before it narrows again
-/// (windows.md E132, E135). The groove ends 1 before its view's ends
-/// (windows-rows.md W-158) and keeps at each the room of the bar's arrow,
-/// which the model does not hold; the handle's transparent stroke is the
-/// handle's own (W-133).
+/// (windows.md E132, E135). The groove stands 1 in from its view's edge and
+/// ends 1 before its view's ends (windows-rows.md W-158) and keeps at each
+/// the room of the bar's arrow, which the model does not hold; the handle's
+/// transparent stroke is the handle's own (W-133).
 /// It overlays the content where `overlay`.
 fn scrollbar(
     c: &SchemeColors,
@@ -5275,7 +5276,13 @@ fn scrollbar(
         hc.button_text
             .map(|color| stroke(HIGH_CONTRAST_SCROLLBAR_GROOVE_BORDER_WIDTH, color)),
     );
-    let track = from_the_ends(track, SCROLLBAR_GROOVE_END_MARGIN);
+    let track = from_the_ends(track, SCROLLBAR_GROOVE_MARGIN);
+    let track = from_the_edge(
+        track,
+        RuleSelector::on(WidgetState::NONE),
+        SCROLLBAR_GROOVE_MARGIN,
+        direction,
+    );
     let track = room_at_the_ends(track, SCROLLBAR_ARROW_LENGTH).build();
     let thumb = across(
         RuleBuilder::new(PartStyle::default()).base([

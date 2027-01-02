@@ -3171,6 +3171,22 @@
         {
           "orientation": "vertical",
           "track": {
+            "margin": {
+              "right": 1.0
+            }
+          }
+        },
+        {
+          "orientation": "horizontal",
+          "track": {
+            "margin": {
+              "bottom": 1.0
+            }
+          }
+        },
+        {
+          "orientation": "vertical",
+          "track": {
             "padding": {
               "top": 12.0,
               "bottom": 12.0
@@ -7394,6 +7410,7 @@
     "color": "#050505",
     "disabled_color": null,
     "diameter": 32.0,
+    "diameters": null,
     "min_diameter": 16.0,
     "max_diameter": null,
     "stroke_width": 3.0,

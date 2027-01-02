@@ -6360,6 +6360,7 @@
     "color": "#ffffff",
     "disabled_color": null,
     "diameter": 16.0,
+    "diameters": null,
     "min_diameter": 16.0,
     "max_diameter": 64.0,
     "stroke_width": 2.0,

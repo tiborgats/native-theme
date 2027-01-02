@@ -1328,7 +1328,7 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
 
 ### native-theme-gpui connector
 
-- [ ] [measure 0.8.4] (gpui sweep F10) A spinner asked at another size than Medium is `spinner.diameter` times
+- [ ] [error 0.8.4] (gpui sweep F10) A spinner asked at another size than Medium is `spinner.diameter` times
       gpui-component's icon ladder (`widgets/spinner.rs`, `XSMALL_RATIO` 0.75, `SMALL_RATIO` 0.875, `LARGE_RATIO` 1.5),
       a product of two sources that no source states as a platform's small or large spinner. Left: a model datum for
       the platform's spinner sizes, or the toolkit's own size at a size class the theme does not state. Every preset,
@@ -1342,6 +1342,9 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       WinUI's are drawn at any side asked, GNOME's from 16 to 64, WinUI's from 16 (GN-83.8). So the ladder stays, as the
       toolkit's own size for the class the application asked, held between the theme's least and greatest. Left: AppKit's
       spinner at `small` and `large`, which the Mac run reads.
+      *2027-01-02:* read, 10, 16, 32, 32 and 32 from mini to extra large (MAC-63.1, MAC-65.37), and the macOS presets
+      state it: `spinner.diameters`, asked by `SpinnerWidget::diameter_at`, and `spinner.max_diameter` 32 (test
+      `the_spinner_has_a_diameter_of_its_own_at_each_control_size`). Left, in gpui: `SpinnerLook::of_size` takes them.
 
 - [ ] [wish] (backlog 2666) Key the icon tables by `gpui_kit_assets::IconName` (gpui-kit 0.6.1:
       `ALL`, `PartialEq`, `Debug`, `Hash`) so the hand audit and the

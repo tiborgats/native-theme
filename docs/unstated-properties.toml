@@ -340,6 +340,18 @@ row = "measured/gnome-rows.md GN-83.8"
 reason = "the arc fills its box"
 
 [[reason]]
+presets = ["adwaita", "windows-11"]
+properties = ["spinner.diameters"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "a control size is AppKit's: no row names one of this platform's spinner"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["spinner.max_diameter"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "no row of this platform names it"
+
+[[reason]]
 presets = ["adwaita"]
 properties = ["combo_box.max_rows"]
 row = "measured/gnome-rows.md GN-83.6"
@@ -538,7 +550,7 @@ reason = "the groove is painted over the bar's whole width"
 
 [[reason]]
 presets = ["kde-breeze"]
-properties = ["spinner.{max_diameter,stroke_scales}"]
+properties = ["spinner.{diameters,max_diameter,stroke_scales}"]
 row = "kde.md U60; kde-more.md K69"
 reason = "KDE's spinner is an icon, not an arc"
 
@@ -691,7 +703,7 @@ properties = [
   "input.{caret_typing,step_button}",
   "menu.trailing_padding_without_shortcuts",
   "slider.tick_length_above_only",
-  "spinner.{icon_sizes,max_diameter}",
+  "spinner.icon_sizes",
   "tab.{layout,scroll_arrow,scroll_button}",
   "text_area.caret_typing",
 ]

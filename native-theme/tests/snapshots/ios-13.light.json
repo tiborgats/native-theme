@@ -2755,6 +2755,7 @@
     "color": "#007aff",
     "disabled_color": null,
     "diameter": 24.0,
+    "diameters": null,
     "min_diameter": 16.0,
     "max_diameter": null,
     "stroke_width": 2.0,

@@ -301,8 +301,8 @@ use crate::typography::{Antialiasing, FontHinting, MnemonicUnderline, TextRender
 use crate::widgets::{
     BadgeWidget, BreadcrumbWidget, CalendarWidget, ComboBoxInteraction, GroupBoxWidget,
     IndeterminateMotion, InputInteraction, ListInteraction, MenuInteraction, MessageWidget,
-    RichTextWidget, SidebarInteraction, SidebarWidth, SpinnerKind, SpinnerSpokes, TagWidget,
-    ToolbarButtonFocus,
+    RichTextWidget, SidebarInteraction, SidebarWidth, SpinnerDiameters, SpinnerKind, SpinnerSpokes,
+    TagWidget, ToolbarButtonFocus,
 };
 use crate::widgets::{ButtonInteraction, SliderInteraction};
 use crate::widgets::{
@@ -3816,6 +3816,7 @@ struct Generation {
     splitter_divider: Color,
     splitter_divider_width: f32,
     spinner_diameter: f32,
+    spinner_diameters: SpinnerDiameters,
     spinner_min_diameter: f32,
     menu_row_height: f32,
     menu_icon_text_gap: f32,
@@ -4344,6 +4345,14 @@ const MONTEREY: Generation = Generation {
     // `spinner.diameter`: platform-facts.md (§2.23): sizeToFit 32 regular, 10 mini (probe;
     // macos.md 78)
     spinner_diameter: 32.0,
+    // `spinner.diameters`: 10, 16 and 32 on macOS 15, which was not read at extra large (measured,
+    // measured/macos-rows.md MAC-65.37)
+    spinner_diameters: SpinnerDiameters {
+        mini: 10.0,
+        small: 16.0,
+        large: 32.0,
+        extra_large: None,
+    },
     // `spinner.min_diameter`: platform-facts.md (§2.23): the mini one's 10 (probe)
     spinner_min_diameter: 10.0,
     // `menu.row_height`: 22 (measured, measured/macos.md A28, measured/macos-rows.md MENUS-2.1)
@@ -5052,6 +5061,14 @@ const TAHOE: Generation = Generation {
     splitter_divider_width: 9.0,
     // `spinner.diameter`: platform-facts.md (§2.23): sizeToFit 32 regular, 10 mini (probe)
     spinner_diameter: 32.0,
+    // `spinner.diameters`: 10, 16, 32 and 32, on macOS 26 and 27 (measured,
+    // measured/macos-rows.md MAC-63.1, MAC-65.37)
+    spinner_diameters: SpinnerDiameters {
+        mini: 10.0,
+        small: 16.0,
+        large: 32.0,
+        extra_large: Some(32.0),
+    },
     // `spinner.min_diameter`: platform-facts.md (§2.23): the mini one's 10 (probe)
     spinner_min_diameter: 10.0,
     // `menu.row_height`: 24 (measured, measured/macos.md A28, measured/macos-rows.md MENUS-2.1)
@@ -5689,6 +5706,10 @@ const SLIDER_TICK_WIDTH: f32 = 2.0;
 
 /// The dot in the middle of a split view's divider (macos.md 77, E27).
 const SPLITTER_GRIP_SIZE: f32 = 6.0;
+
+// `spinner.max_diameter`: 32, no control size's is larger on macOS 15, 26 and 27 (measured,
+// measured/macos-rows.md MAC-63.1, MAC-65.37)
+const SPINNER_MAX_DIAMETER: f32 = 32.0;
 
 /// One turn of the spinner's spokes, 800 ms, on macOS 15 and 26
 /// (measured/macos.md A6; MAC-33.4).
@@ -9337,6 +9358,8 @@ fn spinner(c: &SchemeColors, g: &Generation) -> SpinnerWidget {
         RequiredValue::DEFAULT_SPINNER_STROKE_WIDTH,
         Some(SPINNER_PERIOD_MS),
     );
+    spinner.diameters = Some(g.spinner_diameters);
+    spinner.max_diameter = Some(SPINNER_MAX_DIAMETER);
     spinner.kind = Some(SpinnerKind::Spokes);
     spinner.spokes = Some(SpinnerSpokes::new(
         SPINNER_SPOKE_LENGTH,

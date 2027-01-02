@@ -109,7 +109,9 @@ pub use segmented_control::{SegmentedControlParts, SegmentedControlWidget};
 pub use separator::SeparatorWidget;
 pub use sidebar::{SidebarInteraction, SidebarParts, SidebarWidget, SidebarWidth};
 pub use slider::{SliderInteraction, SliderParts, SliderWidget};
-pub use spinner::{ArcMotion, ArcTurns, SpinnerKind, SpinnerSpokes, SpinnerWidget};
+pub use spinner::{
+    ArcMotion, ArcTurns, SpinnerDiameters, SpinnerKind, SpinnerSpokes, SpinnerWidget,
+};
 pub use splitter::{SplitterParts, SplitterWidget};
 pub use status_bar::StatusBarWidget;
 pub use switch::{SlideFill, SwitchParts, SwitchWidget};
@@ -798,6 +800,17 @@ pub enum ScrollbarReveal {
 /// right one of an upright bar, the left one from right to left, and the
 /// bottom one of a flat bar. Where neither is stated the handle is centred in
 /// the groove.
+///
+/// The groove's own `margin` on that same side is the space between the
+/// groove and the edge of its view; where it is unstated the groove stands at
+/// the edge. What a bar takes of its view across is its groove's thickness
+/// and that margin.
+///
+/// Where a view has both bars and each leaves the other its place, each one's
+/// view ends where what the other takes begins, and the margin at its end
+/// counts from there: WinUI's two grooves of 12, 1 from every edge, each end
+/// 14 before the edge and leave a corner of 14 by 14 between them
+/// (windows-rows.md W-158).
 ///
 /// Along the bar the groove's own `margin` is the space between each end of
 /// the groove and the end of its view: top and bottom of an upright bar, left

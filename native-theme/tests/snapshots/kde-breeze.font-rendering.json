@@ -9988,6 +9988,7 @@
     "color": "#232629",
     "disabled_color": "srgb(0.6313726, 0.6313726, 0.6313726, 0.5)",
     "diameter": 32.0,
+    "diameters": null,
     "min_diameter": 16.0,
     "max_diameter": null,
     "stroke_width": 2.0,

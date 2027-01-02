@@ -48,7 +48,7 @@ use super::style::{
 use super::typography::{MnemonicLinePlacement, MnemonicUnderline, TextMetrics, Typography};
 use super::widgets::{
     ArcMotion, IndeterminateMotion, RowCheckPlacement, ScrollbarReveal, SidebarWidth,
-    SpinnerSpokes, StepButtons, ToolbarButtonFocus,
+    SpinnerDiameters, SpinnerSpokes, StepButtons, ToolbarButtonFocus,
 };
 use super::widgets::{
     BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, CaretTyping, ComboBoxInteraction,
@@ -1947,6 +1947,7 @@ widget_patch! {
             arc_motion: ArcMotion => arc_motion,
             ignores_motion: bool => none,
             max_diameter: f32 => size,
+            diameters: SpinnerDiameters => spinner_diameters,
             stroke_scales: bool => none,
         }
     }
@@ -2258,6 +2259,13 @@ impl Finite for IndeterminateMotion {
                     && segment.timing.all_finite()
             }),
         }
+    }
+}
+
+impl Finite for SpinnerDiameters {
+    fn all_finite(&self) -> bool {
+        [self.mini, self.small, self.large].all_finite()
+            && self.extra_large.is_none_or(f32::is_finite)
     }
 }
 
@@ -3817,8 +3825,8 @@ pub(crate) mod check {
         DialogButtonRole, DialogButtonShares, DialogTextAlign, Edges, Error, FlagFade,
         FocusIndicator, GradientStop, IndeterminateMotion, MarkShape, MenuSection, Paint,
         PaintLayer, PanelSlide, PanelUnroll, ProgressStripes, RowCheckPlacement, SelectedEdgeFill,
-        ShadowLayer, SidebarWidth, SpinnerSpokes, StepButtons, Stroke, TextDecoration, Timing,
-        Transform, Transition,
+        ShadowLayer, SidebarWidth, SpinnerDiameters, SpinnerSpokes, StepButtons, Stroke,
+        TextDecoration, Timing, Transform, Transition,
     };
     use crate::style::{IconStated, PartStated};
     use std::sync::Arc;
@@ -4400,6 +4408,16 @@ pub(crate) mod check {
         } else {
             Err(invalid(path, &format!("above {most}")))
         }
+    }
+
+    /// A spinner's diameters in the control sizes: sizes.
+    pub(super) fn spinner_diameters(path: &str, value: &SpinnerDiameters) -> Result<(), Error> {
+        size(&format!("{path}.mini"), &value.mini)?;
+        size(&format!("{path}.small"), &value.small)?;
+        size(&format!("{path}.large"), &value.large)?;
+        value.extra_large.as_ref().map_or(Ok(()), |extra_large| {
+            size(&format!("{path}.extra_large"), extra_large)
+        })
     }
 
     /// A spinner's wheel: a spoke at most half the diameter long and at most
