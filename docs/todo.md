@@ -3121,16 +3121,6 @@ a picture shows it and the code was not read for it.
 
 #### The gpui connector
 
-- [ ] [measure 0.8.4] A token's chip in adwaita's dark scheme: its fill is the tag's stated one. Look at it again with
-      GNOME's pictures; no change before that. Crate: gpui, native-theme; size S; checked: the pending list of
-      2026-12-30; unit: G1; sorted as "pending (588) token chip in adwaita dark"; release in the sorting: 0.8.4.
-      *2027-01-01 (0.8.4's close-out):* GNOME's pictures exist since (unit G2). Left: to look at the chip beside
-      them in the comparison run.
-- [ ] [measure 0.8.4] The inspector's tab strip is white under adwaita: gpui draws `tab.bar`'s stated fill. Compare it
-      with libadwaita's picture first. Crate: gpui, native-theme; size S; checked: the pending list of 2026-12-30;
-      unit: G2; sorted as "pending (547) inspector's tab strip is white"; release in the sorting: 0.8.4.
-      *2027-01-01 (0.8.4's close-out):* GNOME's pictures exist since (unit G2). Left: to look at the strip beside
-      them in the comparison run.
 - [ ] [error 0.8.5] material-3 states no padding of a popover's panel, so the popover's text touches the edge in gpui.
       Crate: native-theme; size S; checked: the pending list of 2026-12-30; unit: none; sorted as "pending (589, 605)
       popover text touches the edge"; release in the sorting: 0.8.5.
@@ -3184,14 +3174,6 @@ a picture shows it and the code was not read for it.
       fraction of a second. Looked for: an opacity of iced's own over several widgets; there is none. Crate: iced;
       size S; checked: iced 0.14; no recording made; unit: none; sorted as "pending (364) a dialog's parts fade one by
       one, iced"; release in the sorting: -.
-
-#### The egui and iced showcases
-
-- [ ] [error 0.8.4] The iced showcase's Canvas sample is empty in the pictures; the hidden display shows it with a
-      real renderer, so look there first. Crate: iced (showcase); size S; checked: undecided; unit: S4; sorted as
-      "pending (549, 570) the empty Canvas sample"; release in the sorting: 0.8.4.
-      *2027-01-01 (0.8.4's close-out):* the sample is drawn through a cache now (unit S4, test
-      `the_kept_sketch_is_painted_again_under_another_theme`). Left: a picture on wgpu, the comparison run.
 
 ---
 
@@ -4978,10 +4960,6 @@ Rows of docs/todo_v0.8.3_correct-values-facts/limits.md, in its sections of 2027
       cause: it says what padding the theme states, which explains no difference. Either rounding (then as
       493) or a real difference nobody looked at. Size S; checked: reason and keys read; git: from the first
       list of 2026-09-30; release in the sorting: 0.8.5.
-- [ ] [error 0.8.4] (exceptions 517) `adwaita:chrome.status_bar.toggle.w` and 1 more: as 510: no cause given.
-      Size S; checked: as 510; release in the sorting: 0.8.4.
-      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
-      lanes decides.
 - [ ] [error 0.8.5] (exceptions 524) `material-3:chrome.status_bar.toggle.fill`: material-3 states no look for
       a flat button that is on, so each toolkit draws its own selected fill. Not sure: Material 3's baseline
       text button has none (material.md C5, 51); an icon button's selected look would be the nearest (41).
@@ -5056,13 +5034,6 @@ Rows of docs/todo_v0.8.3_correct-values-facts/limits.md, in its sections of 2027
       *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* the reason in
       docs/showcase-exceptions.toml was read again and holds (unit S7): gpui rounds a text's width up to whole
       pixels.
-- [ ] [error 0.8.4] (exceptions 691) `adwaita/dark:basic.checkboxes.disabled.mark.mark` and 1 more: the reason
-      is untrue: it says the widget does not know the page's colour, while our gpui check box fades fill, mark
-      and border as one over it; the keys hide a difference that should fail the check. Size S; checked: gpui
-      widgets/checkbox.rs `faded_over`, since b37ddfa62 (2026-09-30); no run made; release in the sorting:
-      0.8.4.
-      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
-      lanes decides.
 - [ ] [toolkit] (exceptions 698) `basic.radios.option_a.indicator.border` and 1 more: antialiasing of a 1
       px ring, each renderer its own. Below the widget, by the sorting (class U), until a trial says so. Size
       -; checked: reason read, not looked up upstream; release in the sorting: 0.8.3.
@@ -5227,22 +5198,6 @@ Rows of docs/todo_v0.8.3_correct-values-facts/limits.md, in its sections of 2027
       snapshots expander; material.md; release in the sorting: 0.8.5.
 - [ ] [error 0.8.5] (exceptions 951) `material-3:basic.expander.details.arrow.x` and 4 more: as 937. KDE's part is
       `[error 0.8.3] (exceptions 951)`'s. Size S; checked: as 937; release in the sorting: 0.8.5.
-- [ ] [error 0.8.4] (exceptions 965) `kde-breeze:basic.expander.details.arrow.mark` and 1 more: iced and egui
-      draw the expander's arrow as a filled triangle where Breeze, libadwaita and WinUI draw a chevron
-      (macOS's is a triangle by platform-facts §2.27, a chevron by macos.md 98). Size M; checked: egui-widgets
-      expander.rs `triangle`; showcase-iced.rs "a filled triangle"; platform-facts.md §2.27; release in the
-      sorting: 0.8.3+0.8.4.
-      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part is built: iced draws Breeze's
-      chevron (2a72d3899; see backlog 821), so "iced and egui fill a triangle" no longer holds for iced. Left:
-      egui's triangle; the group stands until a parity run of the three showcases' dumps.
-      *egui's part, 2026-12-24 (egui round AF, the stale audit):* egui-widgets' expander draws the theme's
-      chevron (c152cdb22, test `the_expander_draws_the_themes_arrow`). Left: iced.
-      *The merge, 2026-12-25:* built in both: egui-widgets' expander and iced's `widgets/mark.rs` `expander_arrow`
-      draw the theme's chevron; the keys go after the close-out capture.
-      *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27). Built in egui (c152cdb22,
-      test `the_expander_draws_the_themes_arrow`) and in iced (2a72d3899); the keys go at the close-out capture.
-      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
-      lanes decides.
 - [ ] [error 0.8.5] (exceptions 978) `material-3:basic.table.heading.y`: no defect of its own: goes when the
       expander above it agrees (937). Size S; checked: reason read; release in the sorting: 0.8.5.
 - [ ] [error 0.8.5] (exceptions 1004) `material-3:chrome.side_panel.inspector_tabs.theme.x` and 3 more:
@@ -5436,14 +5391,6 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
       `a_lists_fills_and_bar_keep_inside_the_frames_arcs`). (4) is gpui's rectangular clip, backlog 2816.
 
 ### Documentation audit of 0.7.1: what needs more than a text edit
-- [ ] [measure 0.8.4] (backlog 5704) The gpui README's *Backends* and `CONTRIBUTING.md` leave the
-      doctests out of the GPUI Fast test run because each names gpui-pre as
-      `gpui`; no doctest names `gpui::` any more (all name `gpui_kit`). A run of
-      `cargo test --doc -p native-theme-gpui --features gpui-fast,native,watch`
-      settles whether the exclusion, its reason and the `gpui` dev-dependency
-      kept for the doctests can go.
-      *2027-01-01 (0.8.4's close-out):* the run is a step of the CI and of scripts/check_release.sh now. Left: that
-      it is green once; then this entry closes.
 - [ ] [wish] (backlog 5710) The gpui README's *Compatibility* table cannot carry the
       `gpui-fast` bound as a row: `compat.rs`'s
       `the_readme_states_the_manifest_floors` accepts only its fixed list of four

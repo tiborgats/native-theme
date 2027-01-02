@@ -17378,3 +17378,85 @@ folder's `prep/next-round-pending.md`, "Older defects moved to 0.8.4", and the l
   *Closed 2027-01-02, fixed:* the 21 the showcase shows are out of `[gpui]`. `Loading` stays: `list::loading` and
       `table::loading` are private modules, so nobody can build one, and `MessageAvatar` stays as before.
       `scripts/check_widget_coverage.py` is green.
+
+### Closed items from Faults found while 0.8.3 was built, in no entry until 2027-01-01 (0.8.4): The gpui connector (0.8.4's close-out, 2027-01-02)
+
+- [x] [measure 0.8.4] A token's chip in adwaita's dark scheme: its fill is the tag's stated one. Look at it again with
+      GNOME's pictures; no change before that. Crate: gpui, native-theme; size S; checked: the pending list of
+      2026-12-30; unit: G1; sorted as "pending (588) token chip in adwaita dark"; release in the sorting: 0.8.4.
+      *2027-01-01 (0.8.4's close-out):* GNOME's pictures exist since (unit G2). Left: to look at the chip beside
+      them in the comparison run.
+  *Closed 2027-01-02, no longer true:* adwaita states no tag, as neither GTK nor libadwaita has one (gnome.md E67,
+      GN-60), so the chip in both schemes is gpui-component's own: gpui takes from `tag.container` and `tag.label` only
+      what is stated (`mapping::geometry::input_token`).
+
+- [x] [measure 0.8.4] The inspector's tab strip is white under adwaita: gpui draws `tab.bar`'s stated fill. Compare it
+      with libadwaita's picture first. Crate: gpui, native-theme; size S; checked: the pending list of 2026-12-30;
+      unit: G2; sorted as "pending (547) inspector's tab strip is white"; release in the sorting: 0.8.4.
+      *2027-01-01 (0.8.4's close-out):* GNOME's pictures exist since (unit G2). Left: to look at the strip beside
+      them in the comparison run.
+  *Closed 2027-01-02, no longer true:* nothing is wrong. GTK's notebook draws its strip so: #fafafb in light and
+      #222226 in dark, over a line of 1 (gnome-black-box.md GN-46, GN-78), which is what adwaita states in `tab.bar`.
+
+### Closed items from Faults found while 0.8.3 was built, in no entry until 2027-01-01 (0.8.4): The egui and iced showcases (0.8.4's close-out, 2027-01-02)
+
+- [x] [error 0.8.4] The iced showcase's Canvas sample is empty in the pictures; the hidden display shows it with a
+      real renderer, so look there first. Crate: iced (showcase); size S; checked: undecided; unit: S4; sorted as
+      "pending (549, 570) the empty Canvas sample"; release in the sorting: 0.8.4.
+      *2027-01-01 (0.8.4's close-out):* the sample is drawn through a cache now (unit S4, test
+      `the_kept_sketch_is_painted_again_under_another_theme`). Left: a picture on wgpu, the comparison run.
+  *Closed 2027-01-02, fixed:* under wgpu on OpenGL the last clip cut the copy of a layer's drawings; 717d22055 shows
+      the Canvas in a layer of the window's size. Test `the_graphics_page_shows_its_canvas`, red before it; pictures on
+      wgpu under kde-breeze and adwaita seen.
+
+### Closed items from Showcase exceptions: the parity groups (0.8.4's close-out, 2027-01-02)
+
+- [x] [error 0.8.4] (exceptions 517) `adwaita:chrome.status_bar.toggle.w` and 1 more: as 510: no cause given.
+      Size S; checked: as 510; release in the sorting: 0.8.4.
+      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
+      lanes decides.
+  *Closed 2027-01-02, no longer true:* the keys went out of docs/showcase-exceptions.toml with 68db76bfd, and the
+      comparison of the showcases at rest passed without them (0.8.3's captures, adwaita's among them).
+
+- [x] [error 0.8.4] (exceptions 691) `adwaita/dark:basic.checkboxes.disabled.mark.mark` and 1 more: the reason
+      is untrue: it says the widget does not know the page's colour, while our gpui check box fades fill, mark
+      and border as one over it; the keys hide a difference that should fail the check. Size S; checked: gpui
+      widgets/checkbox.rs `faded_over`, since b37ddfa62 (2026-09-30); no run made; release in the sorting:
+      0.8.4.
+      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
+      lanes decides.
+  *Closed 2027-01-02, no longer true:* the keys went out of docs/showcase-exceptions.toml with 68db76bfd, and the
+      comparison of the showcases at rest passed without them (0.8.3's captures).
+
+- [x] [error 0.8.4] (exceptions 965) `kde-breeze:basic.expander.details.arrow.mark` and 1 more: iced and egui
+      draw the expander's arrow as a filled triangle where Breeze, libadwaita and WinUI draw a chevron
+      (macOS's is a triangle by platform-facts §2.27, a chevron by macos.md 98). Size M; checked: egui-widgets
+      expander.rs `triangle`; showcase-iced.rs "a filled triangle"; platform-facts.md §2.27; release in the
+      sorting: 0.8.3+0.8.4.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part is built: iced draws Breeze's
+      chevron (2a72d3899; see backlog 821), so "iced and egui fill a triangle" no longer holds for iced. Left:
+      egui's triangle; the group stands until a parity run of the three showcases' dumps.
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* egui-widgets' expander draws the theme's
+      chevron (c152cdb22, test `the_expander_draws_the_themes_arrow`). Left: iced.
+      *The merge, 2026-12-25:* built in both: egui-widgets' expander and iced's `widgets/mark.rs` `expander_arrow`
+      draw the theme's chevron; the keys go after the close-out capture.
+      *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27). Built in egui (c152cdb22,
+      test `the_expander_draws_the_themes_arrow`) and in iced (2a72d3899); the keys go at the close-out capture.
+      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
+      lanes decides.
+  *Closed 2027-01-02, no longer true:* egui (c152cdb22, test `the_expander_draws_the_themes_arrow`) and iced
+      (2a72d3899) draw the theme's chevron; the keys went out of docs/showcase-exceptions.toml with 68db76bfd, and the
+      comparison at rest passed without them (0.8.3's captures).
+
+### Closed items from Documentation audit of 0.7.1: what needs more than a text edit (0.8.4's close-out, 2027-01-02)
+
+- [x] [measure 0.8.4] (backlog 5704) The gpui README's *Backends* and `CONTRIBUTING.md` leave the
+      doctests out of the GPUI Fast test run because each names gpui-pre as
+      `gpui`; no doctest names `gpui::` any more (all name `gpui_kit`). A run of
+      `cargo test --doc -p native-theme-gpui --features gpui-fast,native,watch`
+      settles whether the exclusion, its reason and the `gpui` dev-dependency
+      kept for the doctests can go.
+      *2027-01-01 (0.8.4's close-out):* the run is a step of the CI and of scripts/check_release.sh now. Left: that
+      it is green once; then this entry closes.
+  *Closed 2027-01-02, measured:* the doctests are green on GPUI Fast and on the official GPUI (at 0568d3f65 and
+      15e5bbc24). No document leaves them out any more; the CI and scripts/check_release.sh have a step for them.
