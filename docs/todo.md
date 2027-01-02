@@ -5511,15 +5511,6 @@ docs/todo_v0.8.5_phones-spec.md), each value read twice, and where named on the 
       (`docs/archive/v0.8.0-spec.md` §3, `ThemeContext`). `ThemeContext` is
       `#[non_exhaustive]`; an axis comes with its data.
 
-### 0.8.0's presets: the macOS generation without the `macos` feature (2026-11-24)
-
-- [ ] [error 0.8.4] (backlog 5947) `Preset::detect()` on macOS without the `macos` feature returns
-      `MacosMonterey`, as 0.7.2 does (`native-theme/src/preset.rs`): the `SystemVersion.plist`
-      read that would tell `MacosTahoe` without AppKit waits for a proof on a macOS 26 runner
-      (`docs/archive/v0.8.0-plan.md`, `M3` item 2, which allows leaving it so).
-      *2027-01-01 (0.8.4's close-out):* still so. A Mac run on macOS 26 reads `SystemVersion.plist` without AppKit;
-      the source allows leaving it.
-
 ### 0.8.0's presets: no public builder (2026-11-24)
 
 - [ ] [wish] (backlog 5954) 0.8.0 has no public trait for an application's own preset: an implementor would

@@ -54,17 +54,8 @@ pub(crate) fn read() -> Result<SystemSnapshot, Error> {
         })
 }
 
-/// The preset of the running version `version`: the one 0.7.2's generation
-/// table (`detect::macos_generation`) names. Every row of the table names one
-/// (`every_generation_is_a_bundled_preset`), so the fallback, the oldest
-/// row's, is never taken.
-pub(crate) fn preset_of(version: OsVersion) -> Preset {
-    Preset::from_name(crate::detect::macos_generation(version).0.name)
-        .unwrap_or(Preset::MacosMonterey)
-}
-
 /// The snapshot of the settings `settings` states: the preset of the
-/// running version ([`preset_of`]), [`context_from_settings`] and
+/// running version ([`Preset::on_macos`]), [`context_from_settings`] and
 /// [`overrides_from_settings`], with the OS-version diagnostic where the
 /// version lies outside its generation's verified versions
 /// ([`super::os_version_diagnostic`]).
@@ -77,7 +68,7 @@ pub(crate) fn snapshot_from_settings(settings: &MacosSettings) -> SystemSnapshot
         matched,
     ));
     SystemSnapshot::new(
-        preset_of(settings.version),
+        Preset::on_macos(settings.version),
         context_from_settings(settings),
         overrides,
     )
@@ -110,7 +101,7 @@ pub(crate) fn pinned_version_diagnostic(
 pub(crate) fn context_from_settings(settings: &MacosSettings) -> ThemeContext {
     let flags = settings.accessibility;
     let on = |flag: Option<bool>| flag == Some(true);
-    let shapes = match preset_of(settings.version) {
+    let shapes = match Preset::on_macos(settings.version) {
         Preset::MacosGoldenGate => settings.unwatched.show_borders,
         _ => settings.unwatched.toolbar_button_shapes,
     };

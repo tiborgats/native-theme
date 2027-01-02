@@ -17460,3 +17460,16 @@ folder's `prep/next-round-pending.md`, "Older defects moved to 0.8.4", and the l
       it is green once; then this entry closes.
   *Closed 2027-01-02, measured:* the doctests are green on GPUI Fast and on the official GPUI (at 0568d3f65 and
       15e5bbc24). No document leaves them out any more; the CI and scripts/check_release.sh have a step for them.
+
+### Closed items from 0.8.0's presets: the macOS generation without the `macos` feature (2026-11-24) (0.8.4's close-out, 2027-01-02)
+
+- [x] [error 0.8.4] (backlog 5947) `Preset::detect()` on macOS without the `macos` feature returns
+      `MacosMonterey`, as 0.7.2 does (`native-theme/src/preset.rs`): the `SystemVersion.plist`
+      read that would tell `MacosTahoe` without AppKit waits for a proof on a macOS 26 runner
+      (`docs/archive/v0.8.0-plan.md`, `M3` item 2, which allows leaving it so).
+      *2027-01-01 (0.8.4's close-out):* still so. A Mac run on macOS 26 reads `SystemVersion.plist` without AppKit;
+      the source allows leaving it.
+  *Closed 2027-01-02, fixed:* without the feature `Preset::detect()` takes the version from macOS' own
+      `SystemVersion.plist`, by `std` alone, and gives `MacosMonterey` only where that file cannot be read or
+      holds no version, as its doc says. Tests `the_system_file_gives_the_product_version`, on every system,
+      and `the_file_of_this_mac_gives_its_version`, on a Mac against `sw_vers`.

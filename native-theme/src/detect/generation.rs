@@ -168,8 +168,9 @@ impl GenerationTable {
 /// (<https://developer.apple.com/forums/thread/791906>). No
 /// source covers what the released OS reports. If a major version 16 is ever
 /// read, this table gives `macos-monterey` with [`VersionMatch::PresetOlder`]
-/// (no OS probe verified 16), which `generation_tests` pins.
-#[cfg_attr(not(all(target_os = "macos", feature = "macos")), allow(dead_code))]
+/// (no OS probe verified 16), which `generation_tests` pins. Whether the
+/// system's file ([`macos_product_version`]) gives a program built against an
+/// old SDK such a number too is not verified.
 pub(crate) const MACOS_GENERATIONS: GenerationTable = GenerationTable {
     oldest: Generation {
         preset: "macos-monterey",
@@ -250,14 +251,54 @@ pub(crate) fn preset_for_version(
     )
 }
 
+/// The version `plist`, the text of macOS' `SystemVersion.plist`, gives under
+/// the key `ProductVersion`, of one to three numbers, those left out 0;
+/// `None` where it holds no such key or no version under it.
+#[cfg_attr(
+    not(any(test, all(target_os = "macos", not(feature = "macos")))),
+    allow(dead_code)
+)]
+fn macos_product_version(plist: &str) -> Option<OsVersion> {
+    let (_, after) = plist.split_once("<key>ProductVersion</key>")?;
+    let (version, _) = after
+        .trim_start()
+        .strip_prefix("<string>")?
+        .split_once("</string>")?;
+    let mut parts = version.trim().split('.').map(|part| {
+        part.bytes()
+            .all(|byte| byte.is_ascii_digit())
+            .then(|| part.parse::<u32>().ok())
+            .flatten()
+    });
+    let major = parts.next()??;
+    let [minor, build] = [parts.next(), parts.next()];
+    if parts.next().is_some() {
+        return None;
+    }
+    Some(OsVersion::new(
+        major,
+        minor.unwrap_or(Some(0))?,
+        build.unwrap_or(Some(0))?,
+    ))
+}
+
+/// The running macOS version as the system's own file gives it, for a program
+/// built without AppKit; `None` where the file cannot be read or gives none
+/// ([`macos_product_version`]).
+#[cfg(all(target_os = "macos", not(feature = "macos")))]
+pub(crate) fn macos_version_of_the_system_file() -> Option<OsVersion> {
+    std::fs::read_to_string("/System/Library/CoreServices/SystemVersion.plist")
+        .ok()
+        .as_deref()
+        .and_then(macos_product_version)
+}
+
 /// `running` reduced to its major version, the macOS table's granularity.
-#[cfg_attr(not(all(target_os = "macos", feature = "macos")), allow(dead_code))]
 pub(crate) fn macos_major(running: OsVersion) -> OsVersion {
     OsVersion::new(running.major, 0, 0)
 }
 
 /// The macOS generation of a running macOS version, by its major version.
-#[cfg_attr(not(all(target_os = "macos", feature = "macos")), allow(dead_code))]
 pub(crate) fn macos_generation(running: OsVersion) -> (PlatformPreset, VersionMatch) {
     preset_for_version(&MACOS_GENERATIONS, macos_major(running))
 }
@@ -392,6 +433,74 @@ mod generation_tests {
             macos_generation(OsVersion::new(10, 16, 0)),
             macos_generation(OsVersion::new(11, 0, 0))
         );
+    }
+
+    /// A `SystemVersion.plist` as Apple writes it, `version` its product
+    /// version's element.
+    fn system_version(version: &str) -> String {
+        format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+             <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \
+             \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
+             <plist version=\"1.0\">\n<dict>\n\
+             \t<key>ProductBuildVersion</key>\n\t<string>26A434</string>\n\
+             \t<key>ProductName</key>\n\t<string>macOS</string>\n\
+             \t<key>ProductUserVisibleVersion</key>\n\t<string>1.2.3</string>\n\
+             {version}\
+             \t<key>iOSSupportVersion</key>\n\t<string>4.5</string>\n\
+             </dict>\n</plist>\n"
+        )
+    }
+
+    #[test]
+    fn the_system_file_gives_the_product_version() {
+        for (stated, want) in [
+            ("27.0.1", Some(OsVersion::new(27, 0, 1))),
+            ("26.0", Some(OsVersion::new(26, 0, 0))),
+            ("14", Some(OsVersion::new(14, 0, 0))),
+            ("", None),
+            ("macOS", None),
+            ("26.x", None),
+            ("26.", None),
+            ("+26.0", None),
+            ("26.0.1.2", None),
+            ("99999999999", None),
+        ] {
+            let element = format!("\t<key>ProductVersion</key>\n\t<string>{stated}</string>\n");
+            assert_eq!(
+                macos_product_version(&system_version(&element)),
+                want,
+                "{stated:?}"
+            );
+        }
+        // no such key, a value of another kind, and a text that ends early
+        for element in ["", "\t<key>ProductVersion</key>\n\t<integer>27</integer>\n"] {
+            assert_eq!(
+                macos_product_version(&system_version(element)),
+                None,
+                "{element:?}"
+            );
+        }
+        assert_eq!(
+            macos_product_version("<key>ProductVersion</key><string>27"),
+            None
+        );
+    }
+
+    /// The file this Mac has gives the version `sw_vers` gives, and the
+    /// preset of it is the one detected without AppKit.
+    #[cfg(all(target_os = "macos", not(feature = "macos")))]
+    #[test]
+    fn the_file_of_this_mac_gives_its_version() {
+        let told = std::process::Command::new("sw_vers")
+            .arg("-productVersion")
+            .output()
+            .expect("sw_vers runs");
+        let told = String::from_utf8(told.stdout).expect("a version in UTF-8");
+        let element = format!("<key>ProductVersion</key><string>{}</string>", told.trim());
+        let told = macos_product_version(&element).expect("sw_vers gives a version");
+        assert_eq!(macos_version_of_the_system_file(), Some(told));
+        assert_eq!(crate::Preset::detect(), crate::Preset::on_macos(told));
     }
 
     #[test]

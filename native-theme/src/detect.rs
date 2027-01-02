@@ -9,12 +9,7 @@ mod icon_theme;
 
 pub(crate) use generation::OsVersion;
 pub(crate) use generation::VersionMatch;
-#[cfg_attr(
-    not(all(target_os = "macos", feature = "macos")),
-    allow(unused_imports)
-)]
-pub(crate) use generation::macos_generation;
-pub(crate) use generation::windows_generation;
+pub(crate) use generation::{macos_generation, windows_generation};
 pub(crate) use generation::{pinned_macos_generation, pinned_windows_generation};
 pub(crate) use icon_theme::IconThemeFailure;
 pub use icon_theme::{detect_icon_theme, system_icon_set, system_icon_theme};

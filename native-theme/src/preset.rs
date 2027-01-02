@@ -92,9 +92,11 @@ impl Preset {
     /// (`DetectionContext::refined_linux_desktop_sync`, which exists on Linux alone:
     /// `XDG_CURRENT_DESKTOP`, where that names no known desktop the portal's
     /// backend with the `portal` feature, then a `kdeglobals` file with the
-    /// `kde` feature); on macOS it checks the OS
-    /// version when the `macos` feature is enabled and returns
-    /// `MacosMonterey` otherwise.
+    /// `kde` feature); on macOS it takes the version AppKit gives with the
+    /// `macos` feature, and without it the one of
+    /// `/System/Library/CoreServices/SystemVersion.plist`, and returns
+    /// `MacosMonterey`, the oldest macOS preset, where that file cannot be
+    /// read or holds no version.
     #[must_use]
     pub fn detect() -> Self {
         #[cfg(target_os = "linux")]
@@ -106,14 +108,12 @@ impl Preset {
         }
         #[cfg(all(target_os = "macos", feature = "macos"))]
         {
-            super::reader::macos::preset_of(crate::macos::os_version())
+            Self::on_macos(crate::macos::os_version())
         }
-        // Without the reader feature the version is not read, as in 0.7.2;
-        // plan M3 item 2 proves a `SystemVersion.plist` read on a macOS 26
-        // runner before it replaces this.
         #[cfg(all(target_os = "macos", not(feature = "macos")))]
         {
-            Self::MacosMonterey
+            crate::detect::generation::macos_version_of_the_system_file()
+                .map_or(Self::MacosMonterey, Self::on_macos)
         }
         #[cfg(not(any(target_os = "linux", target_os = "macos")))]
         {
@@ -134,6 +134,15 @@ impl Preset {
             "android" => Self::Material3,
             _ => Self::Adwaita,
         }
+    }
+
+    /// The preset of the running macOS version `version`: the one 0.7.2's
+    /// generation table (`detect::macos_generation`) names. Every row of the
+    /// table names one (`every_generation_is_a_bundled_preset`), so the
+    /// fallback, the oldest row's, is never taken.
+    pub(crate) fn on_macos(version: crate::detect::OsVersion) -> Self {
+        Self::from_name(crate::detect::macos_generation(version).0.name)
+            .unwrap_or(Self::MacosMonterey)
     }
 
     /// The icon set of the platform the preset is of.
@@ -1965,7 +1974,7 @@ mod tests {
                 ..SystemOverrides::default()
             };
             let snapshot =
-                SystemSnapshot::new(macos::preset_of(version), ThemeContext::dark(), overrides);
+                SystemSnapshot::new(Preset::on_macos(version), ThemeContext::dark(), overrides);
             Theme::from_read(
                 Ok(SystemRead::from(snapshot)),
                 pin.map(|preset| (preset, macos::pinned_version_diagnostic(version, preset))),

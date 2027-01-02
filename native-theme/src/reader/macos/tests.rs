@@ -428,7 +428,7 @@ fn each_setting_changes_its_own_rows_alone() {
                 ..as_macos_comes(version)
             };
             let context = context_from_settings(&settings);
-            let preset = preset_of(version);
+            let preset = Preset::on_macos(version);
             let default = theme_of(&settings);
             let mut alone = Theme::preset(preset).resolve(&context);
             alone.name = default.name.clone();
