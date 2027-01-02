@@ -682,6 +682,42 @@ fn right_to_left_mirrors_the_check_column_and_arrow(cx: &mut TestAppContext) {
     );
 }
 
+/// Right to left each row's label is as wide as its text and begins at the
+/// row's right, where the longest does, and the shortcuts stand at the left,
+/// 0.75rem or more from the label.
+#[gpui::test]
+fn right_to_left_a_label_stands_at_the_right_of_its_shortcut(cx: &mut TestAppContext) {
+    let r = preset_resolved(
+        Preset::KdeBreeze,
+        &ThemeContext::light().with_direction(Direction::Rtl),
+    );
+    cx.update(|cx| {
+        gpui_base::LayoutDirection::Rtl.set_global(cx);
+        let binding = gpui::KeyBinding::load("ctrl-o", Box::new(Ping), None, false, None, cx);
+        cx.bind_keys(binding.ok());
+    });
+    let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+    open(cx, &stage, |b| {
+        b.item(MenuItem::new("Go").action(Box::new(Ping)))
+            .item(MenuItem::new("A longer row").action(Box::new(Ping)))
+            .item(MenuItem::new("No"))
+    });
+    let [short, long, bare] = [0, 1, 2].map(|ix| part(cx, "label", 0, ix));
+    assert!(
+        near(short.right(), f32::from(long.right())) && near(bare.right(), f32::from(long.right())),
+        "the labels at {short:?}, {long:?} and {bare:?}"
+    );
+    assert!(
+        short.size.width < long.size.width && bare.size.width < long.size.width,
+        "the labels at {short:?}, {long:?} and {bare:?}"
+    );
+    let [first, second] = [0, 1].map(|ix| part(cx, "shortcut", 0, ix));
+    assert!(
+        near(first.left(), f32::from(second.left())) && second.right() + px(11.5) < long.left(),
+        "the shortcuts at {first:?} and {second:?}, the longer label at {long:?}"
+    );
+}
+
 /// K86, K87: the separator's line is `menu.separator`'s thickness with its
 /// margins round it; K89: a section is at least its stated height.
 #[gpui::test]

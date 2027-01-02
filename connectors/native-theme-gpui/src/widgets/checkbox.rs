@@ -2613,7 +2613,7 @@ impl RadioGroup {
         }
     }
 
-    /// Lays the radios out along `axis`.
+    /// Lays the radios out along `axis`, a row from the right right to left.
     #[must_use]
     pub fn axis(mut self, axis: Axis) -> Self {
         self.axis = axis;
@@ -2666,26 +2666,29 @@ impl RenderOnce for RadioGroup {
                     builder.parent_node().set_size_of_set(total);
                 })
                 .capture_key_down(arrows);
-            return laid_group(group, self.axis, &self.style, children).into_any_element();
+            return laid_group(group, self.axis, &self.style, children, cx).into_any_element();
         }
         let group = BaseRadioGroup::new(self.id)
             .axis(self.axis)
             .when(winui, |group| group.capture_key_down(arrows));
-        laid_group(group, self.axis, &self.style, children).into_any_element()
+        laid_group(group, self.axis, &self.style, children, cx).into_any_element()
     }
 }
 
-/// `group` holding `radios` along `axis`, in the caller's `style`.
+/// `group` holding `radios` along `axis`, a row's first radio at the right
+/// right to left, in the caller's `style`.
 fn laid_group<E: Styled + ParentElement + InteractiveElement>(
     group: E,
     axis: Axis,
     style: &StyleRefinement,
     radios: Vec<Radio>,
+    cx: &App,
 ) -> E {
+    use gpui_base::LogicalStyledExt as _;
     let group = group.debug_selector(|| "native-radio-group".into()).flex();
     match axis {
         Axis::Vertical => group.flex_col(),
-        Axis::Horizontal => group.flex_row(),
+        Axis::Horizontal => group.flex_row_dir(cx),
     }
     .refine_style(style)
     .children(radios)

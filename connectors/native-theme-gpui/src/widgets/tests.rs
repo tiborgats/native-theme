@@ -4079,6 +4079,42 @@ fn a_radio_group_reports_the_radio_clicked(cx: &mut TestAppContext) {
     assert_eq!(picked.get(), Some(1));
 }
 
+/// Right to left a row of radios runs from the group's right, the first at
+/// it, where left to right it runs from the left: the arrow keys already go
+/// that way.
+#[gpui::test]
+fn a_row_of_radios_begins_where_the_line_does(cx: &mut TestAppContext) {
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(|_, _| {
+            RadioGroup::new("g")
+                .axis(gpui::Axis::Horizontal)
+                .w(px(300.))
+                .children([Radio::new("r").label("R"), Radio::new("s").label("S")])
+                .into_any_element()
+        }),
+    );
+    // Both indicators share a selector; the one drawn last is the second.
+    let [group, second] =
+        ["native-radio-group", "native-checkbox-indicator"].map(|part| bounds(cx, part));
+    assert!(
+        second.left() > group.left() + px(20.) && second.right() < group.center().x,
+        "left to right, the second at {second:?} in {group:?}"
+    );
+    cx.update(|window, cx| {
+        gpui_base::LayoutDirection::Rtl.set_global(cx);
+        window.refresh();
+    });
+    cx.run_until_parked();
+    let [group, second] =
+        ["native-radio-group", "native-checkbox-indicator"].map(|part| bounds(cx, part));
+    assert!(
+        second.right() < group.right() - px(20.) && second.left() > group.center().x,
+        "right to left, the second at {second:?} in {group:?}"
+    );
+}
+
 /// M6-23: the caller's style is the group's own, so a layout style such as
 /// `w_full()` reaches the element its parent lays out.
 #[gpui::test]

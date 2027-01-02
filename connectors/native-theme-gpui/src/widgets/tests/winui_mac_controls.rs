@@ -247,14 +247,15 @@ fn steps(cx: &mut VisualTestContext, chosen: &Cell<usize>, keys: &[&'static str]
 }
 
 /// windows.md E144: in two columns Right and Left choose the radio that lies
-/// there, from right to left too, and none at a row's end; Down and Up the
-/// next and the one before, across the rows. By the group's order Right at a
-/// row's end would go on to the next row, and from right to left back.
+/// there, and none at a row's end, from right to left too, where a row's
+/// first radio is its right one; Down and Up the next and the one before,
+/// across the rows. By the group's order Right at a row's end would go on to
+/// the next row.
 #[gpui::test]
 fn winuis_right_goes_to_the_radio_that_lies_there(base: &mut TestAppContext) {
-    for direction in [
-        gpui_base::LayoutDirection::Ltr,
-        gpui_base::LayoutDirection::Rtl,
+    for (direction, want) in [
+        (gpui_base::LayoutDirection::Ltr, [1, 0, 0, 1, 2, 3, 4, 4]),
+        (gpui_base::LayoutDirection::Rtl, [0, 1, 1, 0, 1, 0, 1, 0]),
     ] {
         let mut base = base.clone();
         let (cx, chosen) = radio_window(&mut base, radios_in_columns, |r| {
@@ -267,7 +268,7 @@ fn winuis_right_goes_to_the_radio_that_lies_there(base: &mut TestAppContext) {
         ];
         let went = steps(cx, &chosen, &keys);
         cx.update(|_, cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
-        assert_eq!(went, [1, 0, 0, 1, 2, 3, 4, 4], "{direction:?}");
+        assert_eq!(went, want, "{direction:?}");
     }
 }
 

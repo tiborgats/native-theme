@@ -610,9 +610,11 @@ pub fn freedesktop_name_for_gpui_icon(
 ///
 /// One name where the GTK (Adwaita) and Breeze conventions agree, else two:
 /// Breeze's, then GTK's (GTK's first for the two ellipses, whose Breeze name
-/// is a menu's). Which one exists is the icon theme's convention, not
-/// the desktop's. `FreedesktopLoader::any` searches the theme for every name
-/// before the theme it inherits from, so the theme's own icon wins: loaded
+/// is a menu's; `PanelRightClose` has a second Breeze name between, as the
+/// first has no icon of one colour there). Which one exists is the icon
+/// theme's convention, not the desktop's. `FreedesktopLoader::any` searches
+/// the theme for every name before the theme it inherits from, so the
+/// theme's own icon wins: loaded
 /// name by name, Adwaita's `Heart` would be AdwaitaLegacy's raster
 /// `emblem-favorite`, not Adwaita's own `starred`. Every name is looked up in
 /// that one theme, so no icon comes from another set; a theme that has none
@@ -738,10 +740,16 @@ pub fn freedesktop_name_candidates(icon: IconName) -> &'static [&'static str] {
         IconName::PanelLeftClose => &["view-left-close", "sidebar-show"], // close
         IconName::PanelLeftOpen => &["view-left-new", "sidebar-show"], // close
         IconName::PanelRight => &["sidebar-expand-right", "sidebar-show-right"], // Breeze's pair of PanelLeft's sidebar-expand-left
-        IconName::PanelRightClose => &["view-right-close", "sidebar-show-right"], // close
-        IconName::PanelRightOpen => &["view-right-new", "sidebar-show-right"],   // close
-        IconName::ResizeCorner => &["drag-handle", "list-drag-handle"],          // close
-        IconName::Settings2 => &["configure", "preferences-other"],              // close
+        // close; the second is Breeze's twin of the sidebar-show PanelLeftClose
+        // takes there where an icon of one colour is asked for
+        IconName::PanelRightClose => &[
+            "view-right-close",
+            "sidebar-expand-right",
+            "sidebar-show-right",
+        ],
+        IconName::PanelRightOpen => &["view-right-new", "sidebar-show-right"], // close
+        IconName::ResizeCorner => &["drag-handle", "list-drag-handle"],        // close
+        IconName::Settings2 => &["configure", "preferences-other"],            // close
 
         // --- Icons where GNOME uses a different (approximate) alternative ---
         IconName::ALargeSmall => &["format-font-size-more", "zoom-in"], // approximate
@@ -4840,6 +4848,21 @@ mod freedesktop_mapping_tests {
                 inked.is_some_and(|(across, down)| across > 2 * down),
                 "Breeze's {name} inks {inked:?} across and down: not a minus"
             );
+        }
+    }
+
+    /// The installed Breeze has an icon of one colour for each of the two
+    /// panels' close buttons, the right one's from its second name: a
+    /// Sidebar's toggle right to left was blank.
+    #[cfg(all(feature = "system-icons", feature = "svg-rasterize"))]
+    #[test]
+    fn both_panels_close_buttons_have_an_icon_in_breeze() {
+        if !breeze_installed() {
+            return;
+        }
+        for icon in [IconName::PanelLeftClose, IconName::PanelRightClose] {
+            let name = super::tests::variant_name(&icon);
+            assert!(inked_in_breeze(icon).is_some(), "{name}: no icon");
         }
     }
 

@@ -3828,10 +3828,18 @@ impl RowParts<'_> {
                 })
         };
         let drop = look.label_drop(beside, self.rem);
+        let underlined = self.line(cx);
         let label = at_opacity(look.font.text(), opacity.text)
             .debug_selector(self.selector("label"))
-            .flex_1()
             .min_w_0()
+            // Right to left the label is as wide as its text, at the row's
+            // right, and the room left over is beside it: the line under a
+            // mark is drawn from the label's left edge.
+            .map(|label| match (self.rtl, &underlined) {
+                (false, _) => label.flex_1(),
+                (true, Some(_)) => label.flex_initial(),
+                (true, None) => label.flex_initial().text_right(),
+            })
             // A row that does not grow has no room for a second line, and
             // gpui-component's ends a label its panel is too narrow for.
             .when(look.exact || r.menu.width_columns.is_none(), |label| {
@@ -3839,7 +3847,7 @@ impl RowParts<'_> {
             })
             .when_some(drop, |label, drop| label.self_start().mt(px(drop)))
             .when_some(text, |label, colour| label.text_color(colour))
-            .child(match self.line(cx) {
+            .child(match underlined {
                 Some(underlined) => underlined,
                 None => self.label.clone().into_any_element(),
             });
@@ -3849,7 +3857,7 @@ impl RowParts<'_> {
                 .flex_none()
                 .debug_selector(self.selector("shortcut"))
                 .when_some(drop, |s, drop| s.self_start().mt(px(drop)))
-                .ml(rems(KIT_SHORTCUT_GAP))
+                .ms(rems(KIT_SHORTCUT_GAP), cx)
                 .when_some(state.and_then(|s| s.shortcut).or(text), |s, colour| {
                     s.text_color(colour)
                 })
@@ -3899,6 +3907,7 @@ impl RowParts<'_> {
             .children(check)
             .children(icon)
             .child(label)
+            .when(self.rtl, |row| row.child(div().flex_1()))
             .children(shortcut)
             .children(arrow)
     }
@@ -4017,6 +4026,7 @@ impl RowParts<'_> {
                     .debug_selector(self.selector("label"))
                     .flex_1()
                     .min_w_0()
+                    .text_start(cx)
                     .whitespace_nowrap()
                     .text_ellipsis()
                     .child(self.label.clone()),
@@ -4026,7 +4036,7 @@ impl RowParts<'_> {
                     div()
                         .relative()
                         .debug_selector(self.selector("shortcut"))
-                        .ml(rems(KIT_SHORTCUT_GAP))
+                        .ms(rems(KIT_SHORTCUT_GAP), cx)
                         .text_color(t.muted_foreground)
                         .child(keys)
                         .children(self.shortcut_report()),

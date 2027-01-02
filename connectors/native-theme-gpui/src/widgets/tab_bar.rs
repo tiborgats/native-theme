@@ -1502,10 +1502,15 @@ fn idle_fill(
     part
 }
 
-/// What a [`TabBar`] last made its current tab visible for: the tab, the
-/// strip's width and the tabs' labels.
+/// Farther than any strip scrolls, in px: gpui takes it back to how far the
+/// strip does.
+const FARTHEST: f32 = 1.0e6;
+
+/// What a [`TabBar`] last made its current tab visible for: the layout's
+/// direction, the tab, the strip's width and the tabs' labels.
 #[derive(PartialEq)]
 struct Shown {
+    rtl: bool,
     selected: usize,
     width: Pixels,
     labels: Vec<SharedString>,
@@ -1519,7 +1524,8 @@ struct Shown {
 /// scroll). A render reads the bounds of the frame before it, so a width
 /// gpui's layout alone changed would else be seen first by whatever render
 /// comes next, a wheel over the strip or a fade among them, and the strip
-/// would jump back to the current tab then.
+/// would jump back to the current tab then. Right to left the strip's right
+/// end keeps its tab: gpui's offset counts from the left one.
 fn width_probe(
     current: gpui::Entity<Option<Shown>>,
     scroll: ScrollHandle,
@@ -1532,13 +1538,23 @@ fn width_probe(
             let width = scroll.bounds().size.width;
             let changed = current.update(cx, |shown, _| match shown {
                 Some(shown) if shown.width != width => {
-                    shown.width = width;
-                    true
+                    Some((shown.rtl, std::mem::replace(&mut shown.width, width)))
                 }
-                _ => false,
+                _ => None,
             });
-            if changed && !wrap && selected < total {
+            let Some((rtl, was)) = changed.filter(|_| !wrap) else {
+                return;
+            };
+            let (at, end) = (scroll.offset(), f32::from(scroll.max_offset().x));
+            let moves = rtl && f32::from(was) > 0.0 && f32::from(at.x) > -end;
+            if moves {
+                let by = f32::from(width) - f32::from(was);
+                scroll.set_offset(point(px(f32::from(at.x) + by), at.y));
+            }
+            if selected < total {
                 scroll.scroll_to_item(selected);
+            }
+            if moves || selected < total {
                 window.request_animation_frame();
             }
         },
@@ -1673,7 +1689,9 @@ impl RenderOnce for TabBar {
             window.use_keyed_state(format!("{}-revealed", self.id), cx, |_, _| None::<usize>);
         let told = revealed.update(cx, |revealed, _| revealed.take());
         let current = window.use_keyed_state(format!("{}-current", self.id), cx, |_, _| None);
+        let rtl = LayoutDirection::global(cx).is_rtl();
         let shown = Shown {
+            rtl,
             selected,
             width: current
                 .read(cx)
@@ -1687,6 +1705,18 @@ impl RenderOnce for TabBar {
                     .read(cx)
                     .as_ref()
                     .is_some_and(|was| was.labels == shown.labels);
+            // A strip turned round, or never laid out, begins at its first
+            // tab; right to left that is gpui's farthest offset, which it
+            // brings within the strip's room after the tab is in view
+            // (elements/div.rs, `clamp_scroll_position`).
+            let turned = current.read(cx).as_ref().map_or_else(
+                || rtl && scroll.bounds().size.width <= px(0.0),
+                |was| was.rtl != rtl,
+            );
+            if !self.wrap && turned {
+                let start = if rtl { -FARTHEST } else { 0.0 };
+                scroll.set_offset(point(px(start), scroll.offset().y));
+            }
             current.update(cx, |v, _| *v = Some(shown));
             if !self.wrap && selected < self.tabs.len() && dragged.is_none() && !known {
                 scroll.scroll_to_item(selected);

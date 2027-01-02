@@ -2065,9 +2065,11 @@ fn a_selected_columns_title_is_laid_bold(cx: &mut TestAppContext) {
 /// `list.header_align` places a title whatever element it is given as, a
 /// text, a box as wide as it or one as wide as the section: in the middle
 /// under kde-breeze (kde-more.md K170), at either end where the theme says
-/// so, and at the start under material-3, which states none.
+/// so, and at the start under material-3, which states none, the right edge
+/// right to left.
 #[gpui::test]
 fn a_title_given_as_any_element_follows_the_alignment(cx: &mut TestAppContext) {
+    use gpui_base::LayoutDirection;
     use native_theme::TitleAlign;
     const WIDE: f32 = 200.;
     let kde = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
@@ -2090,12 +2092,14 @@ fn a_title_given_as_any_element_follows_the_alignment(cx: &mut TestAppContext) {
             title.child("Name").into_any_element()
         }),
     ];
-    for (r, share) in [
-        (kde.clone(), 0.5),
-        (aligned(TitleAlign::Start), 0.),
-        (aligned(TitleAlign::End), 1.),
-        (material, 0.),
+    for (r, direction, share) in [
+        (kde.clone(), LayoutDirection::Ltr, 0.5),
+        (aligned(TitleAlign::Start), LayoutDirection::Ltr, 0.),
+        (aligned(TitleAlign::End), LayoutDirection::Ltr, 1.),
+        (material.clone(), LayoutDirection::Ltr, 0.),
+        (material, LayoutDirection::Rtl, 1.),
     ] {
+        cx.update(|cx| direction.set_global(cx));
         let parts = match TableParts::new(&r, gpui_component::Size::default()) {
             Ok(parts) => parts,
             Err(e) => panic!("the table maps: {e:?}"),

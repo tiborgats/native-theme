@@ -2170,8 +2170,8 @@ type OnSort = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// one pixel right of the column; the separator down its left edge, and
 /// none on the last section, laid at the left (K454, K458); the sort arrow
 /// left of the
-/// title, `list.sort_arrow_gap` before it; `list.header_align`'s start at
-/// the right. The columns stand in that order with a
+/// title, `list.sort_arrow_gap` before it; `list.header_align`'s start, a
+/// title's place too where the theme states none, at the right. The columns stand in that order with a
 /// [`super::TableMirror`].
 pub struct HeadCell {
     look: Option<Rc<TableLook>>,
@@ -2512,7 +2512,7 @@ impl RenderOnce for HeadCell {
                     c.justify_start()
                 }
                 (Some(TitleAlign::Center), _) => c.justify_center().text_center(),
-                (Some(TitleAlign::End), false) | (Some(TitleAlign::Start), true) => {
+                (Some(TitleAlign::End), false) | (Some(TitleAlign::Start) | None, true) => {
                     c.justify_end().text_right()
                 }
                 _ => c,

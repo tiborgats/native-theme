@@ -21,7 +21,7 @@ use gpui::{
 };
 use gpui_base::{
     LayoutDirection, ScrollBounce, Scrollbar as BaseScrollbar, ScrollbarAxis, ScrollbarHandle,
-    ScrollbarMode, StyledExt as _,
+    ScrollbarMode, ScrollbarPlacement, StyledExt as _,
 };
 use native_theme::{Edges, Orientation, PartStated, ResolvedTheme, StyleQuery, WidgetState};
 
@@ -119,7 +119,7 @@ const CORNER: &str = "native-scroll-bar-corner";
 /// the pointer stays; once its wait is over, it hides as the pointer leaves it.
 ///
 /// It lies over its handle's viewport, at its right edge (the left right
-/// to left) or its bottom, or fills the box its parent lays out for it
+/// to left, unless [`ScrollBar::placement`] says) or its bottom, or fills the box its parent lays out for it
 /// ([`ScrollBar::viewport_from_layout`]). It shows nothing while the
 /// handle has nothing to scroll. Without an installed theme, or where the
 /// theme states the bar in a form gpui cannot draw, it is gpui-base's own
@@ -134,6 +134,7 @@ pub struct ScrollBar {
     view: Option<FocusHandle>,
     mode: Option<ScrollbarMode>,
     from_layout: bool,
+    placement: Option<ScrollbarPlacement>,
     end: Pixels,
     observer: Option<PartBounds>,
 }
@@ -168,6 +169,7 @@ impl ScrollBar {
             view: None,
             mode: None,
             from_layout: false,
+            placement: None,
             end: Pixels::ZERO,
             observer: None,
         }
@@ -231,6 +233,17 @@ impl ScrollBar {
         self
     }
 
+    /// The side the vertical bar stands at, in either direction (gpui-base's
+    /// name); by default the right, the left right to left. An editor's bar
+    /// stands where the editor keeps its text clear of it: give it the
+    /// context's own (`gpui_base::input::EditorScrollbarContext::placement`).
+    /// The horizontal bar stays at the bottom.
+    #[must_use]
+    pub fn placement(mut self, placement: ScrollbarPlacement) -> Self {
+        self.placement = Some(placement);
+        self
+    }
+
     /// Lying over the viewport, the bar ends `end` before the viewport's
     /// far edge, where the other bar stands.
     fn ending(mut self, end: Pixels) -> Self {
@@ -261,6 +274,10 @@ impl RenderOnce for ScrollBar {
         let reveal = ThemeSource::of(cx)
             .and_then(|ThemeSource::Next(r)| Reveal::of(r))
             .filter(|_| self.mode.is_none());
+        let rtl = match self.placement {
+            Some(placement) => placement.is_left(),
+            None => LayoutDirection::global(cx).is_rtl(),
+        };
         let bar = Bar {
             id: self.id,
             handle: self.handle,
@@ -274,14 +291,20 @@ impl RenderOnce for ScrollBar {
             observer: self.observer,
             qt,
             floats,
-            rtl: LayoutDirection::global(cx).is_rtl(),
+            rtl,
             reveal,
             ways: ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| reveal::comes_and_goes(r)),
         };
         let drawn = ThemeSource::of(cx).and_then(|t| t.look(|r| bar.drawn(r)));
         match drawn {
             Some(()) => bar.into_any_element(),
-            None => self.base.into_any_element(),
+            None => {
+                let placement = match rtl {
+                    true => ScrollbarPlacement::BottomLeft,
+                    false => ScrollbarPlacement::BottomRight,
+                };
+                self.base.placement(placement).into_any_element()
+            }
         }
     }
 }
@@ -528,7 +551,7 @@ struct Bar {
     /// Whether the theme's bar floats over the content
     /// (`scrollbar.overlay_mode`).
     floats: bool,
-    /// Whether the layout reads right to left.
+    /// Whether the vertical bar stands at the left ([`ScrollBar::placement`]).
     rtl: bool,
     /// What shows it, where the theme states that and the caller no mode.
     reveal: Option<Reveal>,

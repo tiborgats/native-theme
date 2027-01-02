@@ -363,6 +363,62 @@ fn right_to_left_the_scroll_buttons_stand_at_the_left(cx: &mut TestAppContext) {
     );
 }
 
+/// Right to left a bar opens with its first tab at the right edge where the
+/// current tab, the second, shows from there, the scroll buttons taking
+/// their room at the left; and a bar turned round while it stands begins at
+/// its first tab again, either way.
+#[gpui::test]
+fn a_bar_begins_at_its_first_tab_in_either_direction(cx: &mut TestAppContext) {
+    use gpui_base::LayoutDirection;
+    cx.update(|cx| LayoutDirection::Rtl.set_global(cx));
+    let handle = gpui::ScrollHandle::new();
+    let tracked = handle.clone();
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |_| {},
+        Box::new(move |_, _| {
+            let bar = TabBar::new("t")
+                .w_full()
+                .children(TAB_NAMES.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                .selected_index(1)
+                .track_scroll(&tracked);
+            div().flex_none().w(px(300.)).child(bar).into_any_element()
+        }),
+    );
+    let mut settle = |cx: &mut VisualTestContext| {
+        for _ in 0..3 {
+            repaint(cx);
+            cx.update(|window, cx| window.simulate_next_frame(cx));
+        }
+        redraw(cx);
+    };
+    for direction in [
+        LayoutDirection::Rtl,
+        LayoutDirection::Ltr,
+        LayoutDirection::Rtl,
+    ] {
+        cx.update(|_, cx| direction.set_global(cx));
+        settle(cx);
+        let strip = bounds(cx, TAB_STRIP_SELECTOR);
+        let [first, second] = [TAB_NAMES[0], TAB_NAMES[1]].map(|name| bounds(cx, name));
+        assert!(
+            handle.max_offset().x > px(0.) && second.size.width * 2. < strip.size.width,
+            "precondition: the tabs overflow, the second in view from the start"
+        );
+        let [at, edge] = if direction.is_rtl() {
+            [first.right(), strip.right()]
+        } else {
+            [first.left(), strip.left()]
+        };
+        assert!(
+            near(f32::from(at), f32::from(edge)),
+            "{direction:?}: the first tab from {at:?}, the strip from {edge:?}"
+        );
+    }
+}
+
 /// The tabs a press moved stay where it left them: frames that change
 /// nothing keep the strip's scroll.
 #[gpui::test]
