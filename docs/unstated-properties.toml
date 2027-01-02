@@ -398,11 +398,16 @@ properties = ["window.{tiled,fullscreen_title_bar}"]
 row = "macos.md E47"
 reason = "no capture shows a window tiled or in full screen"
 
+[[open]]
+presets = ["macos-monterey"]
+properties = ["timings.drag_rule"]
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-66.4: as on macos-tahoe, the larger axis counts and a move of 4 starts the drag. The preset has to state it"
+
 [[reason]]
-presets = ["macos-monterey", "macos-golden-gate"]
+presets = ["macos-golden-gate"]
 properties = ["timings.drag_rule"]
 row = "macos.md E36"
-reason = "every trial moved along one axis: whether both add up was not read"
+reason = "three runs give no answer, as each trial of a drag runs into the next (MAC-66.5)"
 
 [[open]]
 presets = ["macos-tahoe"]
