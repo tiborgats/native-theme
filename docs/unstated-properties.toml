@@ -75,8 +75,8 @@ reason = "what a state changes at the editable box's arrow is the arrow's own in
 [[reason]]
 presets = ["macos-*"]
 properties = ["combo_box.edit_arrow_area"]
-row = "measured/macos-rows.md MAC-RTL-2.4"
-reason = "the editable box's accent button up to macOS 15 is combo_box.arrow_area, which an editable box has too where this part states nothing; on 26 the row has the arrow's ink alone"
+row = "measured/macos-rows.md MAC-RTL-2.4, MAC-61.4"
+reason = "the editable box's accent button up to macOS 15 is combo_box.arrow_area, which an editable box has too where this part states nothing; 26 and 27 have a faint button of their own (MAC-61.4), which their presets have to state"
 
 [[reason]]
 presets = ["macos-*"]
@@ -202,11 +202,10 @@ properties = ["calendar.holiday"]
 row = "measured/windows-rows.md W-27"
 reason = "WinUI's calendar knows no holidays"
 
-[[reason]]
+[[open]]
 presets = ["macos-*"]
 properties = ["calendar.{container,day,day_label,title,cell_min_height}"]
-row = "measured/macos-rows.md MAC-CTL-8.1; macos.md E38"
-reason = "the graphical date picker was read as a whole, its cells were not"
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-61.15: the presets have to state them"
 
 [[reason]]
 presets = ["macos-*"]
@@ -605,8 +604,8 @@ presets = ["adwaita", "windows-11", "macos-*"]
 properties = [
   "calendar.{cell_extra_width,refused_day_fill,refused_day_hover_fill}",
   "caret.direction_mark",
-  "combo_box.{arrow_inset,edit_arrow_inset,edit_height,edit_list_as_plain,first_row_padding}",
-  "combo_box.{item_icon_room,list_enter_reaches_parent,text_end_room}",
+  "combo_box.{edit_height,edit_list_as_plain,first_row_padding}",
+  "combo_box.{item_icon_room,list_enter_reaches_parent}",
   "dialog.{button_align,button_roles,button_row_stacks,header_footer_from_outer_edge,width_from_content}",
   "input.{password_mask,password_reveal_ms,text_box_height}",
   "list.{drop_indicator,icon_room,item_check}",
@@ -624,6 +623,12 @@ row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a r
 reason = "read for KDE alone: no row of this platform names it"
 
 [[reason]]
+presets = ["adwaita", "windows-11"]
+properties = ["combo_box.{arrow_inset,edit_arrow_inset,text_end_room}"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "read for KDE alone: no row of this platform names it"
+
+[[reason]]
 presets = ["windows-11", "macos-*"]
 properties = ["combo_box.edit_focus"]
 row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
@@ -635,11 +640,10 @@ properties = ["tooltip.dismissal"]
 row = "measured/macos-rows.md EVENTS-1.1 to EVENTS-1.4"
 reason = "the runs moved the pointer alone: no press, key, wheel or loss of the focus was tried on a shown tooltip"
 
-[[reason]]
+[[open]]
 presets = ["macos-*"]
-properties = ["combo_box.placeholder"]
-row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
-reason = "read for KDE alone: no row of this platform names it"
+properties = ["combo_box.{placeholder,arrow_inset,edit_arrow_inset,text_end_room}"]
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-61.3 to MAC-61.5: the presets have to state them"
 
 [[reason]]
 presets = ["adwaita", "macos-*"]
@@ -1643,7 +1647,7 @@ properties = [
   "list.container.padding.bottom",
   "slider.tick.margin",
 ]
-question = "the room and the image of the part. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-61.1, MAC-61.3, MAC-61.7 to MAC-61.10, MAC-61.12 to MAC-61.14: the presets have to state them. On monterey a slider's marks lie through the bar, at no distance from it"
 
 [[open]]
 presets = ["macos-tahoe", "macos-golden-gate"]
@@ -1652,25 +1656,38 @@ properties = [
   "segmented_control.segment.padding",
   "combo_box.edit_chevron.color",
 ]
-question = "the room in the part, and the colour of the editable box's arrow. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-61.4, MAC-61.6, MAC-61.11: the presets have to state them"
 
 [[open]]
 presets = ["macos-monterey"]
 properties = ["segmented_control.segment.padding.{left,right}", "combo_box.edit_chevron.color"]
-question = "the room beside a segment's text, and the colour of the editable box's arrow. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-61.4, MAC-61.6: the preset has to state them"
+
+[[open]]
+presets = ["macos-*"]
+properties = ["list.sort_arrow.{color,stroke_width}", "separator.{inset,margin}"]
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-61.9, MAC-61.13: the presets have to state them"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["toolbar.separator"]
+row = "measured/macos-rows.md MAC-61.11"
+reason = "AppKit drops NSToolbarSeparatorItem: a tool bar has no line between its items"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["expander.header.focus"]
+row = "measured/macos-rows.md MAC-61.14"
+reason = "the focus ring lies round the arrow, not round the header: no field carries it"
 
 [[open]]
 presets = ["macos-*"]
 properties = [
-  "list.sort_arrow.{color,stroke_width}",
   "menu.submenu_arrow.stroke_width",
-  "toolbar.separator",
   "window.caption_icon",
-  "separator.{inset,margin}",
-  "expander.header.focus",
   "{breadcrumb.container,tab.tab,text_area.field}.focus",
 ]
-question = "how the mark, the line or the ring is drawn. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
+question = "how the mark or the ring is drawn. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
 
 [[open]]
 presets = ["macos-*"]
@@ -1680,14 +1697,29 @@ question = "how long it waits. Each is a line of \"To measure\" in the report of
 [[open]]
 presets = ["macos-*"]
 properties = [
-  "{input,text_area}.helper_text",
-  "colors.{error,info,success,warning}.standalone",
   "colors.view.{foreground,foreground_muted}",
-  "layout.{cursor_theme,cursor_size_px}",
   "typography.font_whole_pixels",
-  "typography.rendering.{coverage,hinting}",
+  "typography.rendering.hinting",
 ]
-question = "has AppKit one? Calls of its API answer it: the system colours beside their use as a text, the pointer's image, a font at a size between two whole ones. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-61.16, MAC-61.18: the presets have to state them"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["{input,text_area}.helper_text", "colors.{error,info,success,warning}.standalone"]
+row = "measured/macos-rows.md MAC-61.16"
+reason = "no colour of NSColor or of a list of NSColorList is named for it"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["layout.{cursor_theme,cursor_size_px}"]
+row = "measured/macos-rows.md MAC-61.17"
+reason = "AppKit names no pointer theme and no nominal size, only the arrow's image"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["typography.rendering.coverage"]
+row = "measured/macos-rows.md MAC-61.18"
+reason = "AppKit's smoothing makes a glyph heavier by its own brightness: neither value of the field says that"
 
 # ---------------------------------------------------------------------------
 # What the last units of 0.8.4 state for one platform (read on 1 January 2027)
@@ -1778,4 +1810,4 @@ reason = "a line 1 wide, which its least size states: no corner to round and no 
 [[open]]
 presets = ["macos-*"]
 properties = ["sidebar.item.focus"]
-question = "a table shows the focus by its selection's colour and draws no ring (MAC-30.3): does a source list too, and what is the fill of its chosen row without the focus? To measure: a source list with a chosen row, focused and not"
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-61.8: none, as in a table; the presets have to state it, and the chosen row's fill without the focus"
