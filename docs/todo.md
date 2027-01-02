@@ -3414,6 +3414,13 @@ docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the co
       gpui and the raster of a glyph at 150 % and 200 %; the values of WinUI's xaml above, which need a contrast theme;
       the `NumberBox`; the `TreeView`, its closed arrow from right to left too (E155) and that glyph's outline (E76C);
       the accented letters of E149; a press on the empty page beside a context menu.
+      *2027-01-02, after GitHub run 53231090979* (windows-rows.md W-150 to W-167). Answered: all of that list but what
+      needs our own crates, and the values of WinUI's xaml above, every one confirmed (W-155, W-156). New: text under a
+      contrast theme stands in the window's text colour on a plate (windows.md E156), a tree's row is 38 high there
+      (W-150), its closed arrow is not mirrored (W-152), a scroll bar lies 1 in from its view's edges (W-158). Left: of
+      (e) the title bar's scheme against the system's under gpui, and our raster of a glyph at 150 % and 200 %, both on
+      the runner with our crates; a tree's row pressed and disabled under a contrast theme; an accented letter typed by
+      its own key.
 - [ ] [unknown] What only GNOME's own window manager, compositor and portal backend can show: whether Left in a submenu
       of a submenu goes back one menu or closes them all, as it does without a window manager (GN-95.10); whether an
       editable drop-down's list takes the press beside it under GNOME's compositor as it does without one (GN-92.24);
