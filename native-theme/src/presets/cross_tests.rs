@@ -88,7 +88,8 @@ type Marks = [Option<([f32; 2], f32, Edges, [Option<Color>; 3])>; 2];
 
 /// What a switch draws to tell on and off without colour: GNOME's bar and ring in both states
 /// (gnome-rows.md GN-83.24, GN-84.22), macOS' bar in an on switch, a disabled one too from 26 on
-/// (macos-rows.md MAC-53.2, MAC-56.3). Without the marks the connectors drew their own, or none.
+/// (macos-rows.md MAC-53.2, MAC-56.3), and macOS 26's ring in one that is off (MAC-63.8). Without
+/// the marks the connectors drew their own, or none.
 #[test]
 fn the_switch_marks_are_stated() {
     let states = [
@@ -116,11 +117,31 @@ fn the_switch_marks_are_stated() {
                     Some(([1.0, 6.0], 0.0, left(10.0), [None, Some(white), None])),
                     None,
                 ],
-                Preset::MacosTahoe | Preset::MacosGoldenGate => [
+                Preset::MacosTahoe => {
+                    let (bar, ring) = match ctx.scheme {
+                        Scheme::Light => (white, Color::from_srgb8(0x00, 0x00, 0x00, 0x42)),
+                        Scheme::Dark => (
+                            Color::from_srgb8(0xfe, 0xfe, 0xfe, 0xff),
+                            Color::from_srgb8(0xff, 0xff, 0xff, 0x3f),
+                        ),
+                    };
+                    let right = Edges::new(0.0, 9.0, 0.0, 0.0);
+                    [
+                        Some(([2.0, 8.0], 1.0, left(11.0), [None, Some(bar), Some(bar)])),
+                        Some(([6.0, 6.0], 3.0, right, [Some(ring), None, None])),
+                    ]
+                }
+                Preset::MacosGoldenGate => [
                     Some(([2.0, 8.0], 1.0, left(11.0), [None, Some(bar), Some(bar)])),
                     None,
                 ],
                 _ => [None, None],
+            };
+            // the width of the ring's line
+            let line = if preset == Preset::MacosTahoe {
+                1.5
+            } else {
+                2.0
             };
             let marks: [[PartStyle; 3]; 2] = [
                 states.map(|state| theme.switch.on_mark(state)),
@@ -130,7 +151,7 @@ fn the_switch_marks_are_stated() {
                 for (index, style) in styles.iter().enumerate() {
                     let paint = match (&style.fill, &style.stroke) {
                         (Paint::Solid(color), Stroke::None) => Some(*color),
-                        (Paint::None, Stroke::Uniform { width, color, .. }) if *width == 2.0 => {
+                        (Paint::None, Stroke::Uniform { width, color, .. }) if *width == line => {
                             Some(*color)
                         }
                         _ => None,
@@ -486,8 +507,9 @@ fn winui_panels_unroll() {
 /// The model held nothing of a tree, so an application drew its arrow and chose its indentation:
 /// KDE's 20 a level, 6 to the text and 5 to an icon, its arrow apart from the row (kde-more.md
 /// K1305, K1308); GNOME's 20 and 4, at the release (gnome-rows.md GN-95.1, GN-95.6); WinUI's 16,
-/// the text right after a box of 40 (windows.md E150, E153); macOS' 13 and 5, no more read
-/// (macos-rows.md MAC-60.70); the phones state none. Right to left the closed arrow points to the
+/// the text right after a box of 40 (windows.md E150, E153); macOS' 13 and 5 (macos-rows.md
+/// MAC-60.70), on 26 at the release and the highlight under the arrow too (MAC-63.13, MAC-63.14);
+/// the phones state none. Right to left the closed arrow points to the
 /// left on KDE and GNOME (kde-more.md K1310, gnome-rows.md GN-95.3) and to the right as before on
 /// Windows (windows-rows.md W-152); on macOS its direction was not read.
 #[test]
@@ -528,7 +550,7 @@ fn each_desktop_states_its_tree() {
             ),
             _ if MACOS.contains(&preset) => (
                 [Some(13.0), Some(5.0), None],
-                [None; 2],
+                [(preset == Preset::MacosTahoe).then_some(false); 2],
                 8.15,
                 [None; 2],
                 14.0,
@@ -600,14 +622,16 @@ fn a_tree_s_first_arrow_is_mirrored() {
     }
 }
 
-/// The rows of a tree slide on KDE alone, 250 ms at the factors 1 and 2 and at once at 0 (kde-more.md
-/// K1309; 0.5 is derived from them), and come at once on GNOME and Windows (gnome-rows.md GN-95.7,
-/// windows.md E154); macOS' was not read.
+/// The rows of a tree slide on KDE, 250 ms at the factors 1 and 2 and at once at 0 (kde-more.md
+/// K1309; 0.5 is derived from them), and on macOS 26, 200 ms (macos-rows.md MAC-63.15), and come at
+/// once on GNOME and Windows (gnome-rows.md GN-95.7, windows.md E154); macOS 15's and 27's were not
+/// read.
 #[test]
-fn a_tree_s_rows_slide_on_kde_alone() {
+fn a_tree_s_rows_slide_on_kde_and_macos_26() {
     for (preset, theme) in every_theme() {
         let want = match preset {
             Preset::KdeBreeze => Some((250, Timing::QuadInOut)),
+            Preset::MacosTahoe => Some((200, Timing::CubicBezier(0.0, 0.0, 0.58, 1.0))),
             Preset::Adwaita | Preset::Windows11 => Some((0, Timing::Linear)),
             _ => None,
         };

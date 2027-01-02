@@ -3887,7 +3887,12 @@
       "base": {}
     },
     "drop_indicator": {
-      "base": {}
+      "base": {
+        "stroke": {
+          "width": 2.0,
+          "color": "#0059d1"
+        }
+      }
     },
     "selection_indicator": {
       "base": {}

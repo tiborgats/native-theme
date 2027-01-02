@@ -1007,6 +1007,16 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
             want.container = calendar.container.clone();
             want.day = calendar.day.clone();
             want.day_label = calendar.day_label.clone();
+            if preset == Preset::MacosTahoe && ctx.scheme == Scheme::Light {
+                // the panel a date field opens it in, read in light on macOS 26 (MAC-63.2)
+                want.popup = PartStyle {
+                    fill: Paint::Solid(srgb8(0xffff_ffff)),
+                    shadows: theme.popover.panel.shadows.clone(),
+                    corners: Corners::uniform(5.0),
+                    stated: frame | PartStated::SHADOWS,
+                    ..PartStyle::default()
+                };
+            }
             assert_eq!(*calendar, want, "{at}");
         }
     }

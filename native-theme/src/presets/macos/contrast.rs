@@ -20,7 +20,7 @@
 use super::translucent::{self, TranslucentLook, lit_ends, lit_top};
 use super::{
     CalendarColors, ContrastEdges, FieldEdge, PanelRim, SchemeColors, SourceList, layer_above,
-    srgb8,
+    panel_shadow, srgb8,
 };
 
 /// What the three presets share in light, laid over `normal`.
@@ -291,7 +291,16 @@ pub(super) const MONTEREY_LIGHT: SchemeColors = {
                 side: srgb8(0x0000_0026),
                 bottom: srgb8(0x0000_0046),
             }),
+            held: None,
         },
+        // `window.frame.shadows`, its line, in a window that is not key too (measured,
+        // measured/macos-rows.md MAC-63.30); the alert's own line is `contrast_outer_lines`'
+        window_shadow: panel_shadow(0.70, 0.4, 40.0, 18.0),
+        window_inactive_shadow: panel_shadow(0.70, 0.25, 24.0, 8.0),
+        dialog_shadow: Some(super::MONTEREY_LIGHT.window_shadow),
+        // `window.frame.stroke`: #f9f9f9 to #fafafa (measured, measured/macos-rows.md MAC-63.30)
+        window_rim: PanelRim::Line(FieldEdge::all(srgb8(0xf9f9_f9ff))),
+        window_inactive_rim: PanelRim::Line(FieldEdge::all(srgb8(0xf9f9_f9ff))),
         progress_bar_track: srgb8(0x0000_0026),
         // the groove, and disabled, the filled part, which adds nothing to it (measured,
         // measured/macos-rows.md MAC-60.26)
@@ -396,7 +405,13 @@ pub(super) const MONTEREY_DARK: SchemeColors = {
                 side: srgb8(0xffff_ff26),
                 bottom: srgb8(0xffff_ff46),
             }),
+            held: None,
         },
+        window_shadow: panel_shadow(0.69, 0.7, 40.0, 18.0),
+        window_inactive_shadow: panel_shadow(0.69, 0.45, 24.0, 8.0),
+        dialog_shadow: Some(super::MONTEREY_DARK.window_shadow),
+        window_rim: lit_top(0xd2d2_d2ff, 0xbdbd_bdff),
+        window_inactive_rim: lit_top(0x9d9d_9dff, 0x7c7c_7cff),
         progress_bar_track: srgb8(0xffff_ff26),
         input_edge: FieldEdge {
             top: srgb8(0xeeee_eed2),
@@ -503,7 +518,37 @@ pub(super) const TAHOE_LIGHT: SchemeColors = {
             slider_thumb: Some([FieldEdge::all(srgb8(0x5959_59ff)); 2]),
             // the groove is the normal level's (measured, measured/macos-rows.md MAC-CTC-4.3)
             progress_bar: None,
+            // every held control's, opaque (measured, measured/macos-rows.md MAC-62.14, MAC-62.15)
+            held: Some(srgb8(0x0000_00ff)),
         },
+        // `window.frame.shadows`, its line, 0.67 to 0.68, in a window that is not key too (measured,
+        // measured/macos-rows.md MAC-63.30); the alert's own line is `contrast_outer_lines`'. No
+        // line inside the edge can be told from the fill
+        window_shadow: panel_shadow(0.675, 0.4, 40.0, 18.0),
+        window_inactive_shadow: panel_shadow(0.675, 0.25, 24.0, 8.0),
+        dialog_shadow: Some(super::TAHOE_LIGHT.window_shadow),
+        // a box and a circle, a segment with the track's #0000002c under it and a tab, held
+        // (measured, measured/macos-rows.md MAC-62.14, MAC-62.15)
+        checkbox_pressed: srgb8(0x0000_0093),
+        segment_pressed: layer_above(srgb8(0x0000_00a6), srgb8(0x0000_002c)),
+        tab_pressed: srgb8(0x0000_00a6),
+        // an unselected tab at rest, the segment's fill with a line above and below (measured,
+        // measured/macos-rows.md MAC-62.15); the sides' as the one above
+        tab_fill: srgb8(0x0000_002c),
+        tab_edge: Some(FieldEdge {
+            top: srgb8(0x0000_00d2),
+            side: srgb8(0x0000_00d2),
+            bottom: srgb8(0x0000_00d9),
+        }),
+        // `segmented_control.label(DISABLED).color`: `tertiaryLabelColor`, as on the normal level
+        // (probe-ic, `aqua`)
+        segment_disabled_label: Some(srgb8(0x0000_008e)),
+        // `sidebar.item(PRESSED).fill`, on the default accent (measured, measured/macos-rows.md
+        // MAC-62.17)
+        sidebar_pressed: Some(srgb8(0x002f_ccff)),
+        // the floating panel's line was not read here, and white is none on a light fill: the
+        // border's is drawn
+        sidebar_line: None,
         segmented_rim: Some(FieldEdge::all(srgb8(0x0000_00d2))),
         // (measured, measured/macos-rows.md MAC-57.27)
         checkbox_unchecked_border: FieldEdge::all(srgb8(0x0000_00f9)),
@@ -522,14 +567,22 @@ pub(super) const TAHOE_LIGHT: SchemeColors = {
         // measured/macos-rows.md MAC-57.30, MAC-57.29)
         tab_selected: Some(srgb8(0x003b_caff)),
         tag_fill: Some(srgb8(0xbbd3_fbff)),
-        // it was measured on the normal level's accent
-        toolbar_checked_hover: None,
-        // `toolbar.button.fill`, `toolbar.button.stroke` at rest (measured, measured/macos-rows.md
-        // MAC-57.32). Hovered and held the fills are the normal level's: the row gives the most that
-        // any pixel of the button changes, 37 and 88 levels, in dark 35 and 70, not which pixel, so
-        // not the fills
+        // on the default accent (measured, measured/macos-rows.md MAC-62.16)
+        toolbar_checked_hover: Some(srgb8(0x0036_bcff)),
+        // `toolbar.button`, fill and stroke, at rest, hovered and held, its label and its icon
+        // (measured, measured/macos-rows.md MAC-57.32, MAC-62.16)
         toolbar_button_rest: Some(srgb8(0xf8f8_f8ff)),
+        toolbar_button_hover: srgb8(0xd3d3_d3ff),
+        toolbar_button_pressed: srgb8(0xa1a1_a1ff),
         toolbar_button_edge: Some(FieldEdge::all(srgb8(0x0d0d_0dff))),
+        toolbar_button_active_edges: Some([srgb8(0x0b0b_0bff), srgb8(0x0909_09ff)]),
+        toolbar_label: srgb8(0x0000_00ff),
+        toolbar_label_hover: None,
+        toolbar_label_pressed: srgb8(0x0000_00ff),
+        toolbar_label_disabled: srgb8(0x6e6e_6eff),
+        toolbar_icon: (srgb8(0x0000_00ff), srgb8(0x0000_00ff)),
+        toolbar_icon_pressed: None,
+        toolbar_icon_disabled: srgb8(0x6e6e_6eff),
         menu_rim,
         popover_rim,
         dialog_rim,
@@ -583,7 +636,25 @@ pub(super) const TAHOE_DARK: SchemeColors = {
             slider_track: Some(FieldEdge::all(srgb8(0xffff_fff2))),
             slider_thumb: Some([FieldEdge::all(srgb8(0xffff_ffff)); 2]),
             progress_bar: None,
+            held: Some(srgb8(0xffff_ffff)),
         },
+        window_shadow: panel_shadow(0.675, 0.7, 40.0, 18.0),
+        window_inactive_shadow: panel_shadow(0.675, 0.45, 24.0, 8.0),
+        dialog_shadow: Some(super::TAHOE_DARK.window_shadow),
+        window_rim: lit_top(0xcccc_ccff, 0xbbbb_bbff),
+        window_inactive_rim: lit_top(0x9898_98ff, 0x7676_76ff),
+        checkbox_pressed: srgb8(0xffff_ff81),
+        segment_pressed: layer_above(srgb8(0xffff_ff98), srgb8(0xffff_ff2d)),
+        tab_pressed: srgb8(0xffff_ff98),
+        tab_fill: srgb8(0xffff_ff2d),
+        tab_edge: Some(FieldEdge {
+            top: srgb8(0xffff_ffd3),
+            side: srgb8(0xffff_ffd3),
+            bottom: srgb8(0xffff_ffd9),
+        }),
+        segment_disabled_label: Some(srgb8(0xffff_ff7f)),
+        sidebar_pressed: Some(srgb8(0x3895_fbff)),
+        sidebar_line: None,
         segmented_rim: Some(FieldEdge::all(srgb8(0xffff_ffd3))),
         checkbox_unchecked_border: FieldEdge::all(srgb8(0xffff_ffec)),
         checkbox_disabled_border: FieldEdge::all(srgb8(0xffff_ff77)),
@@ -593,9 +664,19 @@ pub(super) const TAHOE_DARK: SchemeColors = {
         slider_disabled_fill: layer_above(srgb8(0xffff_ff5b), srgb8(0xffff_ff4c)),
         tab_selected: Some(srgb8(0x297f_ddff)),
         tag_fill: Some(srgb8(0x314c_62ff)),
-        toolbar_checked_hover: None,
+        toolbar_checked_hover: Some(srgb8(0x3a89_dfff)),
         toolbar_button_rest: Some(srgb8(0x1515_15ff)),
+        toolbar_button_hover: srgb8(0x3838_38ff),
+        toolbar_button_pressed: srgb8(0x5b5b_5bff),
         toolbar_button_edge: Some(FieldEdge::all(srgb8(0xe8e8_e8ff))),
+        toolbar_button_active_edges: Some([srgb8(0xebeb_ebff), srgb8(0xefef_efff)]),
+        toolbar_label: srgb8(0xffff_ffff),
+        toolbar_label_hover: None,
+        toolbar_label_pressed: srgb8(0xffff_ffff),
+        toolbar_label_disabled: srgb8(0x8a8a_8aff),
+        toolbar_icon: (srgb8(0xffff_ffff), srgb8(0xffff_ffff)),
+        toolbar_icon_pressed: None,
+        toolbar_icon_disabled: srgb8(0x8a8a_8aff),
         menu_rim,
         popover_rim,
         dialog_rim,

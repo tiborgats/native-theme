@@ -266,7 +266,7 @@
     "tooltip_linger_ms": null,
     "menu_linger_ms": 118,
     "double_click_ms": 500,
-    "drag_threshold_px": 4.0,
+    "drag_threshold_px": 3.0,
     "drag_rule": null,
     "double_click_distance_px": null,
     "scrollbar_auto_hide_ms": 623,
@@ -4113,7 +4113,14 @@
       -5.0
     ],
     "section_label": {
-      "color": "#ffffff3f"
+      "color": "#ffffff3f",
+      "size_px": 11.0,
+      "weight": 600,
+      "defined_size": {
+        "pt": 11.0
+      },
+      "centre_baseline": 5.0,
+      "line_gap": 0.0
     },
     "section": null,
     "arrow_column": null,
@@ -4680,7 +4687,12 @@
       "base": {}
     },
     "drop_indicator": {
-      "base": {}
+      "base": {
+        "stroke": {
+          "width": 2.0,
+          "color": "#0059d1"
+        }
+      }
     },
     "selection_indicator": {
       "base": {}

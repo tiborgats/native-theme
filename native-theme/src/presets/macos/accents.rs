@@ -33,6 +33,8 @@ pub(super) struct AccentPaints {
     /// The selected segment; `None` where it holds no accent.
     pub(super) segment: Option<Paint>,
     pub(super) segment_pressed: Option<Paint>,
+    /// `None` where the disabled one's was not read.
+    pub(super) segment_disabled: Option<Paint>,
     pub(super) switch: Paint,
     pub(super) switch_pressed: Paint,
     pub(super) switch_disabled: Paint,
@@ -235,8 +237,8 @@ impl OnLook {
     /// #0036bd7a / #3586df78, macOS 27's #0036bebe / #3585debc, which over
     /// the window is the disabled switch's too, but for macOS 27's in light
     /// ([`golden_gate`]; MAC-57.28, MAC-58.50), and its line #00005c8b /
-    /// #80ceff7f, within 2 (MAC-60.27). What was not read there, the pressed
-    /// fills but the switch's ([`tahoe`]), keeps its weight.
+    /// #80ceff7f, within 2 (MAC-60.27). The pressed fills read there are in
+    /// [`tahoe`]; one that was not keeps its weight.
     fn new(scheme: Scheme, contrast: Contrast) -> Self {
         let alpha = |byte: u8| f32::from(byte) / f32::from(u8::MAX);
         match (contrast, scheme) {
@@ -394,6 +396,23 @@ pub(super) fn tahoe(accent: Color, scheme: Scheme, contrast: Contrast) -> Accent
             disabled,
         ],
     };
+    // Under Increase Contrast, each within 1 of 255 in every channel of what was read held
+    // (measured, macos-rows.md MAC-62.14, MAC-62.16): a box and a circle #002683 / #69a5e7, a
+    // slider's filled part #002682 / #68a3e4, the toolbar button #002a90 / #5c9ee5. The chosen
+    // segment and a toggle were not read there.
+    let [box_pressed, slider_pressed, toolbar_pressed] = match (contrast, scheme) {
+        (Contrast::Normal, _) => [
+            check_pressed.clone(),
+            check_pressed.clone(),
+            Paint::Solid(toolbar_pressed),
+        ],
+        (_, Scheme::Light) => [mix(0.407), mix(0.41), mix(0.347)],
+        (_, Scheme::Dark) => [
+            mix(0.353),
+            Paint::Solid(towards(0xf5f5_f5ff, 0.365)),
+            mix(0.299),
+        ],
+    };
     let edge_disabled = on
         .edge_disabled
         .map(|(offset, alpha)| line(disabled, 1.0, offset).with_alpha(alpha));
@@ -406,17 +425,20 @@ pub(super) fn tahoe(accent: Color, scheme: Scheme, contrast: Contrast) -> Accent
         toggle_pressed: check_pressed.clone(),
         toggle_disabled: disabled.clone(),
         check: check.clone(),
-        check_pressed: check_pressed.clone(),
-        check_disabled: Some(disabled),
+        check_pressed: box_pressed,
+        check_disabled: Some(disabled.clone()),
         segment: Some(check),
-        segment_pressed: Some(check_pressed.clone()),
+        segment_pressed: Some(check_pressed),
+        // the disabled box's: over the window with the track under it #006cdd7b and #218bff7b,
+        // within 3 of 255 (measured, macos-rows.md MAC-62.7)
+        segment_disabled: Some(disabled),
         switch: Paint::Solid(switch),
         switch_pressed: Paint::Solid(switch_pressed),
         switch_disabled: Paint::Solid(switch_disabled),
         slider: Paint::Solid(accent.mix_srgb(slider_with, slider_mix)),
-        slider_pressed: Some(check_pressed),
+        slider_pressed: Some(slider_pressed),
         progress: solid.clone(),
-        toolbar: Some([solid, Paint::Solid(toolbar_pressed)]),
+        toolbar: Some([solid, toolbar_pressed]),
         menu_row: entry(menu_rows, accent, scheme).map_or(accent, srgb8),
         edge: on.edge.map(|offset| line(checked, 1.0, offset)),
         edge_disabled,
@@ -460,6 +482,11 @@ pub(super) fn golden_gate(accent: Color, scheme: Scheme, contrast: Contrast) -> 
         toggle_disabled: Paint::Solid(disabled),
         // no accent (macos-rows.md MAC-56.2, MAC-57.38)
         check_disabled: None,
+        // read on macOS 26 alone (macos-rows.md MAC-62.7); Increase Contrast's held looks too
+        // (MAC-62.14)
+        segment_disabled: None,
+        check_pressed: Paint::Solid(accent.mix_srgb(with, CHECKED_PRESSED_MIX)),
+        slider_pressed: Some(Paint::Solid(accent.mix_srgb(with, CHECKED_PRESSED_MIX))),
         switch_disabled: Paint::Solid(switch_disabled),
         toolbar: Some([Paint::Solid(accent), Paint::Solid(toolbar_pressed)]),
         menu_row: accent,
@@ -573,6 +600,7 @@ fn monterey_at_normal_contrast(accent: Color, scheme: Scheme) -> AccentPaints {
         check_disabled: None,
         segment: None,
         segment_pressed: None,
+        segment_disabled: None,
         switch: of(tables.switch),
         switch_pressed: of(tables.switch_pressed),
         switch_disabled: disabled,
