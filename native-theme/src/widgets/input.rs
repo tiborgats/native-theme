@@ -275,6 +275,14 @@ pub enum InputInteraction {
     ///   and are taken: Enter reads the text, Escape brings back the value's
     ///   text. Leaving the box reads the text too; what is no number is
     ///   replaced by the value, and an empty text is no value.
+    /// * **What a number box reads** (E148; windows-rows.md W-164, measured
+    ///   in four languages): the decimal separator of the user's format, and
+    ///   its group separator where it stands before each three digits and
+    ///   nowhere else, whatever the range. Where the format is "1,234.5",
+    ///   "1,234" is 1234 and "1,234.5" is 1234.5, while "12,34", "1,5" and
+    ///   "1 234" are no numbers; the box then shows the number without a
+    ///   group separator. The separators are the application's to give: a
+    ///   theme states no language's numbers.
     /// * **The focus** (E64), by key or by pointer, selects a number box's
     ///   whole text.
     /// * **The step buttons** (E65): a click steps by the small change; a

@@ -3417,6 +3417,23 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       of the crate's. Crate: gpui; size -; checked: gpui-base 1.0.0 `input/base/element.rs` read;
       `text_field.rs` `placeholder_apart`, `states_font`, `own_side`; release in the sorting: -. `[toolkit]`:
       class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [unknown] (limits, design run 15: Its Latin text begins at the left under every theme) gpui's
+      multi-line text area right to left: Its Latin text begins at the left under every theme, a single-line
+      field's at the right where the field does not follow its text. Under kde-breeze the left is right
+      (K246). The case no run has: a WinUI `TextBox` of several lines (`AcceptsReturn`) from right to left
+      with Latin text in it; GNOME's and macOS' text areas in that case have no row either. gpui-base aligns
+      a single line alone (`InputBaseState::set_text_align` does nothing in a multi-line state), so a
+      platform that begins at the right would need the toolkit's part too. Crate: gpui; size -; checked:
+      gpui-base 1.2.0 `input/base/state.rs`, gpui-component 1.2.0 `input/input.rs` read; release in the
+      sorting: -.
+- [ ] [toolkit] (limits, design run 15: The bar of a text longer than the area stands at the right) gpui's
+      text area right to left, its scroll bar: The bar of a text longer than the area stands at the right,
+      where K246 mirrors a control as a whole. Tried: gpui-base places the bar at the left where the
+      application asks for it (`InputBaseState::scrollbar_placement`), but keeps the text off the bar's width
+      then while there is no bar too; the crate's own bar laid at the left lay over the text. Crate: gpui;
+      size -; checked: gpui-base 1.2.0 `input/base/element.rs`, `TextElement::text_columns`, read and seen;
+      the showcase's test `the_scroll_bars_stand_where_a_line_ends`; release in the sorting: -. `[toolkit]`:
+      class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
 - [ ] [toolkit] (limits, design run 15: A label is as wide as gpui lays its text) gpui's tabs and drop-downs
       where the system's face of their font is not measured (K251, K257): A label is as wide as gpui lays its
       text, not Qt's width of it in whole pixels. K251 and K257: Qt measures a drop-down's items and a tab's

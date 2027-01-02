@@ -2555,7 +2555,9 @@ fn contrast_themes_lay_texts_on_a_plate() {
             for text in [theme.message.label(kind), theme.badge.label(kind)] {
                 assert_eq!((text.color, text.plate), (t.window_text, Some(t.window)));
             }
-            assert_eq!(theme.message.icon(kind).plate, None);
+            for icon in [theme.message.icon(kind), theme.message.symbol(kind)] {
+                assert_eq!((icon.color, icon.plate), (t.window_text, Some(t.window)));
+            }
         }
     }
     for theme in both_schemes() {
@@ -3107,11 +3109,6 @@ fn contrast_themes_colour_messages_and_badges() {
                     "message outline",
                     look(&theme.message.container(kind)).1,
                     t.button_text,
-                ),
-                (
-                    "message icon",
-                    Some(theme.message.icon(kind).color),
-                    t.highlight,
                 ),
                 ("badge", look(&theme.badge.container(kind)).0, t.highlight),
             ]);

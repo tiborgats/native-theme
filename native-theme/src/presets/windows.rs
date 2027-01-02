@@ -2716,11 +2716,15 @@ impl Plated {
     /// Not over what WinUI draws in its brush: a tab's text, icon, close and
     /// scroll buttons, whose template turns the plate off (TabView.xaml), and
     /// the check box's mark and the arrows of a combo box and an expander,
-    /// which are animated pictures (`AnimatedIcon`; W-154). Nor over the two
-    /// glyphs of a message's icon, one over the other, which were not seen
-    /// under a contrast theme, and the window's title, which the system draws.
-    /// A link's text stays the hotlight's in every state but the disabled
+    /// which are animated pictures (`AnimatedIcon`; W-154). Nor over the
+    /// window's title, which the system draws. A link's text stays the
+    /// hotlight's in every state but the disabled
     /// (`GetSystemColorHotlightBrush`, read and not seen).
+    ///
+    /// The two glyphs of a message's icon, one over the other, are two texts
+    /// of one size at one place in a template that turns no plate off
+    /// (InfoBar.xaml, read and not seen), so the symbol's plate hides the disc
+    /// under it.
     fn lay_over(&self, theme: &mut ResolvedTheme) {
         let link = theme.colors.link;
         self.text(&mut theme.button.label);
@@ -2758,6 +2762,8 @@ impl Plated {
         self.text(&mut theme.expander.header_label);
         self.text(&mut theme.group_box.title);
         self.text(&mut theme.message.label);
+        self.icon(&mut theme.message.icon);
+        self.icon(&mut theme.message.symbol);
         self.text(&mut theme.badge.label);
         self.style(&mut theme.calendar.title);
         self.style(&mut theme.calendar.weekday_label);
@@ -8004,7 +8010,8 @@ const STATUS_KINDS: [StatusKind; 4] = [
 /// card's outline, the default corners, of a least height, padded before its
 /// icon; the icon a disc in the kind's colour with the kind's symbol on it; the
 /// window's text. Under high contrast the window colour in a thicker outline of
-/// the button text, its icon the highlight and its text.
+/// the button text, its icon the highlight and its text, over which
+/// [`Plated`] lays what WinUI draws.
 fn message(
     c: &SchemeColors,
     hc: &HighContrast,

@@ -7754,6 +7754,20 @@
           "icon": {
             "color": "#050505"
           }
+        },
+        {
+          "icon": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "icon": {
+            "color": "#070707"
+          }
         }
       ]
     },
@@ -7786,6 +7800,20 @@
           "variant": "information",
           "symbol": {
             "color": "#060606"
+          }
+        },
+        {
+          "symbol": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "symbol": {
+            "color": "#070707"
           }
         }
       ]

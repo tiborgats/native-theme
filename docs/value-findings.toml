@@ -35492,6 +35492,46 @@ row = "Windows E156"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
+at = "message.icon(NONE; kind=Error).color"
+value = "#3d3d3d"
+source = "windows.md E156: both glyphs are texts of a template that turns no plate off (InfoBar.xaml, read and not seen)"
+context = { contrast = "high" }
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "message.symbol(NONE; kind=Error).color"
+value = "#3d3d3d"
+source = "windows.md E156: both glyphs are texts of a template that turns no plate off (InfoBar.xaml, read and not seen)"
+context = { contrast = "high" }
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "message.icon(NONE; kind=Error).color"
+value = "#ffffff"
+source = "windows.md E156: both glyphs are texts of a template that turns no plate off (InfoBar.xaml, read and not seen)"
+context = { contrast = "high" }
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "message.symbol(NONE; kind=Error).color"
+value = "#ffffff"
+source = "windows.md E156: both glyphs are texts of a template that turns no plate off (InfoBar.xaml, read and not seen)"
+context = { contrast = "high" }
+
+[[entry]]
+row = "Windows E156"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
 at = "list.item_label(NONE).color"
 value = "#3d3d3d"
 source = "windows.md E156, measured/windows-rows.md W-154: the window's text colour, whatever the brush"
@@ -37728,28 +37768,6 @@ scheme = "dark"
 at = "message.container(NONE; kind=Error).stroke.color"
 value = "#ffffff"
 source = "W-19: the system colour button text"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
-
-[[entry]]
-row = "Windows E96"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "light"
-at = "message.icon(NONE; kind=Error).color"
-value = "#903909"
-source = "W-19: the system colour highlight"
-context = { contrast = "high" }
-test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
-
-[[entry]]
-row = "Windows E96"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "dark"
-at = "message.icon(NONE; kind=Error).color"
-value = "#8ee3f0"
-source = "W-19: the system colour highlight"
 context = { contrast = "high" }
 test = "src/presets/windows/tests.rs::contrast_themes_colour_messages_and_badges"
 
