@@ -44,10 +44,11 @@ struct Happened {
     pressed: bool,
     /// A key's release, a modifier's among them.
     released: bool,
-    /// A change of the text or the selection, or the pointer held on the field: where egui starts
-    /// its own blink again.
+    /// A change of the text or the selection, or [`Happened::pointer`]: where egui starts its own
+    /// blink again.
     changed: bool,
-    /// The pointer held on the field.
+    /// A press of the pointer on the field, a drag from it, or a click's release; a button held
+    /// still is none.
     pointer: bool,
     /// An arrow key's press.
     arrow: bool,
@@ -220,18 +221,17 @@ pub(crate) fn keep_clock(
     let (key, pass) = (clock_key_of(ctx.viewport_id()), ctx.cumulative_pass_nr());
     let range = egui::TextEdit::load_state(ctx, field).and_then(|s| s.cursor.char_range());
     let rect = ctx.viewport(|v| v.this_pass.widgets.get(field).map(|w| w.interact_rect));
-    let (now, modifiers, pressed, released, pointer, deleted, arrow, click) = ctx.input(|i| {
+    let clicked = ctx
+        .read_response(field)
+        .is_some_and(|field| field.clicked());
+    let drawn_on = clicked || ctx.is_being_dragged(field);
+    let (now, modifiers, pressed, released, deleted, arrow, click) = ctx.input(|i| {
         let key = |down: bool| {
             i.events.iter().any(|event| {
                 matches!(event, egui::Event::Key { key, pressed, .. }
                     if *pressed == down && !(down && is_modifier(*key)))
             })
         };
-        let held = i.pointer.any_down()
-            && i.pointer
-                .press_origin()
-                .zip(rect)
-                .is_some_and(|(at, rect)| rect.contains(at));
         // a deletion after the cursor leaves it where it was
         let deleted = i.key_pressed(egui::Key::Delete);
         let arrow = [
@@ -255,12 +255,12 @@ pub(crate) fn keep_clock(
             i.modifiers,
             key(true),
             key(false),
-            held,
             deleted,
             arrow,
             click,
         )
     });
+    let pointer = click || drawn_on;
     let last = ctx
         .data(|d| d.get_temp::<Clock>(key))
         .filter(|last| last.field == field && last.pass.saturating_add(1) >= pass);

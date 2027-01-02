@@ -327,6 +327,29 @@ fn a_press_of_the_pointer_puts_the_blink_s_end_off() -> Res<()> {
     Ok(())
 }
 
+/// The pointer's button held still on a field leaves the blink going from the press, as egui's own
+/// does, and its release starts it again, under the two models of kde-breeze's fields. Were the
+/// blink started again in every pass the button is down, the caret would be shown at 11.5.
+#[test]
+fn a_button_held_still_leaves_the_caret_blinking() -> Res<()> {
+    for typing in [CaretTyping::ShownAtPress, CaretTyping::SolidUntilRelease] {
+        let mut field = Field::new(true, |r| {
+            r.caret.blink_on_ms = Some(500);
+            r.caret.blink_off_ms = Some(250);
+            r.input.caret_typing = Some(typing);
+        })?;
+        let whole = vec![field.color];
+        field.focus(10.0);
+        let _ = field.pass((11.0, click(true)), (true, false));
+        assert_eq!(field.at(11.25).0, whole, "{typing:?}");
+        assert_eq!(field.at(11.5625).0, vec![], "{typing:?}: held");
+        let _ = field.pass((11.625, click(false)), (true, false));
+        assert_eq!(field.at(12.0).0, whole, "{typing:?}: let go");
+        assert_eq!(field.at(12.1875).0, vec![], "{typing:?}");
+    }
+    Ok(())
+}
+
 /// In a window without the focus the field has no caret and nothing is asked for; the blink
 /// starts again, shown, with the window's focus.
 #[test]
