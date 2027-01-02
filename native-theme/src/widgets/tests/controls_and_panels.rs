@@ -1007,12 +1007,16 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
             want.container = calendar.container.clone();
             want.day = calendar.day.clone();
             want.day_label = calendar.day_label.clone();
-            if preset == Preset::MacosTahoe && ctx.scheme == Scheme::Light {
-                // the panel a date field opens it in, read in light on macOS 26 (MAC-63.2)
+            if ctx.scheme == Scheme::Light {
+                // the panel a date field opens it in, read in light alone (MAC-63.2, MAC-65.43)
+                let radius = match preset {
+                    Preset::MacosMonterey => 5.5,
+                    _ => 5.0,
+                };
                 want.popup = PartStyle {
                     fill: Paint::Solid(srgb8(0xffff_ffff)),
                     shadows: theme.popover.panel.shadows.clone(),
-                    corners: Corners::uniform(5.0),
+                    corners: Corners::uniform(radius),
                     stated: frame | PartStated::SHADOWS,
                     ..PartStyle::default()
                 };
@@ -1101,7 +1105,7 @@ fn the_macos_calendar_s_days_are_the_ones_read() {
 /// of them but what `windows-11` has read: its exits (windows.md E18, E74 to E77), a dialog that
 /// may reach the window's edge (E141) and its fonts' baselines (windows-rows.md W-122), and the
 /// macOS presets' baselines (macos-rows.md MAC-60.6) and exits (MAC-60.32, MAC-60.35, MAC-60.38,
-/// the tooltip's on macOS 26 MAC-64.7).
+/// the tooltip's MAC-64.7, MAC-65.32, MAC-67.9).
 #[test]
 fn design_run_6_s_additions_are_unstated_in_the_other_presets() {
     use crate::motion::Timing;
@@ -1145,7 +1149,9 @@ fn design_run_6_s_additions_are_unstated_in_the_other_presets() {
             let windows = *preset == Preset::Windows11;
             let tooltip = match preset {
                 Preset::Windows11 => Some(exit(167, 0, Timing::Linear)),
-                Preset::MacosTahoe => Some(exit(500, 0, Timing::Linear)),
+                Preset::MacosMonterey | Preset::MacosTahoe | Preset::MacosGoldenGate => {
+                    Some(exit(500, 0, Timing::Linear))
+                }
                 _ => None,
             };
             assert_eq!(theme.tooltip.exit_transition, tooltip, "{at}");

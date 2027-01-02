@@ -8452,10 +8452,9 @@ fn scrollbar(
     let thumb = match overlay_line {
         // at rest and active alike (measured, measured/macos-rows.md MAC-66.15, MAC-60.45); a
         // disabled overlay bar was not read
-        Some(line) if overlay => thumb.rule(
-            any.clone().except(WidgetState::DISABLED),
-            [thumb_line(Some(line))],
-        ),
+        Some(line) if overlay => {
+            thumb.rule(any.except(WidgetState::DISABLED), [thumb_line(Some(line))])
+        }
         _ => thumb.base([thumb_line(legacy_line.filter(|_| !overlay))]),
     };
     // a flat bar's knob as an upright one's, which alone was read
