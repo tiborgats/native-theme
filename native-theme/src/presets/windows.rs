@@ -234,13 +234,14 @@ use crate::geometry::{
 };
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{
-    ArrowSide, DialogAreaLinePlacement, DialogButtonOrder, DialogButtonShares, DialogPlacement,
-    DialogTextAlign, LabelSide, LayoutMetrics, MenuCheckStyle, TitleAlign,
+    ArrowSide, ContextMenuDismissal, DialogAreaLinePlacement, DialogButtonOrder,
+    DialogButtonShares, DialogPlacement, DialogTextAlign, LabelSide, LayoutMetrics, MenuCheckStyle,
+    TitleAlign,
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
-    CaretShape, CaretSpec, DragRule, MotionTokens, PanelUnroll, Timing, TooltipReshowFrom,
-    Transition, UiTimings,
+    CaretShape, CaretSpec, DragRule, MotionTokens, PanelSlide, PanelUnroll, Timing,
+    TooltipReshowFrom, Transition, UiTimings,
 };
 use crate::paint::Paint;
 use crate::palette::Palette;
@@ -1407,6 +1408,8 @@ const SIDEBAR_ITEM_FOCUS_RING_CORNER_RADIUS: f32 = 3.0;
 // focus visual is drawn only in the Keyboard focus state (focusmgr.cpp:2731-2733,
 // microsoft-ui-xaml 2.5.1)
 const FOCUS_RING_KEYBOARD_ONLY: bool = true;
+// a ring by Tab is there again as its window comes back to the front (windows-rows.md W-147)
+const FOCUS_RING_RETURNS: bool = true;
 
 // `Resolved.icon_set`: SymbolThemeFontFamily "Segoe Fluent Icons,Segoe MDL2 Assets"
 // (dxaml/xcp/dxaml/themes/generic.xaml:20 at microsoft-ui-xaml 2.5.1)
@@ -1459,8 +1462,9 @@ const TOOLTIP_SHOW_MS: u32 = 800;
 const TOOLTIP_RESHOW_MS: u32 = 200;
 // a reshow's delay: 1 × SPI_GETMOUSEHOVERTIME, the cast of 1.5 to an integer (windows.md W-17)
 const TOOLTIP_RESHOW_DELAY_MS: u32 = 400;
-// how long a tooltip stays once the pointer left (windows.md E94, W-60)
-const TOOLTIP_LINGER_MS: u32 = 200;
+// how long a tooltip stays once the pointer left: its fade is seen to begin 98 to 114 ms after, about
+// 105 (windows-rows.md W-139); the control's state says closed later, 201 to 225 ms after (W-60)
+const TOOLTIP_LINGER_MS: u32 = 105;
 // GetDoubleClickTime, its default (windows.md W-70)
 const DOUBLE_CLICK_MS: u32 = 500;
 // half of SM_CXDOUBLECLK 4, the width of the rectangle round the first press (windows.md E131)
@@ -1556,9 +1560,12 @@ const TREE_ARROW_BUTTON_WIDTH: f32 = 40.0;
 const TREE_CONTENT_HEIGHT: f32 = 20.0;
 const TREE_ARROW_BUTTON_INSET: f32 = 4.0;
 const TREE_ARROW_GAP: f32 = 0.0;
-// the glyph E70D at 8 (windows.md E151), the combo box's at 12 with its stroke of 1: 8 / 12
+// the glyph E70D at 8 (windows.md E151) by the font's own outline: the line through its middle,
+// 0.15625, 0.34375; 0.5, 0.6875; 0.84375, 0.34375 of its em, and 0.0625 of it wide, so 0.5 at 8
+// (windows-rows.md W-140); the closed row's E76C was not read
 const TREE_ARROW_SIZE: f32 = 8.0;
-const TREE_ARROW_STROKE_WIDTH: f32 = ARROW_MARK_STROKE_WIDTH * TREE_ARROW_SIZE / 12.0;
+const TREE_ARROW_MARK_LINE: [[f32; 2]; 3] = [[0.15625, 0.34375], [0.5, 0.6875], [0.84375, 0.34375]];
+const TREE_ARROW_STROKE_WIDTH: f32 = 0.5;
 // the bar at a selected tree row's start, as large as a list's, 3 x 16, its radius 2 (windows.md
 // E150)
 const TREE_SELECTION_BAR_CORNER_RADIUS: f32 = 2.0;
@@ -1655,6 +1662,8 @@ const TOOLTIP_GLIDES: bool = false;
 const WINDOW_TITLE_SIZE_PT: f32 = 9.0;
 // the title bar at scale 1 (windows-rows.md W-105, W-124, measured)
 const WINDOW_TITLE_BAR_HEIGHT: f32 = 31.0;
+// a maximized window's, 23 at scale 1 (windows-rows.md W-135, measured)
+const WINDOW_TITLE_BAR_MAXIMIZED_HEIGHT: f32 = 23.0;
 
 // `input.min_height`: windows.md U21
 const INPUT_MIN_HEIGHT: f32 = 32.0;
@@ -1832,6 +1841,32 @@ const MOTION_STANDARD: Transition = Transition {
     duration_ms: 250,
     delay_ms: 0,
     timing: CONTROL_EASING,
+};
+// a move of the system's theme (`TAS_REPOSITION`, `TAS_SHOWPOPUP`): 367 ms on (0.1, 0.9, 0.2, 1)
+// (windows-rows.md W-136), a progress bar's fill and a flyout's way in (W-137, W-138)
+const THEME_MOVE: Transition = Transition {
+    duration_ms: 367,
+    delay_ms: 0,
+    timing: Timing::CubicBezier(0.1, 0.9, 0.2, 1.0),
+};
+// a flyout comes in by its opacity over 83 ms after 83 and goes by it over 83 (windows-rows.md
+// W-136, W-138); it starts 50 from its place
+const FLYOUT_ENTRANCE: Transition = Transition {
+    duration_ms: 83,
+    delay_ms: 83,
+    timing: Timing::Linear,
+};
+const FLYOUT_EXIT: Transition = Transition {
+    duration_ms: 83,
+    delay_ms: 0,
+    timing: Timing::Linear,
+};
+const FLYOUT_SLIDE_DISTANCE: f32 = 50.0;
+// a tooltip comes and goes by its opacity over 167 ms (windows-rows.md W-136, W-139)
+const TOOLTIP_FADE: Transition = Transition {
+    duration_ms: 167,
+    delay_ms: 0,
+    timing: Timing::Linear,
 };
 // `checkbox.check_reveal_transition`: windows.md E146: TrimEnd 0 to 1 in 317 ms on (0.55, 0, 0, 1)
 const CHECK_MARK_DRAWN: Transition = Transition {
@@ -2363,7 +2398,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         cursor_size_px: Some(CURSOR_SIZE),
         cursor_theme: None,
         popup_placement: None,
-        context_menu_dismissal: None,
+        // `layout.context_menu_dismissal`: windows-rows.md W-148
+        context_menu_dismissal: Some(ContextMenuDismissal::LeftPressConsumed),
         overlay_dialog_placement: None,
         raster_rule: None,
     };
@@ -2521,7 +2557,14 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             motion,
         ),
         status_bar: status_bar(&colors, &typography, units, fonts.status_bar),
-        tooltip: tooltip(c, &hc, &colors, &typography, units, &layout, fonts.tooltip),
+        tooltip: tooltip(
+            c,
+            &hc,
+            &colors,
+            &layout,
+            motion,
+            tooltip_text(&colors, &typography, units, fonts.tooltip),
+        ),
         window: window(
             c,
             &colors,
@@ -2580,11 +2623,11 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         ),
         link: link(c, &colors, &typography, link_states),
         slider: slider(c, &hc, &colors, motion),
-        progress_bar: progress_bar(c, &hc, &colors),
+        progress_bar: progress_bar(c, &hc, &colors, motion),
         splitter: splitter(c, &hc, &colors),
         separator: separator(c, &layout),
         spinner: spinner(c),
-        popover: popover(c, &hc, &colors, &typography, &layout),
+        popover: popover(c, &hc, &colors, &typography, &layout, motion),
         switch: switch(c, &hc, &colors, &typography, motion),
         dialog: dialog(c, &hc, &colors, &typography, units, &layout, motion),
         combo_box: combo_box(
@@ -2606,7 +2649,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         tag: TagWidget::unstated(WidgetOrigin::Native),
         badge: badge(c, &colors, &typography, units),
         breadcrumb: breadcrumb(c, &hc, &typography, &layout),
-        calendar: calendar(c, &hc, inputs.palette, &typography, &layout),
+        calendar: calendar(c, &hc, inputs.palette, &typography, &layout, motion),
         // Backlog 5481: not read for this platform yet.
         rich_text: RichTextWidget::unstated(WidgetOrigin::Native),
         custom_colors: BTreeMap::new(),
@@ -4632,21 +4675,24 @@ fn radio(
 /// The focus visual at `offset`: the 2px outer ring in the focus ring's
 /// colour around the 1px inner one in `FocusStrokeColorInner`, under high
 /// contrast `COLOR_WINDOWTEXT` around `COLOR_WINDOW` ([`HighContrast`]),
-/// shown on keyboard focus only.
+/// shown on keyboard focus only, again with its window.
 fn focus_ring(c: &SchemeColors, roles: &ColorRoles, offset: f32) -> FocusIndicator {
-    FocusIndicator::new(
-        FocusKind::Ring,
-        // `defaults.focus_ring_color`: platform-facts.md (§2.1.5)
-        Stroke::uniform(FOCUS_RING_WIDTH, roles.focus_ring),
-        Stroke::uniform(FOCUS_RING_INNER_WIDTH, c.focus_ring_inner),
-        offset,
-        None,
-        Some(if FOCUS_RING_KEYBOARD_ONLY {
-            FocusTrigger::KeyboardOnly
-        } else {
-            FocusTrigger::Always
-        }),
-    )
+    FocusIndicator {
+        returns_with_window: Some(FOCUS_RING_RETURNS),
+        ..FocusIndicator::new(
+            FocusKind::Ring,
+            // `defaults.focus_ring_color`: platform-facts.md (§2.1.5)
+            Stroke::uniform(FOCUS_RING_WIDTH, roles.focus_ring),
+            Stroke::uniform(FOCUS_RING_INNER_WIDTH, c.focus_ring_inner),
+            offset,
+            None,
+            Some(if FOCUS_RING_KEYBOARD_ONLY {
+                FocusTrigger::KeyboardOnly
+            } else {
+                FocusTrigger::Always
+            }),
+        )
+    }
 }
 
 /// The focus visual round a whole control, `offset` above and below it and
@@ -4954,6 +5000,7 @@ fn tree(
         .build();
     tree.indent = Some(TREE_INDENT);
     tree.arrow_gap = Some(TREE_ARROW_GAP);
+    tree.arrow_shape = Some(mark_line(TREE_ARROW_MARK_LINE));
     // `tree.toggles_at_press`: windows.md E153
     tree.toggles_at_press = Some(true);
     // `tree.highlight_after_arrow`: windows.md E150 to E152
@@ -5081,18 +5128,15 @@ fn scrollbar(
 
 /// The tooltip: the tooltip's colours in the flyout's outline (windows.md X3)
 /// at the default radius and width (`resolve_border_inheritance`), with its
-/// shadow, under high contrast none, padded and of a greatest width; its text in the UI
-/// font at its own size, with the system's tooltip font `os` laid over it
-/// (0.7.2's `tooltip.font`), in the tooltip's text (the window's text, under
-/// high contrast the window text, [`roles`]).
+/// shadow, under high contrast none, padded and of a greatest width, fading in
+/// and out; its text [`tooltip_text`]'s.
 fn tooltip(
     c: &SchemeColors,
     hc: &HighContrast,
     roles: &ColorRoles,
-    typography: &Typography,
-    units: FontUnits,
     layout: &LayoutMetrics,
-    os: Option<&OsFont>,
+    motion: Motion,
+    text: TextStyle,
 ) -> TooltipWidget {
     let mut panel = PartStyle::default();
     // `tooltip.background_color`, `tooltip.border.corner_radius`: platform-facts.md (§2.7, §2.1.6)
@@ -5108,28 +5152,38 @@ fn tooltip(
         // `tooltip.border.line_width`: platform-facts.md (§2.7, §2.1.6)
         stroke(layout.border_width, c.flyout_stroke),
         popup_shadows(hc, &c.tooltip_shadow),
+        PartProp::Transition(Some(transition(TOOLTIP_FADE, motion))),
     ]) {
         panel.apply(&prop);
     }
-    let mut tooltip = TooltipWidget::new(
-        WidgetOrigin::Native,
-        panel,
-        laid_over(
-            sized(
-                // `tooltip.font.color`: platform-facts.md (§2.7)
-                label(&typography.body, roles.tooltip.foreground),
-                FontSize::Pt(TOOLTIP_FONT_SIZE_PT),
-                units,
-            ),
-            os,
-            units,
-        ),
-    );
+    let mut tooltip = TooltipWidget::new(WidgetOrigin::Native, panel, text);
+    tooltip.exit_transition = Some(transition(TOOLTIP_FADE, motion));
     tooltip.glides = Some(TOOLTIP_GLIDES);
     // `tooltip.dismissal`: windows-rows.md W-125, W-126: the service closes it at the press that
     // captures the pointer, at Ctrl alone, as the control moves and as the focus leaves it
     tooltip.dismissal = Some(TooltipDismissal::WinUiToolTip);
     tooltip
+}
+
+/// The tooltip's text: the UI font at its own size, with the system's tooltip
+/// font `os` laid over it (0.7.2's `tooltip.font`), in the tooltip's text (the
+/// window's text, under high contrast the window text, [`roles`]).
+fn tooltip_text(
+    roles: &ColorRoles,
+    typography: &Typography,
+    units: FontUnits,
+    os: Option<&OsFont>,
+) -> TextStyle {
+    laid_over(
+        sized(
+            // `tooltip.font.color`: platform-facts.md (§2.7)
+            label(&typography.body, roles.tooltip.foreground),
+            FontSize::Pt(TOOLTIP_FONT_SIZE_PT),
+            units,
+        ),
+        os,
+        units,
+    )
 }
 
 /// The window: its frame in the window's background (0.7.2:
@@ -5185,12 +5239,16 @@ fn window(
     };
     let mut frame_maximized = frame.clone();
     frame_maximized.apply(&PartProp::Corners(Corners::NONE));
-    // A maximized window's bar has the frame's square corners (windows.md E99); its height and its
-    // line were not read.
+    // No line between the bar and the page, maximized neither (windows-rows.md W-124, W-135,
+    // measured).
+    title_bar.apply(&PartProp::Stroke(Stroke::None));
+    // A maximized window's bar has the frame's square corners (windows.md E99).
     let mut title_bar_maximized = title_bar.clone();
     title_bar_maximized.apply(&PartProp::Corners(Corners::NONE));
-    // No line between the bar and the page (windows-rows.md W-124, measured).
-    title_bar.apply(&PartProp::Stroke(Stroke::None));
+    title_bar_maximized.apply(&PartProp::MinSize([
+        None,
+        Some(WINDOW_TITLE_BAR_MAXIMIZED_HEIGHT),
+    ]));
     title_bar.apply(&PartProp::MinSize([None, Some(WINDOW_TITLE_BAR_HEIGHT)]));
     let mut window = WindowChrome::new(
         WidgetOrigin::Native,
@@ -5611,7 +5669,12 @@ fn slider(c: &SchemeColors, hc: &HighContrast, roles: &ColorRoles, motion: Motio
 /// look: WinUI's template holds no such state (backlog 586). Under high
 /// contrast the groove is the window colour in a 1 px outline
 /// ([`HighContrast`]).
-fn progress_bar(c: &SchemeColors, hc: &HighContrast, roles: &ColorRoles) -> ProgressBarWidget {
+fn progress_bar(
+    c: &SchemeColors,
+    hc: &HighContrast,
+    roles: &ColorRoles,
+    motion: Motion,
+) -> ProgressBarWidget {
     let border_width = if hc.window_text.is_some() {
         HIGH_CONTRAST_PROGRESS_BAR_BORDER_WIDTH
     } else {
@@ -5647,6 +5710,8 @@ fn progress_bar(c: &SchemeColors, hc: &HighContrast, roles: &ColorRoles) -> Prog
             corners(PROGRESS_BAR_CORNER_RADIUS),
             PartProp::MinSize([None, Some(PROGRESS_BAR_FILL_HEIGHT)]),
             PartProp::MaxSize([None, Some(PROGRESS_BAR_FILL_HEIGHT)]),
+            // It moves to a new value (windows-rows.md W-137).
+            PartProp::Transition(Some(transition(THEME_MOVE, motion))),
         ])
         .build();
     let mut bar = ProgressBarWidget::new(WidgetOrigin::Native, track, progress, None);
@@ -6650,12 +6715,14 @@ fn sidebar(
 /// in the window's. A palette's popover background
 /// (`surface_bg`) stands in place of the acrylic's colour. Under high contrast
 /// its outline is thicker and it has no shadow (windows.md, *High contrast*).
+/// It slides in at its full size while it fades, and fades away in its place.
 fn popover(
     c: &SchemeColors,
     hc: &HighContrast,
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
+    motion: Motion,
 ) -> PopoverWidget {
     let mut panel = PartStyle::default();
     for prop in [
@@ -6671,15 +6738,28 @@ fn popover(
             POPOVER_PADDING_HORIZONTAL,
         )),
         popup_shadows(hc, &c.flyout_shadow),
+        PartProp::Transition(Some(transition(FLYOUT_ENTRANCE, motion))),
     ] {
         panel.apply(&prop);
     }
-    PopoverWidget::new(
+    let mut popover = PopoverWidget::new(
         WidgetOrigin::Native,
         panel,
         PartStyle::default(),
         label(&typography.body, None),
-    )
+    );
+    // `popover.entrance_scale`: windows-rows.md W-138: its size does not change, so 1
+    popover.entrance_scale = Some(1.0);
+    popover.entrance_slide = flyout_slide(motion);
+    popover.exit_transition = Some(transition(FLYOUT_EXIT, motion));
+    popover
+}
+
+/// A flyout's way to its place ([`FLYOUT_SLIDE_DISTANCE`], [`THEME_MOVE`]);
+/// none where nothing moves.
+fn flyout_slide(motion: Motion) -> Option<PanelSlide> {
+    (motion != Motion::Collapsed)
+        .then(|| PanelSlide::new(FLYOUT_SLIDE_DISTANCE, transition(THEME_MOVE, motion)))
 }
 
 /// The switch: a track of exact sizes and corners, off in its fill and
@@ -7052,22 +7132,25 @@ fn combo_box(
             // system's ring is off. Its CornerRadius 7 is that of the middle of its line: 6 at the
             // inner edge and 8 at the outer, the field's 4 kept concentric, so no corners are
             // stated. Each state's look comes at once (windows.md E132, E137).
-            PartProp::Focus(Some(Arc::new(FocusIndicator::new(
-                FocusKind::Ring,
-                Stroke::uniform(
+            PartProp::Focus(Some(Arc::new(FocusIndicator {
+                returns_with_window: Some(FOCUS_RING_RETURNS),
+                ..FocusIndicator::new(
+                    FocusKind::Ring,
+                    Stroke::uniform(
+                        COMBO_BOX_FOCUS_RING_WIDTH,
+                        // `defaults.focus_ring_color`: platform-facts.md (§2.1.5),
+                        // FocusStrokeColorOuter
+                        hc.highlight.unwrap_or(roles.focus_ring),
+                    ),
+                    Stroke::uniform(
+                        COMBO_BOX_FOCUS_RING_WIDTH,
+                        hc.highlight.unwrap_or(c.control_fill),
+                    ),
                     COMBO_BOX_FOCUS_RING_WIDTH,
-                    // `defaults.focus_ring_color`: platform-facts.md (§2.1.5),
-                    // FocusStrokeColorOuter
-                    hc.highlight.unwrap_or(roles.focus_ring),
-                ),
-                Stroke::uniform(
-                    COMBO_BOX_FOCUS_RING_WIDTH,
-                    hc.highlight.unwrap_or(c.control_fill),
-                ),
-                COMBO_BOX_FOCUS_RING_WIDTH,
-                None,
-                Some(FocusTrigger::KeyboardOnly),
-            )))),
+                    None,
+                    Some(FocusTrigger::KeyboardOnly),
+                )
+            }))),
             PartProp::Transition(Some(AT_ONCE)),
         ])
         .rules(
@@ -7915,12 +7998,15 @@ fn breadcrumb(
 /// opens it in: the calendar's own fill and line in the large corners; the
 /// weekdays' names semibold, and a line over a refused day. Under high
 /// contrast the popup is the button face in the button text and has no shadow.
+/// The popup comes as a popover does and is gone at once (windows-rows.md
+/// W-138).
 fn calendar(
     c: &SchemeColors,
     hc: &HighContrast,
     palette: Option<&Palette>,
     typography: &Typography,
     layout: &LayoutMetrics,
+    motion: Motion,
 ) -> CalendarWidget {
     let mut title = label(&typography.body, hc.button_text);
     title.weight = CALENDAR_TITLE_WEIGHT;
@@ -7944,9 +8030,12 @@ fn calendar(
         corners(layout.corner_radius_lg),
         PartProp::Padding(Edges::ZERO),
         popup_shadows(hc, &c.flyout_shadow),
+        PartProp::Transition(Some(transition(FLYOUT_ENTRANCE, motion))),
     ] {
         calendar.popup.apply(&prop);
     }
+    calendar.popup_entrance_slide = flyout_slide(motion);
+    calendar.popup_exit_transition = Some(AT_ONCE);
     // on a page the same box in the small corners (windows-rows.md W-27)
     for prop in [
         fill(c.input_active_fill),

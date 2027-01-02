@@ -713,7 +713,6 @@ properties = [
   "combo_box.{item_check,item_check_placement}",
   "focus_ring.{transition,exit_transition,travel}",
   "input.step_arrow",
-  "layout.context_menu_dismissal",
   "list.icon_size",
   "message.label_align",
   "spinner.kind",
@@ -1316,30 +1315,6 @@ presets = ["kde-breeze"]
 properties = ["typography.rendering.{antialiasing,hinting}"]
 row = "kde-more.md K1156"
 reason = "the user's own setting in the fonts page, which fontconfig carries"
-
-# ---------------------------------------------------------------------------
-# Open: what no row was found to answer
-# ---------------------------------------------------------------------------
-
-[[open]]
-presets = ["windows-11"]
-properties = ["window.title_bar_maximized.{min_size,stroke}"]
-question = "a maximized window's title bar was never captured: how high is it, and is there a line under it? To measure: the table of the report A4-windows (winui-host, a maximized window, active and not, light and dark)"
-
-[[open]]
-presets = ["windows-11"]
-properties = ["progress_bar.fill.transition"]
-question = "the filled part moves to a new value by a RepositionThemeAnimation (windows.md E135), whose time and curve the system's theme holds: how long, on what curve? To measure: the table of the report A4-windows (winui-host, a bar set from 20 to 80, frame by frame)"
-
-[[open]]
-presets = ["windows-11"]
-properties = ["calendar.popup.transition", "popover.{entrance_scale,panel.transition,exit_transition}"]
-question = "a flyout comes in from 50 px away and goes by the system's theme (windows.md E77): how long, what fades, on what curve, and does its size change? To measure: the table of the report A4-windows (winui-host, a Flyout and a CalendarDatePicker's calendar, opened and closed, frame by frame)"
-
-[[open]]
-presets = ["windows-11"]
-properties = ["tooltip.{panel.transition,exit_transition}"]
-question = "a tooltip fades in and out by the system's theme (windows.md E76): how long, on what curve? To measure: the table of the report A4-windows (winui-host, a tooltip shown and hidden, frame by frame)"
 
 # ---------------------------------------------------------------------------
 # What a preset states in part: under a state alone, on one side, in one
@@ -2060,9 +2035,9 @@ row = "measured/gnome-rows.md GN-95.1; windows.md E150; measured/macos-rows.md M
 reason = "one place is read for what follows the arrow; only Breeze's icon stands nearer to it than its text"
 
 [[reason]]
-presets = ["kde-breeze", "windows-11"]
+presets = ["kde-breeze"]
 properties = ["tree.arrow_shape"]
-row = "kde-more.md K1306; windows.md E151"
+row = "kde-more.md K1306"
 reason = "the arrow is the platform's own, marks.arrow"
 
 [[reason]]
@@ -2099,3 +2074,45 @@ reason = "the first level's arrow begins at the row's own padding, 2 in a list a
 presets = ["macos-*"]
 properties = ["{tree.toggles_at_press,tree.highlight_after_arrow,tree.rows_transition,tree.arrow_button.min_size}"]
 question = "MAC-60.70 and MAC-60.71 name them as not read: the arrow's box, whether it acts at the press, its look under the pointer, and how the rows come and go; and the arrow's colour (tree.arrow) on a selected row, with the focus and without, in a disabled view and held, which is stated as at rest, the one state read. To measure: an outline view opened and closed by its arrow, every frame of it, and a folder's row in each of these states, light and dark"
+
+[[reason]]
+presets = ["adwaita", "macos-*"]
+properties = ["focus_ring.returns_with_window"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "no row of this platform reads a ring after its window was made active again"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["combo_box.edit_focus.returns_with_window"]
+row = "gnome.md E148"
+reason = "the ring is there whenever the entry has the focus, not for the keyboard alone"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["popover.entrance_slide"]
+row = "kde-more.md K60"
+reason = "its opacity alone changes, both ways"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["popover.entrance_slide", "calendar.{popup_entrance_slide,popup_exit_transition}"]
+row = "measured/gnome-rows.md GN-84.1; gnome.md E60"
+reason = "a popover, a calendar's too, is at its place in its first frame and gone in one"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["popover.entrance_slide"]
+row = "measured/macos-rows.md MAC-60.34, MAC-60.35"
+reason = "it grows from its arrow's tip, or fades alone, and does not slide"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["calendar.{popup_entrance_slide,popup_exit_transition}"]
+row = "kde-more.md K859, K60"
+reason = "the popup is a QMenu: it comes by its opacity and goes as a menu does, which is what none stated says"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["calendar.{popup_entrance_slide,popup_exit_transition}"]
+row = "macos.md E38"
+reason = "the overlay of a date field is off by default, and no capture shows its panel"

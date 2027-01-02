@@ -469,6 +469,7 @@ fn container_ring() -> FocusIndicator {
         None,
     );
     ring.offset_sides = Some(5.0);
+    ring.returns_with_window = Some(false);
     ring.timeout_ms = Some(3000);
     ring.transition = Some(Transition {
         duration_ms: 200,
@@ -487,7 +488,7 @@ fn container_ring() -> FocusIndicator {
 const CONTAINER_RING: &str = "states = [\"focus_visible\"]\n\
      container.focus = { kind = \"ring\", stroke = { width = 2.0, color = \"#ff0000\" }, \
      inner_stroke = { width = 1.0, color = \"#00ff00\" }, offset = 1.0, offset_sides = 5.0, \
-     corners = 4.0, timeout_ms = 3000, transition = { duration_ms = 200, delay_ms = 0, \
+     corners = 4.0, returns_with_window = false, timeout_ms = 3000, transition = { duration_ms = 200, delay_ms = 0, \
      timing = { cubic_bezier = [0.25, 0.5, 0.5, 1.0] } }, \
      exit_transition = { duration_ms = 0, delay_ms = 0, timing = \"linear\" }, \
      travel = { outer = 4.0, inner = 6.0 } }\n";
@@ -561,6 +562,7 @@ fn an_indicator_without_a_time_out_is_written_without_one() -> TestResult {
     assert!(!written.contains("offset_sides"), "{written}");
     assert!(!written.contains("transition"), "{written}");
     assert!(!written.contains("travel"), "{written}");
+    assert!(!written.contains("returns_with_window"), "{written}");
     assert_eq!(ThemePatch::from_toml(&written)?, patch);
     Ok(())
 }

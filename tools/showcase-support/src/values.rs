@@ -1026,7 +1026,8 @@ const UNITLESS: [&str; 32] = [
 /// (`icons.sizes.*`), a padding's, a margin's or a window frame border's
 /// side (`frame_borders`, in logical pixels), a stroke's width, a
 /// caret's width, the width of a refused day's line (`DayStrike`), the edges
-/// of a focus ring's way in (`FocusTravel`), the radius of corners in the serialised form's `{ radius,
+/// of a focus ring's way in (`FocusTravel`), how far away a panel's slide
+/// begins (`PanelSlide`), the radius of corners in the serialised form's `{ radius,
 /// curve }` (`CornerRadius`, in logical pixels), a shadow layer's offsets,
 /// blur and spread (`ShadowLayer`, in logical pixels) and every name in
 /// `LENGTHS`; `ms` for a tooltip's time per character
@@ -1086,6 +1087,7 @@ pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
             "width",
         ) => Some("px"),
         (Some("travel"), "outer" | "inner") => Some("px"),
+        (Some("entrance_slide" | "popup_entrance_slide"), "distance") => Some("px"),
         (Some("column"), "width" | "height") => Some("px"),
         (Some("equal"), "min_shares") => None,
         (Some("corners"), "radius") => Some("px"),
@@ -2097,6 +2099,8 @@ mod tests {
             ("menu.page_scroll", None),
             ("menu.unroll.hidden", None),
             ("menu.unroll.transition.duration_ms", Some("ms")),
+            ("popover.entrance_slide.distance", Some("px")),
+            ("calendar.popup_entrance_slide.distance", Some("px")),
             ("calendar.refused_day_strike.width", Some("px")),
             ("calendar.refused_day_strike.side_em", None),
             ("dialog.button_stack_cancel_gap", Some("px")),

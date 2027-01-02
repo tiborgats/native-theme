@@ -3,6 +3,7 @@
 use super::{PartRules, TextRules, WidgetOrigin, unstated_part, unstated_text};
 use crate::color::Color;
 use crate::geometry::Edges;
+use crate::motion::{PanelSlide, Transition};
 use crate::query::{CalendarDay, CalendarQuery};
 use crate::style::{PartStyle, TextStyle};
 
@@ -455,9 +456,17 @@ pub struct CalendarWidget {
     /// corners, its padding, its shadow and the fade it opens with; it states
     /// nothing where no source states it (the toolkit's own popup). Where it
     /// is stated the popup is a menu's, and it closes as
-    /// [`MenuWidget::exit_transition`](crate::MenuWidget::exit_transition)
-    /// says.
+    /// [`popup_exit_transition`](Self::popup_exit_transition) says.
     pub popup: PartStyle,
+    /// How [`popup`](Self::popup) slides to its place as it opens, beside
+    /// the fade that part's own transition times; `None` where no source
+    /// states it: it does not move.
+    pub popup_entrance_slide: Option<PanelSlide>,
+    /// How [`popup`](Self::popup) vanishes: its opacity from 1 to 0 over
+    /// this transition, at once where that takes no time. `None` where no
+    /// source states it: as a menu does, by
+    /// [`MenuWidget::exit_transition`](crate::MenuWidget::exit_transition).
+    pub popup_exit_transition: Option<Transition>,
     /// Whether the date field's popup holds, below the calendar, a menu's
     /// separator and a menu's rows of dates to choose at once, top to
     /// bottom Next Year, Next Month, Next Week, Tomorrow, Today, Yesterday,
@@ -539,6 +548,8 @@ impl CalendarWidget {
             year_field_chars: None,
             table_placement: None,
             popup: PartStyle::default(),
+            popup_entrance_slide: None,
+            popup_exit_transition: None,
             popup_date_actions: None,
             interaction: None,
             container: PartStyle::default(),

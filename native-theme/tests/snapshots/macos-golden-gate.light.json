@@ -299,6 +299,7 @@
     "offset_sides": null,
     "corners": null,
     "trigger": "keyboard_only",
+    "returns_with_window": null,
     "timeout_ms": null,
     "transition": {
       "duration_ms": 230,
@@ -1091,6 +1092,7 @@
           "offset_sides": null,
           "corners": null,
           "trigger": "always",
+          "returns_with_window": null,
           "timeout_ms": null,
           "transition": {
             "duration_ms": 230,
@@ -1431,6 +1433,7 @@
           "offset_sides": null,
           "corners": null,
           "trigger": "keyboard_only",
+          "returns_with_window": null,
           "timeout_ms": null,
           "transition": {
             "duration_ms": 230,
@@ -1766,6 +1769,7 @@
           "offset_sides": null,
           "corners": null,
           "trigger": "keyboard_only",
+          "returns_with_window": null,
           "timeout_ms": null,
           "transition": {
             "duration_ms": 230,
@@ -2102,6 +2106,7 @@
           "offset_sides": null,
           "corners": null,
           "trigger": "keyboard_only",
+          "returns_with_window": null,
           "timeout_ms": null,
           "transition": {
             "duration_ms": 230,
@@ -2502,6 +2507,7 @@
           "offset_sides": null,
           "corners": null,
           "trigger": "keyboard_only",
+          "returns_with_window": null,
           "timeout_ms": null,
           "transition": {
             "duration_ms": 230,
@@ -4696,6 +4702,7 @@
           "offset_sides": null,
           "corners": null,
           "trigger": "keyboard_only",
+          "returns_with_window": null,
           "timeout_ms": null,
           "transition": {
             "duration_ms": 230,
@@ -5038,6 +5045,7 @@
   "popover": {
     "origin": "native",
     "entrance_scale": 0.0,
+    "entrance_slide": null,
     "exit_transition": {
       "duration_ms": 274,
       "delay_ms": 0,
@@ -5589,6 +5597,8 @@
     "year_field_chars": null,
     "table_placement": null,
     "popup": {},
+    "popup_entrance_slide": null,
+    "popup_exit_transition": null,
     "popup_date_actions": null,
     "interaction": null,
     "container": {},

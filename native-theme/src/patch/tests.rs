@@ -1276,9 +1276,9 @@ fn a_patch_states_the_popup_placement() {
     );
 }
 
-/// `layout.context_menu_dismissal`: kde-breeze (K705, K706), adwaita (gnome.md E34) and the macOS
-/// presets (F2I-7.1) state it, every other preset states none and takes it from a patch, and a patch
-/// that states nothing leaves it.
+/// `layout.context_menu_dismissal`: kde-breeze (K705, K706), adwaita (gnome.md E34), the macOS
+/// presets (F2I-7.1) and windows-11 (W-148) state it, every other preset states none and takes it
+/// from a patch, and a patch that states nothing leaves it.
 #[test]
 fn a_patch_states_the_context_menu_dismissal() {
     assert_eq!(
@@ -1286,10 +1286,7 @@ fn a_patch_states_the_context_menu_dismissal() {
         Some(ContextMenuDismissal::OutsidePressConsumed)
     );
     for &preset in Preset::ALL {
-        if matches!(
-            preset,
-            Preset::Windows11 | Preset::Ios13 | Preset::Material3
-        ) {
+        if matches!(preset, Preset::Ios13 | Preset::Material3) {
             let theme = Theme::preset(preset).resolve_current();
             assert_eq!(theme.layout.context_menu_dismissal, None, "{preset:?}");
             let patched = Theme::preset(preset)

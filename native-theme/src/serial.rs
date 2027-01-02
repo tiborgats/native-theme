@@ -1507,7 +1507,8 @@ ruled_widget! {
         origin, holiday, title, weekday_label, cell_min_height, cell_extra_width,
         highlight_margin,
         refused_day_fill, refused_day_hover_fill, refused_day_strike, year_popup, year_bevel, year_field_chars,
-        table_placement, popup, popup_date_actions, interaction, container;
+        table_placement, popup, popup_entrance_slide, popup_exit_transition, popup_date_actions,
+        interaction, container;
         day, day_label
     }
 }

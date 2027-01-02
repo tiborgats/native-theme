@@ -579,6 +579,37 @@ impl PanelUnroll {
     }
 }
 
+/// A panel that slides to its place as it opens: a popover, a calendar's
+/// popup. It starts [`distance`](Self::distance) from its place on the side
+/// of what opened it, below its anchor so much higher, above it so much
+/// lower, and its size and its look do not change on the way. The fade of
+/// the panel's own [`transition`](crate::PartStyle::transition) runs beside
+/// it, each from the moment the panel opens.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
+pub struct PanelSlide {
+    /// How far from its place the panel starts, in logical pixels, 0 or more.
+    pub distance: f32,
+    /// The way from there to its place.
+    pub transition: Transition,
+}
+
+impl PanelSlide {
+    /// A slide of `distance` logical pixels over `transition`.
+    #[must_use]
+    pub const fn new(distance: f32, transition: Transition) -> Self {
+        Self {
+            distance,
+            transition,
+        }
+    }
+}
+
 /// Global motion tokens of a theme. Each field is `None` where neither the
 /// preset nor the platform states a value.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

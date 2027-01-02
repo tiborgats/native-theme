@@ -297,6 +297,7 @@
     "offset_sides": null,
     "corners": null,
     "trigger": "keyboard_only",
+    "returns_with_window": null,
     "timeout_ms": 3000,
     "transition": {
       "duration_ms": 200,
@@ -955,6 +956,7 @@
               "offset_sides": null,
               "corners": null,
               "trigger": "keyboard_only",
+              "returns_with_window": null,
               "timeout_ms": 3000,
               "transition": {
                 "duration_ms": 200,
@@ -1328,6 +1330,7 @@
           "offset_sides": null,
           "corners": null,
           "trigger": "always",
+          "returns_with_window": null,
           "timeout_ms": null,
           "transition": {
             "duration_ms": 200,
@@ -1852,6 +1855,7 @@
           "offset_sides": null,
           "corners": null,
           "trigger": "keyboard_only",
+          "returns_with_window": null,
           "timeout_ms": 3000,
           "transition": {
             "duration_ms": 200,
@@ -2111,6 +2115,7 @@
           "offset_sides": null,
           "corners": null,
           "trigger": "keyboard_only",
+          "returns_with_window": null,
           "timeout_ms": 3000,
           "transition": {
             "duration_ms": 200,
@@ -2177,6 +2182,7 @@
           "offset_sides": null,
           "corners": null,
           "trigger": "keyboard_only",
+          "returns_with_window": null,
           "timeout_ms": 3000,
           "transition": {
             "duration_ms": 200,
@@ -2628,6 +2634,7 @@
           "offset_sides": null,
           "corners": null,
           "trigger": "keyboard_only",
+          "returns_with_window": null,
           "timeout_ms": 3000,
           "transition": {
             "duration_ms": 200,
@@ -3399,6 +3406,7 @@
           "offset_sides": null,
           "corners": null,
           "trigger": "keyboard_only",
+          "returns_with_window": null,
           "timeout_ms": 3000,
           "transition": {
             "duration_ms": 200,
@@ -4081,6 +4089,7 @@
           "offset_sides": null,
           "corners": null,
           "trigger": "keyboard_only",
+          "returns_with_window": null,
           "timeout_ms": 3000,
           "transition": {
             "duration_ms": 200,
@@ -4535,6 +4544,7 @@
           "offset_sides": null,
           "corners": null,
           "trigger": "keyboard_only",
+          "returns_with_window": null,
           "timeout_ms": 3000,
           "transition": {
             "duration_ms": 200,
@@ -4992,6 +5002,7 @@
       "offset_sides": null,
       "corners": null,
       "trigger": "always",
+      "returns_with_window": null,
       "timeout_ms": null,
       "transition": {
         "duration_ms": 200,
@@ -5033,6 +5044,7 @@
       "offset_sides": null,
       "corners": null,
       "trigger": "keyboard_only",
+      "returns_with_window": null,
       "timeout_ms": 3000,
       "transition": {
         "duration_ms": 200,
@@ -5120,6 +5132,7 @@
           "offset_sides": null,
           "corners": null,
           "trigger": "keyboard_only",
+          "returns_with_window": null,
           "timeout_ms": 3000,
           "transition": {
             "duration_ms": 200,
@@ -5530,6 +5543,7 @@
           "offset_sides": null,
           "corners": null,
           "trigger": "keyboard_only",
+          "returns_with_window": null,
           "timeout_ms": 3000,
           "transition": {
             "duration_ms": 200,
@@ -5834,6 +5848,7 @@
           "offset_sides": null,
           "corners": null,
           "trigger": "keyboard_only",
+          "returns_with_window": null,
           "timeout_ms": 3000,
           "transition": {
             "duration_ms": 200,
@@ -6001,6 +6016,7 @@
           "offset_sides": null,
           "corners": null,
           "trigger": "keyboard_only",
+          "returns_with_window": null,
           "timeout_ms": 3000,
           "transition": {
             "duration_ms": 200,
@@ -6061,6 +6077,7 @@
   "popover": {
     "origin": "native",
     "entrance_scale": 1.0,
+    "entrance_slide": null,
     "exit_transition": null,
     "panel": {
       "fill": "#36363a",
@@ -6671,6 +6688,8 @@
         "timing": "linear"
       }
     },
+    "popup_entrance_slide": null,
+    "popup_exit_transition": null,
     "popup_date_actions": null,
     "interaction": null,
     "container": {

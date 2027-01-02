@@ -7864,7 +7864,7 @@ fn the_focus_rings_the_indicator_and_the_handle() {
             (theme.slider.thumb(state), -1.001 / 2.0, 9.0 - 1.001 / 2.0),
         ] {
             let ring = part.focus.as_deref().cloned();
-            let want = FocusIndicator::new(
+            let mut want = FocusIndicator::new(
                 FocusKind::Ring,
                 Stroke::uniform(FOCUS_RING_WIDTH, theme.colors.focus_ring),
                 Stroke::None,
@@ -7872,6 +7872,7 @@ fn the_focus_rings_the_indicator_and_the_handle() {
                 Some(Corners::uniform(radius)),
                 Some(FocusTrigger::KeyboardOnly),
             );
+            want.returns_with_window = Some(false);
             assert_eq!(ring, Some(want), "{radius}");
         }
     }

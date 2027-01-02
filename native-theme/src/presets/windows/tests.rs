@@ -25,14 +25,89 @@ fn the_status_bar_states_no_line() {
     }
 }
 
-/// What no source gives stays unstated: a tag, which WinUI does not have (windows.md E96), and the
-/// times a tooltip and a popover leave in (E76, E77).
+/// What no source gives stays unstated: a tag, which WinUI does not have (windows.md E96).
 #[test]
-fn a_tag_and_the_exits_without_a_source_are_unstated() {
+fn a_tag_without_a_source_is_unstated() {
     for theme in both_schemes() {
         assert_eq!(theme.tag, TagWidget::unstated(WidgetOrigin::Native));
-        assert_eq!(theme.tooltip.exit_transition, None);
-        assert_eq!(theme.popover.exit_transition, None);
+    }
+}
+
+/// The motions drawn in the Windows run (windows-rows.md W-136 to W-139): a flyout and the
+/// calendar fade in over 83 ms after 83 while they slide 50 to their place over 367 ms, at their
+/// full size; the flyout fades out over 83 ms and the calendar is gone at once, not as a menu; a
+/// tooltip fades over 167 ms both ways, from 105 ms after the pointer left; a progress bar's fill
+/// moves over the 367 ms. With the animations off all of it is there and gone at once.
+#[test]
+fn the_popups_and_the_progress_bar_move_as_drawn() {
+    let linear = |duration_ms, delay_ms| Transition {
+        duration_ms,
+        delay_ms,
+        timing: Timing::Linear,
+    };
+    let moves = |duration_ms| Transition {
+        duration_ms,
+        delay_ms: 0,
+        timing: Timing::CubicBezier(0.1, 0.9, 0.2, 1.0),
+    };
+    for (preference, shows, goes, fades, moved, slide) in [
+        (
+            MotionPreference::Full,
+            linear(83, 83),
+            linear(83, 0),
+            linear(167, 0),
+            moves(367),
+            Some(PanelSlide::new(50.0, moves(367))),
+        ),
+        (
+            MotionPreference::Reduced,
+            linear(0, 0),
+            linear(0, 0),
+            linear(0, 0),
+            moves(0),
+            None,
+        ),
+    ] {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let theme = Theme::preset(Preset::Windows11).resolve(&ctx.with_motion(preference));
+            let (popover, calendar) = (&theme.popover, &theme.calendar);
+            for panel in [&popover.panel, &calendar.popup] {
+                assert_eq!(panel.transition, Some(shows), "{preference:?}");
+            }
+            assert_eq!(popover.entrance_slide, slide, "{preference:?}");
+            assert_eq!(calendar.popup_entrance_slide, slide, "{preference:?}");
+            assert_eq!(popover.entrance_scale, Some(1.0));
+            assert_eq!(popover.exit_transition, Some(goes), "{preference:?}");
+            assert_eq!(calendar.popup_exit_transition, Some(AT_ONCE));
+            let tooltip = &theme.tooltip;
+            assert_eq!(tooltip.panel.transition, Some(fades), "{preference:?}");
+            assert_eq!(tooltip.exit_transition, Some(fades), "{preference:?}");
+            assert_eq!(theme.timings.tooltip_linger_ms, Some(105));
+            let fill = theme.progress_bar.fill(WidgetState::NONE);
+            assert_eq!(fill.transition, Some(moved), "{preference:?}");
+        }
+    }
+}
+
+/// A tree's arrow is the font's E70D at 8, wider and thinner than the drop-down's as it is drawn
+/// at 12 (windows-rows.md W-140).
+#[test]
+fn a_tree_s_arrow_has_the_glyph_s_outline() {
+    for theme in both_schemes() {
+        let shape = MarkShape::Lines {
+            lines: Arc::from([Arc::from([
+                [0.15625, 0.34375],
+                [0.5, 0.6875],
+                [0.84375, 0.34375],
+            ])]),
+            round: true,
+        };
+        assert_ne!(theme.marks.arrow, Some(shape.clone()));
+        assert_eq!(theme.tree.arrow_shape, Some(shape));
+        assert_eq!(
+            theme.tree.arrow(WidgetState::NONE).stroke_width,
+            Some(0.0625 * 8.0)
+        );
     }
 }
 
@@ -4759,8 +4834,8 @@ fn a_field_has_its_description_and_no_selection_without_the_focus() {
 }
 
 /// The title bar is 31 high at scale 1, without a line to the page, its title after the icon; a
-/// maximized window's has square corners, and its height is left unstated, not read
-/// (windows-rows.md W-105, W-124; windows.md E99).
+/// maximized window's is 23 high, without a line too, its corners square (windows-rows.md W-105,
+/// W-124, W-135; windows.md E99).
 #[test]
 fn the_title_bar_is_as_measured() {
     let maximized = WindowState {
@@ -4774,10 +4849,13 @@ fn the_title_bar_is_as_measured() {
         assert!(bar.stated.contains(PartStated::STROKE));
         assert_eq!(bar.stroke, Stroke::None);
         assert_eq!(window.title_align, Some(TitleAlign::Start));
-        assert_eq!(window.title_bar_height(maximized), None);
+        assert_eq!(window.title_bar_height(maximized), Some(23.0));
         let bar = window.title_bar(maximized);
-        assert!(bar.stated.contains(PartStated::CORNERS));
-        assert!(!bar.stated.contains(PartStated::STROKE));
+        assert!(
+            bar.stated
+                .contains(PartStated::CORNERS | PartStated::STROKE)
+        );
+        assert_eq!((bar.corners, bar.stroke), (Corners::NONE, Stroke::None));
         assert_eq!(bar.fill, window.title_bar(WindowState::default()).fill);
     }
 }

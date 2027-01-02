@@ -305,8 +305,8 @@ pub use layout::{
 pub use marks::{MarkShape, Marks};
 pub use motion::{
     CaretDirectionMark, CaretShape, CaretSpec, DialogEntranceStyle, DragRule, MotionTokens,
-    PanelUnroll, ThemeChangePolicy, Timing, TooltipCharTime, TooltipReshowFrom, Transition,
-    UiTimings,
+    PanelSlide, PanelUnroll, ThemeChangePolicy, Timing, TooltipCharTime, TooltipReshowFrom,
+    Transition, UiTimings,
 };
 pub use paint::{
     BlendMode, ComplexPaint, GradientStop, MaterialKind, MaterialSpec, Paint, PaintLayer,
@@ -614,6 +614,7 @@ mod model_tests {
         assert_send_sync_clone_debug::<TooltipCharTime>();
         assert_send_sync_clone_debug::<TooltipReshowFrom>();
         assert_send_sync_clone_debug::<PanelUnroll>();
+        assert_send_sync_clone_debug::<PanelSlide>();
         assert_send_sync_clone_debug::<MotionTokens>();
         assert_send_sync_clone_debug::<CaretSpec>();
         assert_send_sync_clone_debug::<CaptionLayout>();

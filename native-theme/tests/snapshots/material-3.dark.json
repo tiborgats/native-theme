@@ -287,6 +287,7 @@
     "offset_sides": null,
     "corners": null,
     "trigger": "keyboard_only",
+    "returns_with_window": null,
     "timeout_ms": null,
     "transition": null,
     "exit_transition": null,
@@ -2775,6 +2776,7 @@
   "popover": {
     "origin": "native",
     "entrance_scale": null,
+    "entrance_slide": null,
     "exit_transition": null,
     "panel": {
       "fill": "#211f26",
@@ -3132,6 +3134,8 @@
     "year_field_chars": null,
     "table_placement": null,
     "popup": {},
+    "popup_entrance_slide": null,
+    "popup_exit_transition": null,
     "popup_date_actions": null,
     "interaction": null,
     "container": {},

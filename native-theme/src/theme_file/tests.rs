@@ -1518,16 +1518,26 @@ fn a_theme_file_states_the_header_line_placement() -> TestResult {
     Ok(())
 }
 
-/// `layout.context_menu_dismissal` read from a theme file over a base that states none.
+/// `layout.context_menu_dismissal`, each by its name, read from a theme file over a base that states
+/// none.
 #[test]
 fn a_theme_file_states_the_context_menu_dismissal() -> TestResult {
-    let file = "name = \"menus\"\nbase = \"ios-13\"\n\n[layout]\n\
-                context_menu_dismissal = \"outside_press_consumed\"\n";
-    let resolved = Theme::from_toml(file)?.resolve_current();
-    assert_eq!(
-        resolved.layout.context_menu_dismissal,
-        Some(ContextMenuDismissal::OutsidePressConsumed)
-    );
+    for (name, want) in [
+        (
+            "outside_press_consumed",
+            ContextMenuDismissal::OutsidePressConsumed,
+        ),
+        (
+            "left_press_consumed",
+            ContextMenuDismissal::LeftPressConsumed,
+        ),
+    ] {
+        let file = format!(
+            "name = \"menus\"\nbase = \"ios-13\"\n\n[layout]\ncontext_menu_dismissal = \"{name}\"\n"
+        );
+        let resolved = Theme::from_toml(&file)?.resolve_current();
+        assert_eq!(resolved.layout.context_menu_dismissal, Some(want));
+    }
     let base = Theme::preset(Preset::Ios13).resolve_current();
     assert_eq!(base.layout.context_menu_dismissal, None);
     Ok(())

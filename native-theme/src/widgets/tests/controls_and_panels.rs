@@ -844,10 +844,14 @@ fn windows_11_states_what_it_has_read_of_the_new_widgets() {
                 | PartStated::STROKE
                 | PartStated::CORNERS
                 | PartStated::SHADOWS
+                | PartStated::TRANSITION
                 | padding,
             "{at}"
         );
         assert_eq!(calendar.popup.corners, Corners::uniform(8.0), "{at}");
+        let exit = calendar.popup_exit_transition.map(|goes| goes.duration_ms);
+        assert!(calendar.popup_entrance_slide.is_some(), "{at}");
+        assert_eq!(exit, Some(0), "{at}");
         assert_eq!(
             calendar.container.stated,
             PartStated::FILL | PartStated::STROKE | PartStated::CORNERS,
@@ -860,6 +864,8 @@ fn windows_11_states_what_it_has_read_of_the_new_widgets() {
         want.weekday_label = calendar.weekday_label.clone();
         want.refused_day_strike = calendar.refused_day_strike;
         want.popup = calendar.popup.clone();
+        want.popup_entrance_slide = calendar.popup_entrance_slide;
+        want.popup_exit_transition = calendar.popup_exit_transition;
         want.container = calendar.container.clone();
         want.day = calendar.day.clone();
         want.day_label = calendar.day_label.clone();
@@ -997,7 +1003,7 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
 }
 
 /// Design run 6's additions (C1 to C6): a preset other than `kde-breeze` and `adwaita` states none
-/// of them but what `windows-11` has read: its three exits (windows.md E18, E74, E75), a dialog that
+/// of them but what `windows-11` has read: its exits (windows.md E18, E74 to E77), a dialog that
 /// may reach the window's edge (E141) and its fonts' baselines (windows-rows.md W-122), and the
 /// macOS presets' baselines (macos-rows.md MAC-60.6) and exits (MAC-60.32, MAC-60.35, MAC-60.38).
 #[test]
@@ -1021,7 +1027,7 @@ fn design_run_6_s_additions_are_unstated_in_the_other_presets() {
                     Some(exit(83, 0, Timing::Linear)),
                     Some(exit(83, 84, Timing::Linear)),
                     Some(exit(167, 0, Timing::CubicBezier(0.0, 0.0, 0.0, 1.0))),
-                    None,
+                    Some(exit(83, 0, Timing::Linear)),
                 ],
                 Preset::MacosMonterey | Preset::MacosTahoe | Preset::MacosGoldenGate => [
                     Some(exit(236, 0, default_curve)),
@@ -1040,11 +1046,12 @@ fn design_run_6_s_additions_are_unstated_in_the_other_presets() {
                 _ => [None; 4],
             };
             assert_eq!(theme.menu.exit_transition, menu, "{at}");
-            assert_eq!(theme.tooltip.exit_transition, None, "{at}");
+            let windows = *preset == Preset::Windows11;
+            let tooltip = windows.then(|| exit(167, 0, Timing::Linear));
+            assert_eq!(theme.tooltip.exit_transition, tooltip, "{at}");
             assert_eq!(theme.popover.exit_transition, popover, "{at}");
             assert_eq!(theme.combo_box.list_exit_transition, list, "{at}");
             assert_eq!(theme.dialog.exit_transition, dialog, "{at}");
-            let windows = *preset == Preset::Windows11;
             let margin = windows.then_some(0.0);
             assert_eq!(theme.dialog.window_margin, margin, "{at}");
             assert_eq!(theme.dialog.width_from_content, None, "{at}");

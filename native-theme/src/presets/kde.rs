@@ -2376,6 +2376,10 @@ const FOCUS_RING_OFFSET: f32 = -1.0;
 // `defaults.focus_ring_keyboard_only`: platform-facts.md (§2.1.5): focus_ring_keyboard_only: drawn
 // only after a focus change from the keyboard (breezestyle.cpp:1649-1652 at breeze f0b1d75)
 const FOCUS_RING_KEYBOARD_ONLY: bool = true;
+/// Whether a ring the keyboard showed is there again with its window.
+// `focus_ring.returns_with_window`: kde-more.md K949, K1009, K1010 (measured): the focus the window's
+// activation gives back has `ActiveWindowFocusReason`, and no ring
+const FOCUS_RING_RETURNS: bool = false;
 
 /// The focus band's offset from a check box's box and a radio button's
 /// circle: none, the band lies outside them.
@@ -8174,6 +8178,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             // animation engine)
             transition: Some(transition(NO_TRANSITION, motion.motion)),
             exit_transition: Some(transition(NO_TRANSITION, motion.motion)),
+            returns_with_window: Some(FOCUS_RING_RETURNS),
             ..FocusIndicator::new(
                 FocusKind::Ring,
                 Stroke::uniform(FOCUS_RING_WIDTH, colors.focus_ring),
@@ -9226,13 +9231,10 @@ fn field_focus_ring(roles: &ColorRoles) -> PartProp {
     // inner edge rounded by 5; K949 (measured): shown for a Tab or Shift+Tab focus alone; K960,
     // K961 (measured, probe Q43): the same band round a `QSpinBox`, a `QDoubleSpinBox` and a
     // `QTextEdit`
-    PartProp::Focus(Some(Arc::new(FocusIndicator::new(
-        FocusKind::Ring,
-        Stroke::uniform(FOCUS_RING_WIDTH, roles.focus_ring),
-        Stroke::None,
+    PartProp::Focus(Some(Arc::new(keyboard_band(
+        roles,
         FIELD_FOCUS_OFFSET,
-        Some(Corners::uniform(BUTTON_FOCUS_RADIUS)),
-        Some(FocusTrigger::KeyboardOnly),
+        BUTTON_FOCUS_RADIUS,
     ))))
 }
 
@@ -9458,14 +9460,26 @@ fn part_focus(roles: &ColorRoles, offset: f32, radius: f32) -> PartProp {
     // `focus` ring: platform-facts.md (§2.1.5), kde-more.md K139: the band `PM_FocusFrameHMargin`
     // 2 wide in the focus colour, shown for the keyboard alone (breezestyle.cpp
     // `Style::drawFocusFrame` at breeze v6.8.4)
-    PartProp::Focus(Some(Arc::new(FocusIndicator::new(
-        FocusKind::Ring,
-        Stroke::uniform(FOCUS_RING_WIDTH, roles.focus_ring),
-        Stroke::None,
-        offset,
-        Some(Corners::uniform(radius)),
-        Some(FocusTrigger::KeyboardOnly),
-    ))))
+    PartProp::Focus(Some(Arc::new(keyboard_band(roles, offset, radius))))
+}
+
+/// The `QFocusFrame`'s band, [`FOCUS_RING_WIDTH`] wide in the focus ring's
+/// colour from `offset` outside the part, its inner edge rounded by `radius`:
+/// for the keyboard alone, and gone once the window is made active again
+/// ([`FOCUS_RING_RETURNS`]).
+fn keyboard_band(roles: &ColorRoles, offset: f32, radius: f32) -> FocusIndicator {
+    FocusIndicator {
+        returns_with_window: Some(FOCUS_RING_RETURNS),
+        ..FocusIndicator::new(
+            FocusKind::Ring,
+            // `focus` ring: platform-facts.md (§2.1.5), kde-more.md K139, K948: 2 wide
+            Stroke::uniform(FOCUS_RING_WIDTH, roles.focus_ring),
+            Stroke::None,
+            offset,
+            Some(Corners::uniform(radius)),
+            Some(FocusTrigger::KeyboardOnly),
+        )
+    }
 }
 
 /// The push button's and the combo box's shadow where the window is active
@@ -15404,13 +15418,10 @@ fn combo_box(
     // recoloured, the text field's focused line, under the band's inner column (K905's band 1
     // wide was the outer column alone); K949 (measured): shown for a Tab or Shift+Tab focus
     // alone, not for a click's focus nor after the window is made active again
-    combo_box.edit_focus = Some(FocusIndicator::new(
-        FocusKind::Ring,
-        Stroke::uniform(FOCUS_RING_WIDTH, roles.focus_ring),
-        Stroke::None,
+    combo_box.edit_focus = Some(keyboard_band(
+        roles,
         FIELD_FOCUS_OFFSET,
-        Some(Corners::uniform(BUTTON_FOCUS_RADIUS)),
-        Some(FocusTrigger::KeyboardOnly),
+        BUTTON_FOCUS_RADIUS,
     ));
     // `combo_box.interaction`: kde-more.md K185 (measured: the keys, closed and open, plain and
     // editable), K132 (measured: the open list's hovered and current row the same)

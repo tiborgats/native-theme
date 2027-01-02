@@ -240,8 +240,8 @@ pub enum ComboBoxInteraction {
     /// * **Open** (E59): Up, Down, Home, End and the page keys move the
     ///   focused row, and the choice waits. Enter and Space choose the row
     ///   and close the list. Escape, F4, Alt+Up and Alt+Down close it;
-    ///   Escape brings back the row chosen at the opening. Tab closes it and
-    ///   goes on. Left and Right are taken and do nothing. Ctrl with Enter
+    ///   Escape brings back the row chosen at the opening. Tab closes it and,
+    ///   on a plain box, goes on. Left and Right are taken and do nothing. Ctrl with Enter
     ///   or Space on the chosen row clears the choice.
     /// * **What the closing keys take, plain** (E103): F4, Alt+Up, Alt+Down
     ///   and Tab leave the focused row and keep the one chosen before; only
@@ -260,7 +260,9 @@ pub enum ComboBoxInteraction {
     ///   the closed box; the row that matches is marked and scrolled into
     ///   view, and chosen only as the list closes. F4, Tab and Enter close
     ///   the list and take the row moved to or typed, a text that is no row
-    ///   going to the application. Escape brings back the row and the text
+    ///   going to the application; Tab then goes on to no other control: the
+    ///   focus stays in the text, all of it selected (windows-rows.md
+    ///   W-143). Escape brings back the row and the text
     ///   of the opening. With the focus in the text Alt+Up and Alt+Down do
     ///   not close the list: they move as Up and Down do.
     /// * **The pointer** (E60) opens the list at the button's release, over

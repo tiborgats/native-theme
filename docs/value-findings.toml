@@ -35121,8 +35121,8 @@ release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "timings.tooltip_linger_ms"
-value = 200
-source = "E94, W-60: 201 to 225 ms after the pointer left"
+value = 105
+source = "measured/windows-rows.md W-139: the fade-out begins 98 to 114 ms after the pointer left, about 105; W-60's 201 to 225 ms is the control's state"
 
 [[entry]]
 row = "Windows E94"
@@ -35130,8 +35130,8 @@ release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "timings.tooltip_linger_ms"
-value = 200
-source = "E94, W-60: 201 to 225 ms after the pointer left"
+value = 105
+source = "measured/windows-rows.md W-139: the fade-out begins 98 to 114 ms after the pointer left, about 105; W-60's 201 to 225 ms is the control's state"
 
 [[entry]]
 row = "Windows E94"
@@ -96137,3 +96137,385 @@ scheme = "dark"
 at = "tree.arrow(NONE).color"
 value = "#ffffff8c"
 source = "measured/macos-rows.md MAC-60.71: secondaryLabelColor"
+
+# The Windows run of 2 January 2027 (windows-rows.md W-135 to W-149), and a ring as its window comes back
+
+[[entry]]
+row = "Windows E142"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "window.title_bar(maximized).min_size[1]"
+value = 23.0
+source = "measured/windows-rows.md W-135: 23 high at scale 1"
+
+[[entry]]
+row = "Windows E142"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "window.title_bar(maximized).min_size[1]"
+value = 23.0
+source = "measured/windows-rows.md W-135: 23 high at scale 1"
+
+[[entry]]
+row = "Windows E142"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "window.title_bar(maximized).stroke"
+value = "none"
+source = "measured/windows-rows.md W-135: no line under it"
+
+[[entry]]
+row = "Windows E142"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "window.title_bar(maximized).stroke"
+value = "none"
+source = "measured/windows-rows.md W-135: no line under it"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "progress_bar.fill(NONE).transition"
+value = { duration_ms = 367, delay_ms = 0, timing = { cubic_bezier = [0.1, 0.9, 0.2, 1.0] } }
+source = "measured/windows-rows.md W-136, W-137: the theme's Reposition"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "progress_bar.fill(NONE).transition"
+value = { duration_ms = 367, delay_ms = 0, timing = { cubic_bezier = [0.1, 0.9, 0.2, 1.0] } }
+source = "measured/windows-rows.md W-136, W-137: the theme's Reposition"
+
+[[entry]]
+row = "Windows E77"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "popover.panel.transition"
+value = { duration_ms = 83, delay_ms = 83, timing = "linear" }
+source = "measured/windows-rows.md W-136, W-138: opacity over 83 ms after a delay of 83"
+
+[[entry]]
+row = "Windows E77"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "popover.panel.transition"
+value = { duration_ms = 83, delay_ms = 83, timing = "linear" }
+source = "measured/windows-rows.md W-136, W-138: opacity over 83 ms after a delay of 83"
+
+[[entry]]
+row = "Windows E77"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "popover.entrance_scale"
+value = 1.0
+source = "measured/windows-rows.md W-138: the size does not change"
+
+[[entry]]
+row = "Windows E77"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "popover.entrance_scale"
+value = 1.0
+source = "measured/windows-rows.md W-138: the size does not change"
+
+[[entry]]
+row = "Windows E77"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "popover.entrance_slide"
+value = { distance = 50.0, transition = { duration_ms = 367, delay_ms = 0, timing = { cubic_bezier = [0.1, 0.9, 0.2, 1.0] } } }
+source = "measured/windows-rows.md W-136, W-138: from 50 px away, on the side of its anchor"
+
+[[entry]]
+row = "Windows E77"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "popover.entrance_slide"
+value = { distance = 50.0, transition = { duration_ms = 367, delay_ms = 0, timing = { cubic_bezier = [0.1, 0.9, 0.2, 1.0] } } }
+source = "measured/windows-rows.md W-136, W-138: from 50 px away, on the side of its anchor"
+
+[[entry]]
+row = "Windows E77"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "popover.exit_transition"
+value = { duration_ms = 83, delay_ms = 0, timing = "linear" }
+source = "measured/windows-rows.md W-136, W-138: opacity to 0 over 83 ms"
+
+[[entry]]
+row = "Windows E77"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "popover.exit_transition"
+value = { duration_ms = 83, delay_ms = 0, timing = "linear" }
+source = "measured/windows-rows.md W-136, W-138: opacity to 0 over 83 ms"
+
+[[entry]]
+row = "Windows E88"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.popup.transition"
+value = { duration_ms = 83, delay_ms = 83, timing = "linear" }
+source = "measured/windows-rows.md W-138: as a flyout comes"
+
+[[entry]]
+row = "Windows E88"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.popup.transition"
+value = { duration_ms = 83, delay_ms = 83, timing = "linear" }
+source = "measured/windows-rows.md W-138: as a flyout comes"
+
+[[entry]]
+row = "Windows E88"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.popup_entrance_slide"
+value = { distance = 50.0, transition = { duration_ms = 367, delay_ms = 0, timing = { cubic_bezier = [0.1, 0.9, 0.2, 1.0] } } }
+source = "measured/windows-rows.md W-138: as a flyout comes"
+
+[[entry]]
+row = "Windows E88"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.popup_entrance_slide"
+value = { distance = 50.0, transition = { duration_ms = 367, delay_ms = 0, timing = { cubic_bezier = [0.1, 0.9, 0.2, 1.0] } } }
+source = "measured/windows-rows.md W-138: as a flyout comes"
+
+[[entry]]
+row = "Windows E88"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.popup_exit_transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/windows-rows.md W-138: at once, no frame of a fade"
+
+[[entry]]
+row = "Windows E88"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.popup_exit_transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/windows-rows.md W-138: at once, no frame of a fade"
+
+[[entry]]
+row = "Windows E76"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tooltip.panel.transition"
+value = { duration_ms = 167, delay_ms = 0, timing = "linear" }
+source = "measured/windows-rows.md W-136, W-139"
+
+[[entry]]
+row = "Windows E76"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tooltip.panel.transition"
+value = { duration_ms = 167, delay_ms = 0, timing = "linear" }
+source = "measured/windows-rows.md W-136, W-139"
+
+[[entry]]
+row = "Windows E76"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tooltip.exit_transition"
+value = { duration_ms = 167, delay_ms = 0, timing = "linear" }
+source = "measured/windows-rows.md W-136, W-139"
+
+[[entry]]
+row = "Windows E76"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tooltip.exit_transition"
+value = { duration_ms = 167, delay_ms = 0, timing = "linear" }
+source = "measured/windows-rows.md W-136, W-139"
+
+[[entry]]
+row = "Windows E151"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tree.arrow_shape"
+value = { lines = { lines = [[[0.15625, 0.34375], [0.5, 0.6875], [0.84375, 0.34375]]], round = true } }
+source = "measured/windows-rows.md W-140: E70D by the font's outline"
+
+[[entry]]
+row = "Windows E151"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tree.arrow_shape"
+value = { lines = { lines = [[[0.15625, 0.34375], [0.5, 0.6875], [0.84375, 0.34375]]], round = true } }
+source = "measured/windows-rows.md W-140: E70D by the font's outline"
+
+[[entry]]
+row = "Windows E151"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tree.arrow(NONE).stroke_width"
+value = 0.5
+source = "measured/windows-rows.md W-140: 0.0625 of its em, at 8"
+
+[[entry]]
+row = "Windows E151"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tree.arrow(NONE).stroke_width"
+value = 0.5
+source = "measured/windows-rows.md W-140: 0.0625 of its em, at 8"
+
+[[entry]]
+row = "Windows E133"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "focus_ring.returns_with_window"
+value = true
+source = "measured/windows-rows.md W-147: a ring by Tab is there again as the window comes back"
+
+[[entry]]
+row = "Windows E133"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "focus_ring.returns_with_window"
+value = true
+source = "measured/windows-rows.md W-147: a ring by Tab is there again as the window comes back"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.field(FOCUS_VISIBLE).focus.returns_with_window"
+value = true
+source = "measured/windows-rows.md W-147, on a button; E137: the same keyboard focus state shows it"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.field(FOCUS_VISIBLE).focus.returns_with_window"
+value = true
+source = "measured/windows-rows.md W-147, on a button; E137: the same keyboard focus state shows it"
+
+[[entry]]
+row = "Windows E54"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "layout.context_menu_dismissal"
+value = "left_press_consumed"
+source = "measured/windows-rows.md W-148: a left press outside is used up, a right one goes through"
+
+[[entry]]
+row = "Windows E54"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "layout.context_menu_dismissal"
+value = "left_press_consumed"
+source = "measured/windows-rows.md W-148: a left press outside is used up, a right one goes through"
+
+[[entry]]
+row = "Windows E77"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "popover.entrance_slide"
+value = "unstated"
+context = { motion = "reduced" }
+source = "windows.md E101: with the animations off nothing moves"
+
+[[entry]]
+row = "Windows E77"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "popover.entrance_slide"
+value = "unstated"
+context = { motion = "reduced" }
+source = "windows.md E101: with the animations off nothing moves"
+
+[[entry]]
+row = "KDE K949"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "input.field(NONE).focus.returns_with_window"
+value = false
+source = "kde-more.md K949: gone when the window is made inactive and active again"
+
+[[entry]]
+row = "KDE K949"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "input.field(NONE).focus.returns_with_window"
+value = false
+source = "kde-more.md K949: gone when the window is made inactive and active again"
+
+[[entry]]
+row = "KDE K949"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "focus_ring.returns_with_window"
+value = false
+source = "kde-more.md K949, K1009, K1010: no ring after the window is made active again"
+
+[[entry]]
+row = "KDE K949"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "focus_ring.returns_with_window"
+value = false
+source = "kde-more.md K949, K1009, K1010: no ring after the window is made active again"
+
+[[entry]]
+row = "KDE K1009"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "checkbox.indicator(NONE).focus.returns_with_window"
+value = false
+source = "kde-more.md K1009: the check box's ring is gone after reactivation"
+
+[[entry]]
+row = "KDE K1009"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "checkbox.indicator(NONE).focus.returns_with_window"
+value = false
+source = "kde-more.md K1009: the check box's ring is gone after reactivation"

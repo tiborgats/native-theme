@@ -9,7 +9,7 @@ use crate::patch::{
     TreeRule,
 };
 use crate::style::IconStyle;
-use crate::{ButtonInteraction, DayStrike, PanelUnroll, SliderInteraction};
+use crate::{ButtonInteraction, DayStrike, PanelSlide, PanelUnroll, SliderInteraction};
 
 /// WinUI's, AppKit's and GTK's variant of a button's and a slider's interaction, by its name in a
 /// theme file.
@@ -444,6 +444,55 @@ fn the_weekdays_names_are_read_back() -> TestResult {
     Ok(())
 }
 
+const SLIDE: PanelSlide = PanelSlide::new(50.0, SLOW);
+
+/// [`SLIDE`] in a theme file, `distance` in its place.
+macro_rules! slide_file {
+    ($section:literal, $field:literal, $distance:literal) => {
+        concat!(
+            "[widgets.",
+            $section,
+            "]\n",
+            $field,
+            " = { distance = ",
+            $distance,
+            ", transition = { duration_ms = 1000, delay_ms = 0, timing = \"linear\" } }\n"
+        )
+    };
+}
+
+a_field_is_read_back! {
+    /// `popover.entrance_slide`; the size it grows from states none.
+    a_popover_s_slide_is_read_back:
+    popover.entrance_slide = SLIDE;
+    ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().popover(PopoverPatch::new().entrance_slide(SLIDE)));
+    slide_file!("popover", "entrance_slide", "50.0");
+    "[widgets.popover]\nentrance_scale = 1.0\n"
+}
+
+a_field_is_read_back! {
+    /// `calendar.popup_entrance_slide`; how the popup goes states none.
+    a_calendar_popup_s_slide_is_read_back:
+    calendar.popup_entrance_slide = SLIDE;
+    ThemePatch::new().widget_rules(
+        WidgetPatchMap::new().calendar(CalendarPatch::new().popup_entrance_slide(SLIDE)),
+    );
+    slide_file!("calendar", "popup_entrance_slide", "50.0");
+    "[widgets.calendar]\npopup_exit_transition = { duration_ms = 0, delay_ms = 0, timing = \"linear\" }\n"
+}
+
+a_field_is_read_back! {
+    /// `calendar.popup_exit_transition`; a menu's own states none.
+    a_calendar_popup_s_going_is_read_back:
+    calendar.popup_exit_transition = SLOW;
+    ThemePatch::new().widget_rules(
+        WidgetPatchMap::new().calendar(CalendarPatch::new().popup_exit_transition(SLOW)),
+    );
+    "[widgets.calendar]\npopup_exit_transition = { duration_ms = 1000, delay_ms = 0, timing = \"linear\" }\n";
+    "[widgets.menu]\nexit_transition = { duration_ms = 1000, delay_ms = 0, timing = \"linear\" }\n"
+}
+
 /// The numbers a theme file is refused for, each by its path.
 #[test]
 fn numbers_out_of_their_range_are_refused() -> TestResult {
@@ -467,6 +516,14 @@ fn numbers_out_of_their_range_are_refused() -> TestResult {
         (
             unroll_file!("combo_box", "list_exit_unroll", "-0.1"),
             "combo_box.list_exit_unroll.hidden",
+        ),
+        (
+            slide_file!("popover", "entrance_slide", "-1.0"),
+            "popover.entrance_slide.distance",
+        ),
+        (
+            slide_file!("calendar", "popup_entrance_slide", "inf"),
+            "calendar.popup_entrance_slide.distance",
         ),
     ] {
         let refused = invalid(ThemePatch::from_toml(file))?;

@@ -3,13 +3,13 @@
 
 use crate::color::Color;
 use crate::geometry::{Corners, Edges, Stroke};
-use crate::layout::{TitleAlign, TitlePlacement};
+use crate::layout::{ContextMenuDismissal, TitleAlign, TitlePlacement};
 use crate::motion::{PanelUnroll, Timing, Transition};
 use crate::paint::Paint;
 use crate::preset::{Preset, Theme};
 use crate::query::{Contrast, Direction, MotionPreference, Scheme, ThemeContext, WidgetState};
 use crate::reader::SystemOverrides;
-use crate::style::{FocusTravel, PartStated, PartStyle};
+use crate::style::{FocusTravel, FocusTrigger, PartStated, PartStyle};
 use crate::widgets::{ButtonInteraction, MarkReveal, ResolvedTheme, SliderInteraction};
 
 /// The macOS presets, oldest first.
@@ -180,6 +180,65 @@ fn stated_by_macos<T: Copy + PartialEq + std::fmt::Debug>(
             .zip(want)
             .find_map(|(macos, want)| (*macos == preset).then_some(want));
         assert_eq!(pick(&theme), want, "{preset:?}");
+    }
+}
+
+/// A ring the keyboard showed is there again with its window on Windows (windows-rows.md W-147) and
+/// is gone under KDE (kde-more.md K949, K1009, K1010); no other preset has a row for it, and nothing
+/// is stated beside an indicator every focus shows. KDE's line under an expander's title is drawn for
+/// the focus itself (K201), and no window made active again was read of it.
+#[test]
+fn a_keyboard_ring_comes_back_with_its_window() {
+    for (preset, theme) in every_theme() {
+        let returns = match preset {
+            Preset::Windows11 => Some(true),
+            Preset::KdeBreeze => Some(false),
+            _ => None,
+        };
+        let none = WidgetState::NONE;
+        let on = |part: PartStyle| part.focus.as_deref().cloned();
+        let rings = [
+            Some(theme.focus_ring.clone()),
+            theme.combo_box.edit_focus.clone(),
+            theme.combo_box.edit_arrow_focus.clone(),
+            on(theme.button.body(none)),
+            on(theme.checkbox.container(none)),
+            on(theme.checkbox.indicator(none)),
+            on(theme.radio.container(none)),
+            on(theme.radio.indicator(none)),
+            on(theme.slider.container(none)),
+            on(theme.slider.thumb(none)),
+            on(theme.input.field(none)),
+            on(theme.text_area.field(none)),
+            on(theme.combo_box.field(WidgetState::FOCUS_VISIBLE)),
+            on(theme.segmented_control.segment(none)),
+            on(theme.sidebar.item(none)),
+            on(theme.tab.tab(WidgetState::SELECTED)),
+        ];
+        for ring in rings.into_iter().flatten() {
+            let keyboard = ring.trigger == Some(FocusTrigger::KeyboardOnly);
+            let want = returns.filter(|_| keyboard);
+            assert_eq!(ring.returns_with_window, want, "{preset:?} {ring:?}");
+        }
+        if let Some(line) = on(theme.expander.header(none)) {
+            assert_eq!(line.returns_with_window, None, "{preset:?}");
+        }
+    }
+}
+
+/// What a press outside an open context menu does: WinUI uses up the left one and lets the right
+/// one through (windows-rows.md W-148), the other desktops use up both (kde-more.md K705,
+/// gnome-rows.md GN-84.8, macos.md E16).
+#[test]
+fn a_right_press_goes_through_winui_s_menu() {
+    for (preset, theme) in every_theme() {
+        let want = match preset {
+            Preset::Windows11 => Some(ContextMenuDismissal::LeftPressConsumed),
+            Preset::KdeBreeze | Preset::Adwaita => Some(ContextMenuDismissal::OutsidePressConsumed),
+            _ if MACOS.contains(&preset) => Some(ContextMenuDismissal::OutsidePressConsumed),
+            _ => None,
+        };
+        assert_eq!(theme.layout.context_menu_dismissal, want, "{preset:?}");
     }
 }
 

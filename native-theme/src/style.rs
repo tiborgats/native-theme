@@ -49,6 +49,14 @@ pub struct FocusIndicator {
     /// When the indicator is shown; `None` when the theme states no rule and
     /// the toolkit's own focus trigger applies.
     pub trigger: Option<FocusTrigger>,
+    /// Whether an indicator that [`trigger`](Self::trigger) shows for the
+    /// keyboard alone is there again when its window is made active again,
+    /// where it was there as the window went to the back: `Some(true)` on
+    /// Windows (windows-rows.md W-147), `Some(false)` under KDE
+    /// (kde-more.md K949, K1009, K1010). One that was not there then does
+    /// not come. `None` where no source states it: the connector keeps its
+    /// own rule; nothing is stated beside another `trigger`.
+    pub returns_with_window: Option<bool>,
     /// How long the indicator stays after the last key press, in
     /// milliseconds: then it goes until a key brings it back. An indicator a
     /// click shows, where `trigger` lets it, has had no key and stays.
@@ -74,6 +82,7 @@ pub struct FocusIndicator {
 impl FocusIndicator {
     /// An indicator of these fields, its
     /// [`offset_sides`](Self::offset_sides),
+    /// [`returns_with_window`](Self::returns_with_window),
     /// [`timeout_ms`](Self::timeout_ms),
     /// [`transition`](Self::transition),
     /// [`exit_transition`](Self::exit_transition) and
@@ -95,6 +104,7 @@ impl FocusIndicator {
             offset_sides: None,
             corners,
             trigger,
+            returns_with_window: None,
             timeout_ms: None,
             transition: None,
             exit_transition: None,
@@ -191,11 +201,10 @@ pub enum FocusKind {
     serde(rename_all = "snake_case")
 )]
 pub enum FocusTrigger {
-    /// Only when the focus came from the keyboard. Under KDE the focus a
-    /// control gets back when its window is made active again is not from
-    /// the keyboard: a line edit's, a check box's and a segmented tool
-    /// button's ring, and a Kirigami switch's, are gone then (kde-more.md
-    /// K949, K1009, K1010).
+    /// Only when the focus came from the keyboard. Whether the focus a
+    /// control gets back when its window is made active again is still the
+    /// keyboard's differs from platform to platform:
+    /// [`FocusIndicator::returns_with_window`] states it.
     KeyboardOnly,
     /// Whenever the part has the focus. Under KDE a tab bar's focus line is
     /// drawn for every focus, the window made active again included

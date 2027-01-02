@@ -25,7 +25,7 @@ use super::layout::{
 };
 use super::marks::{MarkShape, Marks};
 use super::motion::{
-    CaretSpec, DialogEntranceStyle, DragRule, PanelUnroll, Timing, TooltipCharTime,
+    CaretSpec, DialogEntranceStyle, DragRule, PanelSlide, PanelUnroll, Timing, TooltipCharTime,
     TooltipReshowFrom, Transition, UiTimings,
 };
 use super::paint::{BlendMode, GradientStop, Paint, PaintLayer};
@@ -1790,6 +1790,8 @@ widget_patch! {
             year_bevel: BevelFrame => bevel,
             year_field_chars: f32 => positive,
             table_placement: DateTablePlacement => none,
+            popup_entrance_slide: PanelSlide => slide,
+            popup_exit_transition: Transition => transition,
             popup_date_actions: bool => none,
             interaction: CalendarInteraction => none,
         }
@@ -1838,6 +1840,7 @@ widget_patch! {
         set {}
         opt {
             entrance_scale: f32 => size,
+            entrance_slide: PanelSlide => slide,
             exit_transition: Transition => transition,
         }
     }
@@ -2284,6 +2287,12 @@ impl Finite for RowCheckPlacement {
 impl Finite for PanelUnroll {
     fn all_finite(&self) -> bool {
         self.hidden.is_finite() && self.transition.all_finite()
+    }
+}
+
+impl Finite for PanelSlide {
+    fn all_finite(&self) -> bool {
+        self.distance.is_finite() && self.transition.all_finite()
     }
 }
 
@@ -3780,9 +3789,9 @@ pub(crate) mod check {
         ArcMotion, BevelFrame, Color, ColorSwatch, CornerRadius, Corners, DayStrike,
         DialogButtonRole, DialogButtonShares, DialogTextAlign, Edges, Error, FlagFade,
         FocusIndicator, GradientStop, IndeterminateMotion, MarkShape, MenuSection, Paint,
-        PaintLayer, PanelUnroll, ProgressStripes, RowCheckPlacement, SelectedEdgeFill, ShadowLayer,
-        SidebarWidth, SpinnerSpokes, StepButtons, Stroke, TextDecoration, Timing, Transform,
-        Transition,
+        PaintLayer, PanelSlide, PanelUnroll, ProgressStripes, RowCheckPlacement, SelectedEdgeFill,
+        ShadowLayer, SidebarWidth, SpinnerSpokes, StepButtons, Stroke, TextDecoration, Timing,
+        Transform, Transition,
     };
     use crate::style::{IconStated, PartStated};
     use std::sync::Arc;
@@ -4407,6 +4416,12 @@ pub(crate) mod check {
     /// A panel's unrolling: a part of its height, and a transition.
     pub(super) fn unroll(path: &str, value: &PanelUnroll) -> Result<(), Error> {
         unit(&format!("{path}.hidden"), &value.hidden)?;
+        transition(&format!("{path}.transition"), &value.transition)
+    }
+
+    /// A panel's slide: a size, and a transition.
+    pub(super) fn slide(path: &str, value: &PanelSlide) -> Result<(), Error> {
+        size(&format!("{path}.distance"), &value.distance)?;
         transition(&format!("{path}.transition"), &value.transition)
     }
 
