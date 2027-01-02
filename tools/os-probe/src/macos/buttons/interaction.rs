@@ -451,7 +451,7 @@ fn build(pass: &Pass<'_>) -> Result<Ui, String> {
 }
 
 /// `view`'s point `p` (its own coordinates) in Quartz's global points.
-fn quartz_in(pass: &Pass<'_>, view: &NSView, p: NSPoint) -> NSPoint {
+pub(super) fn quartz_in(pass: &Pass<'_>, view: &NSView, p: NSPoint) -> NSPoint {
     let r = view.convertRect_toView(NSRect::new(p, NSSize::new(0.0, 0.0)), None);
     match view.window() {
         Some(w) => pass.quartz(w.convertRectToScreen(r).origin),

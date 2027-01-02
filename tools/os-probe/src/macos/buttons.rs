@@ -28,6 +28,7 @@ mod panels;
 pub(super) mod remaining;
 mod timeline;
 mod transition;
+mod tree;
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -3356,6 +3357,7 @@ mod tests {
         cases.extend(motion::park_cases());
         cases.extend(events::park_cases());
         cases.extend(transition::park_cases());
+        cases.extend(tree::park_cases());
         for parking in [
             Parking::Buttons,
             Parking::Controls,

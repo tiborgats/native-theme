@@ -4,8 +4,9 @@
 //! `last-scrollers`, `last-accents`, `last-tab-focus`) are
 //! [`controls::last`], the panels (`last-alerts`, `last-calendar`,
 //! `last-zoomed`) [`panels`], a tool tip's neighbour (`last-tooltips`)
-//! [`interaction::neighbour`]; this module starts them and holds the list of
-//! parts a case is checked by.
+//! [`interaction::neighbour`], the trees (`last-tree`, `last-tree-motion`)
+//! [`tree`]; this module starts them and holds the list of parts a case is
+//! checked by.
 
 use std::path::{Path, PathBuf};
 
@@ -14,7 +15,7 @@ use objc2_foundation::{NSOperatingSystemVersion, NSRect};
 use toml::{Table, Value};
 
 use super::remaining::appearance;
-use super::{Pass, controls, interaction, panels};
+use super::{Pass, controls, interaction, panels, tree};
 use crate::macos::layer::Rgba;
 use crate::macos::{APPEARANCES, SETTLE_STEPS, rect, shots};
 use crate::out;
@@ -68,6 +69,8 @@ pub(super) fn last_table(pass: &Pass<'_>, version: &NSOperatingSystemVersion, ca
         "last-scrollers" => controls::last::scrollers_table(pass),
         "last-accents" => controls::last::accents_table(pass),
         "last-tab-focus" => controls::last::tab_focus_table(pass),
+        "last-tree" => tree::tree_table(pass),
+        "last-tree-motion" => tree::tree_motion_table(pass),
         other => {
             let mut t = Table::new();
             out::put(
