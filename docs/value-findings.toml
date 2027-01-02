@@ -32724,6 +32724,10 @@ row = "Windows D20"
 reason = "the preset already holds the row; no value changes"
 
 [[not_taken]]
+row = "Windows D34"
+reason = "superseded by E156 (W-154): under a contrast theme WinUI draws a link's text in COLOR_HOTLIGHT, on a plate of the window's colour, in every state but disabled, and not in its brushes' colours"
+
+[[not_taken]]
 row = "Windows D36"
 reason = "the preset already holds the row; no value changes"
 

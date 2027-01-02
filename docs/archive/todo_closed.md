@@ -16995,3 +16995,468 @@ folder's `prep/next-round-pending.md`, "Older defects moved to 0.8.4", and the l
       (`ThemeContext::with_display_backend`), and the READMEs' recipes do; tests
       `the_display_backend_is_the_window_handles` and `the_text_is_not_scaled_twice_on_x11` in the egui and the iced
       showcase.
+
+### Closed items from platform-facts: macOS vertical padding is measured outside the border (0.8.4's close-out, 2027-01-02)
+
+- [x] [measure 0.8.4] (backlog 351) `docs/platform-facts.md` derives macOS `border.padding_vertical` as the
+      outer height less the content height, halved — "3 **(measured)**
+      (22−16)/2" for the button (`docs/platform-facts.md:1185`), and the same
+      shape for the text input (`:1214`), the menu (`:1262`), the tab
+      (`:1353`) and the list (`:1434`). Outer less content is border plus padding, yet the outer-box
+      rule counts border, padding and content as separate parts
+      (`docs/platform-facts.md:901-906`), and a padding is what lies inside the
+      border. So each of those cells includes the border's width on its side:
+      `macos-monterey` states the button's `padding_top_px = 1.0` and
+      `padding_bottom_px = 3.0` (`native-theme/src/presets/macos-monterey.toml`
+      `[light.button.border] padding_top_px, padding_bottom_px`,
+      `[dark.button.border] padding_top_px, padding_bottom_px`) with a
+      `line_width_px = 0.5` border
+      (`[light.defaults.border] line_width_px`, `[dark.defaults.border] line_width_px`). Research first, from
+      source or measurement with citations, what the 22 and 16 measure — the
+      outer box with its border, and the text's line box or its glyph height —
+      then correct platform-facts' derivation of each cell and, from it, the
+      preset. Until then a connector that adds the border's width to the
+      stated padding, as the egui connector does, counts that border twice,
+      one border width too much on each side of those macOS controls.
+      M2a Step 7 (2026-10-11) took the button's row from the OS probe:
+      AppKit's title rect sits 1 below the top and 3 above the bottom of the
+      20-tall bezel, measured from its outer (alignment-rect) edge
+      (`docs/platform-facts.md:1185`), and the pop-up button's likewise
+      (`:1623`). Those are offsets from the outer edge, so the border's
+      share is still open on those two rows, as on the text input, menu, tab
+      and list rows.
+      M2a Step 8 (2026-10-11) took the text input's row from the probe too:
+      the title rect sits 2 below the top and 2 above the bottom of the
+      21-tall field on macOS 14.8.9 (`docs/platform-facts.md:1214`), from the
+      outer edge again, so its border's share is open as the other two's.
+      *2027-01-01 (0.8.4's close-out):* waits for a Mac run that reads the border and the padding of the button, the
+      field and the tab apart (docs/platform-facts.md, §2.3, §2.4 and §2.11).
+  *Closed 2027-01-02, fixed:* the border's share is read (macos.md rows 36, 37, 38 and 43). On macOS 15 no line
+      lies inside a push button's or a pop-up button's frame, so the distance 1 / 3 is all padding; a text field's line
+      of 1 lies inside its frame, so of its 2 / 2 the padding is 1 / 1. On 26 and 27 the field's line lies outside. A
+      tab's padding is 3 on 15 and 4 on 26 (rows 83 and 85), a list row's 4 (row 60). The presets state these, their
+      padding counted from the line's inner edge; docs/platform-facts.md §2.3, §2.4 and §2.24 say so.
+
+### Closed items from Model: the sweeps' datums and probe Q37's chrome (2026-12-24) (0.8.4's close-out, 2027-01-02)
+
+- [x] [measure 0.8.4] (KDE K241) iced's date picker stands on the menu's panel where `calendar.popup` states none
+      (`styles::aw::date_picker`, the iced sweep's K9), not on `iced_aw`'s own as core round 62's entry for iced
+      asked. kde-breeze states the popup since core round 63 (the menu panel's fill, line, corners and padding,
+      K859, K860), which iced round 48 reads, so the fallback stands only for the presets that state no popup:
+      `iced_aw`'s own there also moves the days' rest fill (`date_picker_days_as_list_rows`),
+      `widgets::date_picker`'s mirrored panel (`a_shown_date_picker_stands_on_the_menu_s_panel`) and the showcase's
+      contract homes. Crate: iced; size S; checked: the iced sweep's K9, K859, `CalendarWidget::popup`; release in
+      the sorting: 0.8.4.
+      *2027-01-01 (unit F1):* the popup's panel is windows.md E88 on Windows; GNOME has no date field, a calendar in a
+      popover stands on the popover's panel (gnome.md E60); macOS's panel was not read (macos.md E38). Left: the
+      presets, units W1 and G2, and iced, unit I1.
+      *2027-01-01 (0.8.4's close-out):* the presets of GNOME and Windows state the calendar's popup or the panel it
+      stands on. Left: AppKit's calendar overlay, which no capture shows (macos.md E38), a Mac run; and then iced's
+      fallback.
+      *Class changed 2027-01-01 ([error 0.8.4] before), decided:* `calendar.popup` stays unstated on macOS until the Mac
+      run has read the panel, and until then the three connectors fall back to `menu.panel`, as iced and egui do; gpui
+      follows them.
+  *Closed 2027-01-02, built:* AppKit's panel is read (macos-rows.md MAC-63.2, MAC-65.43) and the macOS presets state
+      it in `calendar.popup`, as adwaita, windows-11 and kde-breeze do; `menu.panel` stands only where a theme states
+      none, as decided. The panel in dark was not read: limits.md has it. The phones' part is in the 0.8.5 entry "What
+      ios-13 and material-3 still leave unstated".
+
+### Closed items from native-theme-gpui connector (0.8.4's close-out, 2027-01-02)
+
+- [x] [error 0.8.4] (gpui sweep F13) The showcase's toolbar row pads by `layout.container_margin`, else 8, and spaces
+      its items by `layout.widget_gap`, else 4, where `toolbar.bar` states no padding side and `toolbar.item_gap` is
+      unstated (`examples/showcase-gpui/demo.rs` `toolbar`, `TOOLBAR_PADDING`, `TOOLBAR_GAP`; the Basic page's
+      tool-button row likewise, `pages/basic.rs`); `ToolbarWidget`'s fields name no layout fallback. Left: the datums
+      per platform, or gpui-component's own toolbar spacing where unstated. Reaches macos-tahoe, ios-13 and
+      material-3. Crate: gpui (the showcase); size S; checked: the sweep; release in the sorting: 0.8.3.
+      *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27). showcase-gpui `demo.rs`
+      has `TOOLBAR_PADDING` 8 and `TOOLBAR_GAP` 4 at v0.8.2, used as now.
+      *2027-01-01 (0.8.4's close-out):* GNOME, Windows and KDE state the bar's padding and the gap. Left: macOS'
+      padding of `toolbar.bar`, which a Mac run reads; until then the showcase's 8 stands there. The phones' part is
+      0.8.5's.
+      *2027-01-02:* read (MAC-61.11): 8 before, above and below the buttons on macOS 26 and 27, and 8 between two of
+      them, where macos-tahoe states 16. Left: the two presets state it.
+  *Closed 2027-01-02, built:* the macOS presets state `toolbar.item_gap` 8 and the padding of `toolbar.bar`, 6 at the
+      sides on 15 and 8 all round on 26 and 27 (MAC-60.60, MAC-61.11, MAC-65.38); every desktop's preset states both,
+      so the showcase's 8 and 4 are used by the phones' presets alone (the 0.8.5 entry "What ios-13 and material-3
+      still leave unstated").
+
+### Closed items from Faults found while 0.8.3 was built, in no entry until 2027-01-01 (0.8.4): Values of GNOME, Windows and macOS, and icons of the core (0.8.4's close-out, 2027-01-02)
+
+- [x] [measure 0.8.4] macOS: a disabled chosen row has a contrast of 1.8 and 2.0. Whether a row of run F2 reads that
+      state was not found; else it is a line for the runs RM1 to RM10. Crate: native-theme; size S; checked: the
+      pending list; unit: M1; sorted as "pending (581) a disabled chosen row, macOS"; release in the sorting: 0.8.4.
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* the macOS presets letter a disabled row
+      that is chosen in the disabled text's colour on the chosen row's fill; no run has drawn that state. A Mac run.
+      *2027-01-02:* read on macOS 26 (MAC-62.6): the chosen row is filled #dcdcdc and #464646, as in a view without the
+      focus, and no text is dimmed. Left: macos-tahoe states it, and 15 and 27 are not read.
+  *Closed 2027-01-02, built:* read on 15, 26 and 27 (MAC-62.6, MAC-66.8): a disabled list dims nothing, and its chosen
+      row is filled as without the focus. The three presets state it (test
+      `a_disabled_look_wins_over_the_pointer_and_the_selection` of the macOS presets).
+
+### Closed items from Faults found while 0.8.4 was built, in no entry until 2027-01-01 (0.8.4): One Mac run, one Windows run, one GNOME and KDE run (0.8.4's close-out, 2027-01-02)
+
+- [x] [measure 0.8.4] **The Mac run**, the questions of the macOS presets in one. (a) the `[[open]]` groups of
+      docs/unstated-properties.toml that name macos-*, and those of docs/contrast.toml: the transitions; the line
+      inside the edge of monterey's opaque panels; the room and the image of a push button with a symbol, of a
+      pop-up button's arrow, of a tag, an expander, a list's and a source list's rows; the padding of `toolbar.bar`
+      and of a segment; the colour of the editable box's arrow; the stroke of the sort arrow and of a submenu's;
+      `toolbar.separator`, `window.caption_icon`; `timings.menu_hover_close_ms`, `row_reveal_extra_ms`,
+      `tooltip_linger_ms`; the ring of a source list's chosen row; the questions AppKit's API answers; the colour of
+      four texts; a destructive button pressed on monterey, which eight palette pairs follow. (b) Under Increase
+      Contrast: a tool button on 26, and on 15 the accented fills with each accent. (c) A zoomed window's title bar
+      height, its lower line and the frame's line; an alert's distances on 27; the width of a tool button that is an
+      image alone on 27, and with another image on 15. (d) The moment 27 chooses a pressed row (MAC-57.22 saw no
+      change while it is held); Left and Right from an open menu of the menu bar; Enter and Space held on an
+      `NSDatePicker` and on a day of its calendar. (e) Under an accent other than blue: the selected tab, a pressed
+      row of a source list, a tool button under the pointer, a window that is not key (limits L201,
+      fits-accents.md). (f) The switch with Differentiate Without Color (macos.md E46); a tiled and a full-screen
+      window's frame (E47); whether a drag's start adds both axes (E36); the size and weight of a menu section's
+      heading (E31); the switch's small and large sizes on 26, and the font and padding of every size but the normal
+      one (E48); the pause after which typed letters begin a new word (F2I-3.3); a source list's row, a scroll bar's
+      handle, a tab bar and a progress bar disabled; a busy bar from right to left and upright (MAC-49.1); the keys
+      in menus and open lists the iced README's *Limits* lists. (g) The entries of this file that say "a Mac run".
+      Settled by: one run of `tools/os-probe` on macOS 15, 26 and 27, its rows, and the values stated from them.
+      Crate: native-theme, tools/os-probe; size L; checked: docs/unstated-properties.toml and docs/contrast.toml of
+      the core lane, the macOS units' lists; unit: A4, A5, A6; release in the sorting: 0.8.4.
+      *2027-01-01, asked besides:* (h) with Full Keyboard Access on, what Space and Return do on a push button, a check
+      box, a radio button, a switch and a segment, press and release apart, and the arrows among radio buttons; a slider
+      under Up, Down, Home and End, and a press on its groove. (i) The switch with Differentiate Without Color at scale 2
+      (the ring's line). (k) An alert on 27 with a body text of 2, 3, 5 and 8 lines; a titled `NSBox` on 27. (l) A table
+      with stripes alone and with grid lines alone, a row chosen. (m) A tool bar's leading end without a title, and the
+      gap of two buttons side by side (MAC-57.16). (n) A tooltip's neighbour reached 300 to 600 ms after the first was
+      left. (o) `NSProgressIndicator` spinning at `small` and `large`; an `NSDatePicker` with `presentsCalendarOverlay`.
+      (p) The overlay scroll bar's going, a frame each 16 ms, with Reduce Motion off. What a run cannot give becomes
+      `[unknown]`, with the run named.
+      *2027-01-01, the items by number* (M-1 to M-13 of the run's list): (h) is M-1 and M-2, (i) M-3, (k) M-4 and
+      M-11, (l) M-5, (m) M-6, (n) M-7, (o) M-8 and M-9, (p) M-10. Not among the points above: M-12, a tree: when a
+      press on its arrow counts, whether a row's highlight leaves the arrow out, the time and curve of the rows'
+      coming, the arrow's box, and its colour on a selected and a disabled row (`theme.tree`; MAC-60.70 to MAC-60.72
+      have the rest). M-13, a table: whether a press on a column's header keeps the chosen row, and what Page Up, Page
+      Down, Left and Right do. How a menu opens, whose first frames no recording holds (MAC-60.33).
+      *2027-01-02, read* (MAC-61.1 to MAC-61.18, macOS 15, 26 and 27; the presets have to state them). Of (a): the room
+      and the image of a push button, of a pop-up button's arrow, of a tag, an expander, a list's and a source list's
+      rows; the padding of `toolbar.bar` and of a segment; the editable box's arrow and the button behind it; the sort
+      arrow's stroke and colour; `toolbar.separator` (none); a source list's chosen row, which has no ring; the questions
+      AppKit's API answers. Of (k): a titled `NSBox` on 27 (M-11). (m): the tool bar's leading end and the gap of two
+      buttons, 8 (M-6). Left of (a): the transitions, the line inside monterey's opaque panels, the stroke of a submenu's
+      arrow, `window.caption_icon`, the three timings, the destructive button pressed on monterey. Left of (o): the
+      panel of `presentsCalendarOverlay`; the calendar's own cells are read.
+      *2027-01-02, read on macOS 26 alone* (MAC-62.1 to MAC-62.17; macos-tahoe has to state them). Of (b): a tool button
+      in each state, a held segment, check box, radio button, switch and slider, a tab at rest and held, a pressed row
+      of a source list. Of (f): a drag's start, where the larger axis counts and not the sum (E36); the switch's sizes,
+      and the font and the rooms of every size (E48); the pause after typed letters, about 1.25 s (F2I-3.3); a disabled
+      list and a disabled scroll bar, which draws no handle; a tab bar and a progress bar have no disabled state. Besides:
+      a tooltip's text colour, and the side bar's edge, which is a floating panel's. 15 and 27 are not read for any of
+      these but where an older row has them. Left of a destructive button: the held one of an alert, on every version; in
+      a plain window it is the plain button (MAC-62.2).
+      *2027-01-02, read by the passes `last`, `keys`, `menus`, `window-contrast`, `events` and `interaction`* (MAC-63.1 to
+      MAC-63.36; the presets have to state them). On macOS 26 alone: (h), a slider's keys and a press on its groove
+      (M-1, M-2); (i), the ring's line, 1.5 (M-3); of (k) an alert's distances, which are the preset's (M-4); (l) (M-5);
+      (m) (M-6); of (o) the spinner's sizes and, in light, the calendar's panel (M-8, M-9); the tree (M-12); the table's
+      keys (M-13); of (c) a zoomed window; of (a) the chosen tab's ring and `timings.menu_hover_close_ms`; of (f) the keys
+      in menus and open lists and the pause after typed letters there, 1.0 s. On 15 and 26: the font of a menu section's
+      heading, 11 pt semibold (E31), and under Increase Contrast the window's outline and the line under the title bar
+      of a window that is not key. On 27: a menu draws no item's image, a clicked row is not scrolled whole, tooltips
+      are 15's and 26's in time and place. On 15, 26 and, in dark, 27: where a dragged row would drop.
+      *Left after it:* the passes `last` and `keys` on 15 and 27, `window-contrast` on 27; (n), M-7: no tooltip came in
+      the case; (p), M-10: the captures of the overlay scroll bar came after it had gone; the calendar's panel in dark,
+      whose window did not open; the arrows among radio buttons; on 27 where an alert's text goes from centred to
+      leading (M-14) and the distance that starts a drag, whose trials run into each other in two runs; what makes the
+      chosen row of a table with a header square, as stripes and grid lines do not (MAC-63.6).
+      *2027-01-02, read by the passes `motion-more` and `show-borders`* (MAC-64.1 to MAC-64.30; the presets have to state
+      them). On macOS 26 alone: of (a) the transitions, `window.caption_icon`, a text view's focus, how a menu opens,
+      `row_reveal_extra_ms`, which has no value for what 26 does, and `tooltip_linger_ms`, whose one number cannot say
+      it all (MAC-64.7); (p), M-10, the overlay scroll bar's going. On 15 and 26: a tooltip's text, the destructive
+      button in a plain window, which is the plain button, disabled labels, menus and tool buttons under Increase
+      Contrast. On 15: of (b) the accented fills with the default accent; of (f) the font and the rooms of every size and a
+      disabled scroll bar.
+      *Left after it:* the passes `motion-more` and `show-borders` on the machines not named; "Show borders", which 27
+      alone has; (n), M-7: the trials went back to the same control; the slider's lens on 26 as numbers (MAC-64.1); the
+      stroke of a submenu's arrow and the focus of a path control; the accented fills of 15 with another accent.
+      *2027-01-02, read by the passes `show-borders` on 27, `motion-more` on 15, `contrast-rt-on` on 15 and 26 and `last` on
+      15 and 27* (MAC-65.1 to MAC-65.56; the presets have to state them). On 27: "Show borders" and its key, every control
+      size, the tooltip's text, disabled parts. On 15: the transitions of (a), a text view's focus, the marks of a window's
+      buttons, `tooltip_linger_ms`, `row_reveal_extra_ms`, which has no value there either, (p), and of (b) the accented fills
+      with every accent, which closes (b). On 15 and 26: Increase Contrast with Reduce Transparency, a submenu's arrow, the
+      opaque menu's row under every accent, `showToolbarButtonShapes` read by an application. On 15 and 27: (h), (i), (l),
+      (m), (o) but for the calendar in dark, M-12, M-13, a zoomed window, the chosen tab's ring; on 27 the alert, whose text
+      leads from two lines on, which closes (k); of (d) the moment a pressed row is chosen, at the release.
+      *Left after it:* on 27 the passes `motion-more`, `contrast-rt-on` and `keys`, on 15 `keys`; (n), M-7: no first tooltip
+      came; the calendar's panel in dark, where the probe has to set the application's appearance; a submenu's arrow on 27;
+      the overlay scroll bar in `last-scrollers`, gone in every capture; the accents under Increase Contrast on 26 and 27.
+      *2027-01-02, read by the pass `remaining` on 15 and 27 and `window-contrast` on 27* (MAC-66.1 to MAC-66.22; the presets
+      have to state them). Of (f): a drag's start on 15, where the larger axis counts as on 26 (E36); the sizes, fonts and
+      rooms of every size, which are 26's on 27, the progress bar too (E48); the pause after typed letters in a table, about
+      1.27 s on 15 and 1.25 s on 27 (F2I-3.3); a disabled list on both. Besides: a tooltip's text on both and 27's dark
+      tooltip with Reduce Transparency on; the side bar's edge, a line of 1 on 15 and none on 27; a second Command+click, which
+      on 27 leaves the row chosen where it is quick; 27's window under Increase Contrast, which has no outline; the title
+      of a window that is not key, whose derived colour was wrong (F2W-3.4).
+      *Left after it:* the distance that starts a drag on 27, each trial in a process of its own; typed letters in a menu on
+      15 and 27; the overlay scroll handle whole in dark on 15 and 27; the side bar's edge with Reduce Transparency on; 27's
+      window with both Increase Contrast and Reduce Transparency; the held destructive button of an alert.
+      *2027-01-02, read by the pass `motion-more` on 27* (MAC-67.1 to MAC-67.15; the preset has to state them). Of (a) the
+      transitions, `tooltip_linger_ms`, a text view's focus, how a menu opens, the marks of a window's buttons, and
+      `row_reveal_extra_ms`, which has no value there either; the overlay scroll bar's fade. 27 is as 26 but for five things: a
+      held tool button and a held window button grow and change over a time, a pressed tab's shape slides as a lens, the
+      slider's filled part takes its held colour over a time, the marks have three colours and fade, and a half-hidden row
+      is scrolled after a long press alone.
+      *Left after it:* `keys` on 15 and 27 and `contrast-rt-on` on 27; from how long a press 27 scrolls a half-hidden row;
+      the curves of the tool button and the slider's filled part, which film alone shows; the zoom button held.
+      *2027-01-02, read by the pass `contrast-rt-on` on 27 and `keys` on 15 and 27* (MAC-68.1 to MAC-68.22; the presets have to
+      state them). Of (a) 27's submenu arrow, as on 26, and `timings.menu_hover_close_ms`, at once on the three; of (f) a menu
+      heading's font on 27 (E31) and the pause after typed letters, 1.25 s in a view and 1.0 s in a menu on the three; the keys
+      of lists, trees, menus, open lists and fields, which are 26's on 15 and 27. 27 differs under the pointer: a row is chosen
+      at the release, a click before a tree's cell takes no focus, and a drag leaves the pressed row out. With Increase
+      Contrast and Reduce Transparency both on, 27's panels are neither opaque nor ringed by a contrast line, where 15's and
+      26's are both.
+      *With these the Mac's measuring for 0.8.4 is complete. Left [unknown], each with the case that would answer it:*
+      a drag over a list's rows on 27 by steps of 2 points from inside the pressed row (MAC-68.16), and the distance that
+      starts a drag there, each trial in a process of its own (MAC-66.5);
+      a press of 374 to 600 ms before a tree's cell on 27 (MAC-68.15), and of 30 to 1000 ms on a half-hidden row (MAC-67.11);
+      a second Command+click on 27 after 220 to 994 ms (MAC-66.7);
+      the arrows among radio buttons that are a group; a press on a header that sorts; a double click on a tree's row;
+      of (d), posted keys: Left and Right from an open menu of the menu bar, Enter and Space held on an `NSDatePicker` and on a
+      day of its calendar; the way of the pointer from a menu's item towards its submenu (MAC-63.23);
+      the calendar's panel in dark, with the application's appearance set (MAC-65.43);
+      an overlay scroll bar's handle in dark on 15 and 27 and a disabled one, captured within 0.3 s of the scroll (MAC-66.15,
+      MAC-66.16);
+      an alert's destructive button held, a capture between press and release (MAC-62.2);
+      (n), M-7, on 15 and 27: a second control in the tooltip trial of `motion-more` (MAC-65.45);
+      the side bar's edge on 15 and 27 with Reduce Transparency on (MAC-66.17, MAC-66.18); the line where a dragged row would
+      drop on 27 in light (MAC-63.35); a path control with the focus;
+      the accented fills of 26 and 27 under Increase Contrast with each accent, the sheet that read 15's (MAC-65.55);
+      the chosen row of a table with a header and one without, all else alike: which of the two makes it square (MAC-63.6);
+      the curves of 27's held tool button and a slider's filled part, and the slider's lens as numbers, by a film of more frames
+      a second (MAC-67.1, MAC-67.3, MAC-67.5); the zoom button held (MAC-67.15);
+      a side bar's row disabled, and on 15 and 27 a tab bar and a progress bar disabled; a tiled and a full-screen window (E47);
+      a busy bar from right to left and upright (MAC-49.1).
+  *Closed 2027-01-02, measured:* macos-rows.md MAC-61.1 to MAC-68.22, macOS 15, 26 and 27; the presets state what was
+      read (4c58301d6, 14c19136b, 8ff4c6809, 4f0961601). What the runs left unread stands in limits.md, each row with the
+      trial that would answer it: in "What the presets of macOS leave out" and, for a drag's start and a tiled or
+      full-screen window, in "What unit F1 could not read". One of them is an entry of docs/todo.md besides: the keys in
+      an open menu of the menu bar and on a date picker.
+
+### Closed items from Showcase exceptions: [iced_aw] (0.8.4's close-out, 2027-01-02)
+
+- [x] [measure 0.8.4] (exceptions 104) date_picker: kde-breeze's part is built: `styles::aw::date_picker`
+      takes `menu.panel(NONE)` and the list's labels and highlights, and the iced showcase's Extra page shows
+      two `DatePicker`s (7f1437acc, tests `date_picker_days_as_list_rows`,
+      `two_date_pickers_keep_their_own_dates`); what iced_aw's calendar takes no style for is in the iced
+      README's *Limits*. Under the other presets it takes the same parts, and no source of their platform's
+      date picker was read. Size M; checked: styles/aw.rs, `date_picker`; what each platform's control looks
+      like has to be read first; release in the sorting: 0.8.3+0.8.4+0.8.5.
+      *2027-01-01 (0.8.4's close-out):* as (KDE K241): it waits for AppKit's calendar overlay, a Mac run.
+      *Class changed 2027-01-01 ([error 0.8.4] before):* as (KDE K241).
+  *Closed 2027-01-02, built:* as (KDE K241): each desktop's preset states its calendar's panel, and macOS' is read
+      (MAC-63.2, MAC-65.43). The phones' date picker is in the 0.8.5 entry "What ios-13 and material-3 still leave
+      unstated".
+
+### Closed items from Font rendering preferences — read them from the platform (0.8.4's close-out, 2027-01-02)
+
+- [x] [error 0.8.4] (backlog 31) Research and document the platform font-rendering preferences in
+      `docs/platform-facts.md` **first**, cited to authoritative sources, then
+      add them to the theme model. Candidates, to be verified rather than
+      assumed: fontconfig `hinting` / `hintstyle` / `antialias` / `rgba`
+      (`/etc/fonts/`, `~/.config/fontconfig/`), KDE's `XftHintStyle` /
+      `XftAntialias` / `XftSubPixel` in `kdeglobals`, GNOME's
+      `org.gnome.desktop.interface font-hinting` / `font-antialiasing`,
+      Windows ClearType, macOS font smoothing.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced maps none of `typography.rendering`: its
+      texts are always hinted, whatever `typography.rendering.hinting` states (README *Limits*). Left for iced: a
+      mapping, or a trial and a limits row saying why none.
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* the model's `typography::TextRendering` and
+      the KDE reader's `XftAntialias`, `XftHintStyle` and `XftSubPixel` are built; egui maps the hinting
+      (`[error 0.8.3] (backlog 2552)`, closed: 3a874cb14) and cannot express antialiasing or subpixel order
+      (mapping.md). Left: the other platforms' research and the other toolkits' shares.
+
+      Since 0.7.1 native-theme reads no X resource: its font DPI is 96 on every Linux
+      desktop, where it read `Xft.dpi` before
+      (`docs/issues/0004_kde-hand-overrides-rationale.md` §4.1); and nothing reads the
+      *rendering*
+      preferences. A Qt or GTK app obeys the user's hinting and antialiasing
+      choice; an app built on our connectors silently ignores it. Reading OS
+      appearance settings is exactly this crate's remit, so this is a real gap
+      rather than a nice-to-have — it is the same shape as reading colours and
+      the icon theme.
+
+      Benefits every connector, not just egui: iced and gpui both rasterize
+      their own glyphs too.
+      *0.8.3 (2026-12-24):* KDE's part is built: `Typography::rendering` (antialiasing, hinting, subpixel order),
+      which `reader/kde.rs` reads from `XftAntialias`, `XftHintStyle` and `XftSubPixel` with fontconfig's hint
+      style over them (tests `font_rendering_as_plasma_writes_it`, `the_hint_style_is_fontconfigs`), so "nothing
+      reads the rendering preferences" no longer holds; left: GNOME, Windows and macOS.
+      *gpui round 26 (2026-12-24):* gpui's part is built: `apply` installs gpui's text rendering from
+      `typography.rendering` (bcd2ac0b0; test `apply_installs_the_themes_text_rendering`), which the KDE reader
+      fills from the Xft keys (`native-theme/src/reader/kde.rs`). Left: the other platforms' facts and readers,
+      and egui's and iced's part.
+      *Windows, 2027-01-01 (unit core-t):* settled: windows-11 states greyscale and DirectWrite's correction
+      (`typography.rendering`), and its reader reads no ClearType setting, as WinUI's text stays greyscale with
+      ClearType on (measured/windows-rows.md W-42: ClearType level 1, RGB, no coloured pixel; W-31: smoothing
+      type 2). Not measured: WinUI's text with ClearType switched off.
+      *2027-01-01 (0.8.4's close-out):* GNOME's part is built (unit G3: hinting, antialiasing and the pixel order
+      from the portal), Windows' is settled above, macOS' coverage is stated. iced has no setting of its own for any
+      of the three (its README's *Limits*), egui for two. Left: WinUI's text with ClearType switched off, a Windows
+      run.
+  *Closed 2027-01-02, built:* `typography.rendering` holds the three answers, and every desktop has its own: KDE's from
+      the Xft keys and fontconfig, GNOME's from the portal, windows-11 and the macOS presets as measured. gpui follows
+      them (`install_text_rendering`, test `apply_installs_the_themes_text_rendering`), egui the hinting; what egui has
+      no setting for is in its README's *Limits*, that iced has none is in limits.md. WinUI's text with ClearType switched
+      off was not read: limits.md has the row, with the trial that would answer it.
+
+### Closed items from Faults found while 0.8.3 was built, in no entry until 2027-01-01 (0.8.4): Values of GNOME, Windows and macOS, and icons of the core (0.8.4's close-out, 2027-01-02)
+
+- [x] [error 0.8.4] Whether the focus ring shows again when the window comes back to the front: one question for the
+      Windows run. Android's part is 0.8.5's. Crate: gpui, egui, iced; size S; checked: the code at v0.8.3; unit: F3;
+      sorted as "pending (349) the ring after a return to the window", "pending (349) focus ring after the window
+      comes back"; release in the sorting: 0.8.4.
+      *2027-01-01 (0.8.4's close-out):* waits for a Windows run.
+      *Class changed 2027-01-02 ([measure 0.8.4] before):* measured (windows-rows.md W-147, GitHub run 53225654546): on
+      Windows the ring of a control focused by Tab is there again when the window comes back, and a clicked one has none.
+      The three connectors take it away wherever the theme states `FocusTrigger::KeyboardOnly`, which windows-11 does:
+      KDE's rule (K949, K1009, K1010). No field tells the two apart.
+  *Closed 2027-01-02, built:* `focus_ring.returns_with_window`, true for windows-11 (W-147) and false for kde-breeze
+      (K949, K1009, K1010; 50a45a782), followed by the three connectors: iced c4e1b4006
+      (`the_ring_is_back_with_the_window_where_the_theme_says`), egui 39ded4990 and ef1b0cec3
+      (`a_window_made_active_again_resets_the_key_focus_only_where_the_ring_is_gone`,
+      `a_labels_focus_line_is_there_again_with_its_window_as_it_says`), gpui 88b4b1ac8 and 4762ce5b7
+      (`a_band_that_returns_with_its_window_is_there_again`, `a_band_goes_while_its_window_is_in_the_back`). Android's
+      part is in the 0.8.5 entry "What ios-13 and material-3 still leave unstated".
+
+### Closed items from Faults found while 0.8.4 was built, in no entry until 2027-01-01 (0.8.4): One Mac run, one Windows run, one GNOME and KDE run (0.8.4's close-out, 2027-01-02)
+
+- [x] [measure 0.8.4] **The Windows run**, the questions of windows-11 in one. (a) the `[[open]]` groups of
+      docs/unstated-properties.toml that name windows-11: a maximized window's title bar
+      (`window.title_bar_maximized`, its height and its lower line); the time and the curve of a progress bar's
+      fill, of a flyout and a calendar's popup, of a tooltip; whether a menu item has a fill at rest and a progress
+      bar's fill a least width. (b) How a view with both scroll bars is drawn. (c) Enter and Space held on a
+      `CalendarDatePicker` and on a day of its calendar. (d) The keys in menus and open lists the iced README's
+      *Limits* lists. (e) The entries of this file that say "a Windows run". Settled by: one run of the probe's
+      WinUI host, its rows, and the values stated from them. Crate: native-theme, tools/os-probe; size M; checked:
+      docs/unstated-properties.toml of the core lane, the Windows units' lists; unit: W1, W2; release in the
+      sorting: 0.8.4.
+      *2027-01-01:* values of windows-11 that stand in WinUI's xaml alone (read at 2.7.2), light and dark, and that no
+      run has confirmed. The window behind a dialog under high contrast: `ContentDialogSmokeFill`, the window's colour
+      at 0.8. The far edge of a button's outline: `ControlStrokeColorSecondary`, #29000000 and #18FFFFFF. The accent
+      button's outline: `ControlStrokeColorOnAccentDefault`, #14FFFFFF in both, its far edge
+      `ControlStrokeColorOnAccentSecondary`, #66000000 and #23000000. What is held: the text and the check mark on the
+      accent, `TextOnAccentFillColorSecondary`, #B3FFFFFF and #80000000; a tab, `LayerOnMicaBaseAltFillColorDefault`,
+      #B3FFFFFF and #733A3A3A. To confirm in the same run: a dialog open under a contrast theme, and the five colours
+      in its pictures.
+      *2027-01-01, asked besides:* "1,234", "1,5" and "1 234" typed in a `NumberBox` under a regional format with a
+      decimal point and one with a decimal comma, and the value read after Enter (windows.md E148). A `TreeView` under a
+      contrast theme: whether the row's outline of 1 makes it 2 higher (windows.md E152).
+      *2027-01-02, after GitHub run 53225654546* (windows-rows.md W-135 to W-149). Answered: of (a) the maximized title
+      bar and the four motions, measured and still to be stated; of (c) the held keys on the `CalendarDatePicker`; of (d)
+      the open combo box, a list and a navigation view with nothing selected, Enter and Escape in a dialog's field.
+      Left for one more run: of (a) a menu item's fill at rest and the least width of a progress bar's fill; (b); of (c)
+      the keys held on a day; of (d) the keys in an open menu; of (e) the title bar's scheme against the system's under
+      gpui and the raster of a glyph at 150 % and 200 %; the values of WinUI's xaml above, which need a contrast theme;
+      the `NumberBox`; the `TreeView`, its closed arrow from right to left too (E155) and that glyph's outline (E76C);
+      the accented letters of E149; a press on the empty page beside a context menu.
+      *2027-01-02, after GitHub run 53231090979* (windows-rows.md W-150 to W-167). Answered: all of that list but what
+      needs our own crates, and the values of WinUI's xaml above, every one confirmed (W-155, W-156). New: text under a
+      contrast theme stands in the window's text colour on a plate (windows.md E156), a tree's row is 38 high there
+      (W-150), its closed arrow is not mirrored (W-152), a scroll bar lies 1 in from its view's edges (W-158). Left: of
+      (e) the title bar's scheme against the system's under gpui, and our raster of a glyph at 150 % and 200 %, both on
+      the runner with our crates; a tree's row pressed and disabled under a contrast theme; an accented letter typed by
+      its own key.
+  *Closed 2027-01-02, measured:* windows-rows.md W-135 to W-167, and windows-11 states what was read (75e4cf410,
+      1049215bf). A tree's row pressed and disabled under a contrast theme, and an accented letter typed by its own key,
+      were not read: limits.md has a row for each, with the trial that would answer it. What needs our own crates on the
+      runner is in the entries that asked for it: the title bar's scheme (backlog 4946) and the raster of a glyph at
+      150 % and 200 % (backlog 1041).
+
+### Closed items from Faults found while 0.8.4 was built, in no entry until 2027-01-01 (0.8.4): Documents and scripts (0.8.4's close-out, 2027-01-02)
+
+- [x] [error 0.8.4] docs/showcase-exceptions.toml still lists components of gpui-component that the gpui showcase
+      shows since unit S1: `AttachmentActions`, `AttachmentGroup`, the parts of a message and a bubble,
+      `ListSeparatorItem`, `Loading`, the header and footer of `Sidebar` and `Table`, `TableCaption`,
+      `Questionnaire` and its parts. Their entries are closed, and `scripts/check_known_errors.py` names each row.
+      Settled by: the rows taken out when the gpui lane is merged. Crate: docs; size S; checked: the script's notes;
+      the gpui lane's copy; unit: S1; release in the sorting: 0.8.4.
+  *Closed 2027-01-02, fixed:* the 21 the showcase shows are out of `[gpui]`. `Loading` stays: `list::loading` and
+      `table::loading` are private modules, so nobody can build one, and `MessageAvatar` stays as before.
+      `scripts/check_widget_coverage.py` is green.
+
+### Closed items from Faults found while 0.8.3 was built, in no entry until 2027-01-01 (0.8.4): The gpui connector (0.8.4's close-out, 2027-01-02)
+
+- [x] [measure 0.8.4] A token's chip in adwaita's dark scheme: its fill is the tag's stated one. Look at it again with
+      GNOME's pictures; no change before that. Crate: gpui, native-theme; size S; checked: the pending list of
+      2026-12-30; unit: G1; sorted as "pending (588) token chip in adwaita dark"; release in the sorting: 0.8.4.
+      *2027-01-01 (0.8.4's close-out):* GNOME's pictures exist since (unit G2). Left: to look at the chip beside
+      them in the comparison run.
+  *Closed 2027-01-02, no longer true:* adwaita states no tag, as neither GTK nor libadwaita has one (gnome.md E67,
+      GN-60), so the chip in both schemes is gpui-component's own: gpui takes from `tag.container` and `tag.label` only
+      what is stated (`mapping::geometry::input_token`).
+
+- [x] [measure 0.8.4] The inspector's tab strip is white under adwaita: gpui draws `tab.bar`'s stated fill. Compare it
+      with libadwaita's picture first. Crate: gpui, native-theme; size S; checked: the pending list of 2026-12-30;
+      unit: G2; sorted as "pending (547) inspector's tab strip is white"; release in the sorting: 0.8.4.
+      *2027-01-01 (0.8.4's close-out):* GNOME's pictures exist since (unit G2). Left: to look at the strip beside
+      them in the comparison run.
+  *Closed 2027-01-02, no longer true:* nothing is wrong. GTK's notebook draws its strip so: #fafafb in light and
+      #222226 in dark, over a line of 1 (gnome-black-box.md GN-46, GN-78), which is what adwaita states in `tab.bar`.
+
+### Closed items from Faults found while 0.8.3 was built, in no entry until 2027-01-01 (0.8.4): The egui and iced showcases (0.8.4's close-out, 2027-01-02)
+
+- [x] [error 0.8.4] The iced showcase's Canvas sample is empty in the pictures; the hidden display shows it with a
+      real renderer, so look there first. Crate: iced (showcase); size S; checked: undecided; unit: S4; sorted as
+      "pending (549, 570) the empty Canvas sample"; release in the sorting: 0.8.4.
+      *2027-01-01 (0.8.4's close-out):* the sample is drawn through a cache now (unit S4, test
+      `the_kept_sketch_is_painted_again_under_another_theme`). Left: a picture on wgpu, the comparison run.
+  *Closed 2027-01-02, fixed:* under wgpu on OpenGL the last clip cut the copy of a layer's drawings; 717d22055 shows
+      the Canvas in a layer of the window's size. Test `the_graphics_page_shows_its_canvas`, red before it; pictures on
+      wgpu under kde-breeze and adwaita seen.
+
+### Closed items from Showcase exceptions: the parity groups (0.8.4's close-out, 2027-01-02)
+
+- [x] [error 0.8.4] (exceptions 517) `adwaita:chrome.status_bar.toggle.w` and 1 more: as 510: no cause given.
+      Size S; checked: as 510; release in the sorting: 0.8.4.
+      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
+      lanes decides.
+  *Closed 2027-01-02, no longer true:* the keys went out of docs/showcase-exceptions.toml with 68db76bfd, and the
+      comparison of the showcases at rest passed without them (0.8.3's captures, adwaita's among them).
+
+- [x] [error 0.8.4] (exceptions 691) `adwaita/dark:basic.checkboxes.disabled.mark.mark` and 1 more: the reason
+      is untrue: it says the widget does not know the page's colour, while our gpui check box fades fill, mark
+      and border as one over it; the keys hide a difference that should fail the check. Size S; checked: gpui
+      widgets/checkbox.rs `faded_over`, since b37ddfa62 (2026-09-30); no run made; release in the sorting:
+      0.8.4.
+      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
+      lanes decides.
+  *Closed 2027-01-02, no longer true:* the keys went out of docs/showcase-exceptions.toml with 68db76bfd, and the
+      comparison of the showcases at rest passed without them (0.8.3's captures).
+
+- [x] [error 0.8.4] (exceptions 965) `kde-breeze:basic.expander.details.arrow.mark` and 1 more: iced and egui
+      draw the expander's arrow as a filled triangle where Breeze, libadwaita and WinUI draw a chevron
+      (macOS's is a triangle by platform-facts §2.27, a chevron by macos.md 98). Size M; checked: egui-widgets
+      expander.rs `triangle`; showcase-iced.rs "a filled triangle"; platform-facts.md §2.27; release in the
+      sorting: 0.8.3+0.8.4.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part is built: iced draws Breeze's
+      chevron (2a72d3899; see backlog 821), so "iced and egui fill a triangle" no longer holds for iced. Left:
+      egui's triangle; the group stands until a parity run of the three showcases' dumps.
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* egui-widgets' expander draws the theme's
+      chevron (c152cdb22, test `the_expander_draws_the_themes_arrow`). Left: iced.
+      *The merge, 2026-12-25:* built in both: egui-widgets' expander and iced's `widgets/mark.rs` `expander_arrow`
+      draw the theme's chevron; the keys go after the close-out capture.
+      *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27). Built in egui (c152cdb22,
+      test `the_expander_draws_the_themes_arrow`) and in iced (2a72d3899); the keys go at the close-out capture.
+      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
+      lanes decides.
+  *Closed 2027-01-02, no longer true:* egui (c152cdb22, test `the_expander_draws_the_themes_arrow`) and iced
+      (2a72d3899) draw the theme's chevron; the keys went out of docs/showcase-exceptions.toml with 68db76bfd, and the
+      comparison at rest passed without them (0.8.3's captures).
+
+### Closed items from Documentation audit of 0.7.1: what needs more than a text edit (0.8.4's close-out, 2027-01-02)
+
+- [x] [measure 0.8.4] (backlog 5704) The gpui README's *Backends* and `CONTRIBUTING.md` leave the
+      doctests out of the GPUI Fast test run because each names gpui-pre as
+      `gpui`; no doctest names `gpui::` any more (all name `gpui_kit`). A run of
+      `cargo test --doc -p native-theme-gpui --features gpui-fast,native,watch`
+      settles whether the exclusion, its reason and the `gpui` dev-dependency
+      kept for the doctests can go.
+      *2027-01-01 (0.8.4's close-out):* the run is a step of the CI and of scripts/check_release.sh now. Left: that
+      it is green once; then this entry closes.
+  *Closed 2027-01-02, measured:* the doctests are green on GPUI Fast and on the official GPUI (at 0568d3f65 and
+      15e5bbc24). No document leaves them out any more; the CI and scripts/check_release.sh have a step for them.

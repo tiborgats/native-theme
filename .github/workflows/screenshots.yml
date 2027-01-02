@@ -10,7 +10,7 @@ jobs:
   screenshots:
     strategy:
       fail-fast: false
-      # The macOS entries name macos-26, the image `macos-latest` resolves to in
+      # Three macOS entries name macos-26, the image `macos-latest` resolves to in
       # GitHub's runner-images list (README, read 2026-10-11:
       # https://github.com/actions/runner-images/blob/main/README.md), so a move
       # of `macos-latest` cannot change the captures unnoticed. It is not
@@ -20,6 +20,11 @@ jobs:
       # which macOS versions it covers, 12 to 15) drawn on the runner's macOS 26, and the
       # `macos-tahoe` captures macOS 26's own generation; each job records the runner's
       # macOS version beside its captures (below).
+      # The other three name xcode-27, GitHub's preview image of macOS 27, and draw
+      # `macos-golden-gate`, macOS 27's own preset, alone. `set` is the name of their
+      # artifact and OS-version file, beside the macos-26 entries' `macos`
+      # (scripts/generate_assets_finish.sh). A failure there fails the run as any other
+      # job's does, so a missing picture is seen.
       # The Windows entries name windows-2025 (Windows Server 2025, build 26100),
       # the image `windows-latest` resolves to; GitHub's one Windows 11 image is
       # arm64 (`windows-11-arm`). The `windows-11` captures claim the preset drawn
@@ -57,6 +62,21 @@ jobs:
             os_name: windows
             toolkit: egui
             features: --all-features
+          - os: xcode-27
+            os_name: macos
+            set: golden-gate-macos
+            toolkit: iced
+            features: --features iced_aw
+          - os: xcode-27
+            os_name: macos
+            set: golden-gate-macos
+            toolkit: gpui
+            features: ""
+          - os: xcode-27
+            os_name: macos
+            set: golden-gate-macos
+            toolkit: egui
+            features: --all-features
 
     runs-on: ${{ matrix.os }}
 
@@ -67,7 +87,8 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.toolkit }}
+          # The two macOS images each keep their own: a build holds the image's SDK.
+          key: ${{ matrix.toolkit }}-${{ matrix.os }}
 
       - name: Set display resolution (Windows)
         if: runner.os == 'Windows'
@@ -181,6 +202,12 @@ jobs:
             "macos-tahoe:light:system"
             "macos-tahoe:dark:system"
           )
+          if [ "${{ matrix.os }}" = "xcode-27" ]; then
+            themes=(
+              "macos-golden-gate:light:system"
+              "macos-golden-gate:dark:system"
+            )
+          fi
           for entry in "${themes[@]}"; do
             IFS=':' read -r theme variant icon_set <<< "$entry"
             echo "Capturing ${{ matrix.toolkit }}: $theme $variant (icons: $icon_set)"
@@ -212,7 +239,7 @@ jobs:
       # screenshot in docs/assets) cannot slip into the artifact beside the
       # fresh captures. Keep these lists in step with the `themes` lists.
       - name: Upload screenshots (macOS)
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && matrix.os != 'xcode-27'
         uses: actions/upload-artifact@v7
         with:
           name: screenshots-${{ matrix.toolkit }}-${{ matrix.os_name }}
@@ -222,6 +249,17 @@ jobs:
             connectors/native-theme-${{ matrix.toolkit }}/docs/assets/macos-macos-monterey-dark.png
             connectors/native-theme-${{ matrix.toolkit }}/docs/assets/macos-macos-tahoe-light.png
             connectors/native-theme-${{ matrix.toolkit }}/docs/assets/macos-macos-tahoe-dark.png
+            connectors/native-theme-${{ matrix.toolkit }}/docs/assets/macos-os-version.txt
+
+      - name: Upload screenshots (macOS 27)
+        if: matrix.os == 'xcode-27'
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots-${{ matrix.toolkit }}-${{ matrix.set }}
+          if-no-files-found: error
+          path: |
+            connectors/native-theme-${{ matrix.toolkit }}/docs/assets/macos-macos-golden-gate-light.png
+            connectors/native-theme-${{ matrix.toolkit }}/docs/assets/macos-macos-golden-gate-dark.png
             connectors/native-theme-${{ matrix.toolkit }}/docs/assets/macos-os-version.txt
 
       - name: Upload screenshots (Windows)
