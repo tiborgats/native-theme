@@ -88,8 +88,8 @@ type Marks = [Option<([f32; 2], f32, Edges, [Option<Color>; 3])>; 2];
 
 /// What a switch draws to tell on and off without colour: GNOME's bar and ring in both states
 /// (gnome-rows.md GN-83.24, GN-84.22), macOS' bar in an on switch, a disabled one too from 26 on
-/// (macos-rows.md MAC-53.2, MAC-56.3), and macOS 26's ring in one that is off (MAC-63.8). Without
-/// the marks the connectors drew their own, or none.
+/// (macos-rows.md MAC-53.2, MAC-56.3), and its ring in one that is off (MAC-63.8, MAC-65.44).
+/// Without the marks the connectors drew their own, or none.
 #[test]
 fn the_switch_marks_are_stated() {
     let states = [
@@ -98,7 +98,7 @@ fn the_switch_marks_are_stated() {
         WidgetState::CHECKED | WidgetState::DISABLED,
     ];
     let white = Color::from_srgb8(0xff, 0xff, 0xff, 0xff);
-    let bar = Color::from_srgb8(0xfc, 0xfc, 0xfc, 0xff);
+    let golden_gate = Color::from_srgb8(0xfc, 0xfc, 0xfc, 0xff);
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
         let text = match ctx.scheme {
             Scheme::Light => Color::from_srgb8(0x00, 0x00, 0x06, 0xcc),
@@ -113,17 +113,28 @@ fn the_switch_marks_are_stated() {
                     Some(([2.0, 12.0], 1.0, left(12.0), gnome)),
                     Some(([10.0, 10.0], 5.0, Edges::new(0.0, 8.0, 0.0, 0.0), gnome)),
                 ],
-                Preset::MacosMonterey => [
-                    Some(([1.0, 6.0], 0.0, left(10.0), [None, Some(white), None])),
-                    None,
-                ],
-                Preset::MacosTahoe => {
-                    let (bar, ring) = match ctx.scheme {
+                Preset::MacosMonterey => {
+                    let ring = match ctx.scheme {
+                        Scheme::Light => Color::from_srgb8(0x00, 0x00, 0x00, 0x54),
+                        Scheme::Dark => Color::from_srgb8(0xff, 0xff, 0xff, 0x54),
+                    };
+                    let right = Edges::new(0.0, 8.0, 0.0, 0.0);
+                    [
+                        Some(([1.0, 6.0], 0.0, left(10.0), [None, Some(white), None])),
+                        Some(([6.0, 6.0], 3.0, right, [Some(ring), None, None])),
+                    ]
+                }
+                Preset::MacosTahoe | Preset::MacosGoldenGate => {
+                    let (tahoe, ring) = match ctx.scheme {
                         Scheme::Light => (white, Color::from_srgb8(0x00, 0x00, 0x00, 0x42)),
                         Scheme::Dark => (
                             Color::from_srgb8(0xfe, 0xfe, 0xfe, 0xff),
                             Color::from_srgb8(0xff, 0xff, 0xff, 0x3f),
                         ),
+                    };
+                    let bar = match preset {
+                        Preset::MacosTahoe => tahoe,
+                        _ => golden_gate,
                     };
                     let right = Edges::new(0.0, 9.0, 0.0, 0.0);
                     [
@@ -131,17 +142,13 @@ fn the_switch_marks_are_stated() {
                         Some(([6.0, 6.0], 3.0, right, [Some(ring), None, None])),
                     ]
                 }
-                Preset::MacosGoldenGate => [
-                    Some(([2.0, 8.0], 1.0, left(11.0), [None, Some(bar), Some(bar)])),
-                    None,
-                ],
                 _ => [None, None],
             };
             // the width of the ring's line
-            let line = if preset == Preset::MacosTahoe {
-                1.5
-            } else {
-                2.0
+            let line = match preset {
+                Preset::MacosMonterey => 1.0,
+                Preset::MacosTahoe | Preset::MacosGoldenGate => 1.5,
+                _ => 2.0,
             };
             let marks: [[PartStyle; 3]; 2] = [
                 states.map(|state| theme.switch.on_mark(state)),
@@ -349,7 +356,8 @@ fn macos_titles_stand_over_the_frame() {
 
 /// An overlay scroll bar of GNOME comes and goes on a cubic ease-out of 1000 ms, whole to 8 bits
 /// after the 870 that gnome-rows.md GN-84.19 reads; WinUI's is there at once and goes in 123, with
-/// the animations off too (windows-rows.md W-99), and macOS 26's in 250 (macos-rows.md MAC-64.10).
+/// the animations off too (windows-rows.md W-99), and macOS' in 250 (macos-rows.md MAC-64.10,
+/// MAC-65.34, MAC-67.12).
 #[test]
 fn adwaitas_bar_fades_in_and_out() {
     let adwaita = Transition {
@@ -384,7 +392,7 @@ fn adwaitas_bar_fades_in_and_out() {
         let want = match preset {
             Preset::Adwaita => [Some(adwaita); 2],
             Preset::Windows11 => [None, Some(windows)],
-            Preset::MacosTahoe => [Some(at_once), Some(macos)],
+            _ if MACOS.contains(&preset) => [Some(at_once), Some(macos)],
             _ => [None; 2],
         };
         let stated = [bar.reveal_transition, bar.hide_transition];
@@ -519,7 +527,8 @@ fn winui_panels_unroll() {
 /// KDE's 20 a level, 6 to the text and 5 to an icon, its arrow apart from the row (kde-more.md
 /// K1305, K1308); GNOME's 20 and 4, at the release (gnome-rows.md GN-95.1, GN-95.6); WinUI's 16,
 /// the text right after a box of 40 (windows.md E150, E153); macOS' 13 and 5 (macos-rows.md
-/// MAC-60.70), on 26 at the release and the highlight under the arrow too (MAC-63.13, MAC-63.14);
+/// MAC-60.70), at the release and the highlight under the arrow too (MAC-63.13, MAC-63.14,
+/// MAC-65.50, MAC-65.51);
 /// the phones state none. Right to left the closed arrow points to the
 /// left on KDE and GNOME (kde-more.md K1310, gnome-rows.md GN-95.3) and to the right as before on
 /// Windows (windows-rows.md W-152); on macOS its direction was not read.
@@ -561,7 +570,7 @@ fn each_desktop_states_its_tree() {
             ),
             _ if MACOS.contains(&preset) => (
                 [Some(13.0), Some(5.0), None],
-                [(preset == Preset::MacosTahoe).then_some(false); 2],
+                [Some(false); 2],
                 8.15,
                 [None; 2],
                 14.0,
@@ -634,15 +643,14 @@ fn a_tree_s_first_arrow_is_mirrored() {
 }
 
 /// The rows of a tree slide on KDE, 250 ms at the factors 1 and 2 and at once at 0 (kde-more.md
-/// K1309; 0.5 is derived from them), and on macOS 26, 200 ms (macos-rows.md MAC-63.15), and come at
-/// once on GNOME and Windows (gnome-rows.md GN-95.7, windows.md E154); macOS 15's and 27's were not
-/// read.
+/// K1309; 0.5 is derived from them), and on macOS, 200 ms (macos-rows.md MAC-63.15, MAC-65.52), and
+/// come at once on GNOME and Windows (gnome-rows.md GN-95.7, windows.md E154).
 #[test]
-fn a_tree_s_rows_slide_on_kde_and_macos_26() {
+fn a_tree_s_rows_slide_on_kde_and_macos() {
     for (preset, theme) in every_theme() {
         let want = match preset {
             Preset::KdeBreeze => Some((250, Timing::QuadInOut)),
-            Preset::MacosTahoe => Some((200, Timing::CubicBezier(0.0, 0.0, 0.58, 1.0))),
+            _ if MACOS.contains(&preset) => Some((200, Timing::CubicBezier(0.0, 0.0, 0.58, 1.0))),
             Preset::Adwaita | Preset::Windows11 => Some((0, Timing::Linear)),
             _ => None,
         };
