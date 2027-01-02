@@ -1669,7 +1669,7 @@ properties = [
   "{input.field,text_area.field,combo_box.field,combo_box.edit_arrow_button,combo_box.item,slider.track,slider.active_track,list.header,list.highlight,menu.item,progress_bar.fill,scrollbar.thumb,scrollbar.track,sidebar.item,slider.thumb,tab.tab,toolbar.button,tooltip.panel,window.caption_button}.transition",
   "tooltip.exit_transition",
 ]
-question = "measured on 2027-01-02, measured/macos-rows.md MAC-67.1 to MAC-67.9, MAC-67.13, MAC-67.15: the progress bar's fill 500 ms on (0.42, 0, 0.58, 1), both ways; the slider's filled part takes its held colour in about 50 to 130 ms; a held tool button's fill in about 160 to 300 ms; a held window button's in about 100 to 160 ms; the slider's held knob and the pressed tab turn into a lens, which has no part (limits.md); the tooltip goes linearly in 500 ms; all the others change at once. The preset has to state them"
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-67.1 to MAC-67.9, MAC-67.13, MAC-67.15: the progress bar's fill 500 ms on (0.42, 0, 0.58, 1), both ways; the slider's filled part takes its held colour in about 50 to 130 ms, decided 90, linear; a held tool button's fill in 307 ms on the default function in dark and about 160 to 240 in light, decided 200; a held window button's in about 100 to 160 ms, decided 130; the slider's held knob and the pressed tab turn into a lens, which has no part (limits.md), so the tab changes at once; the tooltip goes linearly in 500 ms; all the others change at once. The preset has to state them"
 
 [[reason]]
 presets = ["macos-tahoe"]
@@ -1743,7 +1743,7 @@ question = "measured on 2027-01-02, measured/macos-rows.md MAC-65.24: 1.7 on mon
 [[open]]
 presets = ["macos-golden-gate"]
 properties = ["menu.submenu_arrow.stroke_width"]
-question = "read on 15 and 26 alone (measured/macos-rows.md MAC-65.24). To measure: the same menu at scale 2 on 27"
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-68.11: 1.8 with round ends, as on tahoe. The preset has to state it"
 
 [[open]]
 presets = ["macos-*"]
@@ -1753,7 +1753,7 @@ question = "how the mark or the ring is drawn. Each is a line of \"To measure\" 
 [[open]]
 presets = ["macos-monterey"]
 properties = ["window.caption_icon"]
-question = "measured on 2027-01-02, measured/macos-rows.md MAC-65.36: with the pointer on one of the three buttons all three show their mark, each in a dark tone of its disc. One colour for the three cannot say it, and no strength of black comes near (limits.md, the row of window.caption_icon): what the preset states of the marks is to be settled with it"
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-65.36: with the pointer on one of the three buttons all three show their mark, each in a dark tone of its disc. Decided: a colour for each button, by CaptionButtonKind, which the preset has to state"
 
 [[reason]]
 presets = ["macos-monterey"]
@@ -1764,7 +1764,7 @@ reason = "a text view with the focus draws no ring, only its caret"
 [[open]]
 presets = ["macos-golden-gate"]
 properties = ["window.caption_icon"]
-question = "measured on 2027-01-02, measured/macos-rows.md MAC-67.14: with the pointer on one of the three buttons all three show their mark, each in its own colour, 8 x 8, 9 x 3 and 7 x 7. What the preset states of them is to be settled with macos-monterey's (limits.md, the row of window.caption_icon)"
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-67.14: with the pointer on one of the three buttons all three show their mark, each in its own colour, 8 x 8, 9 x 3 and 7 x 7. Decided: a colour and a size for each button, by CaptionButtonKind, which the preset has to state"
 
 [[reason]]
 presets = ["macos-golden-gate"]
@@ -1780,7 +1780,7 @@ question = "measured on 2027-01-02, measured/macos-rows.md MAC-65.48: the usual 
 [[open]]
 presets = ["macos-monterey"]
 properties = ["timings.menu_hover_close_ms"]
-question = "how long a submenu stays after the pointer went to another item: read on 26 alone (measured/macos-rows.md MAC-63.23). To measure: the pass `keys` on 15"
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-68.19: 0, as the submenu is gone at once. The preset has to state it"
 
 [[reason]]
 presets = ["macos-monterey"]
@@ -1796,12 +1796,12 @@ question = "measured on 2027-01-02, measured/macos-rows.md MAC-65.32: the going 
 [[open]]
 presets = ["macos-golden-gate"]
 properties = ["timings.menu_hover_close_ms"]
-question = "how long a submenu waits before it closes once the pointer is on another item: the pass `keys` of the Mac probe reads it"
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-68.19: 0, as the submenu is gone at once. The preset has to state it"
 
 [[open]]
 presets = ["macos-golden-gate"]
 properties = ["timings.tooltip_linger_ms"]
-question = "measured on 2027-01-02, measured/macos-rows.md MAC-67.9: the going begins 0.23 to 0.26 s after the pointer left a tooltip that had stood for 3.5 s. The preset has to state it"
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-67.9: the going begins 0.23 to 0.26 s after the pointer left a tooltip that had stood for 3.5 s. Decided: 250, which the preset has to state"
 
 [[reason]]
 presets = ["macos-golden-gate"]
