@@ -8,7 +8,8 @@
 //! it over the system font database, loaded once per process, and returns
 //! the chosen face's bytes; on macOS the system UI font is found by its file
 //! through Core Text, because no font database files it under the name the
-//! platform documents. `system_face` substitutes no family; `substitute_family`,
+//! platform documents, and the system monospaced font under the family its
+//! files record. `system_face` substitutes no family; `substitute_family`,
 //! behind the same feature, names the family the platform draws in place of
 //! one it has no face of — on Linux and the other fontconfig platforms,
 //! fontconfig's best match, which `system_face` then finds by name.
@@ -285,8 +286,8 @@ pub fn is_macos_system_ui_family(family: &str) -> bool {
 /// to `"SF Mono"`, the name the macOS presets state for the system
 /// monospaced font, whose family name macOS 26 reports as
 /// `.AppleSystemUIFontMonospaced`. A pure predicate, on every platform, with
-/// no font database: the gpui connector uses it to map the family to that
-/// font.
+/// no font database: `system_face`'s macOS branch uses it, and the gpui
+/// connector maps the family to that font by it.
 #[must_use]
 pub fn is_macos_system_mono_family(family: &str) -> bool {
     unicase::UniCase::new(family) == unicase::UniCase::new("SF Mono")
@@ -383,38 +384,56 @@ fn face_in(
 /// face's file into the returned [`SystemFace`], so call it when a theme
 /// changes, not per frame. A family the system has no face of is `None`:
 /// nothing is substituted here; [`substitute_family`] names the family the
-/// platform draws in its place, to ask this function for next. On macOS a
-/// `family` that names the system UI font — [`is_macos_system_ui_family`],
-/// or caselessly Core Text's own family name for it — or the system
-/// monospaced font — [`is_macos_system_mono_family`], or Core Text's name —
-/// is found by its file instead: fontdb files the system fonts under names
-/// of their own (`.SF NS`), not under the platform's, so Core Text is asked
-/// which file its font is (upright, or its italic for an `Italic` or
-/// `Oblique` style), that file alone is loaded, and [`select_face`] picks
-/// among its faces by width, style and weight under the family the file
-/// itself records; a file that yields no face is `None` here too. Every
-/// other family, on macOS as elsewhere, and one Core Text names no font of,
-/// goes through the name lookup.
+/// platform draws in its place, to ask this function for next. On macOS
+/// fontdb files the system fonts under names of their own, not under the
+/// platform's. A `family` that names the system UI font —
+/// [`is_macos_system_ui_family`], or caselessly Core Text's own family name
+/// for it — is found by its file: Core Text is asked which file its font is
+/// (upright, or its italic for an `Italic` or `Oblique` style), that file
+/// alone is loaded, and [`select_face`] picks among its faces by width,
+/// style and weight under the family the file itself records (`.SF NS`); a
+/// file that yields no face is `None` here too. One that names the system
+/// monospaced font — [`is_macos_system_mono_family`], or caselessly
+/// `.AppleSystemUIFontMonospaced`, the family AppKit gives it — is looked up
+/// under the family its files record, `.SF NS Mono`. Every other family, on
+/// macOS as elsewhere, and one the system has no such font for, is looked up
+/// by its own name.
 #[cfg(feature = "system-fonts")]
 #[must_use]
 pub fn system_face(family: &str, weight: u16, style: FontStyle) -> Option<SystemFace> {
     #[cfg(target_os = "macos")]
     {
+        let asked = unicase::UniCase::new(family);
         let italic = matches!(style, FontStyle::Italic | FontStyle::Oblique);
-        for (monospaced, named) in [
-            (false, is_macos_system_ui_family(family)),
-            (true, is_macos_system_mono_family(family)),
-        ] {
-            if let Some(font) = crate::macos::system_ui_font(monospaced, italic)
-                && (named
-                    || unicase::UniCase::new(family) == unicase::UniCase::new(font.family.as_str()))
-            {
-                return face_in_file(&font.path, weight, style);
-            }
+        if let Some(font) = crate::macos::system_ui_font(italic)
+            && (is_macos_system_ui_family(family)
+                || asked == unicase::UniCase::new(font.family.as_str()))
+        {
+            return face_in_file(&font.path, weight, style);
+        }
+        if (is_macos_system_mono_family(family)
+            || asked == unicase::UniCase::new(MACOS_SYSTEM_MONO_FAMILY))
+            && let Some(face) = face_in(database(), MACOS_SYSTEM_MONO_RECORDED, weight, style)
+        {
+            return Some(face);
         }
     }
     face_in(database(), family, weight, style)
 }
+
+/// The family AppKit gives the macOS system monospaced font
+/// (`docs/platform-facts.md`, `+monospacedSystemFontOfSize:weight:`), which
+/// the macOS reader therefore states.
+#[cfg(all(feature = "system-fonts", target_os = "macos"))]
+const MACOS_SYSTEM_MONO_FAMILY: &str = ".AppleSystemUIFontMonospaced";
+
+/// The family the two files of the macOS system monospaced font record,
+/// upright and italic, and fontdb lists them under (macOS 15.8.3, 26.7.3
+/// and 27.0.1). Core Text names no file of that font there: it has a
+/// monospaced variant of the system UI font, which carries no
+/// `kCTFontURLAttribute`.
+#[cfg(all(feature = "system-fonts", target_os = "macos"))]
+const MACOS_SYSTEM_MONO_RECORDED: &str = ".SF NS Mono";
 
 /// A face as Qt finds it on Linux by a `QFont` string's style name: a face
 /// fontconfig lists, a named instance of a variable font included, with the
@@ -1090,7 +1109,7 @@ fn platform_substitute(family: &str) -> Option<String> {
 ))]
 fn platform_substitute(family: &str) -> Option<String> {
     #[cfg(target_os = "macos")]
-    let system = crate::macos::system_ui_font(false, false).map(|font| font.family);
+    let system = crate::macos::system_ui_font(false).map(|font| font.family);
     #[cfg(target_os = "windows")]
     let system = crate::windows::system_ui_font_family();
     let has = |family: &str| system_face(family, 400, FontStyle::Normal).is_some();
@@ -1747,34 +1766,86 @@ mod tests {
         }
 
         /// "SF Mono", the macOS presets' family for code, is drawn on macOS in
-        /// the system's monospaced font, which it names, found by its file
-        /// (backlog 5520), and on Windows in the system's font as any family
-        /// that is not there, where no font of that name is installed.
+        /// the system's monospaced font, which it names (backlog 5520), as is
+        /// the family AppKit gives that font, which the reader states, upright
+        /// and italic; and on Windows in the system's font as any family that
+        /// is not there, where no font of that name is installed.
         #[cfg(any(target_os = "macos", all(target_os = "windows", feature = "windows")))]
         #[test]
         fn sf_mono_is_drawn_in_a_system_font() {
-            let face = system_face("SF Mono", 400, FontStyle::Normal);
-            let substitute = substitute_family("SF Mono");
-            println!(
-                "SF Mono: face {:?}, substitute {substitute:?}",
-                face.as_ref().map(|face| &face.family)
-            );
             #[cfg(target_os = "macos")]
             {
-                let face = face.expect("Core Text names the system's monospaced font's file");
-                assert_eq!(substitute, None);
-                let parsed = ttf_parser::Face::parse(&face.data, face.index)
-                    .expect("the system's monospaced font parses");
-                let advance = |c| {
-                    parsed
-                        .glyph_index(c)
-                        .and_then(|glyph| parsed.glyph_hor_advance(glyph))
-                };
-                assert!(advance('i').is_some());
-                assert_eq!(advance('i'), advance('M'), "{:?}", face.family);
+                println!("fontdb's system faces and those named Mono:");
+                for info in database().faces() {
+                    let of_the_system = info
+                        .families
+                        .iter()
+                        .any(|(name, _)| name.starts_with('.') || name.contains("Mono"));
+                    if of_the_system {
+                        let file = match &info.source {
+                            fontdb::Source::File(path) | fontdb::Source::SharedFile(path, _) => {
+                                Some(path)
+                            }
+                            fontdb::Source::Binary(_) => None,
+                        };
+                        let names: Vec<&str> = info
+                            .families
+                            .iter()
+                            .map(|(name, _)| name.as_str())
+                            .collect();
+                        println!(
+                            "  {names:?} {:?} {} monospaced {}: {file:?}",
+                            info.style, info.weight.0, info.monospaced
+                        );
+                    }
+                }
+                let ui = crate::macos::system_ui_font(false).map(|font| (font.family, font.path));
+                println!("Core Text's system UI font: {ui:?}");
+                for family in ["SF Mono", MACOS_SYSTEM_MONO_FAMILY] {
+                    for style in [FontStyle::Normal, FontStyle::Italic] {
+                        let face = system_face(family, 400, style);
+                        let substitute = substitute_family(family);
+                        println!(
+                            "{family} {style:?}: face {:?}, substitute {substitute:?}",
+                            face.as_ref()
+                                .map(|face| (&face.family, face.weight, face.style))
+                        );
+                        let face = face.expect("the database holds the system's monospaced font");
+                        assert_eq!(substitute, None);
+                        assert_eq!(face.family.as_ref(), MACOS_SYSTEM_MONO_RECORDED);
+                        assert_eq!(face.style, style);
+                        let parsed = ttf_parser::Face::parse(&face.data, face.index)
+                            .expect("the system's monospaced font parses");
+                        let weights = parsed
+                            .variation_axes()
+                            .into_iter()
+                            .find(|axis| axis.tag == ttf_parser::Tag::from_bytes(b"wght"))
+                            .map(|axis| axis.min_value..=axis.max_value);
+                        println!("  its wght axis: {weights:?}");
+                        assert!(
+                            face.weight == 400 || weights.is_some_and(|it| it.contains(&400.0)),
+                            "the face is drawn at the weight asked for"
+                        );
+                        let advance = |c| {
+                            parsed
+                                .glyph_index(c)
+                                .and_then(|glyph| parsed.glyph_hor_advance(glyph))
+                        };
+                        assert!(advance('i').is_some());
+                        assert_eq!(advance('i'), advance('M'), "{:?}", face.family);
+                    }
+                }
             }
             #[cfg(target_os = "windows")]
-            assert_eq!(face.is_none(), substitute.is_some());
+            {
+                let face = system_face("SF Mono", 400, FontStyle::Normal);
+                let substitute = substitute_family("SF Mono");
+                println!(
+                    "SF Mono: face {:?}, substitute {substitute:?}",
+                    face.as_ref().map(|face| &face.family)
+                );
+                assert_eq!(face.is_none(), substitute.is_some());
+            }
         }
 
         /// Never substituted: a family no system has is `None`.
@@ -1884,7 +1955,7 @@ mod tests {
         #[cfg(target_os = "macos")]
         #[test]
         fn the_macos_system_ui_font_is_found_by_its_file() {
-            let ui = crate::macos::system_ui_font(false, false)
+            let ui = crate::macos::system_ui_font(false)
                 .expect("Core Text names the system UI font's file");
             let expected = {
                 let mut db = fontdb::Database::new();
