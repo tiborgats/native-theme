@@ -1453,6 +1453,8 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       *2027-01-01 (0.8.4's close-out):* GNOME, Windows and KDE state the bar's padding and the gap. Left: macOS'
       padding of `toolbar.bar`, which a Mac run reads; until then the showcase's 8 stands there. The phones' part is
       0.8.5's.
+      *2027-01-02:* read (MAC-61.11): 8 before, above and below the buttons on macOS 26 and 27, and 8 between two of
+      them, where macos-tahoe states 16. Left: the two presets state it.
 
 - [ ] [wish] (backlog 2666) Key the icon tables by `gpui_kit_assets::IconName` (gpui-kit 0.6.1:
       `ALL`, `PartialEq`, `Debug`, `Hash`) so the hand audit and the
@@ -3361,6 +3363,14 @@ docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the co
       coming, the arrow's box, and its colour on a selected and a disabled row (`theme.tree`; MAC-60.70 to MAC-60.72
       have the rest). M-13, a table: whether a press on a column's header keeps the chosen row, and what Page Up, Page
       Down, Left and Right do. How a menu opens, whose first frames no recording holds (MAC-60.33).
+      *2027-01-02, read* (MAC-61.1 to MAC-61.18, macOS 15, 26 and 27; the presets have to state them). Of (a): the room
+      and the image of a push button, of a pop-up button's arrow, of a tag, an expander, a list's and a source list's
+      rows; the padding of `toolbar.bar` and of a segment; the editable box's arrow and the button behind it; the sort
+      arrow's stroke and colour; `toolbar.separator` (none); a source list's chosen row, which has no ring; the questions
+      AppKit's API answers. Of (k): a titled `NSBox` on 27 (M-11). (m): the tool bar's leading end and the gap of two
+      buttons, 8 (M-6). Left of (a): the transitions, the line inside monterey's opaque panels, the stroke of a submenu's
+      arrow, `window.caption_icon`, the three timings, the destructive button pressed on monterey. Left of (o): the
+      panel of `presentsCalendarOverlay`; the calendar's own cells are read.
 - [ ] [measure 0.8.4] **The Windows run**, the questions of windows-11 in one. (a) the `[[open]]` groups of
       docs/unstated-properties.toml that name windows-11: a maximized window's title bar
       (`window.title_bar_maximized`, its height and its lower line); the time and the curve of a progress bar's
