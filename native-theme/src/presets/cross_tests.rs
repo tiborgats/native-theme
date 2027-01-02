@@ -212,7 +212,7 @@ fn stated_by_macos<T: Copy + PartialEq + std::fmt::Debug>(
 /// indicator every focus shows. KDE's line under an expander's title is drawn for the focus itself
 /// (K201), and no window made active again was read of it.
 #[test]
-fn a_keyboard_ring_comes_back_with_its_window() {
+fn a_keyboard_ring_s_return_with_its_window_and_its_stay_at_a_press_are_the_platform_s() {
     for (preset, theme) in every_theme() {
         let (returns, kept) = match preset {
             Preset::Windows11 => (Some(true), Some(false)),

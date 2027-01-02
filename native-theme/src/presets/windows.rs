@@ -2706,8 +2706,11 @@ impl Plated {
         })
     }
 
-    /// Lays the colours and the plate over every text and every icon that is a
-    /// glyph of the font, each in all its states.
+    /// Lays the colours and the plate over every text the preset states and
+    /// every stated icon that is a glyph of the font, each in all its states.
+    /// The preset states no look of a rich text, a tag's label, a field's step
+    /// arrows, a list's sort arrow and its rows' icons, a menu's scroll arrows
+    /// and a tool bar's extension arrow: what stands in for it has no plate.
     ///
     /// Not over what WinUI draws in its brush: a tab's text, icon, close and
     /// scroll buttons, whose template turns the plate off (TabView.xaml), and
@@ -6032,7 +6035,7 @@ fn menu(
             corners(layout.corner_radius),
             // No fill of its own at rest, disabled neither (windows-rows.md W-157).
             PartProp::Fill(Paint::None),
-            // No outline,MenuFlyoutItem's BorderThickness 0 under high contrast too, and each
+            // No outline, MenuFlyoutItem's BorderThickness 0 under high contrast too, and each
             // state's look at once (windows.md E132, E138).
             PartProp::Stroke(Stroke::None),
             PartProp::Transition(Some(AT_ONCE)),
