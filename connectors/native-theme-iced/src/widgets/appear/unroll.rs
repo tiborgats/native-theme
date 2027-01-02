@@ -167,6 +167,7 @@ pub(crate) fn drawn<R: Renderer>(
 
 /// An open menu: what tells it from another that opens in its place, and
 /// whether it opened downward from its opener.
+#[cfg_attr(not(feature = "iced_aw"), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Opening {
     /// Its opener's index among the titles, or among the rows of the menu it
@@ -177,6 +178,7 @@ pub(crate) struct Opening {
 
 /// Whether a menu laid at `menu` opened downward from one of `rows`: its top
 /// is then level with the row's, else its foot with the row's foot.
+#[cfg_attr(not(feature = "iced_aw"), allow(dead_code))]
 pub(crate) fn opens_down(menu: Rectangle, rows: impl Iterator<Item = Rectangle>) -> bool {
     let foot = |bounds: Rectangle| bounds.y + bounds.height;
     let (tops, feet) = rows.fold((f32::INFINITY, f32::INFINITY), |(tops, feet), row| {
@@ -189,9 +191,11 @@ pub(crate) fn opens_down(menu: Rectangle, rows: impl Iterator<Item = Rectangle>)
 }
 
 /// How far each open menu has come and unrolled, by its depth.
+#[cfg_attr(not(feature = "iced_aw"), allow(dead_code))]
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Unrolls(Vec<Option<(Opening, Appear)>>);
 
+#[cfg_attr(not(feature = "iced_aw"), allow(dead_code))]
 impl Unrolls {
     /// The frame at `now`, `openings` the menus open: whether another
     /// follows. A menu that opened in the place of another begins anew.
@@ -280,6 +284,7 @@ impl Unrolls {
 }
 
 /// What a menu `depth` menus below the first comes and goes by.
+#[cfg_attr(not(feature = "iced_aw"), allow(dead_code))]
 pub(crate) fn of_depth([menu, submenu]: &[Comings; 2], depth: usize) -> &Comings {
     if depth == 0 { menu } else { submenu }
 }

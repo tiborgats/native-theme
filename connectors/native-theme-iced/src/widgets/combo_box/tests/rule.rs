@@ -322,8 +322,17 @@ fn to_arrow(window: &mut Window<'_>) {
 /// rule Page Up, Page Down, Home and End would choose nothing.
 #[test]
 fn gtks_keys_at_the_ends_of_its_list() -> TestResult {
+    /// The field's text, the key, what it chooses in the field and on the
+    /// arrow, and the caret after it.
+    type Case = (
+        &'static str,
+        Named,
+        &'static [&'static str],
+        &'static [&'static str],
+        usize,
+    );
     let all = names();
-    let cases: [(&str, Named, &[&str], &[&str], usize); 6] = [
+    let cases: [Case; 6] = [
         ("Echo", Named::ArrowDown, &[], &[], 2),
         ("Alpha", Named::ArrowUp, &[], &[], 2),
         ("Charlie", Named::PageUp, &["Alpha"], &["Alpha"], 0),

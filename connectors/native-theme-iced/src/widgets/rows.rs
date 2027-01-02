@@ -1052,7 +1052,7 @@ impl FrameLook {
                 .clone()
         };
         let state = view_frame_state(focused, over);
-        way.look(self.moves.as_ref(), state, &look)
+        way.look(self.moves.as_ref(), state, look)
             .unwrap_or_else(|| look(state))
     }
 }

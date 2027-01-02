@@ -14,7 +14,9 @@ fn shot(r: &ResolvedTheme, text: &str, query: &str) -> Result<Vec<u8>, String> {
 /// How many pixels of `shot` are `color`.
 fn count(shot: &[u8], color: iced_core::Color) -> usize {
     let [r, g, b, _] = color.into_rgba8();
-    shot.chunks_exact(4)
+    shot.as_chunks::<4>()
+        .0
+        .iter()
         .filter(|pixel| pixel.starts_with(&[r, g, b]))
         .count()
 }

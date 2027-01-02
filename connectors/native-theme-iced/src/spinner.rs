@@ -356,7 +356,7 @@ impl Spinner {
             picture: picture.unwrap_or_else(|| {
                 let at = self.arc.at(
                     (self.color, self.stroke_width),
-                    Some(elapsed).filter(|_| moving),
+                    moving.then_some(elapsed),
                     turned(elapsed, self.period),
                 );
                 Picture::Arc(at)

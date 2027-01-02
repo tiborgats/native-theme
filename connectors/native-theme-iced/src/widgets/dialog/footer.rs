@@ -115,7 +115,7 @@ fn shared(needs: &[Option<f32>], share: f32, empty: f32) -> Vec<Option<f32>> {
         .map(|(at, need)| {
             let need = (*need)?;
             let part = rest / left as f32;
-            let later: f32 = needs.iter().skip(at + 1).flatten().sum();
+            let later: f32 = needs.iter().skip(at.saturating_add(1)).flatten().sum();
             let most = rest + spare - later;
             let width = need.max(part).min(most).max(need.min(part));
             let taken = (width - rest).max(0.0);

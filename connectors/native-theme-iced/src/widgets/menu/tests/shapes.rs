@@ -66,7 +66,9 @@ fn a_checked_row_has_the_menus_own_mark() -> TestResult {
 
 /// The pixels of `shot` within 2 of each channel of `color`.
 fn count(shot: &[u8], color: [u8; 3]) -> usize {
-    shot.chunks_exact(4)
+    shot.as_chunks::<4>()
+        .0
+        .iter()
         .filter(|px| px.iter().zip(color).all(|(a, b)| a.abs_diff(b) <= 2))
         .count()
 }

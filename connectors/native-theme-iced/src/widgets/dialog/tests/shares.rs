@@ -45,7 +45,10 @@ fn laid(needs: &[f32], min_shares: u32) -> Result<Vec<[f32; 2]>, Box<dyn std::er
 /// wide, 84.67 of three and 131 of two.
 #[test]
 fn a_button_that_needs_more_than_its_share_has_it() -> TestResult {
-    let cases: [(&[f32], u32, &[[f32; 2]]); 8] = [
+    /// What the buttons need, the least shares, and each button's left edge
+    /// and width.
+    type Case = (&'static [f32], u32, &'static [[f32; 2]]);
+    let cases: [Case; 8] = [
         (
             &[40.0, 89.0, 40.0],
             1,

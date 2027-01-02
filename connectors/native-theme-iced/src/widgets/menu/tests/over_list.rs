@@ -23,6 +23,9 @@ fn row_at(window: &Window<'_>, index: usize) -> Result<Point, &'static str> {
         .ok_or("no row")
 }
 
+/// The rows of each selection a list hands on, in turn.
+type Selections = Vec<Vec<usize>>;
+
 /// What a list of three rows, several of which can be selected, selects of
 /// them by a Ctrl+A with a context menu open over it, and whether the key was
 /// taken; that it selects every row before the menu opened and once Escape
@@ -30,9 +33,9 @@ fn row_at(window: &Window<'_>, index: usize) -> Result<Point, &'static str> {
 fn select_all_behind(
     menu: MenuInteraction,
     list: ListInteraction,
-) -> Result<(bool, Vec<Vec<usize>>), Box<dyn std::error::Error>> {
+) -> Result<(bool, Selections), Box<dyn std::error::Error>> {
     let r = ruled(menu, list);
-    let handed: Rc<RefCell<Vec<Vec<usize>>>> = Rc::default();
+    let handed: Rc<RefCell<Selections>> = Rc::default();
     let push = Rc::clone(&handed);
     let rows: Vec<crate::widgets::ListRow<'static, (), iced::Renderer>> = (0..3)
         .map(|_| crate::widgets::ListRow::new(iced_widget::text("Row")))

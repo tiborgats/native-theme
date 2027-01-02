@@ -18,6 +18,10 @@ fn icon(own: bool) -> Icon {
     }
 }
 
+/// A window with its list open, its picture, the list's panel and its rows'
+/// area.
+type Opened<'a> = (Window<'a>, Vec<u8>, Rectangle, Rectangle);
+
 /// The open list of `options`, the odd ones (the second, the fourth…) with
 /// an [`icon`], as it stands a second after it opened, with its panel and
 /// its rows' area.
@@ -27,7 +31,7 @@ fn opened<'a>(
     picked: &Picked,
     own: bool,
     icons: bool,
-) -> Result<(Window<'a>, Vec<u8>, Rectangle, Rectangle), Box<dyn std::error::Error>> {
+) -> Result<Opened<'a>, Box<dyn std::error::Error>> {
     let drop = drop_down(r, options, None, picked)?;
     let drop = if icons {
         drop.row_icon(|option: &String| {
@@ -116,7 +120,7 @@ fn a_row_with_an_icon_is_as_k1282_reads() -> TestResult {
             let (mut window, _, _, area) = opened(&r, &all, &picked, true, true)?;
             let top = tops.get(index).ok_or("no row")?;
             let _ = press(&mut window, Point::new(area.center_x(), area.y + top + 1.0));
-            assert_eq!(*picked.borrow(), [option.clone()], "{direction:?}");
+            assert_eq!(*picked.borrow(), [option.as_str()], "{direction:?}");
         }
     }
     Ok(())

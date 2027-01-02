@@ -97,6 +97,8 @@ where
 /// Requires the `iced_aw` feature.
 #[must_use]
 pub fn calendar_days_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
+    /// A day's box and its number.
+    type DayLook = (PartStyle, TextStyle);
     const STATES: [WidgetState; 5] = [
         WidgetState::NONE,
         WidgetState::SELECTED,
@@ -116,11 +118,11 @@ pub fn calendar_days_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
     let days = || in_month.iter().chain(&today).chain(&other);
     let boxes = |states: &dyn Fn(&PartStyle) -> bool| days().any(|(day, _)| states(day));
     let numbers = |bit: TextStated| days().any(|(_, number)| number.stated.contains(bit));
-    let differs = |of: &dyn Fn(&(PartStyle, TextStyle), &(PartStyle, TextStyle)) -> bool| {
+    let differs = |of: &dyn Fn(&DayLook, &DayLook) -> bool| {
         in_month.iter().zip(&today).any(|(day, own)| of(day, own))
     };
     // What a rule states for the state itself, on a day of any kind.
-    let own = |state: WidgetState, of: &dyn Fn(&(PartStyle, TextStyle)) -> bool| {
+    let own = |state: WidgetState, of: &dyn Fn(&DayLook) -> bool| {
         days()
             .zip(STATES.iter().cycle())
             .any(|(day, at)| *at == state && of(day))

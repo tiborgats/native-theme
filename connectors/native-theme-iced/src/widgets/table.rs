@@ -3438,7 +3438,8 @@ where
             let laid = Laid {
                 rows: &ruled,
                 content: rows.bounds(),
-                view: view_of(layout).map(|view| view + offset.unwrap_or(Vector::ZERO)),
+                view: view_of(layout)
+                    .map(|view| super::drop_down::moved(view, offset.unwrap_or(Vector::ZERO))),
                 labels: &labels,
                 several: !self.mode.is_one(),
             };

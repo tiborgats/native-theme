@@ -486,7 +486,7 @@ pub(super) fn paint_formed<Renderer: iced_core::Renderer>(
     let apart;
     let parts: &[Formed] = match &whole {
         [Formed { fill, line, .. }] if !inner.is_empty() => {
-            apart = [formed(fill.clone(), None), formed(None, line.clone())];
+            apart = [formed(fill.clone(), None), formed(None, *line)];
             &apart
         }
         whole => whole,
@@ -506,7 +506,7 @@ pub(super) fn paint_formed<Renderer: iced_core::Renderer>(
             return false;
         };
         by_iced = Some((ramp, shape.radii));
-        if lay(formed(None, part.line.clone())).is_err() {
+        if lay(formed(None, part.line)).is_err() {
             return false;
         }
     }

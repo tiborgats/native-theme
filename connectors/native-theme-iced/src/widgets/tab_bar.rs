@@ -119,8 +119,9 @@ pub(crate) struct TabLook {
     pub(crate) indicator: Option<IndicatorLook>,
 }
 
-/// How a focused bar shows its focus, on its selected tab.
+/// How a focused bar shows its focus, on its selected tab. A bar holds one.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[allow(clippy::large_enum_variant)]
 pub(crate) enum TabFocus {
     /// The theme states none.
     None,

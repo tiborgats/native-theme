@@ -2435,7 +2435,7 @@ where
     /// the window, to the box under WinUI's rule, whose list a second click
     /// there closes at its release (W-127).
     pub(crate) fn leaving(mut self, arrow: Rectangle) -> Self {
-        self.arrow = Some(arrow).filter(|_| self.rule == Some(Rule::Win));
+        self.arrow = (self.rule == Some(Rule::Win)).then_some(arrow);
         self
     }
 

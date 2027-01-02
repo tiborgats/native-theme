@@ -2388,6 +2388,9 @@ struct HomeReach {
     unpatched: BTreeSet<String>,
 }
 
+/// The colour homes one theme states, each with its place.
+type Stated = BTreeMap<String, Place>;
+
 /// Every colour home, and per theme of `bases` the ones it states itself:
 /// each theme's [`places`], and the homes the showcases' elements list that
 /// hold a colour in one of them, some of which no theme states on their own
@@ -2396,7 +2399,7 @@ struct HomeReach {
 /// showcase looks it up by.
 fn colour_homes(
     bases: &[(String, native_theme::ResolvedTheme)],
-) -> Result<(BTreeSet<String>, Vec<BTreeMap<String, Place>>), String> {
+) -> Result<(BTreeSet<String>, Vec<Stated>), String> {
     let listed: BTreeSet<&str> = elements()
         .iter()
         .flat_map(|element| element.homes.iter().map(String::as_str))

@@ -337,7 +337,7 @@ impl Wait {
     /// but where another widget holds the focus ([`Self::others`]), which
     /// has the keys again as the menu closes.
     pub(super) fn focus_title(&mut self, title: usize) {
-        self.at = Some(title).filter(|_| !self.others);
+        self.at = (!self.others).then_some(title);
         self.lent = false;
     }
 

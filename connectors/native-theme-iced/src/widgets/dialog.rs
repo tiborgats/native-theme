@@ -1984,7 +1984,8 @@ where
             return None;
         }
         let stand = Stand::of(self.look.start, progress, panel.bounds());
-        let translation = translation + stand.shift();
+        let shift = stand.shift();
+        let translation = Vector::new(translation.x + shift.x, translation.y + shift.y);
         let overlays: Vec<_> = (parts.iter_mut().zip(trees).zip(panel.children()))
             .filter_map(|((part, tree), layout)| {
                 part.as_widget_mut()

@@ -5443,7 +5443,7 @@ where
                 return;
             }
         } else if pointer && let Some(keyed) = self.wait.keyed.take() {
-            self.wait.under = Some(keyed).filter(|_| gtk::is_rule(&self.look));
+            self.wait.under = gtk::is_rule(&self.look).then_some(keyed);
             shell.request_redraw();
         }
         if gtk::is_rule(&self.look) && self.wait.keyed.is_none() {
@@ -7353,7 +7353,8 @@ where
         let rows: Vec<usize> = self.wait.branches.iter().map(|branch| branch.row).collect();
         for (depth, index) in rows.into_iter().enumerate() {
             let opener = (menu.children().get(index)).map(|row| {
-                let laid = row.bounds() + Vector::new(menu.bounds().x, menu.bounds().y);
+                let Rectangle { x, y, .. } = menu.bounds();
+                let laid = super::drop_down::moved(row.bounds(), Vector::new(x, y));
                 self.row_of(laid, depth, index)
             });
             let (Some(opener), Some((_, rows)), Some(branch)) = (

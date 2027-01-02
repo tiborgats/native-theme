@@ -138,8 +138,7 @@ fn an_own_action_and_an_unstated_rule_take_a_further_row() -> TestResult {
     let mut unstated = kde.clone();
     unstated.dialog.button_row_shares = None;
     unstated.dialog.button_row_stacks = None;
-    let cases: [(_, fn(&App) -> Mapped<View<'_>>); 2] =
-        [(&kde, with_an_action), (&unstated, standard)];
+    let cases: [(_, Build); 2] = [(&kde, with_an_action), (&unstated, standard)];
     for (r, view) in cases {
         let (_, natural) = laid(r, 1000.0, view)?;
         let room = 16.0 + 12.0 + natural.iter().map(|button| button.width).sum::<f32>();

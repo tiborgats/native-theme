@@ -99,7 +99,8 @@ impl Stand {
 
     /// The point of the panel's layout that `point` of the window meets.
     fn back(self, point: Point) -> Point {
-        point - self.shift()
+        let shift = self.shift();
+        Point::new(point.x - shift.x, point.y - shift.y)
     }
 
     /// `cursor` as the panel's layout meets it.
@@ -145,7 +146,7 @@ impl Stand {
 
     /// `viewport` as the panel's layout meets the input in it.
     pub(super) fn view(self, viewport: &Rectangle) -> Rectangle {
-        *viewport - self.shift()
+        Rectangle::new(self.back(viewport.position()), viewport.size())
     }
 
     /// The part of the panel's layout that is drawn in `viewport`.
@@ -167,8 +168,9 @@ impl Stand {
         if self.scale == 1.0 {
             renderer.with_translation(self.offset, draw);
         } else if self.scale > 0.0 {
-            let moved = Transformation::translate(self.offset.x, self.offset.y);
-            renderer.with_transformation(moved * Transformation::scale(self.scale), draw);
+            renderer.with_translation(self.offset, |renderer| {
+                renderer.with_transformation(Transformation::scale(self.scale), draw);
+            });
         }
     }
 }

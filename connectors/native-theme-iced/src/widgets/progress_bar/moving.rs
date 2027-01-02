@@ -62,7 +62,7 @@ impl Moving {
             && (bar.indeterminate_ignores_motion == Some(true)
                 || r.context.motion == MotionPreference::Full);
         Ok(Some(Self {
-            groove: Some(groove).filter(|_| shown),
+            groove: shown.then_some(groove),
             bar: (timed && moves).then(|| Box::new(bar.clone())),
             least: least_length(&bar.fill(state | flags)),
         }))
@@ -227,7 +227,10 @@ fn until_the_next(bar: &ProgressBarWidget, elapsed: Duration) -> Option<Duration
     let wait = segments
         .iter()
         .map(|piece| ms(piece.start_ms))
-        .map(|start| if start > at { start } else { start + period } - at)
+        .filter_map(|start| match start.checked_sub(at) {
+            Some(wait) if wait > 0 => Some(wait),
+            _ => start.checked_add(period)?.checked_sub(at),
+        })
         .min()?;
     u64::try_from(wait).ok().map(Duration::from_nanos)
 }

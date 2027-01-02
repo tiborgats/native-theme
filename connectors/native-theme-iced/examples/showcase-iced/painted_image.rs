@@ -15,17 +15,15 @@ pub fn painted(icon: &IconData, color: Color) -> Option<IconData> {
     let [r, g, b, alpha] = color.into_rgba8();
     let data = pixels
         .data()
-        .chunks_exact(4)
-        .flat_map(|pixel| {
-            let cover = pixel.last().copied().unwrap_or_default();
-            [r, g, b, scaled(cover, alpha)]
-        })
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|[.., cover]| [r, g, b, scaled(*cover, alpha)])
         .collect();
     IconData::rgba(pixels.width(), pixels.height(), data)
 }
 
 /// `cover` of 255 times `alpha` of 255, rounded to the nearest.
 fn scaled(cover: u8, alpha: u8) -> u8 {
-    let product = u16::from(cover) * u16::from(alpha);
-    u8::try_from((product + 127) / 255).unwrap_or(u8::MAX)
+    (f32::from(cover) * f32::from(alpha) / 255.0).round() as u8
 }

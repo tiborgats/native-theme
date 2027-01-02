@@ -35,7 +35,7 @@ pub(super) struct Kept {
 }
 
 enum Part {
-    Entry(Box<EntryWidget<()>>, Picture),
+    Entry(Box<(EntryWidget<()>, Picture)>),
     Scrollers(ShownScrollers),
 }
 
@@ -43,7 +43,7 @@ impl Kept {
     pub(super) fn entry(depth: usize, entry: EntryWidget<()>, picture: Picture) -> Self {
         Self {
             depth,
-            part: Part::Entry(Box::new(entry), picture),
+            part: Part::Entry(Box::new((entry, picture))),
         }
     }
 
@@ -67,7 +67,8 @@ impl Kept {
             + image::Renderer<Handle = image::Handle>,
     {
         match &self.part {
-            Part::Entry(entry, picture) => {
+            Part::Entry(drawn) => {
+                let (entry, picture) = &**drawn;
                 entry.paint(renderer, theme, text_color, Some(opacity), picture);
             }
             Part::Scrollers(shown) => shown.paint(renderer, theme, text_color, Some(opacity)),

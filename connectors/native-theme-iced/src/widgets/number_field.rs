@@ -43,9 +43,9 @@ const GTK_KEY_ONES: u32 = 6;
 /// the first `ones`, then six each of two to nine, then ten (GN-84.11,
 /// GN-84.12).
 fn gtk_grown(made: u32, ones: u32) -> u32 {
-    match made.checked_sub(ones) {
+    match made.checked_sub(ones).and_then(|past| past.checked_div(6)) {
         None => 1,
-        Some(past) => (past / 6).saturating_add(2).min(10),
+        Some(sixes) => sixes.saturating_add(2).min(10),
     }
 }
 

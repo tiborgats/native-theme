@@ -21,13 +21,13 @@ fn theme(margin: Option<Edges>) -> ResolvedTheme {
         .resolve(&ThemeContext::light())
 }
 
+/// A part's start along its bar and its length.
+type Run = (f32, f32);
+
 /// The groove's run and the handle of an area 200 by 200 over content 1000
 /// by 1000 at `offset`, along the vertical bar and along the horizontal one,
 /// each its start and its length.
-fn along(
-    r: &ResolvedTheme,
-    offset: f32,
-) -> Result<[[(f32, f32); 2]; 2], Box<dyn std::error::Error>> {
+fn along(r: &ResolvedTheme, offset: f32) -> Result<[[Run; 2]; 2], Box<dyn std::error::Error>> {
     let area = Rectangle::new(Point::ORIGIN, Size::new(200.0, 200.0));
     let ours = scroll::<(), iced::Renderer>(r, WidgetState::NONE, Scroll::Both, Space::new())?;
     let bars = ours.bars(

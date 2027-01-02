@@ -64,8 +64,7 @@ fn stage(
 /// reader each is as wide as its label needs, at the trailing end.
 #[test]
 fn buttons_take_equal_shares_of_their_row() -> TestResult {
-    let cases: [(u32, fn(&App) -> Mapped<View<'_>>, u32); 3] =
-        [(2, two, 2), (2, one, 1), (1, one, 0)];
+    let cases: [(u32, Build, u32); 3] = [(2, two, 2), (2, one, 1), (1, one, 0)];
     for (min_shares, view, want) in cases {
         for direction in [Direction::Ltr, Direction::Rtl] {
             let mut r = kde();
@@ -374,7 +373,7 @@ fn the_cancelling_button_stands_apart_in_a_column_of_three() -> TestResult {
             ],
         )
     }
-    let cases: [(fn(&App) -> Mapped<View<'_>>, Option<f32>, &[&str], f32); 3] = [
+    let cases: [(Build, Option<f32>, &[&str], f32); 3] = [
         (three, Some(16.0), &["OK", "First", "Cancel"], 16.0),
         (three, None, &["OK", "First", "Cancel"], 6.0),
         (two, Some(16.0), &["OK", "Cancel"], 6.0),

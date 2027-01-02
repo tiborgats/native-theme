@@ -23,6 +23,9 @@ mod shares;
 
 type View<'a> = Element<'a, Msg, Theme, iced::Renderer>;
 
+/// What builds an application's view.
+type Build = fn(&App) -> Mapped<View<'_>>;
+
 #[derive(Clone, Debug, PartialEq)]
 enum Msg {
     /// The window's button.

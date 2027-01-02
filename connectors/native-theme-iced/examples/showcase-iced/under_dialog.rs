@@ -81,7 +81,7 @@ impl Operation for Take {
             self.held = Some((self.of, id.cloned()));
             state.unfocus();
         }
-        self.of += 1;
+        self.of = self.of.saturating_add(1);
     }
 }
 
@@ -95,7 +95,7 @@ impl Operation for Count {
     }
 
     fn focusable(&mut self, _id: Option<&Id>, _bounds: Rectangle, _state: &mut dyn Focusable) {
-        self.0 += 1;
+        self.0 = self.0.saturating_add(1);
     }
 }
 
@@ -160,7 +160,7 @@ impl Operation for Give {
         } else if state.is_focused() {
             state.unfocus();
         }
-        self.seen += 1;
+        self.seen = self.seen.saturating_add(1);
     }
 }
 

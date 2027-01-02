@@ -9,9 +9,12 @@ use crate::paint::{Look, paint_part_at, rounded_or, shadows_of};
 use crate::switch_track::Face;
 use crate::{LineAlign, Mapped};
 
+/// A thumb's face, on or not.
+type Shown = (Face, bool);
+
 /// The layers of `switch.thumb` in each of its faces, off and on.
 #[derive(Debug)]
-pub(crate) struct ThumbShadows(Vec<((Face, bool), Arc<[ShadowLayer]>)>);
+pub(crate) struct ThumbShadows(Vec<(Shown, Arc<[ShadowLayer]>)>);
 
 impl ThumbShadows {
     /// The layers `r` states in each state, none where it states none. A

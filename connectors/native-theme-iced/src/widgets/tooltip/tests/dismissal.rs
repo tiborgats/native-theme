@@ -263,7 +263,7 @@ fn gtk_s_tooltip_comes_back_at_the_next_move() -> TestResult {
         named(key::Named::Escape),
     ] {
         for (moved_at, delay) in [(1_200, 61), (1_600, 700)] {
-            let mut clock = shown_then(TooltipDismissal::GtkTooltip, &[event.clone()])?;
+            let mut clock = shown_then(TooltipDismissal::GtkTooltip, std::slice::from_ref(&event))?;
             assert_eq!(clock.panels(), [], "{event:?}: it stands");
             clock.at(moved_at - 1, on(0));
             assert_eq!(clock.panels(), [], "{event:?}: back at rest");

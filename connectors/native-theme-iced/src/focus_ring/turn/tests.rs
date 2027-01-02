@@ -205,8 +205,10 @@ fn the_ring_that_leaves_is_the_one_that_showed() -> TestResult {
     let start = Instant::now();
     let at = |ms| start + Duration::from_millis(ms);
     let rings = (None, Some(ring(&r, None)?));
-    let mut focus = Focus::default();
-    focus.key_last = true;
+    let mut focus = Focus {
+        key_last: true,
+        ..Focus::default()
+    };
     focus.focus();
     assert_frame(frame(&mut focus, rings, at(0)), Some(1.0), false);
     focus.unfocus();

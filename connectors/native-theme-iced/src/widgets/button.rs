@@ -1435,6 +1435,7 @@ where
     /// This button of [`Self::of_style`], a menu's title, its body going by
     /// `moves` from one of the looks `opens` gives to the next, each with the
     /// menu open or not.
+    #[cfg_attr(not(feature = "iced_aw"), allow(dead_code))]
     pub(crate) fn going(mut self, moves: PartMoves, opens: Opens<'a>) -> Self {
         self.look.moves = Some(moves);
         self.opens = Some(opens);
