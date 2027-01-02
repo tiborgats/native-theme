@@ -3438,6 +3438,34 @@ docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the co
       is scrolled after a long press alone.
       *Left after it:* `keys` on 15 and 27 and `contrast-rt-on` on 27; from how long a press 27 scrolls a half-hidden row;
       the curves of the tool button and the slider's filled part, which film alone shows; the zoom button held.
+      *2027-01-02, read by the pass `contrast-rt-on` on 27 and `keys` on 15 and 27* (MAC-68.1 to MAC-68.22; the presets have to
+      state them). Of (a) 27's submenu arrow, as on 26, and `timings.menu_hover_close_ms`, at once on the three; of (f) a menu
+      heading's font on 27 (E31) and the pause after typed letters, 1.25 s in a view and 1.0 s in a menu on the three; the keys
+      of lists, trees, menus, open lists and fields, which are 26's on 15 and 27. 27 differs under the pointer: a row is chosen
+      at the release, a click before a tree's cell takes no focus, and a drag leaves the pressed row out. With Increase
+      Contrast and Reduce Transparency both on, 27's panels are neither opaque nor ringed by a contrast line, where 15's and
+      26's are both.
+      *With these the Mac's measuring for 0.8.4 is complete. Left [unknown], each with the case that would answer it:*
+      a drag over a list's rows on 27 by steps of 2 points from inside the pressed row (MAC-68.16), and the distance that
+      starts a drag there, each trial in a process of its own (MAC-66.5);
+      a press of 374 to 600 ms before a tree's cell on 27 (MAC-68.15), and of 30 to 1000 ms on a half-hidden row (MAC-67.11);
+      a second Command+click on 27 after 220 to 994 ms (MAC-66.7);
+      the arrows among radio buttons that are a group; a press on a header that sorts; a double click on a tree's row;
+      of (d), posted keys: Left and Right from an open menu of the menu bar, Enter and Space held on an `NSDatePicker` and on a
+      day of its calendar; the way of the pointer from a menu's item towards its submenu (MAC-63.23);
+      the calendar's panel in dark, with the application's appearance set (MAC-65.43);
+      an overlay scroll bar's handle in dark on 15 and 27 and a disabled one, captured within 0.3 s of the scroll (MAC-66.15,
+      MAC-66.16);
+      an alert's destructive button held, a capture between press and release (MAC-62.2);
+      (n), M-7, on 15 and 27: a second control in the tooltip trial of `motion-more` (MAC-65.45);
+      the side bar's edge on 15 and 27 with Reduce Transparency on (MAC-66.17, MAC-66.18); the line where a dragged row would
+      drop on 27 in light (MAC-63.35); a path control with the focus;
+      the accented fills of 26 and 27 under Increase Contrast with each accent, the sheet that read 15's (MAC-65.55);
+      the chosen row of a table with a header and one without, all else alike: which of the two makes it square (MAC-63.6);
+      the curves of 27's held tool button and a slider's filled part, and the slider's lens as numbers, by a film of more frames
+      a second (MAC-67.1, MAC-67.3, MAC-67.5); the zoom button held (MAC-67.15);
+      a side bar's row disabled, and on 15 and 27 a tab bar and a progress bar disabled; a tiled and a full-screen window (E47);
+      a busy bar from right to left and upright (MAC-49.1).
 - [ ] [measure 0.8.4] **The Windows run**, the questions of windows-11 in one. (a) the `[[open]]` groups of
       docs/unstated-properties.toml that name windows-11: a maximized window's title bar
       (`window.title_bar_maximized`, its height and its lower line); the time and the curve of a progress bar's
