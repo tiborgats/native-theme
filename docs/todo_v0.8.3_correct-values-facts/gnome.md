@@ -333,7 +333,7 @@ linuxmint/cinnamon 37aa93dd, linuxmint/cinnamon-settings-daemon 27c16fca, mate-d
 mate-desktop/mate-settings-daemon 8e9a034c, xfce-mirror/xfce4-settings 6dd41305, lxqt/lxqt-session 021807d5. No
 program's code was read. None of the keys is of `org.gnome.desktop` or of the portal's `org.freedesktop.appearance`, so
 whether a portal sends their changes on is not stated by a schema; the desktop's own monitor command does. What the
-settings daemons of Cinnamon, MATE and Xfce write was then measured (GN-87, E110 to E115 below); LXQt's session was not run.
+settings daemons of Cinnamon, MATE and Xfce write was then measured (GN-87, E110 to E115 below), and what LXQt's session does on 2 January (GN-96, E149 to E152 below).
 
 | # | home | today | read or measured | source | verdict | unit |
 |---|---|---|---|---|---|---|
@@ -346,9 +346,9 @@ settings daemons of Cinnamon, MATE and Xfce write was then measured (GN-87, E110
 | E47 | Xfce: text scale | the default | channel `xsettings`, property `/Xft/DPI`, an integer, default 96, which the query prints in a fresh profile too; as a scale DPI / 96. -1 is a value it can hold and no resolution (E112). Needs a monitor command: `xfconf-query -c xsettings -p /Xft/DPI -m` (its lines name no value: E115). `/Gdk/WindowScalingFactor`, default 1, is the window's scale | xfce4-settings, `xfsettingsd/xsettings.xml`; GN-87.4 | stated | G4 |
 | E48 | Xfce: high contrast | the default | no property for it in the channel's file. A theme is a name in `/Net/ThemeName` (default Adwaita) | the same file | unstated | - |
 | E49 | Xfce: does X11's font size hold the text scale | not marked | yes, measured: `Xft.dpi` is 120 at 120, 144 at 144, and the window's scale is not in it (E113). The property is X11's font resolution itself ("Default values for the X settings registry"). A scale taken from it is to be marked `x11_font_text_scale` | the same file, its head; GN-87.4, GN-87.5 | stated | G4 |
-| E50 | LXQt: text scale | the default | `dpi` in the section `[Font]` of `session.conf`, default 96; as a scale dpi / 96. The README speaks of "the global scaling under X11" in the session's settings and names no key for it. It is a file and has no query or monitor command: the user's copy is read and watched as a file. Arch's package has the system-wide copy at `/usr/share/lxqt/session.conf`, with `dpi=96`. Where the user's copy lies, and whether a fresh account has one, is [unknown]: the session was not run | lxqt-session, `config/session.conf`, `README.md`; Arch's lxqt-session 2.5.0-1, its file list | stated | G4 |
+| E50 | LXQt: text scale | `[Font] dpi` of `session.conf`, over 96 | **no setting that enlarges its programs' text.** `session.conf` has `dpi` in the section `[Font]`, default 96, and nothing was seen to follow it: at 96, 120 and 144 the session writes the same, its programs get the same environment, and the text of a Qt, a GTK 3 and a GTK 4 program is the same size. LXQt's own dialog does not show that key and does not write it; its "Resolution (DPI)" goes to fontconfig (E150), which those programs' text does not follow either. "The global scaling under X11" the README speaks of is the windows' scale (E151). Where the file lies and how it is read: E149 | GN-96.2, GN-96.3, GN-96.6; lxqt-session, `config/session.conf`, `README.md` | unstated | G4 |
 | E51 | LXQt: high contrast | the default | no key for it in `lxqt.conf` and `session.conf` | lxqt-session, `config/` | unstated | - |
-| E52 | LXQt: does X11's font size hold the text scale | not marked | yes, by what the key is (what `Xft.dpi` becomes was not measured): the fonts' resolution, the one value there is. A scale taken from it is to be marked `x11_font_text_scale` | as E50 | stated | G4 |
+| E52 | LXQt: does X11's font size hold the text scale | marked | **no**: the session writes no `Xft.dpi` and no X settings, with any `dpi` in any of its files. A scale taken from `[Font] dpi` and marked `x11_font_text_scale` would be a scale that is in no X11 font size. What else puts an `Xft.dpi` there: E152 | GN-96.2 | stated | G4 |
 | E53 | other things these schemas state | - | Xfce: `/Net/DoubleClickTime` 400, `/Net/DoubleClickDistance` 5, `/Net/DndDragThreshold` 8, `/Net/CursorBlinkTime` 1200, `/Gtk/FontName` "Sans 10", `/Gtk/DecorationLayout` "menu:minimize,maximize,close". LXQt: `doubleClickInterval` 400, `wheelScrollLines` 3, font "Sans,11". Cinnamon and MATE: `enable-animations`, default true, in their `interface` schemas; Cinnamon's font default "Sans 9" | the same files | stated | - |
 
 ### Measured on 1 January 2027: GNOME's open fields (GN-85), and the verdicts of the named entries
@@ -387,7 +387,7 @@ text scale 1.5 once each. No source or style sheet was opened. Rows that name on
 
 The daemons of Arch's packages, run on a private Xvfb with a session bus and a home of their own; `Xft.dpi` is what `xrdb
 -query` prints, the X settings what `dump_xsettings` prints (`Xft/DPI` there is 1024 times the resolution). Raw readings:
-[measured/gnome-rows.md](measured/gnome-rows.md), GN-87. No program's code was read. LXQt's session was not run.
+[measured/gnome-rows.md](measured/gnome-rows.md), GN-87. No program's code was read. LXQt's session: GN-96, below.
 
 | # | home | today | read or measured | source | verdict | unit |
 |---|---|---|---|---|---|---|
@@ -453,3 +453,15 @@ at `78ee0efd`, which cites libadwaita 1.10.0 and GTK 4.24.1 for each of its rows
 | # | home | today | read or measured | source | verdict | unit |
 |---|---|---|---|---|---|---|
 | E148 | `combo_box.{edit_focus,edit_arrow_focus,edit_arrow_button}`, `combo_box.interaction` of an editable box | one ring round the whole box; a list opened at the arrow's press or by a `GtkDropDown`'s keys | a ring 2 wide inside the entry's own edge whenever it has the focus, and one inside the arrow's where the keyboard shows it, none while the list is open; the arrow filled as a button of its own, hovered #dddddd L / #434346 D, pressed and with the list open #bebec0 L / #646467 D; the arrow takes the focus at the press and opens at the release on it; Alt+Down opens, Down and Up take the next and the previous word; Page Up and Page Down the first and the last; a typed text is no row's, from which Down takes the first and Up the last; a row is taken at the press, and a press outside closes the list and reaches nothing else | GN-92.22 to GN-92.29, GN-92.31 to GN-92.35 | UNSTATED | N5, N6 |
+
+### Measured on 2 January 2027: what LXQt's session does with its settings (GN-96)
+
+LXQt's session of Arch's packages (lxqt-session 2.5.0), run on a private Xvfb with a home of its own; each reading twice. Raw
+readings: [measured/gnome-rows.md](measured/gnome-rows.md), GN-96. No program's code was read. Its Wayland session was not run.
+
+| # | home | today | read or measured | source | verdict | unit |
+|---|---|---|---|---|---|---|
+| E149 | LXQt: where `session.conf` lies, and which is read | the user's, a missing one a fault | the user's is `$XDG_CONFIG_HOME/lxqt/session.conf`. A fresh account has none until the session's first start, which writes it, with `__userfile__=true` and `window_manager` in `[General]` and nothing of the system-wide one. **Both are read, key by key**: a key the user's file lacks comes from the system-wide copies, which are looked for in `lxqt/` in each folder of `XDG_CONFIG_DIRS`, the earlier folder first (`/etc/xdg` before `/usr/share`). `startlxqt` sets that list to `/etc:/etc/xdg:/usr/share` where it is empty; with `/etc/xdg` alone in it Arch's copy, which lies in `/usr/share/lxqt`, is not read. A change of the file is followed by nothing until the next start of the session, and the session does not write over it | GN-96.1, GN-96.4, GN-96.5 | stated | G4 |
+| E150 | LXQt: "Resolution (DPI)" of the Appearance dialog, page Font | not read | Apply writes it into `$XDG_CONFIG_HOME/fontconfig/fonts.conf`, as `<match target="pattern"><edit name="dpi" mode="assign"><double>144</double>`, in a file that says it is the dialog's; `session.conf` and `Xft.dpi` stay as they are. fontconfig then turns 11 pt into 22 px, where 96 gives 14.67. Openbox's title bar follows it; the text of Qt, GTK 3 and GTK 4 programs does not. So it is no text scale of LXQt's programs | GN-96.6, GN-96.7 | stated | G4 |
+| E151 | LXQt: "Global Screen Scaling" of the Session Settings dialog, page X11 Settings | not read | written as `QT_SCALE_FACTOR` and `GDK_SCALE` into `[Environment]` of the user's `session.conf`; from the next start on the session gives both to the programs it starts. At 1.5 a Qt program's windows have the factor 1.5, GTK 3's and 4's 1. It is the windows' scale, not the text's, and is not in `Xft.dpi` | GN-96.8 | stated | - |
+| E152 | LXQt: an `Xft.dpi` that is there | not read | none is there by the session's doing. One that was there before the session starts (133) stays, whatever `[Font] dpi` says. Programs follow it: at 144 a Qt program has the factor 1.5, and GTK's text is 1.5 times as large | GN-96.2, GN-96.9 | stated | G4 |
