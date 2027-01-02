@@ -17366,3 +17366,15 @@ folder's `prep/next-round-pending.md`, "Older defects moved to 0.8.4", and the l
       were not read: limits.md has a row for each, with the trial that would answer it. What needs our own crates on the
       runner is in the entries that asked for it: the title bar's scheme (backlog 4946) and the raster of a glyph at
       150 % and 200 % (backlog 1041).
+
+### Closed items from Faults found while 0.8.4 was built, in no entry until 2027-01-01 (0.8.4): Documents and scripts (0.8.4's close-out, 2027-01-02)
+
+- [x] [error 0.8.4] docs/showcase-exceptions.toml still lists components of gpui-component that the gpui showcase
+      shows since unit S1: `AttachmentActions`, `AttachmentGroup`, the parts of a message and a bubble,
+      `ListSeparatorItem`, `Loading`, the header and footer of `Sidebar` and `Table`, `TableCaption`,
+      `Questionnaire` and its parts. Their entries are closed, and `scripts/check_known_errors.py` names each row.
+      Settled by: the rows taken out when the gpui lane is merged. Crate: docs; size S; checked: the script's notes;
+      the gpui lane's copy; unit: S1; release in the sorting: 0.8.4.
+  *Closed 2027-01-02, fixed:* the 21 the showcase shows are out of `[gpui]`. `Loading` stays: `list::loading` and
+      `table::loading` are private modules, so nobody can build one, and `MessageAvatar` stays as before.
+      `scripts/check_widget_coverage.py` is green.

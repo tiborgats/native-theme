@@ -3233,12 +3233,6 @@ docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the co
 
 #### Documents and scripts
 
-- [ ] [error 0.8.4] docs/showcase-exceptions.toml still lists components of gpui-component that the gpui showcase
-      shows since unit S1: `AttachmentActions`, `AttachmentGroup`, the parts of a message and a bubble,
-      `ListSeparatorItem`, `Loading`, the header and footer of `Sidebar` and `Table`, `TableCaption`,
-      `Questionnaire` and its parts. Their entries are closed, and `scripts/check_known_errors.py` names each row.
-      Settled by: the rows taken out when the gpui lane is merged. Crate: docs; size S; checked: the script's notes;
-      the gpui lane's copy; unit: S1; release in the sorting: 0.8.4.
 - [ ] [error 0.8.4] `.github/workflows/screenshots.yml` takes its macOS pictures on macOS 26; macos-golden-gate is
       macOS 27's and has no picture in the README's gallery. Settled by: a job on a macOS 27 image, and its picture.
       Crate: .github, README; size S; checked: the workflow; unit: none; release in the sorting: 0.8.4.
