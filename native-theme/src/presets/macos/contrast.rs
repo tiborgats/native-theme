@@ -6,10 +6,16 @@
 //!
 //! What was not read under it keeps the normal level's value; but a hovered
 //! or pressed look that would then be weaker than the new one at rest is the
-//! one at rest. Increase Contrast and Reduce Transparency were not read on
-//! together: in their opaque look a menu, a popover and an alert have the
-//! normal level's opaque fill and, on `macos-monterey` and `macos-tahoe`, the
-//! contrast line; with Reduce Transparency on, the normal level's shadow.
+//! one at rest.
+//!
+//! On macOS 15 and 26 System Settings switches Reduce Transparency on with
+//! it: that look, in which a menu, a popover, an alert, a tooltip and a title
+//! bar are opaque in fills and lines of their own, is the scheme's own
+//! (measured/macos-rows.md MAC-65.15 to MAC-65.18), and the one of Increase
+//! Contrast alone its `translucent` one. On macOS 27 it switches Increase
+//! Contrast on alone (MAC-65.11), and the two were not read on together: with
+//! both a menu, a popover and an alert have the normal level's opaque fill
+//! and shadow.
 //!
 //! "probe-ic" in the citations is the OS probe's report with Increase
 //! Contrast on, `docs/evidence/os-probe/2026-10-26-run-40348854007/`
@@ -207,14 +213,8 @@ const fn glass_dark(normal: SchemeColors) -> SchemeColors {
 
 /// `macos-monterey`'s light scheme, read on macOS 15.
 pub(super) const MONTEREY_LIGHT: SchemeColors = {
-    // the contrast line inside the edge (measured, measured/macos-rows.md RUNA-1.2, RUNA-1.10,
-    // RUNA-1.11)
-    let menu_rim = lit_top(0xf4f4_f4ee, 0xf6f6_f6ed);
-    let popover_rim = lit_top(0xf8f8_f8e4, 0xf5f5_f5e5);
-    let dialog_rim = lit_top(0xf8f8_f8eb, 0xf6f6_f6e4);
-    // `menu.item(HIGHLIGHTED).fill` (measured, measured/macos-rows.md RUNA-1.3)
-    let menu_row = Some(srgb8(0x0b82_ffbf));
-    // `window.title_bar.stroke` (measured, measured/macos-rows.md MAC-60.25)
+    // `window.title_bar.stroke` (measured, measured/macos-rows.md MAC-60.25), in the opaque look too
+    // (MAC-65.18)
     let title_bar_line = srgb8(0x0000_00ff);
     SchemeColors {
         // `windowBackgroundColor`, `placeholderTextColor`, `systemRedColor`, `systemOrangeColor`,
@@ -374,24 +374,46 @@ pub(super) const MONTEREY_LIGHT: SchemeColors = {
         // above and 0.74 below it (derived, the shadow's own share taken off,
         // measured/macos-rows.md MAC-64.16)
         tooltip_foreground: Some(srgb8(0x0000_00ff)),
-        tooltip_rim: PanelRim::Line(FieldEdge::all(srgb8(0xffff_ffb3))),
         contrast_tooltip_line: Some(0.70),
         // it was measured on the normal level's accent
         tag_fill: None,
-        menu_row,
-        menu_rim,
-        popover_rim,
-        dialog_rim,
+        // the opaque panels, Reduce Transparency on with it: the fills of the menu, the alert, the
+        // popover from its top to its bottom, and the tooltip, none the normal level's opaque one,
+        // the title bar's, key and not, and the menu's row, on the default accent (measured,
+        // measured/macos-rows.md MAC-65.15, MAC-65.18, MAC-65.17)
+        menu_background: srgb8(0xf0f0_f0ff),
+        dialog_background: srgb8(0xe6e6_e6ff),
+        popover_background: srgb8(0xfdfd_fdff),
+        popover_background_end: Some(srgb8(0xeded_edff)),
+        tooltip_background: srgb8(0xfafa_faff),
+        title_bar_background: srgb8(0xfdfd_fdff),
+        title_bar_inactive_background: Some(srgb8(0xf0f0_f0ff)),
+        menu_row: Some(srgb8(0x002d_c1ff)),
+        // and the line inside the edge of each (measured, measured/macos-rows.md MAC-65.16)
+        menu_rim: PanelRim::Line(FieldEdge::all(srgb8(0xfafa_faff))),
+        popover_rim: PanelRim::Line(FieldEdge::all(srgb8(0xfdfd_fdff))),
+        dialog_rim: PanelRim::Line(FieldEdge::all(srgb8(0xf8f8_f8ff))),
+        tooltip_rim: PanelRim::Line(FieldEdge::all(srgb8(0xfefe_feff))),
         // each from the pixels outside the left and the top edge, #000000bd and #000000b7,
         // #000000bc and #000000b6, #000000c1 and #000000b8 (derived, the shadow's own share taken
-        // off, measured/macos-rows.md RUNA-1.2, RUNA-1.11, RUNA-1.10)
+        // off, measured/macos-rows.md RUNA-1.2, RUNA-1.11, RUNA-1.10); outside the opaque panels it
+        // is the same (measured, measured/macos-rows.md MAC-65.16)
         contrast_outer_lines: Some([0.70, 0.70, 0.70]),
-        // the three fills are the normal level's (the same rows, RUNA-1.1, RUNA-1.9)
+        contrast_outer_lines_opaque: true,
+        // the three fills are the normal level's (the same rows, RUNA-1.1, RUNA-1.9), and the
+        // tooltip's
         translucent: TranslucentLook {
-            menu_row,
-            menu_rim,
-            popover_rim,
-            dialog_rim,
+            // `menu.item(HIGHLIGHTED).fill` (measured, measured/macos-rows.md RUNA-1.3)
+            menu_row: Some(srgb8(0x0b82_ffbf)),
+            // the contrast line inside the edge (measured, measured/macos-rows.md RUNA-1.2,
+            // RUNA-1.10, RUNA-1.11), the tooltip's white at 0.70 (MAC-64.16)
+            menu_rim: lit_top(0xf4f4_f4ee, 0xf6f6_f6ed),
+            popover_rim: lit_top(0xf8f8_f8e4, 0xf5f5_f5e5),
+            dialog_rim: lit_top(0xf8f8_f8eb, 0xf6f6_f6e4),
+            tooltip: Some((
+                super::MONTEREY_LIGHT.tooltip_background,
+                PanelRim::Line(FieldEdge::all(srgb8(0xffff_ffb3))),
+            )),
             title_bar_line,
             ..translucent::MONTEREY_LIGHT
         },
@@ -402,10 +424,6 @@ pub(super) const MONTEREY_LIGHT: SchemeColors = {
 
 /// `macos-monterey`'s dark scheme, each value from [`MONTEREY_LIGHT`]'s row.
 pub(super) const MONTEREY_DARK: SchemeColors = {
-    let menu_rim = lit_top(0xcbcb_cbeb, 0xcccc_ccea);
-    let popover_rim = lit_top(0xd2d2_d2e2, 0xd1d1_d1e3);
-    let dialog_rim = lit_top(0xdcdc_dceb, 0xd2d2_d2e2);
-    let menu_row = Some(srgb8(0x177b_e4bf));
     // white at alpha 131/255, which over the window's #242424 gives it
     let title_bar_line = srgb8(0x9595_95ff);
     SchemeColors {
@@ -523,20 +541,31 @@ pub(super) const MONTEREY_DARK: SchemeColors = {
         segment_disabled_label: srgb8(0xffff_ff7f),
         title_inactive: Some(srgb8(0xcbcb_cbff)),
         tooltip_foreground: Some(srgb8(0xffff_ffff)),
-        tooltip_rim: PanelRim::Line(FieldEdge::all(srgb8(0xffff_ffb3))),
         contrast_tooltip_line: Some(0.70),
         tag_fill: None,
-        menu_row,
-        menu_rim,
-        popover_rim,
-        dialog_rim,
+        menu_background: srgb8(0x1414_14ff),
+        dialog_background: srgb8(0x1414_14ff),
+        popover_background: srgb8(0x3737_37ff),
+        tooltip_background: srgb8(0x2828_28ff),
+        title_bar_background: srgb8(0x3838_38ff),
+        title_bar_inactive_background: Some(srgb8(0x2828_28ff)),
+        menu_row: Some(srgb8(0x1170_d3ff)),
+        menu_rim: PanelRim::Line(FieldEdge::all(srgb8(0xb8b8_b8ff))),
+        popover_rim: PanelRim::Line(FieldEdge::all(srgb8(0xc3c3_c3ff))),
+        dialog_rim: lit_top(0xcaca_caff, 0xb8b8_b8ff),
+        tooltip_rim: PanelRim::Line(FieldEdge::all(srgb8(0xbebe_beff))),
         // #000000bd and #000000b7, #000000bc and #000000b8, #000000ce and #000000be
         contrast_outer_lines: Some([0.69, 0.69, 0.71]),
+        contrast_outer_lines_opaque: true,
         translucent: TranslucentLook {
-            menu_row,
-            menu_rim,
-            popover_rim,
-            dialog_rim,
+            menu_row: Some(srgb8(0x177b_e4bf)),
+            menu_rim: lit_top(0xcbcb_cbeb, 0xcccc_ccea),
+            popover_rim: lit_top(0xd2d2_d2e2, 0xd1d1_d1e3),
+            dialog_rim: lit_top(0xdcdc_dceb, 0xd2d2_d2e2),
+            tooltip: Some((
+                super::MONTEREY_DARK.tooltip_background,
+                PanelRim::Line(FieldEdge::all(srgb8(0xffff_ffb3))),
+            )),
             title_bar_line,
             ..translucent::MONTEREY_DARK
         },
@@ -547,11 +576,8 @@ pub(super) const MONTEREY_DARK: SchemeColors = {
 
 /// `macos-tahoe`'s light scheme.
 pub(super) const TAHOE_LIGHT: SchemeColors = {
-    // as `macos-monterey`'s (measured, measured/macos-rows.md RUNA-1.6, RUNA-1.13, MAC-58.7)
-    let menu_rim = PanelRim::Line(FieldEdge::all(srgb8(0xb6b6_b6ff)));
-    let popover_rim = PanelRim::Line(FieldEdge::all(srgb8(0xb9b9_b9ff)));
-    let dialog_rim = PanelRim::Line(FieldEdge::all(srgb8(0xb6b6_b6ff)));
-    // `window.title_bar.stroke` (measured, measured/macos-rows.md MAC-57.31, MAC-58.54)
+    // `window.title_bar.stroke` (measured, measured/macos-rows.md MAC-57.31, MAC-58.54), in the
+    // opaque look too (MAC-65.18)
     let title_bar_line = srgb8(0xa6a6_a6ff);
     SchemeColors {
         contrast_edges: ContrastEdges {
@@ -615,7 +641,6 @@ pub(super) const TAHOE_LIGHT: SchemeColors = {
         // as `macos-monterey`'s (measured, measured/macos-rows.md MAC-66.21)
         title_inactive: Some(srgb8(0x7f7f_7fff)),
         tooltip_foreground: Some(srgb8(0x0000_00ff)),
-        tooltip_rim: PanelRim::Line(FieldEdge::all(srgb8(0xffff_ffb3))),
         contrast_tooltip_line: Some(0.70),
         // `sidebar.item(PRESSED).fill`, on the default accent (measured, measured/macos-rows.md
         // MAC-62.17)
@@ -657,24 +682,39 @@ pub(super) const TAHOE_LIGHT: SchemeColors = {
         toolbar_icon: (srgb8(0x0000_00ff), srgb8(0x0000_00ff)),
         toolbar_icon_pressed: None,
         toolbar_icon_disabled: srgb8(0x6e6e_6eff),
-        menu_rim,
-        popover_rim,
-        dialog_rim,
+        // the opaque panels, as `macos-monterey`'s; the title bar's fill is the normal level's
+        // opaque one (measured, measured/macos-rows.md MAC-65.15 to MAC-65.18)
+        menu_background: srgb8(0xfefe_feff),
+        dialog_background: srgb8(0xfefe_feff),
+        popover_background: srgb8(0xfefe_feff),
+        tooltip_background: srgb8(0xfafa_faff),
+        menu_row: Some(srgb8(0x002d_c1ff)),
+        menu_rim: PanelRim::Line(FieldEdge::all(srgb8(0xb6b6_b6ff))),
+        popover_rim: PanelRim::Line(FieldEdge::all(srgb8(0xb8b8_b8ff))),
+        dialog_rim: PanelRim::Line(FieldEdge::all(srgb8(0xb6b6_b6ff))),
+        tooltip_rim: PanelRim::Line(FieldEdge::all(srgb8(0xfefe_feff))),
         // #000000b9 and #000000b5, #000000bc and #000000b8, #000000bc and #000000b2 (derived,
-        // measured/macos-rows.md RUNA-1.6, RUNA-1.13)
+        // measured/macos-rows.md RUNA-1.6, RUNA-1.13), outside the opaque panels too (measured,
+        // MAC-65.16)
         contrast_outer_lines: Some([0.69, 0.70, 0.67]),
+        contrast_outer_lines_opaque: true,
         translucent: TranslucentLook {
             // (measured, measured/macos-rows.md RUNA-1.5, MAC-58.15)
             menu_background: srgb8(0xf8f8_f8f1),
-            menu_rim,
-            // (measured, measured/macos-rows.md RUNA-1.7); in the opaque look the normal level's,
-            // as Increase Contrast leaves it alone here too
+            // (measured, measured/macos-rows.md RUNA-1.6, RUNA-1.13, MAC-58.7), the tooltip's
+            // white at 0.70 (MAC-64.16)
+            menu_rim: PanelRim::Line(FieldEdge::all(srgb8(0xb6b6_b6ff))),
+            popover_rim: PanelRim::Line(FieldEdge::all(srgb8(0xb9b9_b9ff))),
+            dialog_rim: PanelRim::Line(FieldEdge::all(srgb8(0xb6b6_b6ff))),
+            tooltip: Some((
+                super::TAHOE_LIGHT.tooltip_background,
+                PanelRim::Line(FieldEdge::all(srgb8(0xffff_ffb3))),
+            )),
+            // (measured, measured/macos-rows.md RUNA-1.7)
             menu_row: Some(srgb8(0x0b82_ffbf)),
             // (measured, measured/macos-rows.md RUNA-1.12, MAC-58.6)
             popover_background: srgb8(0xf8f8_f8ef),
-            popover_rim,
             dialog_background: srgb8(0xf7f7_f7ed),
-            dialog_rim,
             title_bar_line,
             ..translucent::TAHOE_LIGHT
         },
@@ -685,9 +725,6 @@ pub(super) const TAHOE_LIGHT: SchemeColors = {
 
 /// `macos-tahoe`'s dark scheme, each value from [`TAHOE_LIGHT`]'s row.
 pub(super) const TAHOE_DARK: SchemeColors = {
-    let menu_rim = PanelRim::Line(FieldEdge::all(srgb8(0xf8f8_f8ff)));
-    let popover_rim = PanelRim::Line(FieldEdge::all(srgb8(0xf6f6_f6fe)));
-    let dialog_rim = PanelRim::Line(FieldEdge::all(srgb8(0xfafa_fafd)));
     // #5f5f5f in MAC-57.31's capture, #616161 in MAC-58.54's
     let title_bar_line = srgb8(0x5f5f_5fff);
     SchemeColors {
@@ -729,7 +766,6 @@ pub(super) const TAHOE_DARK: SchemeColors = {
         segment_disabled_label: srgb8(0xffff_ff7f),
         title_inactive: Some(srgb8(0xc8c8_c8ff)),
         tooltip_foreground: Some(srgb8(0xffff_ffff)),
-        tooltip_rim: PanelRim::Line(FieldEdge::all(srgb8(0xffff_ffb3))),
         contrast_tooltip_line: Some(0.70),
         sidebar_pressed: Some(srgb8(0x3895_fbff)),
         sidebar_line: None,
@@ -755,19 +791,30 @@ pub(super) const TAHOE_DARK: SchemeColors = {
         toolbar_icon: (srgb8(0xffff_ffff), srgb8(0xffff_ffff)),
         toolbar_icon_pressed: None,
         toolbar_icon_disabled: srgb8(0x8a8a_8aff),
-        menu_rim,
-        popover_rim,
-        dialog_rim,
+        menu_background: srgb8(0x1515_15ff),
+        dialog_background: srgb8(0x1515_15ff),
+        popover_background: srgb8(0x1515_15ff),
+        tooltip_background: srgb8(0x2828_28ff),
+        menu_row: Some(srgb8(0x1170_d3ff)),
+        menu_rim: PanelRim::Line(FieldEdge::all(srgb8(0xf8f8_f8ff))),
+        popover_rim: PanelRim::Line(FieldEdge::all(srgb8(0xf8f8_f8ff))),
+        dialog_rim: PanelRim::Line(FieldEdge::all(srgb8(0xf8f8_f8ff))),
+        tooltip_rim: PanelRim::Line(FieldEdge::all(srgb8(0xbfbf_bfff))),
         // #000000bb and #000000b6, #000000be and #000000b9, #000000c8 and #000000b6
         contrast_outer_lines: Some([0.69, 0.70, 0.67]),
+        contrast_outer_lines_opaque: true,
         translucent: TranslucentLook {
             menu_background: srgb8(0x1515_15f6),
-            menu_rim,
+            menu_rim: PanelRim::Line(FieldEdge::all(srgb8(0xf8f8_f8ff))),
             menu_row: Some(srgb8(0x1769_e6bf)),
             popover_background: srgb8(0x1111_11db),
-            popover_rim,
+            popover_rim: PanelRim::Line(FieldEdge::all(srgb8(0xf6f6_f6fe))),
             dialog_background: srgb8(0x0b0b_0bbd),
-            dialog_rim,
+            dialog_rim: PanelRim::Line(FieldEdge::all(srgb8(0xfafa_fafd))),
+            tooltip: Some((
+                super::TAHOE_DARK.tooltip_background,
+                PanelRim::Line(FieldEdge::all(srgb8(0xffff_ffb3))),
+            )),
             title_bar_line,
             ..translucent::TAHOE_DARK
         },

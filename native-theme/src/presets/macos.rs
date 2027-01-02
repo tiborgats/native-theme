@@ -654,6 +654,9 @@ struct SchemeColors {
     dialog_background: Color,
     /// The popover's panel.
     popover_background: Color,
+    /// The same at its lower edge, where the fill runs from the other at its
+    /// upper one to this.
+    popover_background_end: Option<Color>,
     /// What dims a window under its sheet.
     scrim: Color,
     /// A token's fill, measured on the default accent; `None` where another
@@ -692,9 +695,12 @@ struct SchemeColors {
     /// The alert's shadow where it is not the active window's.
     dialog_shadow: Option<Shadow>,
     /// The black of the line outside the menu, the popover and the alert
-    /// under Increase Contrast, read with Reduce Transparency off and so laid
-    /// over their shadows there alone ([`lay_outer_lines_over`]).
+    /// under Increase Contrast, laid over their shadows
+    /// ([`lay_outer_lines_over`]).
     contrast_outer_lines: Option<[f32; 3]>,
+    /// Whether it was read with Reduce Transparency on too; where not, it is
+    /// laid with it off alone.
+    contrast_outer_lines_opaque: bool,
     /// The same of the line outside the tooltip.
     contrast_tooltip_line: Option<f32>,
     /// The line between two groups of a menu; `None` where it is the border.
@@ -1547,6 +1553,8 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     switch_thumb_shadow: None,
     dialog_shadow: None,
     contrast_outer_lines: None,
+    contrast_outer_lines_opaque: false,
+    popover_background_end: None,
     menu_separator: None,
     contrast_edges: ContrastEdges::NONE,
     tree_arrow: None,
@@ -2120,6 +2128,8 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     switch_thumb_shadow: Some(&MONTEREY_DARK_SWITCH_KNOB_SHADOW),
     dialog_shadow: None,
     contrast_outer_lines: None,
+    contrast_outer_lines_opaque: false,
+    popover_background_end: None,
     menu_separator: None,
     contrast_edges: ContrastEdges::NONE,
     tree_arrow: None,
@@ -2632,6 +2642,8 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     switch_thumb_shadow: Some(&TAHOE_LIGHT_KNOB_SHADOW),
     dialog_shadow: None,
     contrast_outer_lines: None,
+    contrast_outer_lines_opaque: false,
+    popover_background_end: None,
     menu_separator: None,
     contrast_edges: ContrastEdges::NONE,
     tree_arrow: None,
@@ -3163,6 +3175,8 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     switch_thumb_shadow: Some(&TAHOE_DARK_KNOB_SHADOW),
     dialog_shadow: None,
     contrast_outer_lines: None,
+    contrast_outer_lines_opaque: false,
+    popover_background_end: None,
     menu_separator: None,
     contrast_edges: ContrastEdges::NONE,
     tree_arrow: None,
@@ -5974,7 +5988,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         scheme_colors.toolbar_button_pressed = pressed;
     }
     let opaque = ctx.reduced_transparency || !ctx.backdrop_blur;
-    if !ctx.reduced_transparency {
+    if !ctx.reduced_transparency || scheme_colors.contrast_outer_lines_opaque {
         lay_outer_lines_over(&mut scheme_colors);
     }
     if !opaque {
@@ -10067,9 +10081,16 @@ fn popover(
 ) -> PopoverWidget {
     let [comes, goes] = transitions;
     let mut panel = PartStyle::default();
+    // `popover.background_color`: platform-facts.md (§2.16)
+    let background = roles.popover.background.unwrap_or(c.popover_background);
+    let end = c
+        .popover_background_end
+        .filter(|_| roles.popover.background.is_none());
     for prop in [
-        // `popover.background_color`: platform-facts.md (§2.16)
-        fill(roles.popover.background.unwrap_or(c.popover_background)),
+        PartProp::Fill(accents::top_to_bottom([
+            background,
+            end.unwrap_or(background),
+        ])),
         shadows(Some(c.popover_shadow)),
         fitted_corners(g, g.popover_corner_radius),
         // `popover.panel.padding`: none, the content fills the panel (measured,
@@ -10086,8 +10107,7 @@ fn popover(
     // (measured, measured/macos-rows.md MAC-60.18); its shadow is the panel's, no second one.
     let mut arrow = PartStyle::default();
     for prop in [
-        // `popover.background_color`: platform-facts.md (§2.16)
-        fill(roles.popover.background.unwrap_or(c.popover_background)),
+        fill(background),
         PartProp::Shadows(None),
         PartProp::MinSize(g.popover_arrow.map(Some)),
     ]
