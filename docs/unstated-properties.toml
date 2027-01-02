@@ -208,10 +208,15 @@ properties = ["calendar.{container,day,day_label,title,cell_min_height}"]
 question = "measured on 2027-01-02, measured/macos-rows.md MAC-61.15: the presets have to state them"
 
 [[reason]]
-presets = ["macos-*"]
+presets = ["macos-monterey", "macos-golden-gate"]
 properties = ["calendar.popup"]
 row = "macos.md E38"
 reason = "the overlay of a date field is off by default, and no capture shows its panel"
+
+[[open]]
+presets = ["macos-tahoe"]
+properties = ["calendar.popup"]
+question = "measured on 2027-01-02 in light, measured/macos-rows.md MAC-63.2: #ffffff with the popover's line and shadow, corners 5 to 5.5. The preset has to state it; dark did not open and is not read"
 
 [[reason]]
 presets = ["windows-11"]
@@ -391,7 +396,7 @@ reason = "a wheel event is one step whatever its size, which a number of steps a
 presets = ["macos-*"]
 properties = ["window.{tiled,fullscreen_title_bar}"]
 row = "macos.md E47"
-reason = "no capture shows a window zoomed, tiled or in full screen"
+reason = "no capture shows a window tiled or in full screen"
 
 [[reason]]
 presets = ["macos-monterey", "macos-golden-gate"]
@@ -613,7 +618,7 @@ properties = [
   "combo_box.{item_icon_room,list_enter_reaches_parent}",
   "dialog.{button_align,button_roles,button_row_stacks,header_footer_from_outer_edge,width_from_content}",
   "input.{password_mask,password_reveal_ms,text_box_height}",
-  "list.{drop_indicator,icon_room,item_check}",
+  "list.{icon_room,item_check}",
   "menu.{label_inset,scroller,scroller_arrow,width_columns}",
   "menu_bar.menu_offset",
   "segmented_control.{segment_at_least_square,wraps}",
@@ -626,6 +631,17 @@ properties = [
 ]
 row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
 reason = "read for KDE alone: no row of this platform names it"
+
+[[reason]]
+presets = ["adwaita", "windows-11"]
+properties = ["list.drop_indicator"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "read for KDE alone: no row of this platform names it"
+
+[[open]]
+presets = ["macos-*"]
+properties = ["list.drop_indicator"]
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-63.35: between two rows a line 2 wide, #0064e1 in light and #0059d1 in dark, as long as the row's highlight; 27 in dark alone. The presets have to state it"
 
 [[reason]]
 presets = ["adwaita", "windows-11"]
@@ -1695,13 +1711,33 @@ presets = ["macos-*"]
 properties = [
   "menu.submenu_arrow.stroke_width",
   "window.caption_icon",
-  "{breadcrumb.container,tab.tab,text_area.field}.focus",
+  "{breadcrumb.container,text_area.field}.focus",
 ]
 question = "how the mark or the ring is drawn. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
 
 [[open]]
-presets = ["macos-*"]
+presets = ["macos-monterey", "macos-golden-gate"]
+properties = ["tab.tab.focus"]
+question = "whether the ring lies round the chosen tab as on 26 (measured/macos-rows.md MAC-63.11): read on 26 alone. To measure: a tab view reached by Tab with Full Keyboard Access on"
+
+[[open]]
+presets = ["macos-tahoe"]
+properties = ["tab.tab.focus"]
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-63.11: the preset's ring round the chosen tab, by the keyboard alone. The preset has to state it"
+
+[[open]]
+presets = ["macos-monterey", "macos-golden-gate"]
 properties = ["timings.{menu_hover_close_ms,row_reveal_extra_ms,tooltip_linger_ms}"]
+question = "how long it waits, and on 27 a clicked row is not scrolled whole (measured/macos-rows.md MAC-63.36). Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
+
+[[open]]
+presets = ["macos-tahoe"]
+properties = ["timings.menu_hover_close_ms"]
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-63.23: 0, as the submenu is gone at once. The preset has to state it"
+
+[[open]]
+presets = ["macos-tahoe"]
+properties = ["timings.{row_reveal_extra_ms,tooltip_linger_ms}"]
 question = "how long it waits. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
 
 [[open]]

@@ -3385,6 +3385,20 @@ docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the co
       a tooltip's text colour, and the side bar's edge, which is a floating panel's. 15 and 27 are not read for any of
       these but where an older row has them. Left of a destructive button: the held one of an alert, on every version; in
       a plain window it is the plain button (MAC-62.2).
+      *2027-01-02, read by the passes `last`, `keys`, `menus`, `window-contrast`, `events` and `interaction`* (MAC-63.1 to
+      MAC-63.36; the presets have to state them). On macOS 26 alone: (h), a slider's keys and a press on its groove
+      (M-1, M-2); (i), the ring's line, 1.5 (M-3); of (k) an alert's distances, which are the preset's (M-4); (l) (M-5);
+      (m) (M-6); of (o) the spinner's sizes and, in light, the calendar's panel (M-8, M-9); the tree (M-12); the table's
+      keys (M-13); of (c) a zoomed window; of (a) the chosen tab's ring and `timings.menu_hover_close_ms`; of (f) the keys
+      in menus and open lists and the pause after typed letters there, 1.0 s. On 15 and 26: the font of a menu section's
+      heading, 11 pt semibold (E31), and under Increase Contrast the window's outline and the line under the title bar
+      of a window that is not key. On 27: a menu draws no item's image, a clicked row is not scrolled whole, tooltips
+      are 15's and 26's in time and place. On 15, 26 and, in dark, 27: where a dragged row would drop.
+      *Left after it:* the passes `last` and `keys` on 15 and 27, `window-contrast` on 27; (n), M-7: no tooltip came in
+      the case; (p), M-10: the captures of the overlay scroll bar came after it had gone; the calendar's panel in dark,
+      whose window did not open; the arrows among radio buttons; on 27 where an alert's text goes from centred to
+      leading (M-14) and the distance that starts a drag, whose trials run into each other in two runs; what makes the
+      chosen row of a table with a header square, as stripes and grid lines do not (MAC-63.6).
 - [ ] [measure 0.8.4] **The Windows run**, the questions of windows-11 in one. (a) the `[[open]]` groups of
       docs/unstated-properties.toml that name windows-11: a maximized window's title bar
       (`window.title_bar_maximized`, its height and its lower line); the time and the curve of a progress bar's

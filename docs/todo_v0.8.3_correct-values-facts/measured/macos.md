@@ -212,7 +212,7 @@ and `systemFillColor`.
 | G5. An alert's short text | M4 | ANSWERED | Icon and texts are centred where 26 leads, and lead with an accessory field where 26 centres (MAC-58.8) | no field holds it; the 400-character text leads on both, where the change lies is `[unknown]` |
 | G6. The menu's highlighted row | M4 | ANSWERED | The accent, opaque, with RT off and on (26: a layer, or a darker blue); IC #0040dd, #1774da (MAC-58.16) | `menu.item(HOVER)` fill: `roles.accent`, no table |
 | G7. The menu's texts and line | M4 | ANSWERED | MAC-58.17 to 58.19 | `menu.item_label`, its disabled rule, `menu.shortcut`, `menu.section_label`, `menu.separator` |
-| G8. The menu's columns | M4 | ANSWERED | 6 more for the check mark (MAC-58.20); the probe's item image is not drawn (MAC-58.21) | no field for either; whether 27 leaves out every image is not verified |
+| G8. The menu's columns | M4 | ANSWERED | 6 more for the check mark (MAC-58.20); the probe's item image is not drawn (MAC-58.21) | no field for either; 27 leaves out every image, a folder's picture too (MAC-63.28, run 53230257929, 2027-01-02) |
 | G9. The window's corner | M4 | ANSWERED | Every window has the plain one's corner, the same contour as 26's plain window, line by line in light (MAC-58.24) | `window.frame` corners as Tahoe's plain window: the value does not change, and on 27 it is right for the unified tool bar too |
 | G10. The dark title bar, RT off | M4 | ANSWERED | #232323, content #1b1b1b, key and not (MAC-58.25). RT on: #1e1e1e as 26 | `window.title_bar`, `toolbar.bar` fill, translucent look (`title_bar_background`, and inactive) |
 | G11. The line under the title bar | M4 | ANSWERED | L #e5e5e5; D #2b2b2b (RT off), #2e2e2e (RT on); first row below the bar; IC #595959, #b0b0b0 (MAC-58.26, 58.27, 58.54) | `window.title_bar` stroke |
@@ -228,7 +228,7 @@ and `systemFillColor`.
 | G21. Arrows of the pop-up button | M4 | ANSWERED | Softer and lighter strokes in the same box (MAC-58.49) | the arrow's strength |
 | G22. Stepper, search field's width, font cascade, route picker, an `NSComboBox`'s list | none | ANSWERED | MAC-58.22, 58.23, 58.47, 58.48, 58.56, 58.57 | nothing: no field |
 | G23. The tooltip with RT on, dark | M4 | `[unknown]` | No pass of this run shows it (MAC-58.58); E17 stays | Named as `[unknown]` |
-| G24. When a drag of text starts; whether typing hides the pointer in light | none | `[unknown]` | The trials of 27 run into each other; one recording (MAC-58.59, 58.60) | nothing: Tahoe's stays, unproven for 27 |
+| G24. When a drag of text starts; whether typing hides the pointer in light | none | the drag `[unknown]`, the pointer ANSWERED | The trials of 27 are the same in a second run and give no start (MAC-58.59, MAC-63.33). Typing hides the pointer as on 26; in light no letter had arrived (MAC-63.34, run 53230269449, 2027-01-02) | nothing: Tahoe's drag stays, unproven for 27 |
 
 **What no field holds:** glass that answers its backdrop (one layer stands for it); the lit top of a dark panel; the
 shading and ring of the traffic lights; the alert's rule for centred or leading text; the check mark's column; whether menus show images; a
