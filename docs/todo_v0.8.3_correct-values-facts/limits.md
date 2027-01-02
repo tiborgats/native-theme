@@ -1135,6 +1135,9 @@ As the section above.
 | the `windows-11` preset, check box | Windows: the check mark does not move as it changes | D | No longer true. The mark is drawn along in 317 ms (`checkbox.check_reveal_transition`); taken off, it goes at once | native-theme, connectors | - | windows.md E132 | E146 | - |
 | the three connectors, a drop-down's letters | Windows: a letter that a user's language has as its own is found by its plain letter | U | WinUI compares by the user's language, which keeps such letters apart, as Hungarian's ö from o; ours finds both by o, since the core's function knows no language | native-theme, connectors | - | windows.md E149 | `win_ui_search_key`; gpui README, Limits | - |
 | the three connectors, number fields | Windows: how a number with a separator between its thousands is read | E | Measured on 2 January 2027: WinUI's box takes the group separator of the user's format before each three digits and nowhere else, so "1,234" is 1234 in English and 1.234 in German, and "12,34" is no number in English. Each toolkit's number field reads by its own rule; no field of the theme states Windows' | connectors | - | windows.md E148 | windows-rows.md W-164 | 0.8.4 |
+| the `windows-11` preset, `typography.rendering` | Windows: how WinUI draws its text with ClearType switched off | M | [unknown]: the preset states greyscale and DirectWrite's correction, read with ClearType on, its state on GitHub's images. Whether the switch changes anything was not seen | native-theme, connectors | - | windows-rows.md W-31, W-42 | the probe's WinUI host drawn again after `SystemParametersInfo` has switched ClearType off would answer it | - |
+| the `windows-11` preset, `tree.row` | Windows: a tree's row pressed and disabled under a contrast theme | M | [unknown]: at rest, hovered, chosen and chosen and hovered were captured; the pressed and the disabled look are their brushes', read in WinUI's theme file | native-theme, gpui | - | windows-rows.md W-150, windows.md E152 | a capture of a row held, and of a disabled one, under a contrast theme would answer it | - |
+| the three connectors, a drop-down's letters | Windows: an accented letter typed by its own key in a drop-down | M | [unknown]: the letters of the search were sent as Unicode input, not by a keyboard's own key, which a dead key or an input method may bring in two steps | native-theme, connectors | - | windows.md E149, windows-rows.md W-165 | a run under a keyboard layout that has the letter, with the key itself posted, would answer it | - |
 
 ## The system's changes and motions (the 0.8.4 work, 2027-01-01)
 
@@ -1260,12 +1263,12 @@ Every row of the tables above. A row without a size, or sized by part, stands in
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
 | E | 76 | 29 | 9 | 10 | 7 |
-| M | 43 | 9 | 8 | 0 | 0 |
+| M | 46 | 9 | 8 | 0 | 0 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 245 | 150 | 0 | 1 | 0 |
 | D | 214 | 169 | 21 | 2 | 1 |
 | F | 50 | 27 | 0 | 1 | 0 |
-| all | 633 | 384 | 38 | 14 | 8 |
+| all | 636 | 384 | 38 | 14 | 8 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

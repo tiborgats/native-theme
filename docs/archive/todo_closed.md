@@ -17251,3 +17251,118 @@ folder's `prep/next-round-pending.md`, "Older defects moved to 0.8.4", and the l
   *Closed 2027-01-02, built:* as (KDE K241): each desktop's preset states its calendar's panel, and macOS' is read
       (MAC-63.2, MAC-65.43). The phones' date picker is in the 0.8.5 entry "What ios-13 and material-3 still leave
       unstated".
+
+### Closed items from Font rendering preferences — read them from the platform (0.8.4's close-out, 2027-01-02)
+
+- [x] [error 0.8.4] (backlog 31) Research and document the platform font-rendering preferences in
+      `docs/platform-facts.md` **first**, cited to authoritative sources, then
+      add them to the theme model. Candidates, to be verified rather than
+      assumed: fontconfig `hinting` / `hintstyle` / `antialias` / `rgba`
+      (`/etc/fonts/`, `~/.config/fontconfig/`), KDE's `XftHintStyle` /
+      `XftAntialias` / `XftSubPixel` in `kdeglobals`, GNOME's
+      `org.gnome.desktop.interface font-hinting` / `font-antialiasing`,
+      Windows ClearType, macOS font smoothing.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced maps none of `typography.rendering`: its
+      texts are always hinted, whatever `typography.rendering.hinting` states (README *Limits*). Left for iced: a
+      mapping, or a trial and a limits row saying why none.
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* the model's `typography::TextRendering` and
+      the KDE reader's `XftAntialias`, `XftHintStyle` and `XftSubPixel` are built; egui maps the hinting
+      (`[error 0.8.3] (backlog 2552)`, closed: 3a874cb14) and cannot express antialiasing or subpixel order
+      (mapping.md). Left: the other platforms' research and the other toolkits' shares.
+
+      Since 0.7.1 native-theme reads no X resource: its font DPI is 96 on every Linux
+      desktop, where it read `Xft.dpi` before
+      (`docs/issues/0004_kde-hand-overrides-rationale.md` §4.1); and nothing reads the
+      *rendering*
+      preferences. A Qt or GTK app obeys the user's hinting and antialiasing
+      choice; an app built on our connectors silently ignores it. Reading OS
+      appearance settings is exactly this crate's remit, so this is a real gap
+      rather than a nice-to-have — it is the same shape as reading colours and
+      the icon theme.
+
+      Benefits every connector, not just egui: iced and gpui both rasterize
+      their own glyphs too.
+      *0.8.3 (2026-12-24):* KDE's part is built: `Typography::rendering` (antialiasing, hinting, subpixel order),
+      which `reader/kde.rs` reads from `XftAntialias`, `XftHintStyle` and `XftSubPixel` with fontconfig's hint
+      style over them (tests `font_rendering_as_plasma_writes_it`, `the_hint_style_is_fontconfigs`), so "nothing
+      reads the rendering preferences" no longer holds; left: GNOME, Windows and macOS.
+      *gpui round 26 (2026-12-24):* gpui's part is built: `apply` installs gpui's text rendering from
+      `typography.rendering` (bcd2ac0b0; test `apply_installs_the_themes_text_rendering`), which the KDE reader
+      fills from the Xft keys (`native-theme/src/reader/kde.rs`). Left: the other platforms' facts and readers,
+      and egui's and iced's part.
+      *Windows, 2027-01-01 (unit core-t):* settled: windows-11 states greyscale and DirectWrite's correction
+      (`typography.rendering`), and its reader reads no ClearType setting, as WinUI's text stays greyscale with
+      ClearType on (measured/windows-rows.md W-42: ClearType level 1, RGB, no coloured pixel; W-31: smoothing
+      type 2). Not measured: WinUI's text with ClearType switched off.
+      *2027-01-01 (0.8.4's close-out):* GNOME's part is built (unit G3: hinting, antialiasing and the pixel order
+      from the portal), Windows' is settled above, macOS' coverage is stated. iced has no setting of its own for any
+      of the three (its README's *Limits*), egui for two. Left: WinUI's text with ClearType switched off, a Windows
+      run.
+  *Closed 2027-01-02, built:* `typography.rendering` holds the three answers, and every desktop has its own: KDE's from
+      the Xft keys and fontconfig, GNOME's from the portal, windows-11 and the macOS presets as measured. gpui follows
+      them (`install_text_rendering`, test `apply_installs_the_themes_text_rendering`), egui the hinting; what egui has
+      no setting for is in its README's *Limits*, that iced has none is in limits.md. WinUI's text with ClearType switched
+      off was not read: limits.md has the row, with the trial that would answer it.
+
+### Closed items from Faults found while 0.8.3 was built, in no entry until 2027-01-01 (0.8.4): Values of GNOME, Windows and macOS, and icons of the core (0.8.4's close-out, 2027-01-02)
+
+- [x] [error 0.8.4] Whether the focus ring shows again when the window comes back to the front: one question for the
+      Windows run. Android's part is 0.8.5's. Crate: gpui, egui, iced; size S; checked: the code at v0.8.3; unit: F3;
+      sorted as "pending (349) the ring after a return to the window", "pending (349) focus ring after the window
+      comes back"; release in the sorting: 0.8.4.
+      *2027-01-01 (0.8.4's close-out):* waits for a Windows run.
+      *Class changed 2027-01-02 ([measure 0.8.4] before):* measured (windows-rows.md W-147, GitHub run 53225654546): on
+      Windows the ring of a control focused by Tab is there again when the window comes back, and a clicked one has none.
+      The three connectors take it away wherever the theme states `FocusTrigger::KeyboardOnly`, which windows-11 does:
+      KDE's rule (K949, K1009, K1010). No field tells the two apart.
+  *Closed 2027-01-02, built:* `focus_ring.returns_with_window`, true for windows-11 (W-147) and false for kde-breeze
+      (K949, K1009, K1010; 50a45a782), followed by the three connectors: iced c4e1b4006
+      (`the_ring_is_back_with_the_window_where_the_theme_says`), egui 39ded4990 and ef1b0cec3
+      (`a_window_made_active_again_resets_the_key_focus_only_where_the_ring_is_gone`,
+      `a_labels_focus_line_is_there_again_with_its_window_as_it_says`), gpui 88b4b1ac8 and 4762ce5b7
+      (`a_band_that_returns_with_its_window_is_there_again`, `a_band_goes_while_its_window_is_in_the_back`). Android's
+      part is in the 0.8.5 entry "What ios-13 and material-3 still leave unstated".
+
+### Closed items from Faults found while 0.8.4 was built, in no entry until 2027-01-01 (0.8.4): One Mac run, one Windows run, one GNOME and KDE run (0.8.4's close-out, 2027-01-02)
+
+- [x] [measure 0.8.4] **The Windows run**, the questions of windows-11 in one. (a) the `[[open]]` groups of
+      docs/unstated-properties.toml that name windows-11: a maximized window's title bar
+      (`window.title_bar_maximized`, its height and its lower line); the time and the curve of a progress bar's
+      fill, of a flyout and a calendar's popup, of a tooltip; whether a menu item has a fill at rest and a progress
+      bar's fill a least width. (b) How a view with both scroll bars is drawn. (c) Enter and Space held on a
+      `CalendarDatePicker` and on a day of its calendar. (d) The keys in menus and open lists the iced README's
+      *Limits* lists. (e) The entries of this file that say "a Windows run". Settled by: one run of the probe's
+      WinUI host, its rows, and the values stated from them. Crate: native-theme, tools/os-probe; size M; checked:
+      docs/unstated-properties.toml of the core lane, the Windows units' lists; unit: W1, W2; release in the
+      sorting: 0.8.4.
+      *2027-01-01:* values of windows-11 that stand in WinUI's xaml alone (read at 2.7.2), light and dark, and that no
+      run has confirmed. The window behind a dialog under high contrast: `ContentDialogSmokeFill`, the window's colour
+      at 0.8. The far edge of a button's outline: `ControlStrokeColorSecondary`, #29000000 and #18FFFFFF. The accent
+      button's outline: `ControlStrokeColorOnAccentDefault`, #14FFFFFF in both, its far edge
+      `ControlStrokeColorOnAccentSecondary`, #66000000 and #23000000. What is held: the text and the check mark on the
+      accent, `TextOnAccentFillColorSecondary`, #B3FFFFFF and #80000000; a tab, `LayerOnMicaBaseAltFillColorDefault`,
+      #B3FFFFFF and #733A3A3A. To confirm in the same run: a dialog open under a contrast theme, and the five colours
+      in its pictures.
+      *2027-01-01, asked besides:* "1,234", "1,5" and "1 234" typed in a `NumberBox` under a regional format with a
+      decimal point and one with a decimal comma, and the value read after Enter (windows.md E148). A `TreeView` under a
+      contrast theme: whether the row's outline of 1 makes it 2 higher (windows.md E152).
+      *2027-01-02, after GitHub run 53225654546* (windows-rows.md W-135 to W-149). Answered: of (a) the maximized title
+      bar and the four motions, measured and still to be stated; of (c) the held keys on the `CalendarDatePicker`; of (d)
+      the open combo box, a list and a navigation view with nothing selected, Enter and Escape in a dialog's field.
+      Left for one more run: of (a) a menu item's fill at rest and the least width of a progress bar's fill; (b); of (c)
+      the keys held on a day; of (d) the keys in an open menu; of (e) the title bar's scheme against the system's under
+      gpui and the raster of a glyph at 150 % and 200 %; the values of WinUI's xaml above, which need a contrast theme;
+      the `NumberBox`; the `TreeView`, its closed arrow from right to left too (E155) and that glyph's outline (E76C);
+      the accented letters of E149; a press on the empty page beside a context menu.
+      *2027-01-02, after GitHub run 53231090979* (windows-rows.md W-150 to W-167). Answered: all of that list but what
+      needs our own crates, and the values of WinUI's xaml above, every one confirmed (W-155, W-156). New: text under a
+      contrast theme stands in the window's text colour on a plate (windows.md E156), a tree's row is 38 high there
+      (W-150), its closed arrow is not mirrored (W-152), a scroll bar lies 1 in from its view's edges (W-158). Left: of
+      (e) the title bar's scheme against the system's under gpui, and our raster of a glyph at 150 % and 200 %, both on
+      the runner with our crates; a tree's row pressed and disabled under a contrast theme; an accented letter typed by
+      its own key.
+  *Closed 2027-01-02, measured:* windows-rows.md W-135 to W-167, and windows-11 states what was read (75e4cf410,
+      1049215bf). A tree's row pressed and disabled under a contrast theme, and an accented letter typed by its own key,
+      were not read: limits.md has a row for each, with the trial that would answer it. What needs our own crates on the
+      runner is in the entries that asked for it: the title bar's scheme (backlog 4946) and the raster of a glyph at
+      150 % and 200 % (backlog 1041).
