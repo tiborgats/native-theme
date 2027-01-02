@@ -208,6 +208,11 @@ native-theme-test-fixtures = { path = "../tools/test-fixtures" }
 proptest = "1.11"
 serde_json = "1.0.151"
 
+# `macos_settings`' reads on the main thread; already in the tree through
+# objc2-core-foundation.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+dispatch2 = "0.3.1"
+
 # The 0.8.0 model's speed (spec §11, item 2): medians of std::time batches, no
 # harness and no dependency.
 [[bench]]

@@ -17473,3 +17473,64 @@ folder's `prep/next-round-pending.md`, "Older defects moved to 0.8.4", and the l
       `SystemVersion.plist`, by `std` alone, and gives `MacosMonterey` only where that file cannot be read or
       holds no version, as its doc says. Tests `the_system_file_gives_the_product_version`, on every system,
       and `the_file_of_this_mac_gives_its_version`, on a Mac against `sw_vers`.
+
+### Closed items from Theme watcher: OS changes it does not report (0.8.4's close-out, 2027-01-02)
+
+- [x] [error 0.8.4] (backlog 277) **Windows watcher: the window-only sources.** The reader
+      reads the non-client fonts (`SPI_GETNONCLIENTMETRICS`), the
+      `GetSysColor` colours and `DwmGetColorizationColor` (the latter two
+      until T22 drops them), whose changes Windows announces only to
+      top-level windows: `WM_SETTINGCHANGE` with the `SPI_SET*` action in
+      `wParam`
+      (<https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-settingchange>),
+      `WM_SYSCOLORCHANGE`
+      (<https://learn.microsoft.com/en-us/windows/win32/gdi/wm-syscolorchange>)
+      and `WM_DWMCOLORIZATIONCOLORCHANGED`
+      (<https://learn.microsoft.com/en-us/windows/win32/dwm/wm-dwmcolorizationcolorchanged>).
+      A message-only window "does not receive broadcast messages"
+      (<https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features#message-only-windows>).
+      Watching them takes a hidden top-level window (not `HWND_MESSAGE`) on
+      the watcher thread, whose window procedure posts `WM_THEME_CHANGED` for
+      those messages (the pump already coalesces it), destroyed before
+      `CoUninitialize` (`native-theme/src/watch/windows.rs`).
+      M4 Step 8 (2026-10-13): since 8c133614 the reader reads the `GetSysColor`
+      colours under high contrast only and `DwmGetColorizationColor` not at
+      all, so outside high contrast the non-client fonts are the source left
+      here. High contrast turning on or off is reported by
+      `AccessibilitySettings::HighContrastChanged` since 71db4793; whether a
+      colour change inside a contrast theme reaches it is unverified.
+      G1 Task 5b (2026-10-14): it is not. Outside UWP the event "never
+      fires", as it relies on the `CoreWindow` to handle `WM_THEMECHANGED`
+      (<https://github.com/microsoft/WindowsAppSDK/blob/main/specs/themes/ThemeSettings.md>),
+      and the CI's `windows-latest` refused the registration with "Element
+      not found" (0x80070490, run 38478340750). The watcher now subscribes
+      where Windows accepts it and starts without it, and
+      `SPI_GETHIGHCONTRAST` is listed among the reader's sources not watched:
+      high contrast is one of this entry's window-only sources. The same spec
+      implements its Win32 replacement, `ThemeSettings`, with a top-level
+      window that receives `WM_THEMECHANGED`.
+      Correction (2026-10-14, Task 5b review): `ThemeSettings` does not
+      create a window; it listens for `WM_THEMECHANGED` on an existing
+      top-level window the application passes as a `WindowId` (the spec's
+      "Why does this API require a WindowId?": "An alternative option is for
+      the API to create and manage its own top-level window, but we decided
+      to use an existing window"). The window-creating design the spec cites
+      is .NET's `SystemEvents`, the one this entry's hidden top-level window
+      follows.
+      Caret blink (0.7.2, 2026-11-19, b64367c7): the reader reads the caret's
+      blink time (`docs/archive/todo_v0.7.2_caret-blink-spec.md` C.3), a
+      source the watcher hears no change of either; which message Windows
+      sends for it was not read.
+      *2027-01-01 (0.8.4's close-out):* built: the watcher hears high contrast, the colours and the animations
+      through `UISettings` and the reader reads no source it does not watch (unit W4, `UnwatchedSettings`), and the
+      showcases use it (unit W5). Left: its step in the Windows CI, never run green; then this entry closes.
+  *Closed 2027-01-02, built:* the reader reads no non-client font any more, a change of high contrast and its
+      colours calls back (windows-rows.md W-100), and every setting without an event, or without one that is known
+      to come, is in `UnwatchedSettings`, which the three showcases read at each activation of their window. GitHub
+      run 53284239913 (Windows Server 2025): a change of the scheme calls back, and one of the caret's blink time
+      makes `UnwatchedSettings` differ (`a_change_of_the_scheme_is_reported`,
+      `a_change_of_the_carets_blink_time_differs`). The events of the text scale and of the hiding scroll bars did
+      not come within 120 s after a script's change, so the text scale is in `UnwatchedSettings` too, as the scroll
+      bars were. Whether Windows' own Settings app sends them was not tried. The tests of these two,
+      `a_change_of_the_text_scale_differs` and `a_change_of_the_hiding_scroll_bars_differs`, are written after that
+      run and run in the CI's Windows leg.

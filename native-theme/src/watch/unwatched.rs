@@ -32,8 +32,10 @@
 /// caret's blink time and blink switch, the hover time a tooltip waits, the
 /// double-click time, the drag distance, the border's width, the icon sizes,
 /// the accent on title bars, a submenu's delay and the application's language;
-/// and whether scroll bars hide, for which Windows has an event, but one not
-/// verified to come.
+/// and the text scale and whether scroll bars hide. For these two Windows has
+/// an event each, which `on_theme_change` takes, but neither came when a script
+/// had changed the setting. Windows' own Settings app may send them; that was
+/// not tried.
 /// On macOS, with the feature `macos`, it holds full keyboard access, font
 /// smoothing and whether the shapes of toolbar buttons are shown.
 /// Everywhere else it holds nothing, and two of them are always equal.

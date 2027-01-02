@@ -27,10 +27,12 @@ fn light_read() -> WindowsSettings {
 
 /// The settings of a Windows 11 nobody changed, as its images answer (rows
 /// W-31, W-70, W-85 and W-86 of the 0.8.3 facts' `measured/windows-rows.md`,
-/// V7 of their `windows.md`).
+/// V7 of their `windows.md`; the text scale: the OS probe's `probe.toml` of
+/// `os-probe-windows-11-arm`).
 fn default_unwatched() -> UnwatchedWindowsSettings {
     UnwatchedWindowsSettings {
         reduce_motion: Some(false),
+        text_scaling_factor: Some(1.0),
         auto_hide_scroll_bars: Ok(true),
         caret_blinking: true,
         caret_blink_time: 530,
@@ -49,7 +51,6 @@ fn default_unwatched() -> UnwatchedWindowsSettings {
 /// The accessibility settings of `high_contrast`, nothing else read.
 fn accessibility(high_contrast: Option<bool>) -> AccessibilityData {
     AccessibilityData {
-        text_scaling_factor: None,
         high_contrast,
         advanced_effects_enabled: None,
     }
@@ -137,7 +138,6 @@ fn windows_own_settings_are_the_preset_but_for_the_family() {
             accent_shades: [0x0067c0, 0x003e92, 0x001a68, 0x0091f8, 0x4cc2ff, 0x99ebff]
                 .map(|shade| Some(hex(shade))),
             accessibility: Some(AccessibilityData {
-                text_scaling_factor: Some(1.0),
                 high_contrast: Some(false),
                 advanced_effects_enabled: Some(true),
             }),
@@ -369,12 +369,12 @@ fn outside_high_contrast_no_colour_scheme() {
 fn the_accessibility_settings_reach_the_context() {
     let read = |factor| WindowsSettings {
         accessibility: Some(AccessibilityData {
-            text_scaling_factor: Some(factor),
             high_contrast: Some(false),
             advanced_effects_enabled: Some(false),
         }),
         unwatched: UnwatchedWindowsSettings {
             reduce_motion: Some(true),
+            text_scaling_factor: Some(factor),
             ..default_unwatched()
         },
         ..light_read()
@@ -424,10 +424,10 @@ fn a_build_outside_windows_11s_is_diagnosed() {
 fn the_read_carries_the_os_version_diagnostic() {
     use crate::detect::OsVersion;
     let settings = WindowsSettings {
-        accessibility: Some(AccessibilityData {
+        unwatched: UnwatchedWindowsSettings {
             text_scaling_factor: Some(0.0),
-            ..accessibility(None)
-        }),
+            ..default_unwatched()
+        },
         ..light_read()
     };
     let own = snapshot_from_settings(&settings).overrides.diagnostics;

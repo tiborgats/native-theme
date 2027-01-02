@@ -2,12 +2,13 @@
 //!
 //! Creates a background thread with COM STA initialization and a
 //! `GetMessageW`/`DispatchMessageW` message pump. The WinRT events
-//! `UISettings::ColorValuesChanged`, `TextScaleFactorChanged`,
-//! `AdvancedEffectsEnabledChanged` and `AutoHideScrollBarsChanged` fire
+//! `UISettings::ColorValuesChanged` and `AdvancedEffectsEnabledChanged` fire
 //! whenever the user changes the system colours (a contrast theme among
-//! them), the text scale, the transparency effects or the hiding of scroll
-//! bars; their handlers post a thread message to the pump, which fires the
-//! callback on the watcher thread. `AnimationsEnabledChanged` and
+//! them) or the transparency effects; their handlers post a thread message to
+//! the pump, which fires the callback on the watcher thread.
+//! `TextScaleFactorChanged` and `AutoHideScrollBarsChanged`, for the text scale
+//! and the hiding of scroll bars, are subscribed the same way, but did not come
+//! after a script's change; `AnimationsEnabledChanged` and
 //! `AccessibilitySettings::HighContrastChanged` are subscribed too where
 //! Windows accepts them, but do not fire in an unpackaged process (see
 //! [`watch_windows`]). Shutdown is handled by posting
@@ -129,18 +130,23 @@ impl Drop for ComGuard {
 /// and at the latest 2000ms after the first ([`super::burst_wait`]; a thread
 /// timer the pump receives), whenever the system colours change
 /// (e.g. the user switches between light and dark mode or picks an accent
-/// colour), or the text scale, the transparency effects setting or the hiding
-/// of scroll bars does.
+/// colour) or the transparency effects setting does, and for the text scale
+/// and the hiding of scroll bars where their events come.
 ///
 /// Every event but the first two is subscribed where Windows accepts it
 /// (`AdvancedEffectsEnabledChanged` is Windows 10 1703's), and the watcher
 /// starts without those it refuses, each named in the subscription's
-/// [`diagnostics`](super::ThemeSubscription::diagnostics). That
-/// `AutoHideScrollBarsChanged` comes in an unpackaged process is not verified
-/// (`tests/windows_settings.rs`), so the setting is one of
-/// [`UnwatchedSettings`](super::UnwatchedSettings)' too. Two more are
-/// subscribed that an unpackaged process does not get, their refusal no
-/// diagnostic as nothing is lost by it:
+/// [`diagnostics`](super::ThemeSubscription::diagnostics).
+///
+/// `TextScaleFactorChanged` and `AutoHideScrollBarsChanged` did not come within
+/// 120 s after a script had written the setting to the registry and sent
+/// `WM_SETTINGCHANGE` (GitHub's Windows Server 2025 image, run 53284239913).
+/// Windows' own Settings app may send them; that was not tried. So both
+/// settings are [`UnwatchedSettings`](super::UnwatchedSettings)' too
+/// (`tests/windows_settings.rs`).
+///
+/// Two more are subscribed that an unpackaged process does not get, their
+/// refusal no diagnostic as nothing is lost by it:
 ///
 /// - `AnimationsEnabledChanged` (Windows 10 2004 and later): the switch
 ///   turned, it did not come on either image measured, while Windows announced

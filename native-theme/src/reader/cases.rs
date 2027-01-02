@@ -217,6 +217,7 @@ fn default_windows_settings() -> crate::windows::WindowsSettings {
         sys_colors: None,
         unwatched: UnwatchedWindowsSettings {
             reduce_motion: None,
+            text_scaling_factor: None,
             auto_hide_scroll_bars: Err("not read".to_owned()),
             caret_blinking: true,
             caret_blink_time: CARET_BLINK_FAILED,
@@ -261,7 +262,6 @@ pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSetti
         foreground,
         accent_shades: [Some(rgb(0, 90, 170)); 6],
         accessibility: Some(AccessibilityData {
-            text_scaling_factor: None,
             high_contrast: Some(true),
             advanced_effects_enabled: None,
         }),
@@ -401,12 +401,12 @@ pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSetti
             "animations and transparency off, a text scale",
             WindowsSettings {
                 accessibility: Some(AccessibilityData {
-                    text_scaling_factor: Some(1.5),
                     high_contrast: Some(false),
                     advanced_effects_enabled: Some(false),
                 }),
                 unwatched: UnwatchedWindowsSettings {
                     reduce_motion: Some(true),
+                    text_scaling_factor: Some(1.5),
                     ..unwatched()
                 },
                 ..base()

@@ -6234,6 +6234,7 @@ dependencies = [
  "block2 0.6.2",
  "configparser",
  "dhat",
+ "dispatch2",
  "fontdb 0.23.0",
  "freedesktop-icons",
  "icu_normalizer",

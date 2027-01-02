@@ -11,12 +11,16 @@
 //!   and the change would otherwise wait until it is
 //!   (<https://developer.apple.com/documentation/foundation/distributednotificationcenter/addobserver(_:selector:name:object:suspensionbehavior:)>).
 //! - `NSSystemColorsDidChangeNotification` (the colours, the accent among
-//!   them) and `NSPreferredScrollerStyleDidChangeNotification` on the
-//!   process's default `NSNotificationCenter`. Apple's pages for them name
-//!   no center; Firefox listens for both there (`nsLookAndFeel.mm`), Chromium
-//!   for the first (`theme_helper_mac.mm`) and WebKit for the second
-//!   (`WebProcessPoolCocoa.mm`). `tests/macos_settings.rs` finds out on a Mac
-//!   which come there, and has not run yet (`docs/todo.md`).
+//!   them) on the process's default `NSNotificationCenter`. Apple's page for it
+//!   names no center; measured by `tests/macos_settings.rs` on macOS 26 and 27
+//!   (GitHub run 53284239913): with the accent changed it comes there, and on
+//!   neither other center, when another process sends the distributed
+//!   `AppleColorPreferencesChangedNotification`. The accent written by
+//!   `defaults` alone sends nothing. What System Settings sends was not tried.
+//! - `NSPreferredScrollerStyleDidChangeNotification` on the process's default
+//!   `NSNotificationCenter`, by inference: Apple's page for it names no center,
+//!   and Firefox (`nsLookAndFeel.mm`) and WebKit (`WebProcessPoolCocoa.mm`)
+//!   listen for it there. No run has seen it come (`docs/todo.md`).
 //! - `NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification` on
 //!   `NSWorkspace`'s `notificationCenter`, the one center it is posted on
 //!   (<https://developer.apple.com/documentation/appkit/nsworkspace/accessibilitydisplayoptionsdidchangenotification>).
@@ -63,9 +67,9 @@ use super::ThemeChangeEvent;
 enum Center {
     /// The default `NSDistributedNotificationCenter`, delivering at once.
     Distributed,
-    /// The process's default `NSNotificationCenter`; for AppKit's colour
-    /// and scroller notifications the one browsers listen on, as Apple names
-    /// no center.
+    /// The process's default `NSNotificationCenter`; AppKit's colour
+    /// notification comes on it, and browsers listen on it for the scroller's,
+    /// for which Apple names no center.
     Local,
     /// `NSWorkspace`'s `notificationCenter`.
     Workspace,

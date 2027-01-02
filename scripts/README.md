@@ -1327,7 +1327,8 @@ bash scripts/check_windows_settings.sh --features windows,watch,system-icons,tom
 Runs, on macOS, the trial that changes the accent and the scroll bars of the
 user and puts them back while the watcher's observers listen (the test target
 `macos_settings` of `native-theme`), and prints which notification came on which
-center at each step. It judges none of them, and fails where a setting was not
+center at each step, and the accent and the scroll bars' style of a theme read
+after it. It judges none of them, and fails where a setting was not
 written or put back, or where the program's run loop handed on nothing. Its
 arguments are cargo's for `native-theme`. `ci.yml`'s macOS leg with `watch` runs
 it.

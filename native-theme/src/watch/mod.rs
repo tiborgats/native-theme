@@ -43,9 +43,10 @@
 //!
 //! # Settings no event reports
 //!
-//! Some settings the reader reads change without an event, on Windows the
-//! animation switch and the caret's blink time among them, on macOS full
-//! keyboard access and font smoothing.
+//! Some settings the reader reads change without an event, or without one that
+//! is known to come: on Windows the text scale, the animation switch and the
+//! caret's blink time among them, on macOS full keyboard access and font
+//! smoothing.
 //! [`UnwatchedSettings`] holds them: an application compares it at each
 //! activation of a window of its own, and reads the theme again where it
 //! differs.
@@ -502,11 +503,13 @@ impl Debounce {
 /// on macOS
 /// the appearance, system-colour, scroller-style and accessibility-display
 /// notifications; on Windows `UISettings::ColorValuesChanged`, by which a
-/// change of high contrast arrives too, `TextScaleFactorChanged`,
-/// `AdvancedEffectsEnabledChanged` and `AutoHideScrollBarsChanged`. Of the last
-/// it is not verified that it comes, so whether scroll bars hide is one of
-/// [`UnwatchedSettings`]' settings too: those no event reports, which an
-/// application compares at each activation. An event Windows refuses is named
+/// change of high contrast arrives too, `AdvancedEffectsEnabledChanged`,
+/// `TextScaleFactorChanged` and `AutoHideScrollBarsChanged`. The last two did
+/// not come when a script had changed the setting and sent `WM_SETTINGCHANGE`.
+/// Windows' own Settings app may send them; that was not tried. So the text
+/// scale and whether scroll bars hide are in [`UnwatchedSettings`] too, beside
+/// the settings no event reports, which an application compares at each
+/// activation. An event Windows refuses is named
 /// in [`ThemeSubscription::diagnostics`]. One change can raise several notifications, so the
 /// callback fires once per burst, 300 ms after the last, and at the latest 2000 ms after the
 /// first should they never pause for 300 ms.
@@ -933,17 +936,16 @@ mod tests {
         ("windows", "UISettings.GetColorValue", "ColorValuesChanged"),
         (
             "windows",
-            "UISettings.TextScaleFactor",
-            "TextScaleFactorChanged",
-        ),
-        (
-            "windows",
             "UISettings.AdvancedEffectsEnabled",
             "AdvancedEffectsEnabledChanged",
         ),
-        // Not verified that it comes in an unpackaged process
-        // (`tests/windows_settings.rs`), so the setting is one of
-        // `UnwatchedSettings`' too.
+        // Neither of these two came after a script's change (`windows.rs`,
+        // "Sources"), so both settings are `UnwatchedSettings`' too.
+        (
+            "windows",
+            "UISettings.TextScaleFactor",
+            "TextScaleFactorChanged",
+        ),
         (
             "windows",
             "UISettings.AutoHideScrollBars",

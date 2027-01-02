@@ -1,6 +1,6 @@
 //! Settings of the running Windows changed while a program watches them: the
 //! watcher's callback and the theme read after it, and `UnwatchedSettings`
-//! for a setting no event reports.
+//! for a setting no event reports, or none that is known to come.
 //!
 //! The tests change the user's own settings, each through a PowerShell
 //! script, and put them back, so they are ignored by default; CI runs them on
@@ -8,12 +8,14 @@
 //!
 //! `cargo test -p native-theme --features windows,watch --test windows_settings -- --ignored --test-threads=1`
 //!
-//! A test waits for a callback, and [`PATIENCE`] only ends a wait for one that
-//! will never come; then until none has come for [`QUIET`]; and reads once.
+//! The scheme's test waits for a callback, and [`PATIENCE`] only ends a wait for
+//! one that will never come; then until none has come for [`QUIET`]; and reads
+//! once. The others wait for nothing.
 
 #![cfg(all(target_os = "windows", feature = "windows", feature = "watch"))]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::fmt::Debug;
 use std::process::Command;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -123,28 +125,49 @@ fn assert_the_change_is_reported(
     );
 }
 
-/// Not measured before this test: where it is red on CI, no event reports the
-/// text scale, and the factor goes into `windows::UnwatchedWindowsSettings`
-/// too.
+/// Changes `setting` to `value`: `UnwatchedSettings` differs, and what `read`
+/// takes from the system's theme is `new`; the setting put back makes both what
+/// they were.
+fn assert_the_change_differs<T: PartialEq + Debug>(
+    setting: RegistryValue,
+    value: &str,
+    read: impl Fn(&Theme) -> T,
+    new: T,
+) {
+    let now = || {
+        (
+            UnwatchedSettings::read(),
+            read(&Theme::from_system().unwrap()),
+        )
+    };
+    let before = now();
+    assert_ne!(before.1, new, "the setting is `{value}` already");
+    setting.set(value);
+    let changed = now();
+    assert_eq!(changed.1, new, "{changed:?}");
+    assert_ne!(changed.0, before.0);
+    drop(setting);
+    assert_eq!(now(), before);
+}
+
+/// Its event did not come after this change (`watch/windows.rs`), so the test
+/// waits for none.
 #[test]
 #[ignore = "changes the user's own text scale; CI runs it"]
-fn a_change_of_the_text_scale_is_reported() {
+fn a_change_of_the_text_scale_differs() {
     let setting = RegistryValue::new(
         r"HKCU:\Software\Microsoft\Accessibility",
         "TextScaleFactor",
         "",
     );
-    assert_the_change_is_reported(&setting, "150", |theme| theme.context().text_scale == 1.5);
+    assert_the_change_differs(setting, "150", |theme| theme.context().text_scale, 1.5);
 }
 
-/// Not measured before this test: while it has not been green on CI, the texts
-/// of `windows.rs`, `watch/mod.rs` and `watch/windows.rs` say "not verified",
-/// and the setting is one of `UnwatchedSettings`' too. The value is the one
-/// WinUI reads, on where it is missing (row V8 of the 0.8.3 facts'
-/// `windows.md`).
+/// As the text scale: its event did not come either. The value is the one WinUI
+/// reads, on where it is missing (row V8 of the 0.8.3 facts' `windows.md`).
 #[test]
 #[ignore = "changes whether the user's own scroll bars hide; CI runs it"]
-fn a_change_of_the_hiding_scroll_bars_is_reported() {
+fn a_change_of_the_hiding_scroll_bars_differs() {
     let hide = |theme: &Theme| {
         theme
             .system_overrides()
@@ -159,7 +182,7 @@ fn a_change_of_the_hiding_scroll_bars_is_reported() {
         "",
     );
     let other = if before { "0" } else { "1" };
-    assert_the_change_is_reported(&setting, other, |theme| hide(theme) != before);
+    assert_the_change_differs(setting, other, hide, !before);
 }
 
 #[test]

@@ -44,54 +44,6 @@ not look for one.
 
 ### Theme watcher: OS changes it does not report
 
-- [ ] [error 0.8.4] (backlog 277) **Windows watcher: the window-only sources.** The reader
-      reads the non-client fonts (`SPI_GETNONCLIENTMETRICS`), the
-      `GetSysColor` colours and `DwmGetColorizationColor` (the latter two
-      until T22 drops them), whose changes Windows announces only to
-      top-level windows: `WM_SETTINGCHANGE` with the `SPI_SET*` action in
-      `wParam`
-      (<https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-settingchange>),
-      `WM_SYSCOLORCHANGE`
-      (<https://learn.microsoft.com/en-us/windows/win32/gdi/wm-syscolorchange>)
-      and `WM_DWMCOLORIZATIONCOLORCHANGED`
-      (<https://learn.microsoft.com/en-us/windows/win32/dwm/wm-dwmcolorizationcolorchanged>).
-      A message-only window "does not receive broadcast messages"
-      (<https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features#message-only-windows>).
-      Watching them takes a hidden top-level window (not `HWND_MESSAGE`) on
-      the watcher thread, whose window procedure posts `WM_THEME_CHANGED` for
-      those messages (the pump already coalesces it), destroyed before
-      `CoUninitialize` (`native-theme/src/watch/windows.rs`).
-      M4 Step 8 (2026-10-13): since 8c133614 the reader reads the `GetSysColor`
-      colours under high contrast only and `DwmGetColorizationColor` not at
-      all, so outside high contrast the non-client fonts are the source left
-      here. High contrast turning on or off is reported by
-      `AccessibilitySettings::HighContrastChanged` since 71db4793; whether a
-      colour change inside a contrast theme reaches it is unverified.
-      G1 Task 5b (2026-10-14): it is not. Outside UWP the event "never
-      fires", as it relies on the `CoreWindow` to handle `WM_THEMECHANGED`
-      (<https://github.com/microsoft/WindowsAppSDK/blob/main/specs/themes/ThemeSettings.md>),
-      and the CI's `windows-latest` refused the registration with "Element
-      not found" (0x80070490, run 38478340750). The watcher now subscribes
-      where Windows accepts it and starts without it, and
-      `SPI_GETHIGHCONTRAST` is listed among the reader's sources not watched:
-      high contrast is one of this entry's window-only sources. The same spec
-      implements its Win32 replacement, `ThemeSettings`, with a top-level
-      window that receives `WM_THEMECHANGED`.
-      Correction (2026-10-14, Task 5b review): `ThemeSettings` does not
-      create a window; it listens for `WM_THEMECHANGED` on an existing
-      top-level window the application passes as a `WindowId` (the spec's
-      "Why does this API require a WindowId?": "An alternative option is for
-      the API to create and manage its own top-level window, but we decided
-      to use an existing window"). The window-creating design the spec cites
-      is .NET's `SystemEvents`, the one this entry's hidden top-level window
-      follows.
-      Caret blink (0.7.2, 2026-11-19, b64367c7): the reader reads the caret's
-      blink time (`docs/archive/todo_v0.7.2_caret-blink-spec.md` C.3), a
-      source the watcher hears no change of either; which message Windows
-      sends for it was not read.
-      *2027-01-01 (0.8.4's close-out):* built: the watcher hears high contrast, the colours and the animations
-      through `UISettings` and the reader reads no source it does not watch (unit W4, `UnwatchedSettings`), and the
-      showcases use it (unit W5). Left: its step in the Windows CI, never run green; then this entry closes.
 - [ ] [measure 0.8.4] (backlog 322) **macOS watcher: check on a Mac which center posts the
       colour and scroller notifications.** The watcher observes
       `NSSystemColorsDidChangeNotification` and
@@ -108,6 +60,13 @@ not look for one.
       default center: Firefox for both (nsLookAndFeel.mm), Chromium for the first (theme_helper_mac.mm), WebKit
       for the second (WebProcessPoolCocoa.mm), read on their main branches. Left: its first run, whose lines
       decide; what System Settings itself sends it cannot tell.
+      *2027-01-02, after GitHub run 53284239913* (macOS 26 and 27, the same on both): the accent written by
+      `defaults` sends nothing; with it changed, `NSSystemColorsDidChangeNotification` comes on the process's
+      default center, and on no other, when another process sends the distributed
+      `AppleColorPreferencesChangedNotification`, and the watcher calls back. The scroller's came nowhere, but the
+      trial wrote "Always" without reading the style, so that run does not tell whether there was a change to
+      report. It reads the style now and writes the value of the other one, and prints the accent and the style of
+      a theme read after each step. Left: its second run.
 - [ ] [measure 0.8.4] (backlog 331) **iced on macOS: the watcher started from iced's executor
       thread.** The iced connector's `theme_changes()` (feature `watch`)
       calls `native_theme::watch::on_theme_change` inside its subscription's
@@ -127,6 +86,8 @@ not look for one.
       *2027-01-01 (0.8.4's close-out):* waits for a Mac run, the same one as the entry above.
       *2027-01-02:* the trial above registers its observers on another thread than the main one, as iced's
       executor does; where its run shows the watcher's callback, a registration off the main thread is enough.
+      *2027-01-02, after GitHub run 53284239913:* the callback came for the accent, on macOS 26 and 27. Left: the
+      trial's second run, which also tells whether the theme read then has the new accent.
 
 ### Presets: a spinner stroke width platform-facts does not give
 

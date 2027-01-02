@@ -172,17 +172,16 @@ pub(crate) fn context_from_settings(
     if settings.unwatched.reduce_motion == Some(true) {
         context.motion = MotionPreference::None;
     }
-    let Some(accessibility) = settings.accessibility else {
-        return (context, None);
-    };
-    if accessibility.high_contrast == Some(true) {
-        context.contrast = Contrast::High;
-    }
-    if accessibility.advanced_effects_enabled == Some(false) {
-        context.reduced_transparency = true;
+    if let Some(accessibility) = settings.accessibility {
+        if accessibility.high_contrast == Some(true) {
+            context.contrast = Contrast::High;
+        }
+        if accessibility.advanced_effects_enabled == Some(false) {
+            context.reduced_transparency = true;
+        }
     }
     let mut diagnostic = None;
-    match accessibility.text_scaling_factor {
+    match settings.unwatched.text_scaling_factor {
         Some(factor) if factor.is_finite() && factor > 0.0 => {
             context = context.with_text_scale(factor);
         }

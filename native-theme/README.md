@@ -309,11 +309,12 @@ fn main() -> native_theme::Result<()> {
 
 Keep `_subscription` alive; dropping it stops the watcher.
 
-Two systems report some settings to no watcher: Windows the animation switch, the
-caret's blink time, the double-click time and a few more, and macOS full keyboard
-access, font smoothing and the shapes of toolbar buttons. `UnwatchedSettings`
-holds them (on the other platforms it holds nothing). Read it before the first
-theme, keep it, and read it again each time one of your windows is activated:
+Two systems report some settings to no watcher, or not surely: Windows the text
+scale, the animation switch, the caret's blink time, the double-click time and a
+few more, and macOS full keyboard access, font smoothing and the shapes of
+toolbar buttons. `UnwatchedSettings` holds them (on the other platforms it holds
+nothing). Read it before the first theme, keep it, and read it again each time
+one of your windows is activated:
 
 ```rust,no_run
 use native_theme::{Theme, watch::UnwatchedSettings};

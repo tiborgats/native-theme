@@ -16,16 +16,18 @@
 //! - `UISettings.GetColorValue`: the accent colour and its shades, and the
 //!   foreground, which tells light from dark (`UISettings::ColorValuesChanged`).
 //! - `UISettings.TextScaleFactor`: the text scale
-//!   (`UISettings::TextScaleFactorChanged`).
+//!   (`UISettings::TextScaleFactorChanged`). That event did not come within
+//!   120 s after a script had written the setting to the registry and sent
+//!   `WM_SETTINGCHANGE` (GitHub's Windows Server 2025 image, run 53284239913).
+//!   Windows' own Settings app may send it; that was not tried. So the setting
+//!   is one of [`UnwatchedWindowsSettings`] too.
 //! - `UISettings.AdvancedEffectsEnabled`: reduced transparency, the
 //!   *Transparency effects* setting turned off
 //!   (`UISettings::AdvancedEffectsEnabledChanged`, Windows 10 1703 and later,
 //!   <https://learn.microsoft.com/en-us/uwp/api/windows.ui.viewmanagement.uisettings.advancedeffectsenabled>).
 //! - `UISettings.AutoHideScrollBars`: whether scroll bars hide
-//!   (`UISettings::AutoHideScrollBarsChanged`). Not verified: whether that
-//!   event comes in an unpackaged process was not measured, and
-//!   `AnimationsEnabledChanged` beside it does not, so the setting is one of
-//!   [`UnwatchedWindowsSettings`] too.
+//!   (`UISettings::AutoHideScrollBarsChanged`). Its event did not come in that
+//!   run either, so what the text scale's entry says holds of it.
 //! - `SPI_GETHIGHCONTRAST`: high contrast. Its own event,
 //!   `AccessibilitySettings::HighContrastChanged`, "never fires" outside UWP:
 //!   it relies on the `CoreWindow` to handle `WM_THEMECHANGED`, and a Win32
@@ -40,9 +42,9 @@
 //! # Sources not watched
 //!
 //! What the reader reads that the user's settings change and no event is
-//! known to report: the fields of [`UnwatchedWindowsSettings`]. An
-//! application compares them at each activation of a window of its own
-//! (`watch::UnwatchedSettings`).
+//! known to report: with the text scale and the hiding of scroll bars, the
+//! fields of [`UnwatchedWindowsSettings`]. An application compares them at
+//! each activation of a window of its own (`watch::UnwatchedSettings`).
 //!
 //! - `SPI_GETCLIENTAREAANIMATION`: reduced motion. Windows announces the
 //!   switch to top-level windows, and the watcher has none. The watcher
@@ -101,21 +103,23 @@ pub(crate) struct SysColors {
 /// Accessibility data from UISettings and SystemParametersInfoW.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct AccessibilityData {
-    pub(crate) text_scaling_factor: Option<f32>,
     pub(crate) high_contrast: Option<bool>,
     /// `UISettings.AdvancedEffectsEnabled`: the *Transparency effects* setting.
     pub(crate) advanced_effects_enabled: Option<bool>,
 }
 
 /// The settings the reader reads that no event reports, or none that is
-/// verified to come (the module's "Sources not watched", and
-/// `UISettings.AutoHideScrollBars`), each as read: the reader takes them from here
-/// alone, and `watch::UnwatchedSettings` holds the same value, so that a
-/// setting the one follows the other compares.
+/// known to come (the module's "Sources not watched", and
+/// `UISettings.TextScaleFactor` and `UISettings.AutoHideScrollBars`), each as
+/// read: the reader takes them from here alone, and
+/// `watch::UnwatchedSettings` holds the same value, so that a setting the one
+/// follows the other compares.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct UnwatchedWindowsSettings {
     /// Client-area animations are off ([`read_reduce_motion`]).
     pub(crate) reduce_motion: Option<bool>,
+    /// `UISettings.TextScaleFactor`; `None` where the call fails.
+    pub(crate) text_scaling_factor: Option<f32>,
     /// `UISettings.AutoHideScrollBars`, or the error's text.
     pub(crate) auto_hide_scroll_bars: Result<bool, String>,
     /// `SM_CARETBLINKINGENABLED`; a failed call answers 0, which cannot be
@@ -354,8 +358,9 @@ fn logical_system_metric(index: SYSTEM_METRICS_INDEX) -> f32 {
     unsafe { GetSystemMetricsForDpi(index, USER_DEFAULT_SCREEN_DPI) as f32 }
 }
 
-/// Read the settings no event reports, `settings` giving whether scroll bars
-/// hide, the hover time and the double-click time, or why there is none.
+/// Read the settings no event reports, `settings` giving the text scale,
+/// whether scroll bars hide, the hover time and the double-click time, or why
+/// there is none.
 ///
 /// `SM_CXBORDER` is the Windows source of `layout.border_width`
 /// (`docs/platform-facts.md`, the layout table). The focus ring's width is not
@@ -365,6 +370,11 @@ fn logical_system_metric(index: SYSTEM_METRICS_INDEX) -> f32 {
 fn read_unwatched(settings: Result<&UISettings, String>) -> UnwatchedWindowsSettings {
     UnwatchedWindowsSettings {
         reduce_motion: read_reduce_motion(),
+        text_scaling_factor: settings
+            .as_ref()
+            .ok()
+            .and_then(|settings| settings.TextScaleFactor().ok())
+            .map(|factor| factor as f32),
         auto_hide_scroll_bars: settings
             .clone()
             .and_then(|settings| settings.AutoHideScrollBars().map_err(|e| e.to_string())),
@@ -454,9 +464,6 @@ fn read_sys_colors() -> SysColors {
 #[cfg(all(target_os = "windows", feature = "windows"))]
 #[allow(unsafe_code)]
 fn read_accessibility(settings: &UISettings) -> AccessibilityData {
-    // TextScaleFactor from UISettings
-    let text_scaling_factor = settings.TextScaleFactor().ok().map(|f| f as f32);
-
     // SPI_GETHIGHCONTRAST
     let high_contrast = {
         use ::windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
@@ -485,7 +492,6 @@ fn read_accessibility(settings: &UISettings) -> AccessibilityData {
     };
 
     AccessibilityData {
-        text_scaling_factor,
         high_contrast,
         advanced_effects_enabled: settings.AdvancedEffectsEnabled().ok(),
     }
@@ -1016,6 +1022,7 @@ mod tests {
             Ok(false)
         );
         let unwatched = &read.unwatched;
+        assert!(unwatched.text_scaling_factor.is_some(), "{unwatched:?}");
         assert!(unwatched.auto_hide_scroll_bars.is_ok(), "{unwatched:?}");
         assert!(unwatched.caret_blinking);
         assert_ne!(unwatched.caret_blink_time, CARET_BLINK_FAILED);

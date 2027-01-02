@@ -8,7 +8,8 @@
 //!
 //! `cargo test -p native-theme --features __watch-trial --test macos_settings -- --ignored`
 //!
-//! It prints what came at each step and judges none of it: what System Settings
+//! It prints what came at each step, and the accent and the scroll bars' style
+//! of a theme read after it, and judges none of it: what System Settings
 //! itself sends with such a change is not known here. So after each change it
 //! also sends the distributed notification that browsers listen for beside the
 //! change, `AppleColorPreferencesChangedNotification` (WebKit's
@@ -32,8 +33,9 @@ mod trial {
     use std::thread;
     use std::time::{Duration, Instant};
 
-    use native_theme::Theme;
+    use dispatch2::run_on_main;
     use native_theme::watch::{on_theme_change, watch_each};
+    use native_theme::{Color, Theme};
     use objc2::MainThreadMarker;
     use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
 
@@ -86,11 +88,15 @@ mod trial {
         }
         report("the trial's own notification", &came);
 
-        // A program that shows a theme has read the colours before they change.
-        println!("the accent read: {:?}", accent());
+        // The value under which the style is not what it is now.
+        let scroll_bars = match read_theme().overlay_scrollbars {
+            Some(true) => "Always",
+            Some(false) => "WhenScrolling",
+            None => panic!("the main thread reads the scroll bars' style"),
+        };
         for (name, kind, other, notification) in [
             ("AppleAccentColor", "-int", "0", ACCENT),
-            ("AppleShowScrollBars", "-string", "Always", SCROLL_BARS),
+            ("AppleShowScrollBars", "-string", scroll_bars, SCROLL_BARS),
         ] {
             let setting = Setting {
                 name,
@@ -105,7 +111,6 @@ mod trial {
             report(&format!("{name} {value:?} by defaults"), &came);
             post(notification);
             report(&format!("{notification} sent after it"), &came);
-            println!("the accent read: {:?}", accent());
             let before = setting.before.clone();
             drop(setting);
             assert_eq!(read(name), before, "{name} was not put back");
@@ -116,7 +121,8 @@ mod trial {
         println!("the settings are as they were");
     }
 
-    /// Prints each thing that comes within [`LISTEN`] of `step`.
+    /// Prints each thing that comes within [`LISTEN`] of `step`, then what a
+    /// theme read holds after it.
     fn report(step: &str, came: &Receiver<Came>) {
         println!("{step}:");
         let start = Instant::now();
@@ -128,12 +134,32 @@ mod trial {
         if !any {
             println!("    nothing came");
         }
+        println!("    then {:?}", read_theme());
     }
 
-    /// The accent of a theme read now.
-    fn accent() -> Option<native_theme::Color> {
-        let theme = Theme::from_system().expect("the system's theme is read");
-        theme.system_overrides().and_then(|system| system.accent)
+    /// What the trial changes, as a theme read holds it.
+    #[derive(Debug)]
+    #[allow(dead_code, reason = "the accent is only printed")]
+    struct ThemeRead {
+        /// Of the colours for the theme's own scheme and contrast.
+        accent: Option<Color>,
+        overlay_scrollbars: Option<bool>,
+    }
+
+    /// The theme read now, on the main thread: AppKit tells the scroll bars'
+    /// style there alone.
+    fn read_theme() -> ThemeRead {
+        run_on_main(|_| {
+            let theme = Theme::from_system().expect("the system's theme is read");
+            let context = theme.context();
+            let system = theme.system_overrides().expect("macOS' settings");
+            ThemeRead {
+                accent: system
+                    .colors_for(context.scheme, context.contrast)
+                    .and_then(|colors| colors.accent),
+                overlay_scrollbars: system.overlay_scrollbars,
+            }
+        })
     }
 
     /// A global user default, put back as it was when dropped.

@@ -822,8 +822,9 @@ pub fn detect_reduced_motion() -> bool {
 /// For a preset switch, where the OS preferences apply under the preset and
 /// the reader has usually just run. The theme watcher
 /// (`watch::on_theme_change`) clears it at a change of every accessibility
-/// setting the reader reads but one, Windows' animation switch, whose change
-/// no event reports to an unpackaged process: an application compares
+/// setting the reader reads but two: Windows' animation switch, whose change
+/// no event reports to an unpackaged process, and its text scale, whose event
+/// is not known to come. An application compares
 /// `watch::UnwatchedSettings` when a window of its own is activated, and calls
 /// [`invalidate_caches()`] where it differs. Before Windows 10 1703, which has
 /// no `AdvancedEffectsEnabledChanged`, a transparency change is not reported
