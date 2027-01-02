@@ -1100,7 +1100,8 @@ fn the_macos_calendar_s_days_are_the_ones_read() {
 /// Design run 6's additions (C1 to C6): a preset other than `kde-breeze` and `adwaita` states none
 /// of them but what `windows-11` has read: its exits (windows.md E18, E74 to E77), a dialog that
 /// may reach the window's edge (E141) and its fonts' baselines (windows-rows.md W-122), and the
-/// macOS presets' baselines (macos-rows.md MAC-60.6) and exits (MAC-60.32, MAC-60.35, MAC-60.38).
+/// macOS presets' baselines (macos-rows.md MAC-60.6) and exits (MAC-60.32, MAC-60.35, MAC-60.38,
+/// the tooltip's on macOS 26 MAC-64.7).
 #[test]
 fn design_run_6_s_additions_are_unstated_in_the_other_presets() {
     use crate::motion::Timing;
@@ -1142,7 +1143,11 @@ fn design_run_6_s_additions_are_unstated_in_the_other_presets() {
             };
             assert_eq!(theme.menu.exit_transition, menu, "{at}");
             let windows = *preset == Preset::Windows11;
-            let tooltip = windows.then(|| exit(167, 0, Timing::Linear));
+            let tooltip = match preset {
+                Preset::Windows11 => Some(exit(167, 0, Timing::Linear)),
+                Preset::MacosTahoe => Some(exit(500, 0, Timing::Linear)),
+                _ => None,
+            };
             assert_eq!(theme.tooltip.exit_transition, tooltip, "{at}");
             assert_eq!(theme.popover.exit_transition, popover, "{at}");
             assert_eq!(theme.combo_box.list_exit_transition, list, "{at}");

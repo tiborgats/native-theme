@@ -332,9 +332,40 @@ pub(super) const MONTEREY_LIGHT: SchemeColors = {
         // `scrollbar.track.stroke`, legacy style (measured, measured/macos-rows.md TEXTC-1.6); the
         // overlay style's were not read
         scrollbar_track_legacy_lines: Some([srgb8(0xc8c8_c8ff); 2]),
-        // the toolbar button's hover draws nothing (measured, measured/macos-rows.md MAC-CTC-5.2)
+        // `toolbar.button`, fill and stroke: a line round every one, with a title or an image
+        // alone, held too; hovered as at rest; on, the line's colour, its hover not read (measured,
+        // measured/macos-rows.md MAC-64.23, MAC-CTC-5.2); its label and its icon
+        toolbar_button_shape: None,
+        toolbar_button_edge: Some(FieldEdge::all(srgb8(0x5252_52ff))),
         toolbar_button_hover: srgb8(0x0000_0000),
-        toolbar_icon: (srgb8(0x6767_67ff), srgb8(0x6767_67ff)),
+        toolbar_button_pressed: srgb8(0xcfcf_cfff),
+        toolbar_checked_off_accent: Some((
+            srgb8(0x5252_52ff),
+            srgb8(0x5252_52ff),
+            srgb8(0x3b3b_3bff),
+        )),
+        toolbar_label: srgb8(0x3838_38ff),
+        toolbar_label_hover: None,
+        toolbar_label_pressed: srgb8(0x0000_00ff),
+        toolbar_checked_label: (srgb8(0xffff_ffff), srgb8(0xffff_ffff), srgb8(0xffff_ffff)),
+        toolbar_icon: (srgb8(0x4242_42ff), srgb8(0x4242_42ff)),
+        toolbar_icon_pressed: Some(srgb8(0x0b0b_0bff)),
+        toolbar_checked_icon: (srgb8(0xf6f6_f6ff), srgb8(0xf6f6_f6ff), srgb8(0xf6f6_f6ff)),
+        // the text of a disabled button, field, segment and menu item, and a menu's shortcuts and
+        // headings: `tertiaryLabelColor`, in dark the disabled text's own #ffffff7f (measured,
+        // measured/macos-rows.md MAC-64.21, MAC-64.22). The chosen segment's, white there on its
+        // white, is the others' here
+        control_disabled_text: Some(srgb8(0x0000_008e)),
+        // `input.placeholder(DISABLED).color`: the same, in dark as at rest (measured,
+        // measured/macos-rows.md MAC-64.21)
+        placeholder_disabled: Some(srgb8(0x0000_008e)),
+        segment_disabled_label: Some(srgb8(0x0000_008e)),
+        // `tooltip.text`, `tooltip.panel`, stroke and the first layer of its shadows, black at 0.71
+        // above and 0.74 below it (derived, the shadow's own share taken off,
+        // measured/macos-rows.md MAC-64.16)
+        tooltip_foreground: Some(srgb8(0x0000_00ff)),
+        tooltip_rim: PanelRim::Line(FieldEdge::all(srgb8(0xffff_ffb3))),
+        contrast_tooltip_line: Some(0.70),
         // it was measured on the normal level's accent
         tag_fill: None,
         menu_row,
@@ -457,7 +488,28 @@ pub(super) const MONTEREY_DARK: SchemeColors = {
         // (measured, measured/macos-rows.md MAC-CTC-4.4, TEXTC-1.6)
         scrollbar_track_legacy: srgb8(0x4646_46ff),
         scrollbar_track_legacy_lines: Some([srgb8(0x5454_54ff), srgb8(0x4d4d_4dff)]),
+        toolbar_button_shape: None,
+        toolbar_button_edge: Some(FieldEdge::all(srgb8(0xb8b8_b8ff))),
         toolbar_button_hover: srgb8(0x0000_0000),
+        toolbar_button_pressed: srgb8(0x7d7d_7dff),
+        toolbar_checked_off_accent: Some((
+            srgb8(0xaeae_aeff),
+            srgb8(0xaeae_aeff),
+            srgb8(0xc6c6_c6ff),
+        )),
+        // on, in the line
+        toolbar_checked_edge: Some(srgb8(0xb8b8_b8ff)),
+        toolbar_label: srgb8(0xc2c2_c2ff),
+        toolbar_label_hover: None,
+        toolbar_label_pressed: srgb8(0xffff_ffff),
+        toolbar_checked_label: (srgb8(0x0000_00ff), srgb8(0x0000_00ff), srgb8(0x0000_00ff)),
+        toolbar_icon: (srgb8(0xbbbb_bbff), srgb8(0xbbbb_bbff)),
+        toolbar_icon_pressed: Some(srgb8(0xf8f8_f8ff)),
+        toolbar_checked_icon: (srgb8(0x0909_09ff), srgb8(0x0909_09ff), srgb8(0x0909_09ff)),
+        segment_disabled_label: Some(srgb8(0xffff_ff7f)),
+        tooltip_foreground: Some(srgb8(0xffff_ffff)),
+        tooltip_rim: PanelRim::Line(FieldEdge::all(srgb8(0xffff_ffb3))),
+        contrast_tooltip_line: Some(0.70),
         tag_fill: None,
         menu_row,
         menu_rim,
@@ -540,9 +592,13 @@ pub(super) const TAHOE_LIGHT: SchemeColors = {
             side: srgb8(0x0000_00d2),
             bottom: srgb8(0x0000_00d9),
         }),
-        // `segmented_control.label(DISABLED).color`: `tertiaryLabelColor`, as on the normal level
-        // (probe-ic, `aqua`)
+        // as `macos-monterey`'s (measured, measured/macos-rows.md MAC-64.21, MAC-64.22, MAC-64.16);
+        // the second, faint line inside the tooltip's edge has no field
+        control_disabled_text: Some(srgb8(0x0000_008e)),
         segment_disabled_label: Some(srgb8(0x0000_008e)),
+        tooltip_foreground: Some(srgb8(0x0000_00ff)),
+        tooltip_rim: PanelRim::Line(FieldEdge::all(srgb8(0xffff_ffb3))),
+        contrast_tooltip_line: Some(0.70),
         // `sidebar.item(PRESSED).fill`, on the default accent (measured, measured/macos-rows.md
         // MAC-62.17)
         sidebar_pressed: Some(srgb8(0x002f_ccff)),
@@ -653,6 +709,9 @@ pub(super) const TAHOE_DARK: SchemeColors = {
             bottom: srgb8(0xffff_ffd9),
         }),
         segment_disabled_label: Some(srgb8(0xffff_ff7f)),
+        tooltip_foreground: Some(srgb8(0xffff_ffff)),
+        tooltip_rim: PanelRim::Line(FieldEdge::all(srgb8(0xffff_ffb3))),
+        contrast_tooltip_line: Some(0.70),
         sidebar_pressed: Some(srgb8(0x3895_fbff)),
         sidebar_line: None,
         segmented_rim: Some(FieldEdge::all(srgb8(0xffff_ffd3))),

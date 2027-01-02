@@ -665,11 +665,12 @@ fn the_tooltip_is_opaque_and_its_text_wraps_at_its_width() {
 }
 
 /// No text is lettered in its own antialiased ink, which a toolkit would
-/// antialias once more: the token and the light tooltip but macOS 26's are in
+/// antialias once more: the token and macOS 27's light tooltip are in
 /// labelColor, whose coverage gives the ink read (macos-rows.md MAC-52.1,
-/// MAC-CTL-6.1), macOS 26's tooltip in the colour of the pixels its letters
-/// cover whole (MAC-62.1), and the other two's in dark, not known from its
-/// ink, is not stated, so neither is the window's text laid in its place.
+/// MAC-CTL-6.1), macOS 15's and 26's tooltip in the colour of the pixels its
+/// letters cover whole (MAC-62.1, MAC-64.15), and macOS 27's in dark, not
+/// known from its ink, is not stated, so neither is the window's text laid in
+/// its place.
 #[test]
 fn no_text_takes_its_ink_for_its_colour() {
     for (preset, scheme) in every_scheme() {
@@ -680,10 +681,10 @@ fn no_text_takes_its_ink_for_its_colour() {
         assert_eq!(token.color, label_color, "{preset:?} {scheme:?}");
         let tip = &theme.tooltip.text;
         let want = match (preset, scheme) {
-            (Preset::MacosTahoe, Scheme::Light) => Some(srgb8(0x0000_00b2)),
-            (Preset::MacosTahoe, Scheme::Dark) => Some(srgb8(0xffff_ffe5)),
-            (_, Scheme::Light) => Some(label_color),
-            (_, Scheme::Dark) => None,
+            (Preset::MacosGoldenGate, Scheme::Light) => Some(label_color),
+            (Preset::MacosGoldenGate, Scheme::Dark) => None,
+            (_, Scheme::Light) => Some(srgb8(0x0000_00b2)),
+            (_, Scheme::Dark) => Some(srgb8(0xffff_ffe5)),
         };
         let stated = tip.stated.contains(TextStated::COLOR);
         assert_eq!(stated.then_some(tip.color), want, "{preset:?} {scheme:?}");
@@ -735,7 +736,7 @@ fn the_control_sizes_state_their_heights() {
 
 /// The segments and, where its knob was read, the switch follow the control
 /// size (macos.md E48; macos-rows.md MAC-RDS-1.4, 1.5, 1.9, MAC-62.10, 62.11;
-/// macOS 26's corners, fits.md C9): without the size rules every size is the
+/// the corners, MAC-64.27 and fits.md C9): without the size rules every size is the
 /// regular one. An extra large one is read on macOS 26 alone.
 #[test]
 fn the_segments_and_the_switch_follow_the_control_size() {
@@ -751,7 +752,7 @@ fn the_segments_and_the_switch_follow_the_control_size() {
         (
             Preset::MacosMonterey,
             [15.0, 18.0, 22.0, 30.0, 22.0],
-            [5.0; 5].map(Corners::uniform),
+            [3.5, 4.25, 5.0, 6.0, 5.0].map(Corners::uniform),
             [[26.0, 15.0], [32.0, 18.0], monterey, monterey, monterey],
             [13.0, 16.0, 20.0, 20.0, 20.0].map(|knob| [knob; 2]),
         ),
@@ -808,6 +809,383 @@ fn the_segments_and_the_switch_follow_the_control_size() {
                 );
             }
         }
+    }
+}
+
+/// The rooms beside a push button's and a pop-up button's title, the labels,
+/// the slider and the progress bar follow the control size as read on macOS
+/// 15 (macos-rows.md MAC-64.26, MAC-64.27) and 26 (MAC-62.9, MAC-64.28);
+/// macOS 27's were not read and stay the regular ones. Without the size rules
+/// a mini control had a regular one's knob and its letters.
+#[test]
+fn the_rooms_the_labels_and_the_grooves_follow_the_control_size() {
+    let sizes = [
+        ControlSize::Mini,
+        ControlSize::Small,
+        ControlSize::Regular,
+        ControlSize::Large,
+        ControlSize::ExtraLarge,
+    ];
+    for (preset, buttons, combos, labels, knobs, grooves, bars) in [
+        (
+            Preset::MacosMonterey,
+            [7.0, 8.0, 10.0, 10.0, 10.0],
+            [5.0, 6.0, 8.0, 8.0, 8.0],
+            [9.0, 11.0, 13.0, 13.0, 13.0],
+            [13.0, 16.0, 20.0, 20.0, 20.0].map(|side| [side; 2]),
+            [3.0, 4.0, 4.0, 4.0, 4.0],
+            [3.0, 3.0, 6.0, 6.0, 6.0],
+        ),
+        (
+            Preset::MacosTahoe,
+            [8.0, 10.0, 12.0, 14.0, 18.0],
+            [8.0, 10.0, 12.0, 14.0, 18.0],
+            [9.0, 11.0, 13.0, 13.0, 13.0],
+            [
+                [16.0, 12.0],
+                [18.0, 14.0],
+                [20.0, 16.0],
+                [24.0, 20.0],
+                [24.0, 20.0],
+            ],
+            [4.0, 4.0, 6.0, 6.0, 6.0],
+            [6.0, 6.0, 8.0, 8.0, 8.0],
+        ),
+        (
+            Preset::MacosGoldenGate,
+            [12.0; 5],
+            [12.0; 5],
+            [13.0; 5],
+            [[16.0; 2]; 5],
+            [6.0; 5],
+            [8.0; 5],
+        ),
+    ] {
+        let theme = Theme::preset(preset).resolve(&ThemeContext::light());
+        for (i, size) in sizes.into_iter().enumerate() {
+            let at = format!("{preset:?} {size:?}");
+            let query: StyleQuery = StyleQuery::new(WidgetState::NONE).size(size);
+            let button = theme
+                .button
+                .body(ButtonQuery::new(WidgetState::NONE).size(size));
+            let beside = [button.padding.left, button.padding.right];
+            assert_eq!(beside, [buttons[i]; 2], "{at}");
+            let before = theme.combo_box.field(query).padding.left;
+            assert_eq!(before, combos[i], "{at}");
+            for label in [
+                theme
+                    .button
+                    .label(ButtonQuery::new(WidgetState::NONE).size(size)),
+                theme.combo_box.label(query),
+                theme.checkbox.label(query),
+                theme.segmented_control.label(query),
+            ] {
+                assert_eq!(label.size_px, labels[i], "{at}");
+            }
+            let knob = theme.slider.thumb(query);
+            let want = knobs[i].map(Some);
+            assert_eq!([knob.min_size, knob.max_size], [want; 2], "{at}");
+            for (orientation, want) in [
+                (Orientation::Horizontal, [None, Some(grooves[i])]),
+                (Orientation::Vertical, [Some(grooves[i]), None]),
+            ] {
+                let groove = theme.slider.track(query.orientation(orientation));
+                assert_eq!([groove.min_size, groove.max_size], [want; 2], "{at}");
+            }
+            let round = |corners: Corners| corners.radius;
+            let end = CornerRadius::Uniform(grooves[i] / 2.0);
+            assert_eq!(round(theme.slider.track(query).corners), end, "{at}");
+            assert_eq!(round(theme.slider.active_track(query).corners), end, "{at}");
+            for bar in [
+                theme.progress_bar.track(query),
+                theme.progress_bar.fill(query),
+            ] {
+                let heights = [bar.min_size[1], bar.max_size[1]];
+                assert_eq!(heights, [Some(bars[i]); 2], "{at}");
+                let end = CornerRadius::Uniform(bars[i] / 2.0);
+                assert_eq!(round(bar.corners), end, "{at}");
+            }
+            // An empty bar's cap was read in the regular size and stays.
+            let cap = theme.progress_bar.fill(query).min_size[0];
+            let regular = theme.progress_bar.fill(WidgetState::NONE).min_size[0];
+            assert!(cap.is_some() && cap == regular, "{at}");
+        }
+    }
+}
+
+/// On macOS 26 every look of the controls recorded changes at once (macos-rows.md
+/// MAC-64.2 to MAC-64.7, MAC-64.10 to MAC-64.12) but the progress bar's
+/// length, which takes 500 ms; an overlay scroll bar goes 500 ms after the
+/// last event, a tooltip 265 after the pointer, both fading, and a submenu
+/// closes at once (MAC-63.23). Under no motion nothing takes a time. No
+/// recording of macOS 15 or 27 was read.
+#[test]
+fn macos_26_s_looks_change_at_once() {
+    let none = WidgetState::NONE;
+    for (preset, theme) in every_theme() {
+        let tahoe = preset == Preset::MacosTahoe;
+        let close = CaptionButtonKind::Close;
+        for (name, part) in [
+            ("slider.track", theme.slider.track(none)),
+            ("slider.active_track", theme.slider.active_track(none)),
+            ("input.field", theme.input.field(none)),
+            ("text_area.field", theme.text_area.field(none)),
+            ("combo_box.field", theme.combo_box.field(none)),
+            ("combo_box.item", theme.combo_box.item(none)),
+            ("combo_box.list", theme.combo_box.list(none)),
+            ("toolbar.button", theme.toolbar.button(none)),
+            ("tab.tab", theme.tab.tab(none)),
+            ("list.highlight", theme.list.highlight(none)),
+            ("list.header", theme.list.header(none)),
+            ("menu.item", theme.menu.item(none)),
+            ("menu.panel", theme.menu.panel(none)),
+            ("sidebar.item", theme.sidebar.item(none)),
+            ("scrollbar.thumb", theme.scrollbar.thumb(none)),
+            ("scrollbar.track", theme.scrollbar.track(none)),
+            (
+                "window.caption_button",
+                theme.window.caption_button(close, none),
+            ),
+            ("tooltip.panel", theme.tooltip.panel.clone()),
+        ] {
+            let want = tahoe.then_some(AT_ONCE);
+            assert_eq!(part.transition, want, "{preset:?} {name}");
+        }
+        // The knob's own change, a lens, has no field (limits.md).
+        assert_eq!(theme.slider.thumb(none).transition, None, "{preset:?}");
+        let timings = &theme.timings;
+        let advances = theme.progress_bar.fill(none).transition;
+        let (drag, rule) = match preset {
+            Preset::MacosMonterey => (3.0, None),
+            Preset::MacosTahoe => (3.0, Some(DragRule::PerAxis)),
+            _ => (4.0, None),
+        };
+        assert_eq!(timings.drag_threshold_px, Some(drag), "{preset:?}");
+        assert_eq!(timings.drag_rule, rule, "{preset:?}");
+        let got = [
+            timings.scrollbar_auto_hide_ms,
+            timings.tooltip_linger_ms,
+            timings.menu_hover_close_ms,
+            advances.map(|transition| transition.duration_ms),
+            theme
+                .tooltip
+                .exit_transition
+                .map(|transition| transition.duration_ms),
+        ];
+        let want = if tahoe {
+            [500, 265, 0, 500, 500].map(Some)
+        } else {
+            [Some(623), None, None, None, None]
+        };
+        assert_eq!(got, want, "{preset:?}");
+    }
+    let still = ThemeContext::light().with_motion(MotionPreference::None);
+    let theme = Theme::preset(Preset::MacosTahoe).resolve(&still);
+    for transition in [
+        theme.progress_bar.fill(none).transition,
+        theme.tooltip.exit_transition,
+        theme.scrollbar.hide_transition,
+    ] {
+        let times = transition.map(|transition| transition.duration_ms);
+        assert_eq!(times, Some(0));
+    }
+}
+
+/// On macOS 26 a window's buttons show black marks at 0.5 under the pointer
+/// and none at rest, and a held close or minimize button's disc lies under
+/// black at 0.2 (macos-rows.md MAC-64.12, MAC-64.13: #f7c000 to #c69900 in the
+/// film, whose colours are not the disc's own); the zoom button's held disc
+/// was not read, and of an inactive window nothing.
+#[test]
+fn macos_26_s_window_buttons_have_their_marks_under_the_pointer() {
+    let (none, hover, pressed) = (WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED);
+    let mark = srgb8(0x0000_0080);
+    for scheme in [Scheme::Light, Scheme::Dark] {
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        let window = Theme::preset(Preset::MacosTahoe).resolve(&ctx).window;
+        let inactive = Theme::preset(Preset::MacosTahoe)
+            .resolve(&ctx.with_window_active(false))
+            .window;
+        for (kind, size, disc, held) in [
+            (CaptionButtonKind::Close, 8.0, 0xff5c_5fff, 0xcc4a_4cff),
+            (CaptionButtonKind::Minimize, 8.0, 0xfac8_00ff, 0xc8a0_00ff),
+            (CaptionButtonKind::Maximize, 6.0, 0x34c7_59ff, 0x34c7_59ff),
+            (CaptionButtonKind::Restore, 6.0, 0x34c7_59ff, 0x34c7_59ff),
+        ] {
+            let at = format!("{scheme:?} {kind:?}");
+            let icon = |state| window.caption_icon(kind, state);
+            assert_eq!(icon(none).size, size, "{at}");
+            let colours = [none, hover, pressed, hover | pressed].map(|state| icon(state).color);
+            assert_eq!(colours, [Color::TRANSPARENT, mark, mark, mark], "{at}");
+            let fill = |state| solid(&window.caption_button(kind, state).fill);
+            for (state, want) in [(none, disc), (hover, disc), (pressed, held)] {
+                assert!(within(fill(state), want, 1), "{at} {state:?}");
+            }
+            let off = |state| inactive.caption_icon(kind, state).color;
+            assert_eq!([none, hover].map(off), [Color::TRANSPARENT; 2], "{at}");
+        }
+    }
+}
+
+/// A text view draws no ring on macOS 26 (macos-rows.md MAC-64.4); macOS 15's
+/// and 27's was not read and keeps the global one.
+#[test]
+fn macos_26_s_text_view_has_no_ring() {
+    for (preset, theme) in every_theme() {
+        let field = theme.text_area.field(WidgetState::NONE);
+        assert_eq!(field.focus, None, "{preset:?}");
+        let stated = field.stated.contains(PartStated::FOCUS);
+        assert_eq!(stated, preset == Preset::MacosTahoe, "{preset:?}");
+    }
+}
+
+/// A disabled legacy-style scroll bar has no knob on macOS 15 and 26, and its
+/// groove stays (macos-rows.md MAC-62.8, MAC-64.25); macOS 27's was not read.
+#[test]
+fn a_disabled_legacy_scroll_bar_has_no_knob() {
+    for (preset, scheme) in every_scheme() {
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        let bar = with_scrollers(preset, &ctx, false).scrollbar;
+        let (none, off) = (WidgetState::NONE, WidgetState::DISABLED);
+        let bare = preset != Preset::MacosGoldenGate;
+        assert_eq!(bar.thumb(off).fill == Paint::None, bare, "{preset:?}");
+        assert_ne!(bar.thumb(none).fill, Paint::None, "{preset:?}");
+        assert_eq!(bar.track(off).fill, bar.track(none).fill, "{preset:?}");
+    }
+}
+
+/// A disabled segmented control's labels are at a quarter of their strength,
+/// the chosen one's too where it is not on the accent (macos-rows.md
+/// MAC-62.7, MAC-64.24), and under Increase Contrast at 0.56 in light and
+/// 0.50 in dark (MAC-64.21), where AppKit's chosen one is white on white.
+/// macOS 27's were not read and stay as at rest.
+#[test]
+fn a_disabled_segment_s_label_is_read_on_macos_15_and_26() {
+    let off = WidgetState::DISABLED;
+    for (preset, scheme) in every_scheme() {
+        let at = format!("{preset:?} {scheme:?}");
+        let at_rest = ThemeContext::default().with_scheme(scheme);
+        for (ctx, own) in [
+            (at_rest, [0x0000_0040, 0xffff_ff40]),
+            (increased(scheme), [0x0000_008e, 0xffff_ff7f]),
+        ] {
+            let theme = Theme::preset(preset).resolve(&ctx);
+            let [light, dark] = own;
+            let own = if scheme == Scheme::Light { light } else { dark };
+            let label = |state| Some(theme.segmented_control.label(state).color);
+            if preset == Preset::MacosGoldenGate {
+                assert_eq!(label(off), label(WidgetState::NONE), "{at}");
+                continue;
+            }
+            assert!(within(label(off), own, 2), "{at}: {:?}", label(off));
+            if preset == Preset::MacosMonterey {
+                assert_eq!(label(off | WidgetState::SELECTED), label(off), "{at}");
+            }
+        }
+    }
+}
+
+/// Under Increase Contrast the text of a disabled button, field and menu item
+/// and a menu's shortcuts are tertiaryLabelColor on macOS 15 and 26
+/// (macos-rows.md MAC-64.21, MAC-64.22), in light a weaker black than the
+/// disabled text, which macOS 27, not read, keeps; a tooltip's text is opaque
+/// (MAC-64.16).
+#[test]
+fn increase_contrast_letters_the_disabled_parts_as_read() {
+    let off = WidgetState::DISABLED;
+    for (preset, scheme) in every_scheme() {
+        let at = format!("{preset:?} {scheme:?}");
+        let theme = Theme::preset(preset).resolve(&increased(scheme));
+        let read = preset != Preset::MacosGoldenGate;
+        let want = match (scheme, read) {
+            (Scheme::Light, true) => srgb8(0x0000_008e),
+            _ => theme.colors.disabled_text,
+        };
+        for (name, got) in [
+            ("button", theme.button.label(ButtonQuery::new(off)).color),
+            ("combo box", theme.combo_box.label(off).color),
+            ("its arrows", theme.combo_box.chevron(off).color),
+            ("field", theme.input.text(off).color),
+            ("menu item", theme.menu.item_label(off).color),
+            ("menu icon", theme.menu.icon(off).color),
+            ("shortcut", theme.menu.shortcut(WidgetState::NONE).color),
+        ] {
+            assert_eq!(got, want, "{at} {name}");
+        }
+        // macOS 15's placeholder is that too, macOS 26's its own at rest.
+        let placeholder = |state| theme.input.placeholder(state).color;
+        let want = match (preset, scheme) {
+            (Preset::MacosMonterey, Scheme::Light) => srgb8(0x0000_008e),
+            _ => placeholder(WidgetState::NONE),
+        };
+        assert_eq!(placeholder(off), want, "{at}");
+        if read {
+            let text = match scheme {
+                Scheme::Light => hex(0x000000),
+                Scheme::Dark => hex(0xffffff),
+            };
+            assert_eq!(theme.tooltip.text.color, text, "{at}");
+            assert_eq!(theme.colors.tooltip.foreground, Some(text), "{at}");
+        }
+    }
+}
+
+/// Under Increase Contrast macOS 15's tool buttons have a line of one pixel
+/// and its greys their own (macos-rows.md MAC-64.23); hovered none was read
+/// and none changes (MAC-CTC-5.2).
+#[test]
+fn increase_contrast_outlines_macos_15_s_tool_buttons() {
+    let (none, held) = (WidgetState::NONE, WidgetState::PRESSED);
+    let on = WidgetState::CHECKED;
+    for (scheme, line, fills, labels, icons) in [
+        (
+            Scheme::Light,
+            0x525252,
+            [0xcfcfcf, 0x525252, 0x3b3b3b],
+            [0x383838, 0x000000, 0xffffff],
+            [0x424242, 0x0b0b0b, 0xf6f6f6],
+        ),
+        (
+            Scheme::Dark,
+            0xb8b8b8,
+            [0x7d7d7d, 0xaeaeae, 0xc6c6c6],
+            [0xc2c2c2, 0xffffff, 0x000000],
+            [0xbbbbbb, 0xf8f8f8, 0x090909],
+        ),
+    ] {
+        let theme = Theme::preset(Preset::MacosMonterey).resolve(&increased(scheme));
+        let button = |state| theme.toolbar.button(state);
+        for state in [none, held] {
+            let got = line_colours(&button(state).stroke);
+            assert_eq!(got, [Some(hex(line)); 3], "{scheme:?} {state:?}");
+        }
+        let checked = (scheme == Scheme::Dark).then(|| hex(line));
+        assert_eq!(line_colours(&button(on).stroke), [checked; 3], "{scheme:?}");
+        for (state, want) in [held, on, on | held].into_iter().zip(fills) {
+            assert_eq!(solid(&button(state).fill), Some(hex(want)), "{scheme:?}");
+        }
+        for (i, state) in [none, held, on].into_iter().enumerate() {
+            let label = theme.toolbar.button_label(state).color;
+            assert_eq!(label, hex(labels[i]), "{scheme:?} {state:?}");
+            let icon = theme.toolbar.button_icon(state).color;
+            assert_eq!(icon, hex(icons[i]), "{scheme:?} {state:?}");
+        }
+    }
+}
+
+/// Under Increase Contrast a tooltip has a line of white at about 0.70 inside
+/// its edge on macOS 15 and 26, light and dark (macos-rows.md MAC-64.16: over
+/// its fill #f4f4f4f8 / #c7c7c7f1 and #f6f6f6f7 / #c8c8c8f1).
+#[test]
+fn increase_contrast_outlines_the_tooltip() {
+    for (preset, scheme) in every_scheme() {
+        let theme = Theme::preset(preset).resolve(&increased(scheme));
+        let line = line_colours(&theme.tooltip.panel.stroke);
+        if preset == Preset::MacosGoldenGate {
+            continue;
+        }
+        let want = [Some(srgb8(0xffff_ffb3)); 3];
+        assert_eq!(line, want, "{preset:?} {scheme:?}");
     }
 }
 
@@ -2978,7 +3356,7 @@ fn the_corners_fitted_as_continuous_are_so_on_26_and_27_alone() {
             Corners::continuous
         };
         let (buttons, boxes, segments) = if circles {
-            ([5.0; 4], [3.5; 4], [5.0; 4])
+            ([5.0; 4], [3.5; 4], [3.5, 4.25, 5.0, 6.0])
         } else {
             (
                 [4.0, 5.0, 6.0, 14.0],
@@ -6106,7 +6484,8 @@ fn increase_contrast_draws_a_line_round_the_controls() {
 
 /// Under Increase Contrast the disabled controls of macOS 15 and 26 keep a
 /// line, most of them at half its strength, macOS 27's have none (MAC-57.27,
-/// MAC-60.26 to MAC-60.28). Before, macOS 15's had the normal level's looks,
+/// MAC-60.26 to MAC-60.28), macOS 26's switch that is on a whole one
+/// (MAC-64.20). Before, macOS 15's had the normal level's looks,
 /// and macOS 26's check boxes and switches the full line of an enabled one.
 #[test]
 fn increase_contrast_keeps_the_disabled_lines_as_read() {
@@ -6146,7 +6525,7 @@ fn increase_contrast_keeps_the_disabled_lines_as_read() {
             same(0x0000_00ff),
             same(0x5959_59ff),
             same(0x0000_007d),
-            same(0x0000_5c8b),
+            same(0x000e_8cff),
             same(0x0000_5c8b),
         ]),
         Some([
@@ -6157,7 +6536,7 @@ fn increase_contrast_keeps_the_disabled_lines_as_read() {
             same(0xffff_fff2),
             same(0xffff_ffff),
             same(0xffff_ff77),
-            same(0x80ce_ff7f),
+            same(0x5baa_ffff),
             same(0x80ce_ff7f),
         ]),
         None,
@@ -6228,8 +6607,10 @@ fn increase_contrast_keeps_the_disabled_lines_as_read() {
 
 /// Under Increase Contrast macOS 15 paints its box, its circle and its switch
 /// in gradients of the darker accent too, within 3 of 255 of the rows read,
-/// and in dark a slider's and a bar's filled part in one colour
-/// (MAC-60.57). An accent of the application's own stays
+/// and a slider's and a bar's filled part in one colour
+/// (MAC-60.57, MAC-64.19), its default button, the square behind a pop-up
+/// button's arrows and its disabled switch in gradients too (MAC-64.18 to
+/// MAC-64.20). An accent of the application's own stays
 /// flat. Without the fits each part would be the accent, #0040dd / #1774da.
 #[test]
 fn increase_contrast_paints_macos_15_s_accented_parts_as_read() {
@@ -6285,10 +6666,46 @@ fn increase_contrast_paints_macos_15_s_accented_parts_as_read() {
         ]
         .map(|paint| solid(&paint));
         let want = match scheme {
-            Scheme::Light => hex(0x0040dd),
+            Scheme::Light => hex(0x001f98),
             Scheme::Dark => hex(0x127be7),
         };
         assert_eq!(filled, [Some(want); 2], "{scheme:?}");
+        let off = WidgetState::CHECKED | WidgetState::DISABLED;
+        let body = |state| theme.button.body(ButtonQuery::primary().state(state)).fill;
+        let (button, held, switch) = match scheme {
+            Scheme::Light => (
+                [0x0022_a8ff, 0x001b_88ff],
+                [0x003a_73ff, 0x002e_5cff],
+                [0x001c_8980, 0x0022_a380],
+            ),
+            Scheme::Dark => (
+                [0x127b_e8ff, 0x106e_d0ff],
+                [0x1f8d_f6ff, 0x1b82_e8ff],
+                [0x1270_cf80, 0x147c_e580],
+            ),
+        };
+        for (part, paint, ends) in [
+            ("button", body(WidgetState::NONE), button),
+            ("button, held", body(pressed), held),
+            (
+                "arrows' square",
+                theme.combo_box.arrow_button(WidgetState::NONE).fill,
+                button,
+            ),
+            ("switch, disabled", track(off), switch),
+        ] {
+            for (offset, want) in [0.0, 1.0].into_iter().zip(ends) {
+                let got = color_at(&paint, offset);
+                assert!(
+                    within(got, want, 3),
+                    "{scheme:?} {part} at {offset}: {got:?} against {want:08x}"
+                );
+            }
+        }
+        // In dark the default button has a line of its own, in light none was read.
+        let line = theme.button.body(ButtonQuery::primary()).stroke;
+        let want = (scheme == Scheme::Dark).then(|| hex(0x6bb4ff));
+        assert_eq!(line_colours(&line), [want; 3], "{scheme:?}");
         let own = hex(0x20a0a0);
         let theme = Theme::preset(preset)
             .with_accent(own)

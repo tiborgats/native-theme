@@ -228,8 +228,19 @@ reason = "the overlay of a date field is off by default, and no capture shows it
 
 [[open]]
 presets = ["macos-tahoe"]
-properties = ["calendar.popup"]
-question = "measured on 2027-01-02 in light, measured/macos-rows.md MAC-63.2: #ffffff with the popover's line and shadow, corners 5 to 5.5. The preset has to state it; dark did not open and is not read"
+properties = ["calendar.popup", "calendar.popup.{padding,transition}"]
+question = "read in light alone (measured/macos-rows.md MAC-63.2): in dark the panel did not open in three presses, and neither the room round the calendar nor how the panel comes was read. To measure: a date field's overlay opened in dark, and every frame of its opening"
+
+[[reason]]
+presets = ["macos-monterey", "macos-tahoe"]
+properties = ["input.placeholder.{centre_baseline,line_gap}.rest"]
+row = "measured/macos-rows.md MAC-62.9, MAC-64.26"
+reason = "the letters follow the control size, so each size states its own line, the regular one too"
+
+[[open]]
+presets = ["macos-golden-gate"]
+properties = ["list.drop_indicator"]
+question = "the line's colour in light: read in dark alone (measured/macos-rows.md MAC-63.35). To measure: a row dragged between two others in light"
 
 [[reason]]
 presets = ["windows-11"]
@@ -416,11 +427,6 @@ presets = ["macos-monterey", "macos-golden-gate"]
 properties = ["timings.drag_rule"]
 row = "macos.md E36"
 reason = "every trial moved along one axis: whether both add up was not read"
-
-[[open]]
-presets = ["macos-tahoe"]
-properties = ["timings.drag_rule"]
-question = "measured on 2027-01-02, measured/macos-rows.md MAC-62.5: the larger axis counts, and a move of 4 starts the drag, where the rule starts one past the distance. The preset has to state both"
 
 [[reason]]
 presets = ["macos-*"]
@@ -650,11 +656,6 @@ presets = ["adwaita", "windows-11"]
 properties = ["list.drop_indicator"]
 row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
 reason = "read for KDE alone: no row of this platform names it"
-
-[[open]]
-presets = ["macos-*"]
-properties = ["list.drop_indicator"]
-question = "measured on 2027-01-02, measured/macos-rows.md MAC-63.35: between two rows a line 2 wide, #0064e1 in light and #0059d1 in dark, as long as the row's highlight; 27 in dark alone. The presets have to state it"
 
 [[reason]]
 presets = ["adwaita", "windows-11"]
@@ -1505,6 +1506,12 @@ reason = "stated at rest by a rule that leaves out the disabled knob, whose shad
 
 [[reason]]
 presets = ["macos-monterey"]
+properties = ["segmented_control.segment.shadows.rest"]
+row = "fits.md S23"
+reason = "in dark, stated at rest by a rule that leaves out the chosen segment, whose light line and shadow were not fitted"
+
+[[reason]]
+presets = ["macos-monterey"]
 properties = ["scrollbar.thumb.shadows.rest"]
 row = "measured/macos-rows.md MAC-60.45"
 reason = "the line round an overlay knob was read with the pointer on it, in a layer of its own; at rest it was not"
@@ -1520,11 +1527,6 @@ presets = ["macos-monterey", "macos-golden-gate"]
 properties = ["{menu.panel,combo_box.list}.transition"]
 row = "measured/macos-rows.md MAC-60.33"
 reason = "how a menu or a list opens was not read: its first listing has no alpha, and the next reading comes 400 ms later"
-
-[[open]]
-presets = ["macos-tahoe"]
-properties = ["{menu.panel,combo_box.list}.transition"]
-question = "measured on 2027-01-02, measured/macos-rows.md MAC-64.6: whole and at full strength in its first frame. The preset has to state it"
 
 [[reason]]
 presets = ["macos-*"]
@@ -1561,12 +1563,6 @@ presets = ["macos-*"]
 properties = ["toolbar.button.margin"]
 row = "measured/macos-rows.md MAC-57.16"
 reason = "the room between two buttons is toolbar.item_gap"
-
-[[reason]]
-presets = ["macos-tahoe"]
-properties = ["toolbar.image_button_width"]
-row = "measured/macos-rows.md MAC-60.59"
-reason = "an image alone lies at 8 from either side, the room a title has: the button's padding holds round both"
 
 [[reason]]
 presets = ["kde-breeze"]
@@ -1646,21 +1642,11 @@ properties = ["colors.tooltip.foreground"]
 row = "measured/macos-rows.md MAC-52.1"
 reason = "in dark the help tag's ink is lighter than controlTextColor at any coverage, so its colour is not known; light states it"
 
-[[open]]
-presets = ["macos-monterey", "macos-tahoe"]
-properties = ["colors.tooltip.foreground"]
-question = "measured on 2027-01-02, measured/macos-rows.md MAC-62.1, MAC-64.15: #ffffffe5 in dark and #000000b2 in light, where the preset states #000000d8. The preset has to state both"
-
 [[reason]]
 presets = ["kde-breeze"]
 properties = ["breadcrumb.item_label.line_gap"]
 row = "kde-more.md K175"
 reason = "a text of one line: nothing lies between two lines of it"
-
-[[open]]
-presets = ["windows-11"]
-properties = ["menu.item.fill.rest", "progress_bar.fill.min_size.width"]
-question = "measured (windows.md E135, W-157), not stated yet: a menu item at rest has no fill, and a progress bar's fill no least length"
 
 [[open]]
 presets = ["macos-monterey", "macos-golden-gate"]
@@ -1670,13 +1656,16 @@ properties = [
 ]
 question = "does the look change at once or over a time here? One recording of a click, a hover and a value for each. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
 
+[[reason]]
+presets = ["macos-tahoe"]
+properties = ["slider.thumb.transition"]
+row = "measured/macos-rows.md MAC-64.1"
+reason = "what changes is the held knob's size and its clear lens, on a spring, and the preset keeps the knob at rest: neither has a part in the model (limits.md)"
+
 [[open]]
 presets = ["macos-tahoe"]
-properties = [
-  "{input.field,text_area.field,combo_box.field,combo_box.item,slider.track,slider.active_track,list.header,list.highlight,menu.item,progress_bar.fill,scrollbar.thumb,scrollbar.track,sidebar.item,slider.thumb,tab.tab,toolbar.button,tooltip.panel,window.caption_button}.transition",
-  "tooltip.exit_transition",
-]
-question = "measured on 2027-01-02, measured/macos-rows.md MAC-64.1 to MAC-64.7, MAC-64.11, MAC-64.12: the progress bar's fill 500 ms on (0.42, 0, 0.58, 1); the slider's held knob on a spring of stiffness 676.9 and damping 40.34; the tooltip goes linearly in 500 ms; all the others change at once. The preset has to state them"
+properties = ["combo_box.edit_arrow_button.transition"]
+question = "does the look change at once or over a time here, as the other controls' do (measured/macos-rows.md MAC-64.3)? One recording of a press on an editable combo box's arrow"
 
 [[open]]
 presets = ["macos-monterey"]
@@ -1742,46 +1731,20 @@ properties = ["window.caption_icon", "text_area.field.focus"]
 question = "how the mark or the ring is drawn: read on 26 alone (measured/macos-rows.md MAC-64.4, MAC-64.12). Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
 
 [[open]]
-presets = ["macos-tahoe"]
-properties = ["window.caption_icon"]
-question = "measured on 2027-01-02, measured/macos-rows.md MAC-64.12: with the pointer on one of the three buttons all three show their mark, black at 0.5, 8 x 8, 8 x 2 and 6 x 6. The preset has to state it"
-
-[[reason]]
-presets = ["macos-tahoe"]
-properties = ["text_area.field.focus"]
-row = "measured/macos-rows.md MAC-64.4"
-reason = "a text view with the focus draws no ring, only its caret"
-
-[[open]]
 presets = ["macos-monterey", "macos-golden-gate"]
 properties = ["tab.tab.focus"]
 question = "whether the ring lies round the chosen tab as on 26 (measured/macos-rows.md MAC-63.11): read on 26 alone. To measure: a tab view reached by Tab with Full Keyboard Access on"
-
-[[open]]
-presets = ["macos-tahoe"]
-properties = ["tab.tab.focus"]
-question = "measured on 2027-01-02, measured/macos-rows.md MAC-63.11: the preset's ring round the chosen tab, by the keyboard alone. The preset has to state it"
 
 [[open]]
 presets = ["macos-monterey", "macos-golden-gate"]
 properties = ["timings.{menu_hover_close_ms,row_reveal_extra_ms,tooltip_linger_ms}"]
 question = "how long it waits, and on 27 a clicked row is not scrolled whole (measured/macos-rows.md MAC-63.36). Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
 
-[[open]]
-presets = ["macos-tahoe"]
-properties = ["timings.menu_hover_close_ms"]
-question = "measured on 2027-01-02, measured/macos-rows.md MAC-63.23: 0, as the submenu is gone at once. The preset has to state it"
-
 [[reason]]
 presets = ["macos-tahoe"]
 properties = ["timings.row_reveal_extra_ms"]
 row = "measured/macos-rows.md MAC-64.9"
 reason = "a half-hidden row is scrolled whole as the button goes up, without a wait: the field counts on from the double-click time after the press and has no value for that"
-
-[[open]]
-presets = ["macos-tahoe"]
-properties = ["timings.tooltip_linger_ms"]
-question = "measured on 2027-01-02, measured/macos-rows.md MAC-64.7: the going begins 0.26 to 0.27 s after the pointer left a tooltip that had stood for 3.4 s, and not sooner than about 1.05 s after the tooltip came. Which of the two the one number states is to be decided"
 
 [[reason]]
 presets = ["macos-*"]
@@ -1912,7 +1875,7 @@ row = "windows.md E97"
 reason = "no marks: the switch's template holds track, line and knob alone"
 
 [[reason]]
-presets = ["macos-*"]
+presets = ["macos-monterey", "macos-golden-gate"]
 properties = ["switch.off_mark"]
 row = "measured/macos-rows.md MAC-53.3"
 reason = "the ring of a switch that is off: the width of its line was not read, and without it the colour read is a lower bound alone"
@@ -2074,7 +2037,7 @@ row = "kde.md U41, U38"
 reason = "Breeze's bars are always shown"
 
 [[reason]]
-presets = ["macos-monterey", "macos-tahoe", "macos-golden-gate"]
+presets = ["macos-monterey", "macos-golden-gate"]
 properties = ["scrollbar.{reveal_transition,hide_transition}"]
 row = "measured/macos-rows.md MAC-CTL-10.2"
 reason = "the knob's going was read with Reduce Motion on and in frames 10 to 140 ms apart: its start and its curve are unknown"
@@ -2159,10 +2122,16 @@ properties = ["tree.arrow_button.margin"]
 row = "measured/gnome-rows.md GN-95.1"
 reason = "the first level's arrow begins at the row's own padding, 2 in a list and 6 in a table"
 
+[[reason]]
+presets = ["macos-tahoe"]
+properties = ["tree.arrow_button.min_size"]
+row = "measured/macos-rows.md MAC-63.12"
+reason = "the arrow's box was read in a plain tree, 12 x 24, and in a source list, 13 x 24, not in the default style, whose places the preset states"
+
 [[open]]
-presets = ["macos-*"]
+presets = ["macos-monterey", "macos-golden-gate"]
 properties = ["{tree.toggles_at_press,tree.highlight_after_arrow,tree.rows_transition,tree.arrow_button.min_size}"]
-question = "MAC-60.70 and MAC-60.71 name them as not read: the arrow's box, whether it acts at the press, its look under the pointer, and how the rows come and go; and the arrow's colour (tree.arrow) on a selected row, with the focus and without, in a disabled view and held, which is stated as at rest, the one state read. To measure: an outline view opened and closed by its arrow, every frame of it, and a folder's row in each of these states, light and dark"
+question = "read on 26 alone (measured/macos-rows.md MAC-63.12 to MAC-63.15); MAC-60.70 and MAC-60.71 name them as not read here: the arrow's box, whether it acts at the press, its look under the pointer, and how the rows come and go; and the arrow's colour (tree.arrow) on a selected row, with the focus and without, in a disabled view and held, which is stated as at rest, the one state read. To measure: an outline view opened and closed by its arrow, every frame of it, and a folder's row in each of these states, light and dark"
 
 [[reason]]
 presets = ["adwaita", "macos-*"]

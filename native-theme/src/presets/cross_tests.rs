@@ -349,7 +349,7 @@ fn macos_titles_stand_over_the_frame() {
 
 /// An overlay scroll bar of GNOME comes and goes on a cubic ease-out of 1000 ms, whole to 8 bits
 /// after the 870 that gnome-rows.md GN-84.19 reads; WinUI's is there at once and goes in 123, with
-/// the animations off too (windows-rows.md W-99).
+/// the animations off too (windows-rows.md W-99), and macOS 26's in 250 (macos-rows.md MAC-64.10).
 #[test]
 fn adwaitas_bar_fades_in_and_out() {
     let adwaita = Transition {
@@ -369,11 +369,22 @@ fn adwaitas_bar_fades_in_and_out() {
         delay_ms: 0,
         timing: Timing::Linear,
     };
+    let macos = Transition {
+        duration_ms: 250,
+        delay_ms: 0,
+        timing: Timing::CubicBezier(0.42, 0.0, 0.58, 1.0),
+    };
+    let at_once = Transition {
+        duration_ms: 0,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    };
     for (preset, theme) in every_theme() {
         let bar = &theme.scrollbar;
         let want = match preset {
             Preset::Adwaita => [Some(adwaita); 2],
             Preset::Windows11 => [None, Some(windows)],
+            Preset::MacosTahoe => [Some(at_once), Some(macos)],
             _ => [None; 2],
         };
         let stated = [bar.reveal_transition, bar.hide_transition];

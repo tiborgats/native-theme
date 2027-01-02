@@ -212,12 +212,16 @@ pub enum ComboBoxInteraction {
     GtkDropDown,
     /// AppKit's `NSPopUpButton`, on macOS 15 and 26 (macos-rows.md
     /// F2I-5.1): Space, Down and Option+Down open the list; a letter on the
-    /// closed button neither opens it nor changes the choice. The open list
+    /// closed button neither opens it nor changes the choice. On 26 Up and
+    /// Option+Up open it too, and Return, Home, End, the page keys, Left,
+    /// Right and the wheel do nothing (MAC-63.24). The open list
     /// is a menu and answers as
     /// [`MenuInteraction::NsMenu`](crate::MenuInteraction::NsMenu).
     ///
     /// An editable combo box (`NSComboBox`, F2I-5.2): Down alone opens the
-    /// list, Option+Down does not; Space and letters are typed.
+    /// list, Option+Down does not; Space and letters are typed. In the open
+    /// list, on 26 (MAC-63.25), Up and Down move the marked row and leave the
+    /// text, Return takes the marked row and closes, Escape closes.
     NsPopUpButton,
     /// WinUI 3's `ComboBox`, as the source of WinUI 2.7.2 has it
     /// (windows.md), with what was measured of it (windows-rows.md W-91):

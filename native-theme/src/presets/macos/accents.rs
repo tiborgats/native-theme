@@ -53,15 +53,27 @@ pub(super) struct AccentPaints {
     pub(super) edge: Option<Color>,
     /// The same disabled, the pixel read there, the fill included.
     pub(super) edge_disabled: Option<Color>,
+    /// The default button's line, as [`edge`](Self::edge).
+    pub(super) button_edge: Option<Color>,
+    /// A disabled switch's that is on, as [`edge`](Self::edge).
+    pub(super) switch_edge_disabled: Option<Color>,
 }
 
 impl AccentPaints {
     /// The line of what holds the accent, or none.
     pub(super) fn contrast_stroke(&self) -> PartProp {
-        PartProp::Stroke(
-            self.edge
-                .map_or(Stroke::None, |edge| Stroke::uniform(1.0, edge)),
-        )
+        edge_stroke(self.edge)
+    }
+
+    /// The default button's, or none.
+    pub(super) fn button_stroke(&self) -> PartProp {
+        edge_stroke(self.button_edge)
+    }
+
+    /// A disabled switch's that is on; `None` where it has none.
+    pub(super) fn disabled_switch_stroke(&self) -> Option<PartProp> {
+        self.switch_edge_disabled
+            .map(|edge| edge_stroke(Some(edge)))
     }
 
     /// The line of what holds the accent while it is disabled; `None` where it
@@ -70,6 +82,11 @@ impl AccentPaints {
         self.edge_disabled
             .map(|edge| PartProp::Stroke(Stroke::uniform_aligned(1.0, edge, StrokeAlign::Outside)))
     }
+}
+
+/// The line `edge`, 1 wide inside its part, or none.
+fn edge_stroke(edge: Option<Color>) -> PartProp {
+    PartProp::Stroke(edge.map_or(Stroke::None, |edge| Stroke::uniform(1.0, edge)))
 }
 
 /// The accents of System Settings as AppKit reports them
@@ -385,16 +402,26 @@ pub(super) fn tahoe(accent: Color, scheme: Scheme, contrast: Contrast) -> Accent
             switch_pressed,
             switch_disabled.with_alpha(f32::from(0x72_u8) / 255.0),
         ],
+        // disabled the #0036b97b / #3484da7a read (measured, macos-rows.md MAC-64.20)
         (_, Scheme::Light) => [
             accent.mix_srgb(with, 0.095),
             accent.mix_srgb(with, 0.41),
-            disabled,
+            accent
+                .mix_srgb(with, 0.163)
+                .with_alpha(f32::from(0x7b_u8) / 255.0),
         ],
         (_, Scheme::Dark) => [
             towards(0xe8e8_e8ff, 0.085),
             towards(0xfafa_faff, 0.356),
-            disabled,
+            towards(0xdddd_ddff, 0.148).with_alpha(f32::from(0x7a_u8) / 255.0),
         ],
+    };
+    // The disabled switch's line, #000e8c / #5baaff read, within 1 of 255 of its fill moved so
+    // (measured, macos-rows.md MAC-64.20).
+    let switch_edge_disabled = match (contrast, scheme) {
+        (Contrast::Normal, _) => None,
+        (_, Scheme::Light) => Some(line(switch_disabled, 0.96, -38.0)),
+        (_, Scheme::Dark) => Some(line(switch_disabled, 1.0, 38.0)),
     };
     // Under Increase Contrast, each within 1 of 255 in every channel of what was read held
     // (measured, macos-rows.md MAC-62.14, MAC-62.16): a box and a circle #002683 / #69a5e7, a
@@ -417,6 +444,7 @@ pub(super) fn tahoe(accent: Color, scheme: Scheme, contrast: Contrast) -> Accent
         .edge_disabled
         .map(|(offset, alpha)| line(disabled, 1.0, offset).with_alpha(alpha));
     let disabled = Paint::Solid(disabled);
+    let edge = on.edge.map(|offset| line(checked, 1.0, offset));
     AccentPaints {
         button: solid.clone(),
         button_pressed: Paint::Solid(button_pressed),
@@ -440,8 +468,10 @@ pub(super) fn tahoe(accent: Color, scheme: Scheme, contrast: Contrast) -> Accent
         progress: solid.clone(),
         toolbar: Some([solid, toolbar_pressed]),
         menu_row: entry(menu_rows, accent, scheme).map_or(accent, srgb8),
-        edge: on.edge.map(|offset| line(checked, 1.0, offset)),
+        edge,
         edge_disabled,
+        button_edge: edge,
+        switch_edge_disabled,
     }
 }
 
@@ -492,6 +522,8 @@ pub(super) fn golden_gate(accent: Color, scheme: Scheme, contrast: Contrast) -> 
         menu_row: accent,
         edge: None,
         edge_disabled: None,
+        button_edge: None,
+        switch_edge_disabled: None,
         ..tahoe(accent, scheme, contrast)
     }
 }
@@ -507,19 +539,21 @@ pub(super) fn monterey(accent: Color, scheme: Scheme, contrast: Contrast) -> Acc
     if contrast == Contrast::Normal || srgb8(read.accent).to_srgb8() != accent.to_srgb8() {
         return paints;
     }
-    let filled = read.filled.map(|color| Paint::Solid(srgb8(color)));
-    let check = gradient(read.check, None);
+    let filled = Paint::Solid(srgb8(read.filled));
+    let button = gradient(read.button, None);
     AccentPaints {
-        arrow_square: match filled {
-            Some(_) => Some(check.clone()),
-            None => paints.arrow_square,
-        },
-        check,
+        // the default button's within 1 of 255 (MAC-64.19)
+        arrow_square: Some(button.clone()),
+        button,
+        button_pressed: gradient(read.button_pressed, None),
+        button_edge: read.button_edge.map(srgb8),
+        check: gradient(read.check, None),
         check_pressed: gradient(read.check_pressed, None),
         switch: gradient(read.switch, None),
         switch_pressed: gradient(read.switch_pressed, None),
-        slider: filled.clone().unwrap_or(paints.slider),
-        progress: filled.unwrap_or(paints.progress),
+        switch_disabled: gradient(read.switch_disabled, Some(0x80)),
+        slider: filled.clone(),
+        progress: filled,
         ..paints
     }
 }
@@ -527,38 +561,50 @@ pub(super) fn monterey(accent: Color, scheme: Scheme, contrast: Contrast) -> Acc
 /// What macOS 15 paints under Increase Contrast from the default's accent
 /// there, the only one read; each gradient within 2 of 255 of the rows read,
 /// but for those the part's line lies on (fitted, measured/macos-rows.md
-/// MAC-60.57). The default button, a toggle and the disabled switch are in
-/// no capture there.
+/// MAC-60.57; the default button, the filled parts and the disabled switch
+/// measured, MAC-64.18 to MAC-64.20). A toggle is in no capture there.
 struct Contrasted {
     accent: u32,
+    button: Stops,
+    button_pressed: Stops,
+    /// Its line, at rest and held; `None` where its outermost rows alone are
+    /// darker.
+    button_edge: Option<u32>,
     /// The box and the circle, on.
     check: Stops,
     check_pressed: Stops,
     switch: Stops,
     switch_pressed: Stops,
-    /// The filled part of a slider and of a progress bar; with it the square
-    /// behind a pop-up button's arrows is the box's. `None` in light, where
-    /// one window holds a bar in #001f98 and another in #0057ad, and the
-    /// square is a third blue.
-    filled: Option<u32>,
+    /// Disabled, drawn at half strength.
+    switch_disabled: Stops,
+    /// The filled part of a slider and of a progress bar.
+    filled: u32,
 }
 
 const CONTRASTED_LIGHT: Contrasted = Contrasted {
     accent: 0x0040_ddff,
+    button: &[(0.0, 0x0022_a8ff), (1.0, 0x001b_88ff)],
+    button_pressed: &[(0.0, 0x003a_73ff), (1.0, 0x002e_5cff)],
+    button_edge: None,
     check: &[(0.0, 0x0162_c5ff), (1.0, 0x004b_96ff)],
     check_pressed: &[(0.0, 0x013b_76ff), (1.0, 0x002e_5aff)],
     switch: &[(0.0, 0x004a_95ff), (1.0, 0x0061_c2ff)],
     switch_pressed: &[(0.0, 0x002d_59ff), (1.0, 0x003a_74ff)],
-    filled: None,
+    switch_disabled: &[(0.0, 0x001c_89ff), (1.0, 0x0022_a3ff)],
+    filled: 0x001f_98ff,
 };
 
 const CONTRASTED_DARK: Contrasted = Contrasted {
     accent: 0x1774_daff,
+    button: &[(0.0, 0x127b_e8ff), (1.0, 0x106e_d0ff)],
+    button_pressed: &[(0.0, 0x1f8d_f6ff), (1.0, 0x1b82_e8ff)],
+    button_edge: Some(0x6bb4_ffff),
     check: &[(0.0, 0x127d_ebff), (1.0, 0x106c_cdff)],
     check_pressed: &[(0.0, 0x218e_f8ff), (1.0, 0x1981_e6ff)],
     switch: &[(0.0, 0x106c_cbff), (1.0, 0x127c_eaff)],
     switch_pressed: &[(0.0, 0x1a81_e5ff), (1.0, 0x1f8d_f7ff)],
-    filled: Some(0x127b_e7ff),
+    switch_disabled: &[(0.0, 0x1270_cfff), (1.0, 0x147c_e5ff)],
+    filled: 0x127b_e7ff,
 };
 
 /// What [`monterey`] paints where [`Contrasted`] holds nothing.
@@ -612,6 +658,8 @@ fn monterey_at_normal_contrast(accent: Color, scheme: Scheme) -> AccentPaints {
         menu_row: one(tables.menu_row),
         edge: None,
         edge_disabled: None,
+        button_edge: None,
+        switch_edge_disabled: None,
     }
 }
 

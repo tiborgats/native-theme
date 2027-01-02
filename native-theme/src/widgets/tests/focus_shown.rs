@@ -24,6 +24,7 @@ const KEYS: WidgetState = WidgetState::FOCUSED.union(WidgetState::FOCUS_VISIBLE)
 const NO_RING: &[(Preset, &str, &str)] = &[
     // The caret alone shows it.
     (Preset::Adwaita, "text area", "gnome.md 3.17; GN-40"),
+    (Preset::MacosTahoe, "text area", "macos-rows.md MAC-64.4"),
     // A chosen segment has the focus's line already, and a segment has no ring.
     (
         Preset::KdeBreeze,

@@ -157,14 +157,22 @@ pub enum MenuInteraction {
     ///   skips a disabled item and stops at the last (F2I-11.1, MENUS-4.7).
     /// * **Right** on a submenu's item opens the submenu, **Left** closes it,
     ///   the item staying current (F2I-11.3).
+    /// * **The other keys**, on 26 (MAC-63.22): Up with nothing current takes
+    ///   the last item, and neither end goes round; Home and Page Up take the
+    ///   first item, End, Page Down and Option+Down the last. The submenu
+    ///   Right opens has its first item current; one that Up or Down comes to
+    ///   opens after about 210 ms, none current. Return opens a submenu and
+    ///   runs a plain item; Space and Tab do nothing; Escape closes every
+    ///   level. Right to left, Left opens and Right closes.
     /// * **A letter** makes the first item that begins with it current
-    ///   (F2I-11.2).
+    ///   (F2I-11.2); letters typed one soon after the other are one word,
+    ///   which a pause of about 1.0 s ends (MAC-63.21, on 26).
     /// * **The pointer** over a disabled item makes none current
     ///   (MENUS-4.7).
+    /// * **An item runs** at the button's release; pressed and let go beside
+    ///   it, the menu closes and nothing runs (MAC-63.23, on 26).
     /// * **A press outside a context menu** closes it and does not reach
     ///   what is under it (F2I-7.1).
-    ///
-    /// Not measured: Up past the first item, several letters, Home and End.
     NsMenu,
     /// WinUI 3's `MenuFlyout` and the `MenuBar` it opens from, as the source
     /// of WinUI 2.7.2 has them (windows.md), with what was measured of them

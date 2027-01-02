@@ -253,6 +253,10 @@ pub enum InputInteraction {
     ///   its start (F2I-2.4).
     /// * **Escape** changes nothing: the typed text, the caret and the focus
     ///   stay (F2I-1.7, F2I-2.5).
+    /// * **The other keys of a field**, on 26 (MAC-63.26): Page Up and Page
+    ///   Down do nothing; Command with Up or Down goes to the start and the
+    ///   end, and Shift with Up, Down or a page key extends the selection
+    ///   there; Return selects all, and so does the focus that comes by Tab.
     ///
     /// Not settled: Command+A, which selected nothing in a program without a
     /// main menu (F2I-1.6, F2I-2.5).

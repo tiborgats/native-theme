@@ -69,7 +69,9 @@ pub enum SidebarInteraction {
     /// AppKit's source list, an `NSTableView` or an `NSOutlineView`, on macOS
     /// 15 and 26: it answers as
     /// [`ListInteraction::NsTableView`](crate::ListInteraction::NsTableView)
-    /// in every case read (macos-rows.md F2I-3.1 to F2I-3.5, MAC-48.1).
+    /// in every case read (macos-rows.md F2I-3.1 to F2I-3.5, MAC-48.1,
+    /// MAC-63.19 to MAC-63.21) but one: a press dragged over the rows takes
+    /// the choice along and selects no range (MAC-63.20).
     NsOutlineView,
     /// WinUI 3's `NavigationView` with its pane at the side, as the source
     /// of WinUI 2.7.2 has it (windows.md):
