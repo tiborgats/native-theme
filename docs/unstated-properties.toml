@@ -1655,7 +1655,7 @@ properties = [
   "{input.field,text_area.field,combo_box.field,combo_box.item,slider.track,slider.active_track,list.header,list.highlight,menu.item,progress_bar.fill,scrollbar.thumb,scrollbar.track,sidebar.item,slider.thumb,tab.tab,toolbar.button,tooltip.panel,window.caption_button}.transition",
   "tooltip.exit_transition",
 ]
-question = "measured on 2027-01-02, measured/macos-rows.md MAC-65.26 to MAC-65.32, MAC-65.35, MAC-65.36: a tool button takes the pointer's look after 500 ms in 250 ms, linearly; a legacy scroll bar's handle in about 115 ms; the progress bar's fill grows 500 ms on (0.42, 0, 0.58, 1) and shrinks at once; the tooltip goes linearly in 500 ms; all the others change at once. The preset has to state them"
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-65.26 to MAC-65.32, MAC-65.35, MAC-65.36: a tool button takes the pointer's look after 500 ms in 250 ms, linearly; a legacy scroll bar's handle in about 115 ms; the progress bar's fill grows 500 ms on (0.42, 0, 0.58, 1) and shrinks at once, where 500 ms for both is to be stated (limits.md); the tooltip goes linearly in 500 ms; all the others change at once. The preset has to state them"
 
 [[open]]
 presets = ["macos-golden-gate"]
@@ -1743,7 +1743,7 @@ question = "how the mark or the ring is drawn. Each is a line of \"To measure\" 
 [[open]]
 presets = ["macos-monterey"]
 properties = ["window.caption_icon"]
-question = "measured on 2027-01-02, measured/macos-rows.md MAC-65.36: with the pointer on one of the three buttons all three show their mark, each in a dark tone of its disc. The preset has to state it, or a limits row that one colour for the three cannot"
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-65.36: with the pointer on one of the three buttons all three show their mark, each in a dark tone of its disc. One colour for the three cannot say it, and no strength of black comes near (limits.md, the row of window.caption_icon): what the preset states of the marks is to be settled with it"
 
 [[reason]]
 presets = ["macos-monterey"]

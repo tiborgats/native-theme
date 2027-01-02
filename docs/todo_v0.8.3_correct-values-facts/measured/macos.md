@@ -259,7 +259,7 @@ narrower (MAC-57.5). The disabled switch that is on and the disabled slider are 
 | F8. Chosen item of a preference tool bar | none | ANSWERED | MAC-57.21 | nothing: no field |
 | F9. A held row | M4 | ANSWERED | Nothing changes before the button is released (MAC-57.22) | `sidebar_pressed` none; `list.row(PRESSED)` as at rest |
 | F10. Disabled accent button and toggle | M4 | ANSWERED | Alpha b0 to b4 (26: 6d, 70) (MAC-57.23) | `BUTTON_CHECKED_DISABLED_ALPHA` 0.70; the primary button's disabled fill |
-| F11. Glass button | M4 | ANSWERED with RT on; RT off `[unknown]` | MAC-57.24, 57.25, 57.39; no pass draws it with RT off | `ButtonVariant::Glass`, if the preset is to state it |
+| F11. Glass button | M4 | ANSWERED on 27; on 26 RT off `[unknown]` | MAC-57.24, 57.25, 57.39; with RT off on 27 by run 53230238216 (MAC-66.14, 2027-01-02), on 26 no pass draws it so | Not stated: a limits row (decided 2027-01-02) |
 | F12. Combo button | none | ANSWERED | 1 to 29 wider (MAC-57.26) | nothing: no part |
 | F13. Increase Contrast | M4 | ANSWERED | No rim round any control, bodies the same, weaker field lines, black and white dividing lines, lines of title bar and header stronger (MAC-57.27 to 57.32, 57.39) | the strokes under contrast: none. "Show borders" brings them back (MAC-65.8) |
 | F14. Focus ring | M4 | ANSWERED | The same but on a toolbar button, half a point further out (MAC-57.33) | that button's ring offset -0.5 |
