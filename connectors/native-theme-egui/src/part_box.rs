@@ -16,6 +16,7 @@ use native_theme::{
 use crate::mapping::{edge_strokes_of, fill_insets_of, fill_insets_on, to_color32};
 use crate::pixels::{EPAINT_CORNER_TWEAK, EPAINT_MIN_INSIDE_CORNER, whole_line};
 use crate::shadow::curve::{FAR, MIDDLE, NEAR, OUTER, REACH};
+use crate::vectors::{between, less, moved, scaled, sum, weighted};
 
 #[cfg(test)]
 mod tests;
@@ -284,16 +285,21 @@ impl Sample {
     fn inside(&self, widths: Sides) -> Option<Pos2> {
         match self.way {
             Way::Round(way) => {
-                let at = self.at + way * width_at(widths, way);
+                let at = moved(self.at, scaled(way, width_at(widths, way)));
                 let leans = way.x != 0.0 && way.y != 0.0;
                 (!leans || self.quarter.shrink(AT_THE_MIDDLE).contains(at)).then_some(at)
             }
             Way::Square(x, y) => {
-                let (vertical, horizontal) = met(widths, x + y);
-                Some(self.at + x * vertical + y * horizontal)
+                let (vertical, horizontal) = met(widths, sum(x, y));
+                Some(crossed(self.at, (x, vertical), (y, horizontal)))
             }
         }
     }
+}
+
+/// The place `at` moved along `x` and along `y`, each by its own length.
+fn crossed(at: Pos2, (x, across): (Vec2, f32), (y, down): (Vec2, f32)) -> Pos2 {
+    moved(moved(at, scaled(x, across)), scaled(y, down))
 }
 
 /// A rounded box: its rectangle, its corners' radii (top left, top right, bottom right, bottom
@@ -309,7 +315,7 @@ impl Outline {
     /// Its edge, clockwise from the left side's upper end.
     fn samples(&self, pixels_per_point: f32) -> Vec<Sample> {
         let Rect { min, max } = self.rect;
-        let half = 0.5 * self.rect.size();
+        let half = scaled(self.rect.size(), 0.5);
         let corners = [
             (min, vec2(1.0, 1.0), false),
             (pos2(max.x, min.y), vec2(-1.0, 1.0), true),
@@ -319,8 +325,9 @@ impl Outline {
         let mut samples: Vec<Sample> = Vec::new();
         for ((corner, inward, reversed), radius) in corners.into_iter().zip(self.radii) {
             let radius = radius.min(half.min_elem()).max(0.0);
-            let outwards = corner - inward * f32::INFINITY;
-            let quarter = Rect::from_two_pos(corner + half * inward, outwards);
+            let turned = |v: Vec2| vec2(v.x * inward.x, v.y * inward.y);
+            let outwards = moved(corner, turned(Vec2::splat(f32::NEG_INFINITY)));
+            let quarter = Rect::from_two_pos(moved(corner, turned(half)), outwards);
             if radius == 0.0 {
                 samples.push(Sample {
                     at: corner,
@@ -338,7 +345,7 @@ impl Outline {
                 curve.reverse();
             }
             for (from_sides, way) in curve {
-                let at = corner + from_sides * inward;
+                let at = moved(corner, turned(from_sides));
                 // where a side is all rounding, its two corners meet in one place
                 let met = samples
                     .last()
@@ -346,7 +353,7 @@ impl Outline {
                 if !met {
                     samples.push(Sample {
                         at,
-                        way: Way::Round(way * inward),
+                        way: Way::Round(turned(way)),
                         quarter,
                     });
                 }
@@ -383,7 +390,7 @@ fn circular_corner(radius: f32, pixels_per_point: f32) -> Vec<(Vec2, Vec2)> {
         .map(|i| {
             let (sin, cos) = (quarter * f32::from(i) / f32::from(count)).sin_cos();
             let way = vec2(cos, sin);
-            (Vec2::splat(radius) - radius * way, way)
+            (less(Vec2::splat(radius), scaled(way, radius)), way)
         })
         .collect()
 }
@@ -441,14 +448,17 @@ fn continuous_corner(radius: f32, half: Vec2, pixels_per_point: f32) -> Vec<(Vec
     let (upright, level) = (cut_at(half.y / radius), cut_at(half.x / radius));
     let ends = [(upright, 1.0), (0.0, 1.0), (0.0, 1.0 - level)];
     for ([a, b, c, d], (from, to)) in continuous_cubics(radius, half).into_iter().zip(ends) {
-        let bend = (a - 2.0 * b + c).length().max((b - 2.0 * c + d).length());
+        let [first, last] =
+            [[a, b, c], [b, c, d]].map(|of| weighted(of, [1.0, -2.0, 1.0]).length());
+        let bend = first.max(last);
         let count = chords(6.0 * radius * bend, pixels_per_point);
         for i in 0..=count {
             let t = from + (to - from) * f32::from(i) / f32::from(count);
             let u = 1.0 - t;
-            let at =
-                a * (u * u * u) + b * (3.0 * u * u * t) + c * (3.0 * u * t * t) + d * (t * t * t);
-            let along = (b - a) * (u * u) + (c - b) * (2.0 * u * t) + (d - c) * (t * t);
+            let shares = [u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t];
+            let at = weighted([a, b, c, d], shares);
+            let legs = [less(b, a), less(c, b), less(d, c)];
+            let along = weighted(legs, [u * u, 2.0 * u * t, t * t]);
             let way = vec2((-along.y).max(0.0), along.x.max(0.0)).normalized();
             let way = if way != Vec2::ZERO {
                 way
@@ -457,7 +467,7 @@ fn continuous_corner(radius: f32, half: Vec2, pixels_per_point: f32) -> Vec<(Vec
             } else {
                 vec2(0.0, 1.0)
             };
-            curve.push(((at * radius).min(half), way));
+            curve.push((scaled(at, radius).min(half), way));
         }
     }
     if upright > 0.0
@@ -698,7 +708,7 @@ impl Along {
 
     /// How far along the line `at` is, 0 to 1 in the box.
     fn at(&self, at: Pos2) -> f32 {
-        0.5 + (at - self.middle).dot(self.way) / self.length
+        0.5 + between(self.middle, at).dot(self.way) / self.length
     }
 }
 
@@ -727,11 +737,10 @@ fn gradient_mesh(
     };
     let mut triangles: Vec<[Covered; 3]> = cover
         .indices
-        .chunks_exact(3)
-        .filter_map(|three| match three {
-            [a, b, c] => Some([corner(a)?, corner(b)?, corner(c)?]),
-            _ => None,
-        })
+        .as_chunks()
+        .0
+        .iter()
+        .filter_map(|[a, b, c]| Some([corner(a)?, corner(b)?, corner(c)?]))
         .collect();
     for layer in layers {
         if let Layer::Linear { angle_deg, stops } = layer {
@@ -743,8 +752,9 @@ fn gradient_mesh(
     }
     let mut mesh = Mesh::default();
     for [a, b, c] in triangles {
-        let centre = a.0 + ((b.0 - a.0) + (c.0 - a.0)) / 3.0;
-        let first = mesh.vertices.len() as u32;
+        let middle = |a: f32, b: f32, c: f32| a + ((b - a) + (c - a)) / 3.0;
+        let centre = pos2(middle(a.0.x, b.0.x, c.0.x), middle(a.0.y, b.0.y, c.0.y));
+        let corner = after(&mesh);
         for (at, share) in [a, b, c] {
             let color = stack(layers, |angle_deg| {
                 let line = Along::of(angle_deg, rect);
@@ -752,9 +762,15 @@ fn gradient_mesh(
             });
             mesh.colored_vertex(at, to_color32(color).gamma_multiply(share * opacity));
         }
-        mesh.add_triangle(first, first + 1, first + 2);
+        mesh.add_triangle(corner(0), corner(1), corner(2));
     }
     Shape::mesh(mesh)
+}
+
+/// The index of the n-th vertex `mesh` takes after those it has.
+fn after(mesh: &Mesh) -> impl Fn(u32) -> u32 + use<> {
+    let first = mesh.vertices.len() as u32;
+    move |n| first.saturating_add(n)
 }
 
 /// How near a cut a triangle's corner lies on it, along the gradient's line.
@@ -838,19 +854,19 @@ fn sides_mesh(samples: &[Sample], sides: [Option<Stroke>; 4], on: PixelGrid) -> 
         let Some(line) = side_between(from, to, sides) else {
             continue;
         };
-        let first = mesh.vertices.len() as u32;
+        let vertex = after(&mesh);
         for sample in [from, to] {
             let (places, share) = match sample.way {
                 Way::Round(way) => {
                     let width = width_at(widths, way);
                     (
                         soft_edges(width, feather)
-                            .map(|d| sample.quarter.clamp(sample.at + way * d)),
+                            .map(|d| sample.quarter.clamp(moved(sample.at, scaled(way, d)))),
                         share_of(width, feather),
                     )
                 }
                 Way::Square(x, y) => {
-                    let (vertical, horizontal) = met(widths, x + y);
+                    let (vertical, horizontal) = met(widths, sum(x, y));
                     // a side with no line ends the other's at the box's edge
                     let edges = |width: f32| {
                         if width > 0.0 {
@@ -863,7 +879,7 @@ fn sides_mesh(samples: &[Sample], sides: [Option<Stroke>; 4], on: PixelGrid) -> 
                     let [ya, yb, yc, yd] = edges(horizontal);
                     (
                         [(xa, ya), (xb, yb), (xc, yc), (xd, yd)]
-                            .map(|(dx, dy)| sample.at + x * dx + y * dy),
+                            .map(|(dx, dy)| crossed(sample.at, (x, dx), (y, dy))),
                         share_of(line.width, feather),
                     )
                 }
@@ -875,9 +891,10 @@ fn sides_mesh(samples: &[Sample], sides: [Option<Stroke>; 4], on: PixelGrid) -> 
             mesh.colored_vertex(far, full);
             mesh.colored_vertex(inner, Color32::TRANSPARENT);
         }
-        for row in first..first + 3 {
-            mesh.add_triangle(row, row + 1, row + 4);
-            mesh.add_triangle(row + 1, row + 5, row + 4);
+        // the four places of `from` before the four of `to`
+        for [a, b, c, d] in [[0, 1, 4, 5], [1, 2, 5, 6], [2, 3, 6, 7]].map(|of| of.map(&vertex)) {
+            mesh.add_triangle(a, b, c);
+            mesh.add_triangle(b, d, c);
         }
     }
     Shape::mesh(mesh)
@@ -888,7 +905,7 @@ const LEANS: f32 = 1.0e-3;
 
 /// The line of the side the stretch of edge from `from` to `to` belongs to.
 fn side_between(from: &Sample, to: &Sample, sides: [Option<Stroke>; 4]) -> Option<Stroke> {
-    let along = to.at - from.at;
+    let along = between(from.at, to.at);
     if along == Vec2::ZERO {
         return None;
     }

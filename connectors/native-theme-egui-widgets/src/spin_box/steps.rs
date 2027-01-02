@@ -71,12 +71,9 @@ impl Amount {
             ..Self::default()
         }
     }
-}
 
-impl std::ops::Add for Amount {
-    type Output = Self;
-
-    fn add(self, other: Self) -> Self {
+    /// This one and `other` after it.
+    pub(super) fn then(self, other: Self) -> Self {
         // what goes to an end goes there from anywhere
         if other.end != 0.0 {
             return other;
@@ -238,7 +235,7 @@ impl Steps {
 fn grown(made: u32, ones: u32) -> f64 {
     match made.checked_sub(ones) {
         None => 1.0,
-        Some(past) => (SECOND + f64::from(past / TIMES_EACH)).min(LARGEST),
+        Some(past) => (SECOND + (f64::from(past) / f64::from(TIMES_EACH)).floor()).min(LARGEST),
     }
 }
 

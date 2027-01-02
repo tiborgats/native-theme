@@ -6702,10 +6702,13 @@ states = ["default"]
 body.fill = "#456789"
 "##;
 
+/// Light, light in the background, dark and dark in the background.
+type BoxedThemes = [Box<NtResolved>; 4];
+
 /// E9: kde-breeze for an active window, and for an inactive one kde-breeze with
 /// [`BACKGROUND_PATCH`], with the four themes it was built from, which are boxed: in a build
 /// without optimisation a test's thread has no room for many of them.
-fn background_atlas() -> Result<(ThemeAtlas, [Box<NtResolved>; 4]), Box<dyn std::error::Error>> {
+fn background_atlas() -> Result<(ThemeAtlas, BoxedThemes), Box<dyn std::error::Error>> {
     let [light, _, dark, _] = schemes(&NtTheme::preset(Preset::KdeBreeze));
     let [_, light_inactive, _, dark_inactive] =
         schemes(&patched(Preset::KdeBreeze, BACKGROUND_PATCH)?);

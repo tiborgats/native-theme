@@ -608,7 +608,7 @@ impl SpinBox<'_> {
             let steps = [keys, wheel, Some(actions)]
                 .into_iter()
                 .flatten()
-                .reduce(|sum, steps| sum + steps)
+                .reduce(Amount::then)
                 .filter(|steps| *steps != Amount::default());
             let set = value_asked(ui.ctx(), id).map(|value| self.fit(value));
             if self.steps.is_number_box() {
@@ -683,7 +683,7 @@ impl SpinBox<'_> {
         if asked.touched && (holds || self.steps.arrow_focuses()) {
             ui.memory_mut(|m| m.request_focus(id));
         }
-        let by = Amount::steps(asked.steps) + asked.other;
+        let by = Amount::steps(asked.steps).then(asked.other);
         let steps = by != Amount::default();
         if steps {
             if self.steps.reads_when_done() {
@@ -1231,10 +1231,10 @@ fn arrows(
             && (response.is_pointer_button_down_on() || response.middle_clicked());
         let mut other = Amount::default();
         if middle {
-            other = other + at_press;
+            other = other.then(at_press);
         }
         if response.secondary_clicked() {
-            other = other + at_release;
+            other = other.then(at_release);
         }
         if !at && other != Amount::default() {
             asked.other = other.towards(*step);

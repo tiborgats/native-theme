@@ -260,6 +260,7 @@ mod row_walk;
 mod scope;
 mod small_parts;
 mod text;
+mod vectors;
 
 #[cfg(feature = "datepicker")]
 pub use jiff;

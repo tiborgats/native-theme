@@ -242,7 +242,8 @@ fn eguis_popups_are_drawn_with_each_sides_line() -> TestResult {
     };
     let menu = lined("menu", "panel", "#00ff00");
     let both = format!("{menu}{}", lined("combo_box", "list", "#ff00ff"));
-    let cases: [(Preset, bool, &str, fn(&Shape) -> bool); 2] = [
+    type Lined = fn(&Shape) -> bool;
+    let cases: [(Preset, bool, &str, Lined); 2] = [
         (Preset::Material3, false, &menu, green),
         (Preset::Windows11, true, &both, magenta),
     ];

@@ -102,10 +102,15 @@ pub(crate) enum PartRingSource {
     /// The part states none, or one egui cannot draw (noted where it is read).
     None,
     /// The part's own ring.
-    Ring(FocusRingSource),
+    Ring(Box<FocusRingSource>),
 }
 
 impl PartRingSource {
+    /// The part's own ring of `src`.
+    pub(crate) fn of(src: FocusRingSource) -> Self {
+        Self::Ring(Box::new(src))
+    }
+
     /// The ring [`build_focus_ring_from`] builds of the source.
     pub(crate) fn build(&self, notes: &mut Vec<Note>) -> PartRing {
         match self {
@@ -251,10 +256,10 @@ pub(crate) fn build_focus_ring_from(
         finite_corners(corners, path, notes).unwrap_or(RingCorners::Radii([0.0; 4]))
     });
     // a transition no curve can be drawn of: the ring is there and gone at once, reported
-    let [motion, exit] = [&src.motion, &src.exit].map(|motion| match motion {
-        Ok(motion) => *motion,
+    let [motion, exit] = [&src.motion, &src.exit].map(|motion| match *motion {
+        Ok(motion) => motion,
         Err(Unmapped(path)) => {
-            push_note(notes, Note::Unmapped { path: *path });
+            push_note(notes, Note::Unmapped { path });
             None
         }
     });
@@ -2291,7 +2296,7 @@ fn focus_rings(ui: &egui::Ui, by_key: bool, last_key: Option<f64>) -> Vec<rings:
             corners,
             stroke: ring.stroke,
             inner: ring.inner,
-            reach: offsets + egui::Vec2::splat(ring.stroke.width),
+            reach: crate::vectors::sum(offsets, egui::Vec2::splat(ring.stroke.width)),
             // the shape may stand where the widget did not yet: a knob a key has just moved
             in_parent: ring.around.is_none() && shape.is_some(),
             shown: if whole {

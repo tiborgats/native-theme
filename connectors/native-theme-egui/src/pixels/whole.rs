@@ -4,6 +4,8 @@
 
 use egui::Rect;
 
+use crate::vectors::{moved, scaled};
+
 /// `length` as a whole number of device pixels at `pixels_per_point`, halves up, one at least; a
 /// length that is not above 0 as it is.
 #[must_use]
@@ -23,7 +25,7 @@ pub fn whole_rect(rect: Rect, pixels_per_point: f32) -> Rect {
         whole_length(rect.width(), pixels_per_point),
         whole_length(rect.height(), pixels_per_point),
     );
-    let least = rect.center() - 0.5 * size;
+    let least = moved(rect.center(), scaled(size, -0.5));
     let on = |v: f32| (v * pixels_per_point).round() / pixels_per_point;
     Rect::from_min_size(egui::pos2(on(least.x), on(least.y)), size)
 }

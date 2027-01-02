@@ -682,7 +682,7 @@ fn painted<R>(
     if let Some((slot, fill)) = ground
         && parts.get("body").is_some()
     {
-        let mut room = out.response.rect - sides;
+        let mut room = crate::vectors::within(out.response.rect, sides);
         room.min.y = header_response.rect.bottom();
         // the frame's lower corners, inside its line
         let inside = |radius: u8| u8_from_f32_saturating(f32::from(radius) - frame.stroke.width);

@@ -14,6 +14,7 @@ use native_theme_egui::native_theme::{
 use native_theme_egui::{PixelGrid, needs_part_box, part_box, stroke_color_over};
 
 use crate::reads;
+use crate::vectors::between;
 
 /// How far apart two lines' widths, in points, are one.
 const SAME_WIDTH: f32 = 0.001;
@@ -150,8 +151,8 @@ pub(crate) fn restate(
         let egui::Shape::Rect(frame) = &*painted else {
             return;
         };
-        let round_it = (frame.rect.min - rect.min).length() < PLACE
-            && (frame.rect.max - rect.max).length() < PLACE;
+        let round_it = between(rect.min, frame.rect.min).length() < PLACE
+            && between(rect.max, frame.rect.max).length() < PLACE;
         if done || !round_it {
             return;
         }

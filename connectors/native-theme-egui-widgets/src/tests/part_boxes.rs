@@ -57,7 +57,8 @@ fn a_parts_gradient_runs_over_its_box() -> Result<(), String> {
     let gradient = "{ kind = \"linear_gradient\", angle_deg = 180.0, stops = [{ offset = 0.0, color = \"#ff0000\" }, { offset = 1.0, color = \"#0000ff\" }] }";
     // the widget, its rule, the part's name and how far from the part's left side its colour
     // shows with no mark and no label over it, as a share of its width
-    let cases: [(&str, Add, &str, &str, Option<&str>, f32); 5] = [
+    type Case<'a> = (&'a str, Add, &'a str, &'a str, Option<&'a str>, f32);
+    let cases: [Case<'_>; 5] = [
         ("button", button, "default", "body", None, 0.5),
         (
             "checkbox",

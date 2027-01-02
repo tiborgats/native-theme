@@ -97,7 +97,7 @@ impl Moved {
         let round = room.round(button.interact_rect);
         let side = egui::Popup::from_response(&button)
             .id(popup)
-            .anchor(before.map_or(round, |before| before * round))
+            .anchor(before.map_or(round, |before| before.mul_rect(round)))
             .gap(0.0)
             .width(button.rect.width())
             .get_best_align();
@@ -117,8 +117,10 @@ impl Moved {
         if by == egui::Vec2::ZERO {
             return None;
         }
-        let move_by = TSTransform::from_translation(by);
-        ctx.set_transform_layer(layer, before.map_or(move_by, |before| move_by * before));
+        // `by` on top of what moved the layer before
+        let mut moved = before.unwrap_or(TSTransform::IDENTITY);
+        moved.translation = egui::vec2(moved.translation.x + by.x, moved.translation.y + by.y);
+        ctx.set_transform_layer(layer, moved);
         Some(Self { layer, before })
     }
 

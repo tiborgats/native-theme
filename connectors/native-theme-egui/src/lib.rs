@@ -120,6 +120,7 @@ mod style;
 #[cfg(test)]
 mod style_diff;
 mod tooltip;
+mod vectors;
 #[cfg(feature = "watch")]
 mod watch;
 pub mod widgets;

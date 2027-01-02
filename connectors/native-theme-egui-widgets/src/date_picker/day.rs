@@ -178,7 +178,7 @@ impl Days {
         };
         let ends = strike
             .line(rect.size().into(), font)
-            .map(|end| rect.min + egui::Vec2::from(end));
+            .map(|end| crate::vectors::moved(rect.min, end.into()));
         let color = color.unwrap_or_else(|| to_color32(strike.color));
         ui.painter()
             .line_segment(ends, egui::Stroke::new(width, color));

@@ -103,9 +103,9 @@ pub(super) fn walk(
                 m.request_focus(to);
             }
         });
-        kept.held = Some(id).filter(|_| to == id);
+        kept.held = (to == id).then_some(id);
         if to != id {
-            kept.chosen = Some((to, now)).filter(|_| chooses);
+            kept.chosen = chooses.then_some((to, now));
             // one before this button is laid in the next pass
             ctx.request_repaint();
         }

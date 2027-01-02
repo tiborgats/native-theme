@@ -27757,7 +27757,9 @@ fn sided_at(
         let line = |middle: egui::Pos2| {
             lines
                 .vertices
-                .chunks_exact(8)
+                .as_chunks::<8>()
+                .0
+                .iter()
                 .find(|stretch| {
                     egui::Rect::from_two_pos(stretch[0].pos, stretch[4].pos)
                         .expand(0.01)

@@ -383,7 +383,7 @@ fn a_menu_opens_at_its_first_row_over_all_but_a_field() {
             window.asked.set(Some(window.label.get().center()));
             let _ = window.settle(vec![]);
             assert_eq!(window.shown(), ["Undo", "Redo"], "{name}, {behind:?}");
-            let first = Some("Undo").filter(|_| behind != Behind::Field);
+            let first = (behind != Behind::Field).then_some("Undo");
             assert_eq!(window.on(), first, "{name}, {behind:?}");
             let _ = window.key(Key::Escape);
             assert_eq!(window.shown(), Vec::<&str>::new(), "{name}, {behind:?}");
@@ -410,7 +410,7 @@ fn a_menu_gives_the_focus_to_the_button_that_opened_it() -> TestResult {
                 window.click(window.at("Paste")?, PointerButton::Primary);
             }
             assert_eq!(window.shown(), Vec::<&str>::new(), "{name}");
-            let want = Some(button.id).filter(|_| name != APP_KIT);
+            let want = (name != APP_KIT).then_some(button.id);
             assert_eq!(window.focused(), want, "{name}, by a key: {by_key}");
         }
         let window = Window::new(name);

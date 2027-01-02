@@ -413,7 +413,7 @@ impl Bar {
     }
 
     /// `along` across the bar `width` wide and `outer` from the edge of the view it lies at.
-    fn from_edge(&self, ui: &Ui, along: Rect, outer: f32, width: f32) -> Rect {
+    fn by_edge(&self, ui: &Ui, along: Rect, outer: f32, width: f32) -> Rect {
         let edge = self.grown(ui, self.strip, 1.0).max;
         let mut rect = along;
         if self.is_vertical() {
@@ -563,7 +563,9 @@ impl Bar {
             let rest = r.scrollbar.thumb(self.query(WidgetState::NONE));
             let margin = edge_margin(&rest, self.orientation, r.context.direction);
             let by = match margin.filter(|margin| margin.is_finite()) {
-                Some(margin) => self.to_margin(groove, handle.rect, clamp_length(margin) * share),
+                Some(margin) => {
+                    self.margin_shift(groove, handle.rect, clamp_length(margin) * share)
+                }
                 None => self.beside_lines(groove, &track_part),
             };
             handle.rect = handle.rect.translate(by);
@@ -723,11 +725,11 @@ impl Bar {
 
     /// How far `handle` stands from where it is `margin` from the side of `groove` at the view's
     /// edge, or as far from it as the groove has room for.
-    fn to_margin(&self, groove: Rect, handle: Rect, margin: f32) -> Vec2 {
+    fn margin_shift(&self, groove: Rect, handle: Rect, margin: f32) -> Vec2 {
         let (groove_ends, handle_ends, free) = (
             groove.max,
             handle.max,
-            (groove.size() - handle.size()).max(Vec2::ZERO),
+            crate::vectors::less(groove.size(), handle.size()).max(Vec2::ZERO),
         );
         if self.is_vertical() {
             Vec2::new(groove_ends.x - margin.min(free.x) - handle_ends.x, 0.0)

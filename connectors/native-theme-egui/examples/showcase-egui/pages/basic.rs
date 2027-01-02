@@ -2154,7 +2154,11 @@ fn scroll_bar(
     let (first, top) = rows.first()?;
     let (last, bottom) = rows.last()?;
     let (edges, _) = list_frame(r, ListVariant::Plain, view_state(ui));
-    let view = frame - edges.total_margin();
+    let sides = edges.total_margin();
+    let view = egui::Rect::from_min_max(
+        egui::pos2(frame.min.x + sides.left, frame.min.y + sides.top),
+        egui::pos2(frame.max.x - sides.right, frame.max.y - sides.bottom),
+    );
     let left = view.right() - style.allocated_width();
     // along the bar: the groove the track's margins inside the view, the thumb's way its padding
     // inside the groove, and the thumb drawn its own margins shorter

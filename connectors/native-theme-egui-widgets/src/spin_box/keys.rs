@@ -37,7 +37,7 @@ pub(super) fn steps_asked(ctx: &egui::Context, id: egui::Id, rule: Steps) -> Opt
                 return true;
             };
             held = Some((*key, repeats));
-            asked = Some(asked.map_or(amount, |sum| sum + amount));
+            asked = Some(asked.map_or(amount, |sum| sum.then(amount)));
             false
         });
     });

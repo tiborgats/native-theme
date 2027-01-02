@@ -540,7 +540,7 @@ fn a_widget_of_another_popup_gets_no_key() -> TestResult {
         };
         let focused = || ctx.memory(|m| m.focused());
         settle(vec![]);
-        let holder = Some(field).filter(|_| of_field).or(button.get());
+        let holder = of_field.then_some(field).or(button.get());
         let holder = holder.ok_or("no button")?;
         ctx.memory_mut(|m| m.request_focus(holder));
         settle(vec![]);

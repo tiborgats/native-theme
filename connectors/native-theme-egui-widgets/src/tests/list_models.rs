@@ -267,13 +267,14 @@ fn letters_select_the_row_they_begin() -> TestResult {
         window.typed(text, time);
         assert_eq!(window.selected(), [want], "{text} at {time}");
     }
-    let ends: [(&str, &dyn Fn(&Window) -> TestResult); 3] = [
-        ("F5", &|window| {
+    type End = fn(&Window) -> TestResult;
+    let ends: [(&str, End); 3] = [
+        ("F5", |window| {
             window.settle(pressed(egui::Key::F5));
             Ok(())
         }),
-        ("a press", &|window| window.click(0, egui::Modifiers::NONE)),
-        ("the focus leaving", &|window| {
+        ("a press", |window| window.click(0, egui::Modifiers::NONE)),
+        ("the focus leaving", |window| {
             let before = window.before.get().ok_or("no button")?;
             window.ctx.memory_mut(|m| m.request_focus(before));
             window.settle(idle());

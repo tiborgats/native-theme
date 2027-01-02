@@ -7,6 +7,7 @@ use egui::{Color32, CornerRadius, Rect, Shape, Stroke};
 use native_theme::PartStyle;
 
 use crate::part_box::near;
+use crate::vectors::between;
 
 /// How far a frame's rectangle may stand off its widget's, in points: the float error of the
 /// margins `Frame::paint` takes off it and adds again.
@@ -105,8 +106,8 @@ impl FrameLooks {
                 continue;
             };
             let placed = |(field, _): &&(Rect, bool)| {
-                (field.min - rect.rect.min).length() < PLACE
-                    && (field.max - rect.rect.max).length() < PLACE
+                between(rect.rect.min, field.min).length() < PLACE
+                    && between(rect.rect.max, field.max).length() < PLACE
             };
             let round: &[Round] = match fields.iter().find(placed) {
                 None => &[Round::Other],
@@ -146,7 +147,7 @@ pub(crate) fn field_rects(
         .filter(|widget| egui::TextEdit::load_state(ctx, widget.id).is_some())
         .map(|widget| {
             let to_global = ctx.layer_transform_to_global(widget.layer_id);
-            let rect = to_global.map_or(widget.rect, |to_global| to_global * widget.rect);
+            let rect = to_global.map_or(widget.rect, |to_global| to_global.mul_rect(widget.rect));
             (rect, focused == Some(widget.id))
         })
         .collect()

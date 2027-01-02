@@ -135,13 +135,13 @@ impl Across {
 
     /// The whole bar, as long as `along`.
     pub(super) fn groove_of(&self, bar: &Bar, ui: &Ui, along: Rect) -> Rect {
-        bar.from_edge(ui, along, 0.0, self.bar)
+        bar.by_edge(ui, along, 0.0, self.bar)
     }
 
     /// The handle, as long as `along` and where that is.
     pub(super) fn handle_of(&self, bar: &Bar, ui: &Ui, along: Rect) -> Rect {
         match self.outer {
-            Some(outer) => bar.from_edge(ui, along, outer, self.handle),
+            Some(outer) => bar.by_edge(ui, along, outer, self.handle),
             None => bar.narrowed(self.groove_of(bar, ui, along), self.handle),
         }
     }

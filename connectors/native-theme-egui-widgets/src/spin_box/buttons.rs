@@ -137,8 +137,8 @@ pub(super) fn paint(
     let galley = ui.fonts_mut(|fonts| fonts.layout_no_wrap(sign.to_owned(), font, color));
     let drawn = galley.mesh_bounds;
     if drawn.is_positive() {
-        let at = place.center() - drawn.center().to_vec2();
-        ui.painter().galley(at, galley, color);
+        let at = crate::vectors::between(drawn.center(), place.center());
+        ui.painter().galley(at.to_pos2(), galley, color);
     }
 }
 

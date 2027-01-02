@@ -23,6 +23,7 @@ use crate::keyboard;
 use crate::keys;
 use crate::marks::{self, Arrow};
 use crate::parts::Parts;
+use crate::vectors::within;
 use crate::{popups, reads, scope, small_parts};
 
 /// What an editable drop-down answers ([`ComboBox::show_editable`]).
@@ -345,10 +346,8 @@ impl ComboBox {
                         ctx.memory_mut(|m| m.request_focus(id));
                     }
                 }
-                _ if keyed => {
-                    if pressed || arrow.clicked() {
-                        ctx.memory_mut(|m| m.request_focus(id));
-                    }
+                _ if keyed && (pressed || arrow.clicked()) => {
+                    ctx.memory_mut(|m| m.request_focus(id));
                 }
                 // no model stated: the arrow keys go to the rows as egui's do, not to the text
                 _ => {}
@@ -375,11 +374,11 @@ impl ComboBox {
                 .and_then(|r| super::field_margin(r).ok());
             let plain = plain.unwrap_or(egui::Margin::ZERO);
             let room = super::list_place::Room::of(r);
-            let width = room.width((response.rect - plain).width());
-            let anchor = room.round(response.interact_rect - plain);
+            let width = room.width(within(response.rect, plain).width());
+            let anchor = room.round(within(response.interact_rect, plain));
             let anchor = ctx
                 .layer_transform_to_global(response.layer_id)
-                .map_or(anchor, |moved| moved * anchor);
+                .map_or(anchor, |moved| moved.mul_rect(anchor));
             // below scale 1 the list is laid at Qt's size (K410), the field's width asked
             let inside = list_style.as_ref().and_then(|style| {
                 let margin = egui::Frame::popup(style).total_margin().sum();

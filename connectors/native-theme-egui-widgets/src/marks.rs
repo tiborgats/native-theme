@@ -19,6 +19,7 @@ use native_theme_egui::native_theme::{
 };
 use native_theme_egui::{FlagFades, Motion, Note, ThemeAtlas, convert};
 
+use crate::vectors::{between, moved, scaled};
 use crate::{reads, scope};
 
 mod round;
@@ -54,22 +55,6 @@ fn turned(p: egui::Pos2, centre: egui::Pos2, turn: f32) -> egui::Pos2 {
     let (sin, cos) = turn.sin_cos();
     let (x, y) = (p.x - centre.x, p.y - centre.y);
     egui::pos2(centre.x + x * cos - y * sin, centre.y + x * sin + y * cos)
-}
-
-/// `a` scaled by `k`, componentwise in `f32`: emath's `Vec2 * f32` is an operator the strict
-/// panic lints (`scripts/check_strict_panic.sh`, `clippy::arithmetic_side_effects`) refuse.
-fn scaled(a: egui::Vec2, k: f32) -> egui::Vec2 {
-    egui::vec2(a.x * k, a.y * k)
-}
-
-/// The vector from `a` to `b`, componentwise as [`scaled`].
-fn between(a: egui::Pos2, b: egui::Pos2) -> egui::Vec2 {
-    egui::vec2(b.x - a.x, b.y - a.y)
-}
-
-/// `p` moved by `by`, componentwise as [`scaled`].
-fn moved(p: egui::Pos2, by: egui::Vec2) -> egui::Pos2 {
-    egui::pos2(p.x + by.x, p.y + by.y)
 }
 
 /// An arrow of a part (`combo_box.chevron`, `expander.arrow`): the theme's `marks.arrow` where it

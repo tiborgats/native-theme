@@ -507,7 +507,7 @@ impl Paint<'_> {
         match shape {
             Shape::Rect(rect) if rect.stroke_kind == StrokeKind::Inside => {
                 let painted = number.rect.expand(own.expansion.round());
-                let near = |a: egui::Pos2, b: egui::Pos2| (a - b).abs().max_elem() < SAME;
+                let near = |a, b| crate::vectors::between(a, b).abs().max_elem() < SAME;
                 if !(near(rect.rect.min, painted.min) && near(rect.rect.max, painted.max)) {
                     return false;
                 }

@@ -191,8 +191,8 @@ fn within_line(
 ) -> (egui::Rect, ([f32; 4], CornerCurve)) {
     let [top, right, bottom, left] = widths;
     let inside = egui::Rect::from_min_max(
-        rect.min + egui::vec2(left, top),
-        rect.max - egui::vec2(right, bottom),
+        egui::pos2(rect.min.x + left, rect.min.y + top),
+        egui::pos2(rect.max.x - right, rect.max.y - bottom),
     );
     let [nw, ne, se, sw] = radii;
     let less = |radius: f32, a: f32, b: f32| (radius - a.max(b)).max(0.0);

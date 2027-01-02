@@ -32,8 +32,8 @@ fn margin(part: &PartStyle) -> [f32; 4] {
 /// Where `part`'s box is drawn for a widget at `place`.
 pub(crate) fn of(part: &PartStyle, place: egui::Rect) -> egui::Rect {
     let [top, right, bottom, left] = margin(part);
-    let min = place.min + egui::vec2(left, top);
-    let max = place.max - egui::vec2(right, bottom);
+    let min = egui::pos2(place.min.x + left, place.min.y + top);
+    let max = egui::pos2(place.max.x - right, place.max.y - bottom);
     egui::Rect::from_min_max(min, max.max(min))
 }
 

@@ -35,7 +35,6 @@ const SAME: f32 = 0.1;
 /// });
 /// # }
 /// ```
-#[must_use]
 pub fn sidebar_panel(
     ui: &egui::Ui,
     panel: egui::Panel,

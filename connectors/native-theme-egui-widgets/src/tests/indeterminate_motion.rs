@@ -36,13 +36,16 @@ fn theme(motion: &str) -> NtTheme {
     )
 }
 
-/// The pieces of `colour` a busy bar of `ctx` draws at `time`, each from and to which part of its
-/// width, and how long until the next frame is asked for.
+/// Pieces of a bar, each from and to which part of its width.
+type Pieces = Vec<[f32; 2]>;
+
+/// The pieces of `colour` a busy bar of `ctx` draws at `time`, and how long until the next frame
+/// is asked for.
 fn pieces(
     ctx: &egui::Context,
     time: f64,
     colour: egui::Color32,
-) -> Result<(Vec<[f32; 2]>, Duration), Box<dyn std::error::Error>> {
+) -> Result<(Pieces, Duration), Box<dyn std::error::Error>> {
     let busy = |ui: &mut egui::Ui| ui.add(ProgressBar::busy().desired_width(WIDTH));
     // egui repaints its first passes itself (the fonts, the first layout)
     for before in [0.03, 0.02, 0.01] {

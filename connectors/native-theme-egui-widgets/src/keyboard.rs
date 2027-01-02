@@ -544,13 +544,13 @@ pub(crate) fn events(ctx: &egui::Context) -> Vec<(Event, bool)> {
 /// `true` for. It is called under the context's lock, which it must not ask for again.
 pub(crate) fn in_order(ctx: &egui::Context, mut answer: impl FnMut(&Event, bool) -> bool) {
     let mut dropped = placed(ctx).into_iter().peekable();
-    let mut place = 0;
+    let mut place = 0_usize;
     ctx.input_mut(|i| {
         i.events.retain(|event| {
             while let Some((_, before)) = dropped.next_if(|(at, _)| *at <= place) {
                 answer(&before, false);
             }
-            place += 1;
+            place = place.saturating_add(1);
             !answer(event, true)
         });
     });

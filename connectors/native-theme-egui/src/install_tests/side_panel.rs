@@ -113,7 +113,7 @@ fn a_hidden_side_bar_takes_the_new_windows_share() -> TestResult {
         });
         panel
     };
-    let settled = |width: f32, open: bool| (0..60).map(|_| frame(width, open)).last().flatten();
+    let settled = |width: f32, open: bool| (0..60).fold(None, |_, _| frame(width, open));
     assert_eq!(settled(1000.0, true), Some(250.0));
     assert_eq!(settled(1000.0, false), None, "hidden");
     assert_eq!(settled(800.0, false), None);

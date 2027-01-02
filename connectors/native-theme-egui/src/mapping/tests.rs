@@ -4157,10 +4157,7 @@ fn a_focused_fields_wider_lower_line_leaves_its_frame_and_is_painted_once()
         // at either end, the soft edges half in the line and half out
         let field = field.round_to_pixels(1.0);
         let mut drawn = [None; 4];
-        for quad in mesh.vertices.chunks_exact(8) {
-            let [outer, near, far, inner, to, ..] = quad else {
-                continue;
-            };
+        for [outer, near, far, inner, to, ..] in mesh.vertices.as_chunks::<8>().0 {
             if outer.pos.distance(to.pos) < 10.0 {
                 continue;
             }

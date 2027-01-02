@@ -518,7 +518,7 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
         }
         let open = s.widget == Some(id);
         let held = open && s.focus == Some(id);
-        let by = response.rect.min - s.place;
+        let by = crate::vectors::between(s.place, response.rect.min);
         if open {
             s.focus = focus;
         }

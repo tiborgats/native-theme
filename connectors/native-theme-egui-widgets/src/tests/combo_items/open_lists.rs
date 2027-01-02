@@ -31,6 +31,9 @@ fn pause(combo: &mut Combo) {
     }
 }
 
+/// Keys pressed one after the other.
+type Keys<'a> = &'a [(Key, Modifiers)];
+
 /// The keys on GTK's open list with the row they leave the focus on and the one Return then
 /// takes, "Banana" chosen before: the focus starts on the first row, an arrow marks it before it
 /// moves, Tab leaves the mark (GN-86.2). Were the chosen row the one focused, the first Down would
@@ -38,7 +41,7 @@ fn pause(combo: &mut Combo) {
 #[test]
 fn the_keys_of_a_gtk_list_move_its_mark() {
     let (none, shift) = (Modifiers::NONE, Modifiers::SHIFT);
-    let cases: [(&[(Key, Modifiers)], &str, usize); 14] = [
+    let cases: [(Keys<'_>, &str, usize); 14] = [
         (&[], "Apple", 1),
         (&[(Key::ArrowDown, none)], "Apple", 0),
         (
@@ -154,7 +157,7 @@ fn the_keys_of_a_closed_win_ui_drop_down() {
 fn the_keys_of_an_open_win_ui_list() {
     let (none, alt) = (Modifiers::NONE, Modifiers::ALT);
     let down = (Key::ArrowDown, none);
-    let cases: [(&str, &[(Key, Modifiers)], Option<&str>, usize); 17] = [
+    let cases: [(&str, Keys<'_>, Option<&str>, usize); 17] = [
         ("", &[], Some("Banana"), 1),
         ("", &[down], Some("Blueberry"), 1),
         ("", &[(Key::ArrowUp, none)], Some("Apple"), 1),

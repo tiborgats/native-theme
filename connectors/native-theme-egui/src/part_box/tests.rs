@@ -29,8 +29,8 @@ fn seen(shape: &Shape, x: f32, y: f32) -> [f32; 3] {
     Tessellator::new(1.0, on().options, [1, 1], Vec::new())
         .tessellate_shape(shape.clone(), &mut mesh);
     let mut out = [255.0_f32; 3];
-    for three in mesh.indices.chunks_exact(3) {
-        let [a, b, c] = [three[0], three[1], three[2]].map(|i| mesh.vertices[i as usize]);
+    for three in mesh.indices.as_chunks::<3>().0 {
+        let [a, b, c] = three.map(|i| mesh.vertices[i as usize]);
         let cross = |o: Pos2, p: Pos2, q: Pos2| (p - o).x * (q - o).y - (p - o).y * (q - o).x;
         let whole = cross(a.pos, b.pos, c.pos);
         if whole == 0.0 {

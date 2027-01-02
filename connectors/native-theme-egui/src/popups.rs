@@ -797,14 +797,14 @@ impl Popups {
                 && let Some(whole) = Cut::none_of(ctx, layer)
             {
                 cut = Some(whole);
-                if let Some((unrolls, age)) = unrolls.zip(age_of(ctx, layer, now)) {
-                    if let Some(gone) = gone_by(ctx, unrolls.motion, age) {
-                        cut = Some(Cut {
-                            moves: unrolls.moves,
-                            part: unrolls.hidden * (1.0 - gone),
-                            ..whole
-                        });
-                    }
+                if let Some((unrolls, age)) = unrolls.zip(age_of(ctx, layer, now))
+                    && let Some(gone) = gone_by(ctx, unrolls.motion, age)
+                {
+                    cut = Some(Cut {
+                        moves: unrolls.moves,
+                        part: unrolls.hidden * (1.0 - gone),
+                        ..whole
+                    });
                 }
             }
             self.leaving.retain(|(picture, _)| picture.layer != layer);

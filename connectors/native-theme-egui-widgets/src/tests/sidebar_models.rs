@@ -164,7 +164,8 @@ impl Window {
 fn each_key_selects_as_its_model_measured() {
     use egui::{Key, Modifiers};
     let (none, ctrl, shift) = (Modifiers::NONE, Modifiers::CTRL, Modifiers::SHIFT);
-    let cases: [(&str, &[(Key, Modifiers)], usize); 25] = [
+    type Case<'a> = (&'a str, &'a [(Key, Modifiers)], usize);
+    let cases: [Case<'_>; 25] = [
         (GTK, &[(Key::ArrowDown, none)], 4),
         (GTK, &[(Key::ArrowUp, none)], 2),
         (GTK, &[(Key::ArrowDown, shift)], 4),

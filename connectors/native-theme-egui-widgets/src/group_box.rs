@@ -353,7 +353,7 @@ fn above<R>(
             ui.set_min_width((size.x + sides - margin.sum().x).max(0.0));
             ui.with_layout(layout, add).inner
         });
-        let across = (boxed.response.rect - outer).x_range();
+        let across = crate::vectors::within(boxed.response.rect, outer).x_range();
         let (from, to) = (across.min + left, across.max - right);
         let x = match keep {
             Keep::Left => from,

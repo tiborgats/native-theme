@@ -292,7 +292,7 @@ fn a_gtk_field_reads_separators_as_gtk() -> TestResult {
                 |shape| matches!(shape, egui::Shape::Text(text) if text.galley.text() == shown),
             );
             assert!(shows, "{case}: the text");
-            let end = Some(typed.chars().count()).filter(|_| typed == shown);
+            let end = (typed == shown).then_some(typed.chars().count());
             assert_eq!(number.caret(), end.or(Some(0)), "{case}: the caret");
             // the rounded text shown typed again is a number of its own
             let typed = shown.replace(separators.0, ".").parse::<f64>()?;

@@ -221,7 +221,8 @@ fn a_floating_handle_stands_at_its_stated_margin() {
 /// What `r` states at the two ends of a bar: the groove's margin, its padding and the handle's
 /// margin.
 pub(super) fn ends_of(r: &ResolvedTheme, horizontal: bool) -> [(f32, f32); 3] {
-    let (orientation, ends): (_, fn(&native_theme::Edges) -> (f32, f32)) = if horizontal {
+    type Ends = fn(&native_theme::Edges) -> (f32, f32);
+    let (orientation, ends): (_, Ends) = if horizontal {
         (Orientation::Horizontal, |edges| (edges.left, edges.right))
     } else {
         (Orientation::Vertical, |edges| (edges.top, edges.bottom))

@@ -30,7 +30,7 @@ pub(crate) fn over(mut body: PartStyle, own: &PartStyle) -> PartStyle {
         body.clip = own.clip;
     }
     if has(PartStated::CORNERS) {
-        body.corners = own.corners.clone();
+        body.corners = own.corners;
     }
     if has(PartStated::SHADOWS) {
         body.shadows = own.shadows.clone();

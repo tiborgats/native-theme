@@ -27,7 +27,7 @@ fn dates(today: Date) -> [Option<Date>; ROWS] {
         days_on(today, -1),
         days_on(today, -WEEK),
         months_on(today, -1),
-        months_on(today, -year),
+        months_on(today, year.saturating_neg()),
     ]
 }
 

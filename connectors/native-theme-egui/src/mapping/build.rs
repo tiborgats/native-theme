@@ -3237,7 +3237,7 @@ fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::
                 let homes = if by_pointer { pointer } else { keyboard };
                 let lined = *role == Role::Expander;
                 ring.part = own_ring_source(r, &part, homes, (lined, None), notes)
-                    .map_or(PartRingSource::None, PartRingSource::Ring);
+                    .map_or(PartRingSource::None, PartRingSource::of);
             }
         }
     }
@@ -3263,7 +3263,7 @@ fn area_ring_sources(
             return PartRingSource::Global;
         }
         own_ring_source(r, &part, homes, (false, None), notes)
-            .map_or(PartRingSource::None, PartRingSource::Ring)
+            .map_or(PartRingSource::None, PartRingSource::of)
     })
 }
 
@@ -3293,7 +3293,7 @@ fn edit_ring_source(
             PartRingSource::None
         }
         _ => match indicator_source(r, ring, homes) {
-            Ok(src) => PartRingSource::Ring(src),
+            Ok(src) => PartRingSource::of(src),
             Err(Unmapped(path)) => {
                 push_note(notes, Note::Unmapped { path });
                 PartRingSource::None

@@ -273,7 +273,7 @@ fn marked_disabled(
          {part}.min_size = {size}\n{disabled}"
     );
     let (_, out, _) = third(&patch, Direction::Ltr, |ui| {
-        ui.add_enabled_ui(false, |ui| add(ui));
+        ui.add_enabled_ui(false, add);
     })?;
     let dots = circles(&out).into_iter().any(|dot| dot.fill == MARKED);
     Ok(dots || !marked(&out).is_empty())

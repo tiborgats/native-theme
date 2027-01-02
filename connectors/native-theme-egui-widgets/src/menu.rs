@@ -839,7 +839,7 @@ impl<'a> BarTitle<'a> {
                     if gtk {
                         current::shows_of_title(ui.ctx(), popup, last.id);
                     } else {
-                        let title = Some(last.id).filter(|_| win_ui);
+                        let title = win_ui.then_some(last.id);
                         current::shows(ui.ctx(), popup, |_| title);
                     }
                 }

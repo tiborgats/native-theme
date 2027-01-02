@@ -504,8 +504,11 @@ pub(crate) fn info_theme(atlas: &OldAtlas, ctx: &egui::Context) -> Result<InfoTh
 #[derive(Default)]
 pub(crate) struct JsonCache {
     /// `[light, dark]`, each `[active, inactive]`.
-    cells: [[std::cell::OnceCell<Box<Result<InfoTheme, String>>>; 2]; 2],
+    cells: [[KeptTheme; 2]; 2],
 }
+
+/// One of a [`JsonCache`]'s, made on first use.
+type KeptTheme = std::cell::OnceCell<Box<Result<InfoTheme, String>>>;
 
 impl JsonCache {
     /// [`info_theme`] of the theme the pages draw in `ctx`.

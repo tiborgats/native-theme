@@ -4,6 +4,7 @@
 
 use egui::{Context, CornerRadius, Id, Pos2, Rect, StrokeKind, Vec2};
 
+use crate::vectors::{less, sum};
 use crate::{Motion, fade_from};
 
 /// A ring laid on the focused widget.
@@ -50,7 +51,7 @@ impl Laid {
     /// `shown`: past it by its `reach` at each side the item stands within, and not at one that cuts
     /// it. `None` where nothing of the item is shown.
     fn clip_in(&self, rect: Rect, shown: Rect, reach: Vec2) -> Option<Rect> {
-        let item = rect.shrink2(self.reach - Vec2::splat(self.stroke.width));
+        let item = rect.shrink2(less(self.reach, Vec2::splat(self.stroke.width)));
         if !item.intersect(shown).is_positive() {
             return None;
         }
@@ -96,7 +97,7 @@ impl Laid {
         let by = egui::vec2(widget.rect.min.x - from.x, widget.rect.min.y - from.y);
         let rect = self.rect.translate(by);
         let [outer, inner] = self.travelled(share);
-        let reach = self.reach + Vec2::splat(outer);
+        let reach = sum(self.reach, Vec2::splat(outer));
         let clip = match self.shown {
             Some(shown) => self.clip_in(rect, shown, reach),
             None => Some(shown.expand2(reach.max(Vec2::ZERO))),

@@ -1325,8 +1325,11 @@ impl Panel<'_> {
             return;
         };
         let line = frame.stroke.width;
-        let inside = (panel - frame.outer_margin).shrink(line);
-        let corners = frame.corner_radius - u8_from_f32_saturating(line);
+        let inside = crate::vectors::within(panel, frame.outer_margin).shrink(line);
+        let less = |radius: u8| radius.saturating_sub(u8_from_f32_saturating(line));
+        let egui::CornerRadius { nw, ne, sw, se } = frame.corner_radius;
+        let [nw, ne, sw, se] = [nw, ne, sw, se].map(less);
+        let corners = egui::CornerRadius { nw, ne, sw, se };
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let resolved = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
         // the panel's corners alone, in the curve it states

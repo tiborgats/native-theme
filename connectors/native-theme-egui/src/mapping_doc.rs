@@ -613,6 +613,7 @@ pub(crate) fn render() -> String {
             .iter()
             .filter(|(home, _)| group_of(home) == Some(g))
         {
+            let home = md_text(&format!("`{home}`"));
             let mut route: Vec<String> = row.sinks.iter().map(sink_text).collect();
             if row.tested_by.is_some() {
                 route.push("no style field".to_owned());
@@ -648,7 +649,7 @@ pub(crate) fn render() -> String {
             };
             let _ = writeln!(
                 md,
-                "| `{home}` | {leaves} | {} | {} | {} |",
+                "| {home} | {leaves} | {} | {} | {} |",
                 verdict_name(row.verdict),
                 route.join("; "),
                 note.join("; ")
@@ -684,6 +685,7 @@ pub(crate) fn render() -> String {
     // ---- §5.9: base owners and what displaces them, from the sink locations ----------------
     let mut fields: BTreeMap<FieldKey, Field> = BTreeMap::new();
     for (home, row) in &manifest.rows {
+        let home = md_text(&format!("`{home}`"));
         for sink in &row.sinks {
             match (&sink.scope, &sink.surface) {
                 (None, None) => {
@@ -692,15 +694,15 @@ pub(crate) fn render() -> String {
                         .or_default();
                     let derived = row.verdict == Verdict::Derived;
                     match sink.when.as_deref() {
-                        None => field.owners.push((format!("`{home}`"), derived)),
+                        None => field.owners.push((home.clone(), derived)),
                         Some(when) if when.starts_with("stated; ") => {
-                            field.owners.push((format!("`{home}`"), derived));
+                            field.owners.push((home.clone(), derived));
                         }
                         Some(when) => match when.strip_prefix("never: ") {
                             Some(why) => field
                                 .forced
-                                .push(format!("`{home}` forces it: {}", md_text(why))),
-                            None => field.inputs.push(format!("`{home}`")),
+                                .push(format!("{home} forces it: {}", md_text(why))),
+                            None => field.inputs.push(home.clone()),
                         },
                     }
                 }
@@ -713,7 +715,7 @@ pub(crate) fn render() -> String {
                         .entry(key)
                         .or_default()
                         .displaced
-                        .push(format!("`{home}` {}", sink_location(sink)));
+                        .push(format!("{home} {}", sink_location(sink)));
                 }
             }
         }

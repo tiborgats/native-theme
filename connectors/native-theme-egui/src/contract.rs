@@ -1908,7 +1908,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             } else {
                 crate::stroke_color_of(&rest).is_some()
             };
-            let [hovered, pressed] = [hovered, pressed].map(|part| part.as_ref().and_then(&own));
+            let [hovered, pressed] = [hovered, pressed].map(|part| part.as_ref().and_then(own));
             if !at_rest && hovered.is_none() && pressed.is_none() {
                 return Ok(Some(None));
             }
@@ -2381,12 +2381,12 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 c,
                 "scrollbar.track(HOVER|HOVER_WITHIN; orientation=Vertical).min_size[0]",
             )?
-            .map_or(g, |wide| wide);
+            .unwrap_or(g);
             let wide_thumb = number_at(
                 c,
                 "scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).min_size[0]",
             )?
-            .map_or(tw, |wide| wide);
+            .unwrap_or(tw);
             let overlay = matches!(at_home(c, "scrollbar.overlay_mode")?, Native::Bool(true));
             if overlay && !(wide.is_finite() && wide_thumb.is_finite()) {
                 return Ok(Some(None));

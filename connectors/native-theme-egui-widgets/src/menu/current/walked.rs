@@ -165,7 +165,7 @@ pub(super) fn keys(ui: &egui::Ui, menu: Id, model: Model) {
             (Key::ArrowUp, model == Model::AppKit && at == 0),
             (
                 Key::ArrowDown,
-                model == Model::AppKit && at + 1 == rows.len(),
+                model == Model::AppKit && at.saturating_add(1) == rows.len(),
             ),
             (Key::ArrowLeft, !submenu),
         ] {
