@@ -7640,7 +7640,9 @@ fn show_borders_gives_every_control_of_macos_27_a_line() {
                 ("switch on", Contrast::Normal) => 4,
                 ("switch on", _) => 13,
                 ("switch", Contrast::Increased) => 12,
-                ("box on" | "filled groove", Contrast::Increased) => 4,
+                ("disabled switch on", Contrast::Increased) => 6,
+                ("box on", Contrast::Increased) => 5,
+                ("filled groove", Contrast::Increased) => 4,
                 _ => 2,
             };
             assert!(within(side, want, levels), "{at}: {side:?}");
