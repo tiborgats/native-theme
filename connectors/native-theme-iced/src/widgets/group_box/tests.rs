@@ -464,7 +464,7 @@ fn a_filling_content_fills_the_box() -> TestResult {
 /// content without it.
 #[test]
 fn an_unstated_group_box_draws_as_the_feature_gives_it() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let r = native_theme::Theme::preset(Preset::Material3).resolve(&ThemeContext::light());
     for title in [Some(""), None] {
         let content = Space::new()
             .width(Length::Fixed(100.0))
