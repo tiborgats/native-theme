@@ -3218,6 +3218,9 @@ docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the co
 - [ ] [error 0.8.4] `.github/workflows/screenshots.yml` takes its macOS pictures on macOS 26; macos-golden-gate is
       macOS 27's and has no picture in the README's gallery. Settled by: a job on a macOS 27 image, and its picture.
       Crate: .github, README; size S; checked: the workflow; unit: none; release in the sorting: 0.8.4.
+      *2027-01-02:* the workflow has a job on `xcode-27` for each toolkit, which draws `macos-golden-gate`, and
+      scripts/generate_assets_finish.sh fetches their pictures. Left: a run of it, whose display and screen-recording
+      steps were never tried on that image, the six pictures, and their rows in the three READMEs' galleries.
 
 #### iOS and Material (0.8.5)
 
