@@ -6060,7 +6060,16 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
     }
     let mut menu = menu(c, g, &paints, &colors, &typography, fonts.menu, units);
     menu.exit_transition = Some(transition(MENU_CLOSES, motion));
-    let mut combo_box = combo_box(c, g, &colors, &typography, &layout, &menu, ctx.direction);
+    let mut combo_box = combo_box(
+        c,
+        g,
+        &paints,
+        &colors,
+        &typography,
+        &layout,
+        &menu,
+        ctx.direction,
+    );
     combo_box.arrow_button = arrow_button(g, &paints, ctx.direction);
     combo_box.edit_arrow_button = edit_arrow_button(c, g, &paints, ctx.direction);
     // Under Reduce Motion a sheet comes and goes in one frame (measured, macos.md E49,
@@ -7340,7 +7349,7 @@ fn button(
     // line of [`ContrastEdges::control`]; on the accent's fills, the accent's own.
     let edge = c.contrast_edges.control;
     let [stroke, disabled_stroke] = ContrastEdges::strokes(edge);
-    let on_accent_stroke = edge.map(|_| paints.contrast_stroke());
+    let on_accent_stroke = edge.map(|_| paints.button_stroke());
     // Hovered, the bezel as at rest: hover draws nothing on a push button, every hovered push
     // button differs from its normal capture in 0 pixels (`docs/facts/macos/state-models.toml` on
     // `v0.8.0-rc1`, `hover` not an axis; os-probe runs 41006842699, macOS 15, and 40969040283,
@@ -7447,7 +7456,7 @@ fn button(
         )
         .rule(
             RuleSelector::on(WidgetState::CHECKED),
-            std::iter::once(painted(&paints.toggle)).chain(on_accent_stroke),
+            std::iter::once(painted(&paints.toggle)).chain(on_accent_stroke.clone()),
         )
         .rule(
             RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED)
@@ -7456,7 +7465,7 @@ fn button(
         )
         .rules(
             primary_at_rest(),
-            std::iter::once(painted(&paints.button)).chain(edge.map(|_| paints.button_stroke())),
+            std::iter::once(painted(&paints.button)).chain(on_accent_stroke),
         )
         .rule(
             primary(WidgetState::PRESSED).except(WidgetState::DISABLED),
@@ -7511,6 +7520,7 @@ fn button(
         .build();
     // Hovered, the label as at rest (the measurement above); pressed, the measured label where
     // the generation states one, else as at rest.
+    let on_fill = paints.button_text.unwrap_or(on_accent(c, roles));
     let label = RuleBuilder::new(label(&typography.body, Some(c.button_foreground)));
     let label = in_control_sizes(label, g, &typography.body)
         .rule(
@@ -7544,16 +7554,14 @@ fn button(
         )
         .rules(
             std::iter::once(RuleSelector::on(WidgetState::CHECKED)).chain(primary_at_rest()),
-            [TextProp::Color(on_accent(c, roles))],
+            [TextProp::Color(on_fill)],
         )
         .rules(
             [
                 RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED),
                 primary(WidgetState::PRESSED),
             ],
-            [TextProp::Color(
-                c.on_accent_pressed.unwrap_or(on_accent(c, roles)),
-            )],
+            [TextProp::Color(c.on_accent_pressed.unwrap_or(on_fill))],
         )
         .rules(
             destructive_at_rest(),
@@ -7689,7 +7697,7 @@ fn indicator(
         )
         .rules(
             on.map(RuleSelector::on),
-            [painted(&paints.check), paints.contrast_stroke()],
+            [painted(&paints.check), paints.check_stroke()],
         )
         .rules(
             on.map(|on| RuleSelector::on(on | WidgetState::PRESSED).except(WidgetState::DISABLED)),
@@ -10458,9 +10466,14 @@ fn dialog(
 /// room before its title and the title's size. Its list
 /// is the `menu` (measured, measured/macos.md R15; measured/macos-rows.md
 /// MENUS-5.1).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one caller, which has each of these at hand"
+)]
 fn combo_box(
     c: &SchemeColors,
     g: &Generation,
+    paints: &AccentPaints,
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
@@ -10567,7 +10580,7 @@ fn combo_box(
     // os-probe run 51618929382, `popup_disabled`, whose arrows and label share their strongest
     // pixel, #00000049 and #ffffff47).
     let arrows = match g.combo_arrow_square {
-        Some(_) => on_accent(c, roles),
+        Some(_) => paints.button_text.unwrap_or(on_accent(c, roles)),
         None => c.combo_foreground,
     };
     let mut chevron = RuleBuilder::new(IconStyle::default())

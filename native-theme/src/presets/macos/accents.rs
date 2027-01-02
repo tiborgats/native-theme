@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use super::srgb8;
+use super::{layer_above, srgb8};
 use crate::color::Color;
 use crate::geometry::{Stroke, StrokeAlign};
 use crate::paint::{BlendMode, GradientStop, Paint, PaintLayer};
@@ -56,8 +56,15 @@ pub(super) struct AccentPaints {
     pub(super) edge: Option<Color>,
     /// The same disabled, the pixel read there, the fill included.
     pub(super) edge_disabled: Option<Color>,
-    /// The default button's line, as [`edge`](Self::edge).
+    /// The default button's line and a switched on button's, as
+    /// [`edge`](Self::edge).
     pub(super) button_edge: Option<Color>,
+    /// The label on these two and the arrows on the square of a pop-up button;
+    /// `None` where they are in the accent's text.
+    pub(super) button_text: Option<Color>,
+    /// The checked and the half-checked box's and the chosen circle's line, as
+    /// [`edge`](Self::edge).
+    pub(super) check_edge: Option<Color>,
     /// A disabled switch's that is on, as [`edge`](Self::edge).
     pub(super) switch_edge_disabled: Option<Color>,
 }
@@ -68,9 +75,14 @@ impl AccentPaints {
         edge_stroke(self.edge)
     }
 
-    /// The default button's, or none.
+    /// The default button's and a switched on button's, or none.
     pub(super) fn button_stroke(&self) -> PartProp {
         edge_stroke(self.button_edge)
+    }
+
+    /// The checked box's and the chosen circle's, or none.
+    pub(super) fn check_stroke(&self) -> PartProp {
+        edge_stroke(self.check_edge)
     }
 
     /// A disabled switch's that is on; `None` where it has none.
@@ -477,6 +489,8 @@ pub(super) fn tahoe(accent: Color, scheme: Scheme, contrast: Contrast) -> Accent
         edge,
         edge_disabled,
         button_edge: edge,
+        button_text: None,
+        check_edge: edge,
         switch_edge_disabled,
     }
 }
@@ -532,89 +546,273 @@ pub(super) fn golden_gate(accent: Color, scheme: Scheme, contrast: Contrast) -> 
         edge: None,
         edge_disabled: None,
         button_edge: None,
+        check_edge: None,
         switch_edge_disabled: None,
         ..tahoe(accent, scheme, contrast)
     }
 }
 
 /// macOS 12 to 15, read on 15 (fits-accents.md, 3); under Increase Contrast
-/// the parts [`Contrasted`] holds, from the one accent read there.
+/// the parts [`Contrasted`] holds, from the eight accents there.
 pub(super) fn monterey(accent: Color, scheme: Scheme, contrast: Contrast) -> AccentPaints {
     let paints = monterey_at_normal_contrast(accent, scheme);
-    let read = match scheme {
+    let table = match scheme {
         Scheme::Light => &CONTRASTED_LIGHT,
         Scheme::Dark => &CONTRASTED_DARK,
     };
-    if contrast == Contrast::Normal || srgb8(read.accent).to_srgb8() != accent.to_srgb8() {
+    let read = table
+        .iter()
+        .filter(|_| contrast != Contrast::Normal)
+        .find(|read| srgb8(read.accent).to_srgb8() == accent.to_srgb8());
+    let Some(read) = read else {
         return paints;
-    }
-    let filled = Paint::Solid(srgb8(read.filled));
+    };
     let button = gradient(read.button, None);
+    let switch = gradient(read.switch, None);
     AccentPaints {
-        // the default button's within 1 of 255 (MAC-64.19)
+        // the default button's within 1 of 255 (MAC-64.19), under the other accents within 5
+        // (MAC-65.55)
         arrow_square: Some(button.clone()),
+        toggle: button.clone(),
+        toggle_pressed: gradient(read.toggle_pressed, None),
         button,
         button_pressed: gradient(read.button_pressed, None),
-        button_edge: read.button_edge.map(srgb8),
+        button_edge: read.edge.map(srgb8),
+        button_text: read.button_text.map(srgb8),
         check: gradient(read.check, None),
         check_pressed: gradient(read.check_pressed, None),
-        switch: gradient(read.switch, None),
-        switch_pressed: gradient(read.switch_pressed, None),
-        switch_disabled: gradient(read.switch_disabled, Some(0x80)),
-        slider: filled.clone(),
-        progress: filled,
+        check_edge: read.check_edge.map(srgb8),
+        // the held switch was read under blue alone: another accent's stays as it is at rest
+        switch_pressed: read
+            .switch_pressed
+            .map_or_else(|| switch.clone(), |stops| gradient(stops, None)),
+        switch,
+        switch_disabled: gradient(read.switch_disabled, Some(read.switch_disabled_alpha)),
+        slider: Paint::Solid(srgb8(read.filled)),
+        progress: Paint::Solid(read.progress),
         ..paints
     }
 }
 
-/// What macOS 15 paints under Increase Contrast from the default's accent
-/// there, the only one read; each gradient within 2 of 255 of the rows read,
-/// but for those the part's line lies on (fitted, measured/macos-rows.md
-/// MAC-60.57; the default button, the filled parts and the disabled switch
-/// measured, MAC-64.18 to MAC-64.20). A toggle is in no capture there.
+/// What macOS 15 paints under Increase Contrast from one of the eight accents
+/// of System Settings there, whose own values its tables have as keys: in the
+/// order of [`ACCENTS_LIGHT`] (measured, measured/macos-rows.md MAC-65.54 to
+/// MAC-65.56, each gradient's rows within 3.6 of 255). Blue's are an earlier
+/// reading's, which the later one confirms within 2 (MAC-60.57, MAC-64.18 to
+/// MAC-64.20).
 struct Contrasted {
     accent: u32,
     button: Stops,
+    /// The default button held, and a button that is on held.
     button_pressed: Stops,
-    /// Its line, at rest and held; `None` where its outermost rows alone are
-    /// darker.
-    button_edge: Option<u32>,
-    /// The box and the circle, on.
+    toggle_pressed: Stops,
+    /// Their line, at rest and held; `None` where their outermost rows alone
+    /// are darker, black at about 0.07 above and 0.13 below over the fill.
+    edge: Option<u32>,
+    /// The label on them, where the accent's white cannot be read there.
+    button_text: Option<u32>,
+    /// The box and the circle, on, and their line.
     check: Stops,
     check_pressed: Stops,
+    check_edge: Option<u32>,
     switch: Stops,
-    switch_pressed: Stops,
-    /// Disabled, drawn at half strength.
+    /// `None` where it was not read.
+    switch_pressed: Option<Stops>,
+    /// Disabled, and the strength it is drawn at.
     switch_disabled: Stops,
-    /// The filled part of a slider and of a progress bar.
+    switch_disabled_alpha: u8,
+    /// The filled part of a slider, and a progress bar's.
     filled: u32,
+    progress: Color,
 }
 
-const CONTRASTED_LIGHT: Contrasted = Contrasted {
-    accent: 0x0040_ddff,
-    button: &[(0.0, 0x0022_a8ff), (1.0, 0x001b_88ff)],
-    button_pressed: &[(0.0, 0x003a_73ff), (1.0, 0x002e_5cff)],
-    button_edge: None,
-    check: &[(0.0, 0x0162_c5ff), (1.0, 0x004b_96ff)],
-    check_pressed: &[(0.0, 0x013b_76ff), (1.0, 0x002e_5aff)],
-    switch: &[(0.0, 0x004a_95ff), (1.0, 0x0061_c2ff)],
-    switch_pressed: &[(0.0, 0x002d_59ff), (1.0, 0x003a_74ff)],
-    switch_disabled: &[(0.0, 0x001c_89ff), (1.0, 0x0022_a3ff)],
-    filled: 0x001f_98ff,
-};
+/// An accent whose button, box and circle are filled alike, whose disabled
+/// switch is the one at rest at half strength, and whose slider and progress
+/// bar are filled alike: each but blue, and graphite in dark.
+const fn contrasted(
+    accent: u32,
+    button: Stops,
+    held: Stops,
+    switch: Stops,
+    filled: u32,
+    edge: Option<u32>,
+) -> Contrasted {
+    Contrasted {
+        accent,
+        button,
+        button_pressed: held,
+        toggle_pressed: held,
+        edge,
+        button_text: None,
+        check: button,
+        check_pressed: held,
+        check_edge: edge,
+        switch,
+        switch_pressed: None,
+        switch_disabled: switch,
+        switch_disabled_alpha: 0x80,
+        filled,
+        progress: srgb8(filled),
+    }
+}
 
-const CONTRASTED_DARK: Contrasted = Contrasted {
-    accent: 0x1774_daff,
-    button: &[(0.0, 0x127b_e8ff), (1.0, 0x106e_d0ff)],
-    button_pressed: &[(0.0, 0x1f8d_f6ff), (1.0, 0x1b82_e8ff)],
-    button_edge: Some(0x6bb4_ffff),
-    check: &[(0.0, 0x127d_ebff), (1.0, 0x106c_cdff)],
-    check_pressed: &[(0.0, 0x218e_f8ff), (1.0, 0x1981_e6ff)],
-    switch: &[(0.0, 0x106c_cbff), (1.0, 0x127c_eaff)],
-    switch_pressed: &[(0.0, 0x1a81_e5ff), (1.0, 0x1f8d_f7ff)],
-    switch_disabled: &[(0.0, 0x1270_cfff), (1.0, 0x147c_e5ff)],
-    filled: 0x127b_e7ff,
-};
+const CONTRASTED_LIGHT: [Contrasted; 8] = [
+    contrasted(
+        0x6b6b_6bff,
+        &[(0.0, 0x6868_68ff), (1.0, 0x4b4b_4bff)],
+        &[(0.0, 0x3e3e_3eff), (1.0, 0x2d2d_2dff)],
+        &[(0.0, 0x4a4a_4aff), (1.0, 0x6767_67ff)],
+        0x5959_59ff,
+        None,
+    ),
+    contrasted(
+        0xc426_2bff,
+        &[(0.0, 0xaa15_1aff), (1.0, 0x8410_15ff)],
+        &[(0.0, 0x660c_0fff), (1.0, 0x500a_0dff)],
+        &[(0.0, 0x8310_14ff), (1.0, 0xa814_1aff)],
+        0x9712_18ff,
+        None,
+    ),
+    contrasted(
+        0xbd56_00ff,
+        &[(0.0, 0xd55e_00ff), (1.0, 0xa549_00ff)],
+        &[(0.0, 0x8039_00ff), (1.0, 0x632c_00ff)],
+        &[(0.0, 0xa348_00ff), (1.0, 0xd25d_00ff)],
+        0xbd53_00ff,
+        None,
+    ),
+    contrasted(
+        0x9c6b_00ff,
+        &[(0.0, 0xb379_00ff), (1.0, 0x8b5e_00ff)],
+        &[(0.0, 0x6b49_00ff), (1.0, 0x5338_00ff)],
+        &[(0.0, 0x895d_00ff), (1.0, 0xb178_00ff)],
+        0x9f6b_00ff,
+        None,
+    ),
+    contrasted(
+        0x3a85_24ff,
+        &[(0.0, 0x3f95_20ff), (1.0, 0x3174_1aff)],
+        &[(0.0, 0x2659_13ff), (1.0, 0x1d45_10ff)],
+        &[(0.0, 0x3072_19ff), (1.0, 0x3e93_21ff)],
+        0x3884_1dff,
+        None,
+    ),
+    Contrasted {
+        toggle_pressed: &[(0.0, 0x0015_66ff), (1.0, 0x0010_50ff)],
+        check: &[(0.0, 0x0162_c5ff), (1.0, 0x004b_96ff)],
+        check_pressed: &[(0.0, 0x013b_76ff), (1.0, 0x002e_5aff)],
+        switch_pressed: Some(&[(0.0, 0x002d_59ff), (1.0, 0x003a_74ff)]),
+        switch_disabled: &[(0.0, 0x001c_89ff), (1.0, 0x0022_a3ff)],
+        ..contrasted(
+            0x0040_ddff,
+            &[(0.0, 0x0022_a8ff), (1.0, 0x001b_88ff)],
+            &[(0.0, 0x003a_73ff), (1.0, 0x002e_5cff)],
+            &[(0.0, 0x004a_95ff), (1.0, 0x0061_c2ff)],
+            0x001f_98ff,
+            None,
+        )
+    },
+    contrasted(
+        0x953d_96ff,
+        &[(0.0, 0x822d_81ff), (1.0, 0x6522_65ff)],
+        &[(0.0, 0x4e1b_4dff), (1.0, 0x3d15_3cff)],
+        &[(0.0, 0x6423_63ff), (1.0, 0x802c_80ff)],
+        0x7428_73ff,
+        None,
+    ),
+    contrasted(
+        0xcf30_7aff,
+        &[(0.0, 0xb91d_6eff), (1.0, 0x8f16_56ff)],
+        &[(0.0, 0x6f11_42ff), (1.0, 0x560d_34ff)],
+        &[(0.0, 0x8e16_55ff), (1.0, 0xb61c_6dff)],
+        0xa41a_62ff,
+        None,
+    ),
+];
+
+const CONTRASTED_DARK: [Contrasted; 8] = [
+    // Graphite's button is white and its box and its circle are blue. The text on that white was
+    // not read: black, as an explicit accent's text on white is (`text_on_accent`). The bar's
+    // #ffffffa8 holds the groove's #ffffff26 under it, as its white at the normal level does.
+    Contrasted {
+        button_text: Some(0x0000_00ff),
+        check: &[(0.0, 0x177c_e8ff), (1.0, 0x166e_ccff)],
+        check_pressed: &[(0.0, 0x25a2_f5ff), (1.0, 0x2093_e4ff)],
+        check_edge: Some(0x6eb1_ffff),
+        switch_disabled_alpha: 0x4d,
+        progress: layer_above(srgb8(0xffff_ffa8), srgb8(0xffff_ff26)),
+        ..contrasted(
+            0x7575_75ff,
+            &[(0.0, 0xffff_ffff)],
+            &[(0.0, 0xe6e6_e6ff)],
+            &[(0.0, 0xffff_ffff)],
+            0xffff_ffcc,
+            Some(0xffff_ffff),
+        )
+    },
+    contrasted(
+        0xdd36_3cff,
+        &[(0.0, 0xd033_39ff), (1.0, 0xb62c_32ff)],
+        &[(0.0, 0xde41_49ff), (1.0, 0xce3a_42ff)],
+        &[(0.0, 0xb52c_31ff), (1.0, 0xcf32_39ff)],
+        0xce32_38ff,
+        Some(0xee81_85ff),
+    ),
+    contrasted(
+        0xb75e_10ff,
+        &[(0.0, 0xce61_00ff), (1.0, 0xb554_00ff)],
+        &[(0.0, 0xdb6a_0aff), (1.0, 0xcc61_07ff)],
+        &[(0.0, 0xb454_00ff), (1.0, 0xcd5f_00ff)],
+        0xcc5f_00ff,
+        Some(0xeda1_5cff),
+    ),
+    contrasted(
+        0x9b6d_05ff,
+        &[(0.0, 0xa476_09ff), (1.0, 0x9068_09ff)],
+        &[(0.0, 0xb181_17ff), (1.0, 0xa476_13ff)],
+        &[(0.0, 0x8f68_09ff), (1.0, 0xa375_0aff)],
+        0xa275_0aff,
+        Some(0xcfb0_65ff),
+    ),
+    contrasted(
+        0x3a85_24ff,
+        &[(0.0, 0x498b_35ff), (1.0, 0x3f7a_30ff)],
+        &[(0.0, 0x5898_43ff), (1.0, 0x508d_3dff)],
+        &[(0.0, 0x3f79_2eff), (1.0, 0x488a_36ff)],
+        0x4889_35ff,
+        Some(0x90be_83ff),
+    ),
+    Contrasted {
+        check: &[(0.0, 0x127d_ebff), (1.0, 0x106c_cdff)],
+        check_pressed: &[(0.0, 0x218e_f8ff), (1.0, 0x1981_e6ff)],
+        switch_pressed: Some(&[(0.0, 0x1a81_e5ff), (1.0, 0x1f8d_f7ff)]),
+        switch_disabled: &[(0.0, 0x1270_cfff), (1.0, 0x147c_e5ff)],
+        ..contrasted(
+            0x1774_daff,
+            &[(0.0, 0x127b_e8ff), (1.0, 0x106e_d0ff)],
+            &[(0.0, 0x1f8d_f6ff), (1.0, 0x1b82_e8ff)],
+            &[(0.0, 0x106c_cbff), (1.0, 0x127c_eaff)],
+            0x127b_e7ff,
+            Some(0x6bb4_ffff),
+        )
+    },
+    contrasted(
+        0xc131_c3ff,
+        &[(0.0, 0xa548_a6ff), (1.0, 0x913f_93ff)],
+        &[(0.0, 0xaf55_b3ff), (1.0, 0xa34c_a7ff)],
+        &[(0.0, 0x903f_91ff), (1.0, 0xa447_a6ff)],
+        0xa347_a5ff,
+        Some(0xd190_d2ff),
+    ),
+    contrasted(
+        0xd431_7dff,
+        &[(0.0, 0xd834_81ff), (1.0, 0xbd2d_72ff)],
+        &[(0.0, 0xe542_92ff), (1.0, 0xd53b_87ff)],
+        &[(0.0, 0xbc2d_71ff), (1.0, 0xd734_81ff)],
+        0xd534_80ff,
+        Some(0xf382_b8ff),
+    ),
+];
 
 /// What [`monterey`] paints where [`Contrasted`] holds nothing.
 fn monterey_at_normal_contrast(accent: Color, scheme: Scheme) -> AccentPaints {
@@ -669,6 +867,8 @@ fn monterey_at_normal_contrast(accent: Color, scheme: Scheme) -> AccentPaints {
         edge: None,
         edge_disabled: None,
         button_edge: None,
+        button_text: None,
+        check_edge: None,
         switch_edge_disabled: None,
     }
 }
