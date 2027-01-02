@@ -967,11 +967,41 @@
           "label": {
             "color": "#070707"
           }
+        },
+        {
+          "label": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "label": {
+            "color": "#070707"
+          }
         }
       ]
     },
     "icon": {
-      "base": {}
+      "base": {},
+      "rules": [
+        {
+          "icon": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "icon": {
+            "color": "#070707"
+          }
+        }
+      ]
     }
   },
   "input": {
@@ -1135,6 +1165,20 @@
           "text": {
             "color": "#070707"
           }
+        },
+        {
+          "text": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "text": {
+            "color": "#070707"
+          }
         }
       ]
     },
@@ -1143,7 +1187,23 @@
         "color": "#020202",
         "centre_baseline": 5.796875,
         "line_gap": 0.0
-      }
+      },
+      "rules": [
+        {
+          "placeholder": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "placeholder": {
+            "color": "#070707"
+          }
+        }
+      ]
     },
     "helper_text": {
       "base": {
@@ -1157,7 +1217,23 @@
         },
         "centre_baseline": 5.796875,
         "line_gap": 0.0
-      }
+      },
+      "rules": [
+        {
+          "helper_text": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "helper_text": {
+            "color": "#070707"
+          }
+        }
+      ]
     },
     "step_arrow": {
       "base": {}
@@ -1323,6 +1399,20 @@
           "text": {
             "color": "#070707"
           }
+        },
+        {
+          "text": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "text": {
+            "color": "#070707"
+          }
         }
       ]
     },
@@ -1331,7 +1421,23 @@
         "color": "#020202",
         "centre_baseline": 5.796875,
         "line_gap": 0.0
-      }
+      },
+      "rules": [
+        {
+          "placeholder": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "placeholder": {
+            "color": "#070707"
+          }
+        }
+      ]
     },
     "helper_text": {
       "base": {
@@ -1345,7 +1451,23 @@
         },
         "centre_baseline": 5.796875,
         "line_gap": 0.0
-      }
+      },
+      "rules": [
+        {
+          "helper_text": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "helper_text": {
+            "color": "#070707"
+          }
+        }
+      ]
     },
     "step_arrow": {
       "base": {}
@@ -1684,6 +1806,20 @@
         "line_gap": 0.0
       },
       "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "label": {
+            "color": "#070707"
+          }
+        },
+        {
+          "label": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
         {
           "states": [
             "disabled"
@@ -2042,6 +2178,20 @@
         "line_gap": 0.0
       },
       "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "label": {
+            "color": "#070707"
+          }
+        },
+        {
+          "label": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
         {
           "states": [
             "disabled"
@@ -2425,6 +2575,20 @@
           ],
           "label": {
             "color": "#020202"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "label": {
+            "color": "#070707"
+          }
+        },
+        {
+          "label": {
+            "color": "#020202",
+            "plate": "#010101"
           }
         },
         {
@@ -3497,7 +3661,10 @@
       -4.0,
       0.0
     ],
-    "section_label": {},
+    "section_label": {
+      "color": "#020202",
+      "plate": "#010101"
+    },
     "section": null,
     "arrow_column": [
       11.0,
@@ -3725,6 +3892,20 @@
           "item_label": {
             "color": "#070707"
           }
+        },
+        {
+          "item_label": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "item_label": {
+            "color": "#070707"
+          }
         }
       ]
     },
@@ -3762,6 +3943,20 @@
           ],
           "shortcut": {
             "color": "#060606"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "shortcut": {
+            "color": "#070707"
+          }
+        },
+        {
+          "shortcut": {
+            "color": "#020202",
+            "plate": "#010101"
           }
         },
         {
@@ -3822,6 +4017,20 @@
           "icon": {
             "color": "#070707"
           }
+        },
+        {
+          "icon": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "icon": {
+            "color": "#070707"
+          }
         }
       ]
     },
@@ -3852,6 +4061,20 @@
           ],
           "check": {
             "color": "#060606"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "check": {
+            "color": "#070707"
+          }
+        },
+        {
+          "check": {
+            "color": "#020202",
+            "plate": "#010101"
           }
         },
         {
@@ -3902,6 +4125,20 @@
           ],
           "submenu_arrow": {
             "color": "#050505"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "submenu_arrow": {
+            "color": "#070707"
+          }
+        },
+        {
+          "submenu_arrow": {
+            "color": "#020202",
+            "plate": "#010101"
           }
         },
         {
@@ -4106,6 +4343,20 @@
           ],
           "item_label": {
             "color": "#050505"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "item_label": {
+            "color": "#070707"
+          }
+        },
+        {
+          "item_label": {
+            "color": "#020202",
+            "plate": "#010101"
           }
         },
         {
@@ -4322,6 +4573,20 @@
           "item_label": {
             "color": "#070707"
           }
+        },
+        {
+          "item_label": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "item_label": {
+            "color": "#070707"
+          }
         }
       ]
     },
@@ -4342,7 +4607,23 @@
         },
         "centre_baseline": 5.796875,
         "line_gap": 0.0
-      }
+      },
+      "rules": [
+        {
+          "header_label": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "header_label": {
+            "color": "#070707"
+          }
+        }
+      ]
     },
     "header_separator": {
       "base": {}
@@ -4662,6 +4943,20 @@
           "item_label": {
             "color": "#070707"
           }
+        },
+        {
+          "item_label": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "item_label": {
+            "color": "#070707"
+          }
         }
       ]
     },
@@ -4727,6 +5022,20 @@
           ],
           "arrow": {
             "color": "#040404"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "arrow": {
+            "color": "#070707"
+          }
+        },
+        {
+          "arrow": {
+            "color": "#020202",
+            "plate": "#010101"
           }
         },
         {
@@ -4936,6 +5245,20 @@
           "item_label": {
             "color": "#070707"
           }
+        },
+        {
+          "item_label": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "item_label": {
+            "color": "#070707"
+          }
         }
       ]
     },
@@ -5011,6 +5334,20 @@
           "item_icon": {
             "color": "#070707"
           }
+        },
+        {
+          "item_icon": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "item_icon": {
+            "color": "#070707"
+          }
         }
       ]
     },
@@ -5026,7 +5363,23 @@
         },
         "centre_baseline": 5.796875,
         "line_gap": 0.0
-      }
+      },
+      "rules": [
+        {
+          "section_header": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "section_header": {
+            "color": "#070707"
+          }
+        }
+      ]
     },
     "item_focus": {
       "base": {}
@@ -5363,6 +5716,20 @@
           "button_label": {
             "color": "#010101"
           }
+        },
+        {
+          "button_label": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "button_label": {
+            "color": "#070707"
+          }
         }
       ]
     },
@@ -5447,6 +5814,20 @@
           "button_icon": {
             "color": "#010101"
           }
+        },
+        {
+          "button_icon": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "button_icon": {
+            "color": "#070707"
+          }
         }
       ]
     },
@@ -5491,6 +5872,7 @@
       "size_px": 14.0,
       "weight": 400,
       "style": "normal",
+      "plate": "#010101",
       "defined_size": {
         "pt": 10.5
       },
@@ -5717,6 +6099,20 @@
           "label": {
             "color": "#070707"
           }
+        },
+        {
+          "label": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "label": {
+            "color": "#070707"
+          }
         }
       ]
     },
@@ -5888,6 +6284,20 @@
           "item_label": {
             "color": "#070707"
           }
+        },
+        {
+          "item_label": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "item_label": {
+            "color": "#070707"
+          }
         }
       ]
     },
@@ -5964,6 +6374,20 @@
           ],
           "placeholder": {
             "color": "#020202"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "placeholder": {
+            "color": "#070707"
+          }
+        },
+        {
+          "placeholder": {
+            "color": "#020202",
+            "plate": "#010101"
           }
         },
         {
@@ -6368,6 +6792,20 @@
           "label": {
             "color": "#070707"
           }
+        },
+        {
+          "label": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "label": {
+            "color": "#070707"
+          }
         }
       ]
     },
@@ -6579,6 +7017,20 @@
           "header_label": {
             "color": "#070707"
           }
+        },
+        {
+          "header_label": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "header_label": {
+            "color": "#070707"
+          }
         }
       ]
     },
@@ -6764,6 +7216,7 @@
       "size_px": 14.0,
       "weight": 400,
       "style": "normal",
+      "plate": "#010101",
       "defined_size": {
         "pt": 10.5
       },
@@ -6862,6 +7315,7 @@
       "size_px": 20.0,
       "weight": 600,
       "style": "normal",
+      "plate": "#010101",
       "defined_size": {
         "pt": 15.0
       },
@@ -6874,6 +7328,7 @@
       "size_px": 14.0,
       "weight": 400,
       "style": "normal",
+      "plate": "#010101",
       "defined_size": {
         "pt": 10.5
       },
@@ -6925,6 +7380,7 @@
       "size_px": 12.0,
       "weight": 400,
       "style": "normal",
+      "plate": "#010101",
       "defined_size": {
         "pt": 9.0
       },
@@ -7097,6 +7553,20 @@
           "label": {
             "color": "#070707"
           }
+        },
+        {
+          "label": {
+            "color": "#080808",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "label": {
+            "color": "#070707"
+          }
         }
       ]
     }
@@ -7136,7 +7606,23 @@
         },
         "centre_baseline": 5.796875,
         "line_gap": 0.0
-      }
+      },
+      "rules": [
+        {
+          "title": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "title": {
+            "color": "#070707"
+          }
+        }
+      ]
     }
   },
   "message": {
@@ -7203,7 +7689,23 @@
         },
         "centre_baseline": 5.796875,
         "line_gap": 0.0
-      }
+      },
+      "rules": [
+        {
+          "label": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "label": {
+            "color": "#070707"
+          }
+        }
+      ]
     },
     "icon": {
       "base": {
@@ -7318,7 +7820,23 @@
         },
         "centre_baseline": 4.5546875,
         "line_gap": 0.0
-      }
+      },
+      "rules": [
+        {
+          "label": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "label": {
+            "color": "#070707"
+          }
+        }
+      ]
     }
   },
   "breadcrumb": {
@@ -7394,6 +7912,20 @@
           "item_label": {
             "color": "#070707"
           }
+        },
+        {
+          "item_label": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "item_label": {
+            "color": "#070707"
+          }
         }
       ]
     }
@@ -7403,10 +7935,11 @@
     "holiday": null,
     "title": {
       "family": "Segoe UI",
-      "color": "#040404",
+      "color": "#020202",
       "size_px": 14.0,
       "weight": 600,
       "style": "normal",
+      "plate": "#010101",
       "defined_size": {
         "pt": 10.5
       },
@@ -7415,10 +7948,11 @@
     },
     "weekday_label": {
       "family": "Segoe UI",
-      "color": "#040404",
+      "color": "#020202",
       "size_px": 14.0,
       "weight": 600,
       "style": "normal",
+      "plate": "#010101",
       "defined_size": {
         "pt": 10.5
       },
@@ -7776,6 +8310,20 @@
           "variant": "today",
           "day_label": {
             "color": "#060606"
+          }
+        },
+        {
+          "day_label": {
+            "color": "#020202",
+            "plate": "#010101"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "day_label": {
+            "color": "#070707"
           }
         }
       ]

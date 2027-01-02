@@ -2421,7 +2421,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         .and_then(|s| s.menu_hover_open_ms)
         .or(Some(MENU_HOVER_MS));
     let direction = ctx.direction;
-    ResolvedTheme {
+    let mut theme = ResolvedTheme {
         name: Arc::from(Preset::Windows11.display_name()),
         preset: Preset::Windows11,
         context: ctx.clone(),
@@ -2670,6 +2670,146 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         colors,
         typography,
         layout,
+    };
+    if let Some(plated) = Plated::of(&hc, &theme.colors) {
+        plated.lay_over(&mut theme);
+    }
+    theme
+}
+
+/// What WinUI draws a text in under a contrast theme, whatever its brush is:
+/// the window's text colour, disabled the grey text, on a plate of the
+/// window's colour behind it, at rest, hovered, pressed, chosen and disabled
+/// alike (windows-rows.md W-154; windows.md E156; `GetAlternativeForegroundBrush`
+/// of D2DTextDrawingContext.cpp and `RenderBackplateIfRequired` of
+/// TextBlock.cpp at microsoft-ui-xaml 8463f45, which draws a disabled text's
+/// plate too).
+struct Plated {
+    /// The window's text colour.
+    text: Color,
+    /// The grey text.
+    disabled: Color,
+    /// The window's colour.
+    plate: Color,
+}
+
+impl Plated {
+    /// The colours where the system states the window's two for a contrast
+    /// theme, a palette's in their place; else the texts keep their brushes'
+    /// and have no plate.
+    fn of(hc: &HighContrast, colors: &ColorRoles) -> Option<Self> {
+        hc.window.zip(hc.window_text)?;
+        Some(Self {
+            text: colors.window.foreground?,
+            disabled: colors.disabled_text,
+            plate: colors.window.background?,
+        })
+    }
+
+    /// Lays the colours and the plate over every text and every icon that is a
+    /// glyph of the font, each in all its states.
+    ///
+    /// Not over what WinUI draws in its brush: a tab's text, icon, close and
+    /// scroll buttons, whose template turns the plate off (TabView.xaml), and
+    /// the check box's mark and the arrows of a combo box and an expander,
+    /// which are animated pictures (`AnimatedIcon`; W-154). Nor over the two
+    /// glyphs of a message's icon, one over the other, which were not seen
+    /// under a contrast theme, and the window's title, which the system draws.
+    /// A link's text stays the hotlight's in every state but the disabled
+    /// (`GetSystemColorHotlightBrush`, read and not seen).
+    fn lay_over(&self, theme: &mut ResolvedTheme) {
+        let link = theme.colors.link;
+        self.text(&mut theme.button.label);
+        self.icon(&mut theme.button.icon);
+        self.text(&mut theme.checkbox.label);
+        self.text(&mut theme.radio.label);
+        self.text(&mut theme.switch.label);
+        self.text(&mut theme.input.text);
+        self.text(&mut theme.input.placeholder);
+        self.text(&mut theme.input.helper_text);
+        self.text(&mut theme.text_area.text);
+        self.text(&mut theme.text_area.placeholder);
+        self.text(&mut theme.text_area.helper_text);
+        self.text(&mut theme.combo_box.label);
+        self.text(&mut theme.combo_box.placeholder);
+        self.text(&mut theme.combo_box.item_label);
+        self.text(&mut theme.segmented_control.label);
+        self.text(&mut theme.list.item_label);
+        self.text(&mut theme.list.header_label);
+        self.text(&mut theme.tree.item_label);
+        self.icon(&mut theme.tree.arrow);
+        self.text(&mut theme.sidebar.item_label);
+        self.icon(&mut theme.sidebar.item_icon);
+        self.text(&mut theme.sidebar.section_header);
+        self.text(&mut theme.menu.item_label);
+        self.text(&mut theme.menu.shortcut);
+        self.icon(&mut theme.menu.icon);
+        self.icon(&mut theme.menu.check);
+        self.icon(&mut theme.menu.submenu_arrow);
+        self.style(&mut theme.menu.section_label);
+        self.text(&mut theme.menu_bar.item_label);
+        self.text(&mut theme.toolbar.button_label);
+        self.icon(&mut theme.toolbar.button_icon);
+        self.text(&mut theme.breadcrumb.item_label);
+        self.text(&mut theme.expander.header_label);
+        self.text(&mut theme.group_box.title);
+        self.text(&mut theme.message.label);
+        self.text(&mut theme.badge.label);
+        self.style(&mut theme.calendar.title);
+        self.style(&mut theme.calendar.weekday_label);
+        self.text(&mut theme.calendar.day_label);
+        self.style(&mut theme.dialog.title);
+        self.style(&mut theme.dialog.body);
+        self.style(&mut theme.popover.text);
+        self.style(&mut theme.tooltip.text);
+        self.style(&mut theme.status_bar.label);
+        self.text_in(&mut theme.link.label, link);
+    }
+
+    /// A text's.
+    fn text<M: Clone + Default>(&self, label: &mut RuleSet<TextStyle, TextProp, M>) {
+        self.text_in(label, self.text);
+    }
+
+    /// A text's, in `color` where it is not disabled.
+    fn text_in<M: Clone + Default>(
+        &self,
+        label: &mut RuleSet<TextStyle, TextProp, M>,
+        color: Color,
+    ) {
+        label.append([
+            (
+                RuleSelector::on(WidgetState::NONE),
+                vec![TextProp::Color(color), TextProp::Plate(Some(self.plate))],
+            ),
+            (
+                RuleSelector::on(WidgetState::DISABLED),
+                vec![TextProp::Color(self.disabled)],
+            ),
+        ]);
+    }
+
+    /// An icon's.
+    fn icon<M: Clone + Default>(&self, icon: &mut RuleSet<IconStyle, IconProp, M>) {
+        icon.append([
+            (
+                RuleSelector::on(WidgetState::NONE),
+                vec![
+                    IconProp::Color(self.text),
+                    IconProp::Plate(Some(self.plate)),
+                ],
+            ),
+            (
+                RuleSelector::on(WidgetState::DISABLED),
+                vec![IconProp::Color(self.disabled)],
+            ),
+        ]);
+    }
+
+    /// A text's that has no states.
+    fn style(&self, text: &mut TextStyle) {
+        text.apply(&TextProp::Color(self.text));
+        text.apply(&TextProp::Plate(Some(self.plate)));
     }
 }
 
@@ -2711,7 +2851,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
 /// [`radio`]). The list's and the menus' items, the side bar, the switch, the
 /// slider, the scroll bar, the tabs, the expander, the combo box's list, the
 /// link and the tool bar's buttons follow the table of windows.md, D33 and
-/// D34, cell by cell.
+/// D34, cell by cell. The texts' and the glyphs' colours among them are their
+/// brushes': where the system states both colours of the window, WinUI draws
+/// them in the window's text colour on a plate instead ([`Plated`]).
 #[derive(Clone, Copy, Default)]
 struct HighContrast {
     /// `COLOR_WINDOW`.
