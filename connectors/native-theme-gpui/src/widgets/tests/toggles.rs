@@ -80,6 +80,58 @@ fn breeze() -> native_theme::ResolvedTheme {
     preset_resolved(Preset::KdeBreeze, &ThemeContext::light())
 }
 
+/// Backlog 3055: a label colour the theme states for a check box is the one
+/// its label is lettered in, unchecked and checked. No preset's is used: the
+/// one stated here is unlike the window's text, which gpui-component's own
+/// `Checkbox` letters every label in (1.2.0 `checkbox.rs`). GPUI Fast alone,
+/// whose scene a test can read the glyphs of ([`scene_read::scene_glyphs`]).
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_check_boxs_label_is_in_the_stated_colour(base: &mut TestAppContext) {
+    use native_theme::{CheckboxRule, Color, TextPatch, ThemePatch};
+
+    let stated = Color::new(1.0, 0.0, 1.0, 1.0);
+    let mut r = breeze();
+    r.apply_patch(
+        &ThemePatch::new().checkbox(CheckboxRule::new().label(TextPatch::new().color(stated))),
+    );
+    for checked in [false, true] {
+        let mut app = TestAppContext::build_with_text_system(
+            base.dispatcher.clone(),
+            None,
+            std::sync::Arc::new(scene_read::PaintedGlyphs),
+        );
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(move |_, _| checkbox(checked, Rc::new(Cell::new(checked)))),
+        );
+        after(cx, 1000);
+        let (row, indicator) = (
+            bounds(cx, "native-checkbox-row"),
+            bounds(cx, "native-checkbox-indicator"),
+        );
+        let glyphs = cx.update(|window, _| {
+            let scale = window.scale_factor();
+            let (row, indicator) = (row.scale(scale), indicator.scale(scale));
+            scene_read::scene_glyphs(window)
+                .into_iter()
+                .filter(|(g, _)| row.contains(&g.center()) && !indicator.contains(&g.center()))
+                .map(|(_, c)| c)
+                .collect::<Vec<_>>()
+        });
+        assert!(
+            !glyphs.is_empty(),
+            "checked {checked}: the label is painted"
+        );
+        let want = crate::hsla(stated);
+        assert!(
+            glyphs.iter().all(|c| *c == want),
+            "checked {checked}: the label in the stated colour: {glyphs:?}"
+        );
+    }
+}
+
 /// The box a polyline through `points` covers, stroked `width` wide with
 /// square ends and mitred corners: each piece's band, half the width out on
 /// each side, the two ends carried half the width on, and each corner's
@@ -947,9 +999,11 @@ fn same(a: Hsla, b: Hsla) -> bool {
 }
 
 /// K178's gate: where the theme leaves `checkbox.check_reveal` unstated
-/// (kde-breeze's indicator transition kept), 50 ms after a click the check
-/// mark is the whole line, faded on gpui-component's spring, not drawn
-/// along it (GPUI Fast, which hands paths out).
+/// (kde-breeze's indicator transition kept), the check mark is the whole
+/// line at its full strength in the first frame after a click, neither drawn
+/// along it nor faded, while the box behind it still changes, and gone in
+/// the first after the next (gnome-rows.md GN-92.9; GPUI Fast, which hands
+/// paths out).
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn without_a_stated_reveal_the_mark_is_whole_at_once(cx: &mut TestAppContext) {
@@ -966,21 +1020,80 @@ fn without_a_stated_reveal_the_mark_is_whole_at_once(cx: &mut TestAppContext) {
     boxed.simulate_click(at, Modifiers::default());
     assert!(on.get(), "the click checks it");
     redraw(boxed);
-    after(boxed, 50);
     let colour = crate::hsla(r.checkbox.checkmark(WidgetState::CHECKED).color);
     let origin = bounds(boxed, "native-checkbox-indicator").origin;
     let (x0, y0) = (f32::from(origin.x), f32::from(origin.y));
     let line = [[4.0, 8.0], [7.0, 11.0], [12.5, 5.5]].map(|[x, y]| [x0 + x, y0 + y]);
     let scale = boxed.update(|window, _| window.scale_factor());
     let want = stroked_box(&line, 2.0).map(|v| v * scale);
-    let hue = Hsla { a: 0.5, ..colour };
-    let got = paths_near(boxed, hue, 0.5);
-    assert_eq!(got.len(), 1, "one mark: {got:?}");
+    let got = paths_near(boxed, colour, 0.01);
+    assert_eq!(got.len(), 1, "one mark at its full strength: {got:?}");
     for (g, w) in got[0].iter().zip(want) {
         assert!(
             (g - w).abs() < 0.05,
             "the whole line: {got:?} against {want:?}"
         );
+    }
+    after(boxed, 1000);
+    boxed.simulate_click(at, Modifiers::default());
+    assert!(!on.get(), "the next click unchecks it");
+    redraw(boxed);
+    let hue = Hsla { a: 0.5, ..colour };
+    let left = paths_near(boxed, hue, 0.5);
+    assert!(left.is_empty(), "gone at once: {left:?}");
+}
+
+/// A radio's dot whose `radio.dot` transition takes no time, with no
+/// `radio.dot_reveal` (adwaita, gnome-rows.md GN-92.8), is whole at its full
+/// strength in the first frame after a click, and gone in the first after it
+/// is off. Without the 0 ms gpui-component's spring fades it.
+#[gpui::test]
+fn a_dot_that_takes_no_time_is_whole_at_once(cx: &mut TestAppContext) {
+    use native_theme::{PartPatch, RadioRule, ThemePatch, Timing, Transition};
+    for at_once in [true, false] {
+        let mut r = breeze();
+        r.radio.dot_reveal = None;
+        let none = at_once.then_some(Transition {
+            duration_ms: 0,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        });
+        let dot = PartPatch::new().transition(none);
+        r.apply_patch(&ThemePatch::new().radio(RadioRule::new().dot(dot)));
+        let dot = crate::fill(&r.radio.dot(WidgetState::CHECKED), "dot").expect("a fill");
+        let on = Rc::new(Cell::new(false));
+        let shown = on.clone();
+        let mut app = cx.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(move |_, _| radio(shown.get(), shown.clone())),
+        );
+        let alphas = |cx: &mut VisualTestContext| -> Vec<f32> {
+            cx.update(|window, _| {
+                let most = 6.0 * window.scale_factor() + 0.01;
+                scene_quads(window)
+                    .into_iter()
+                    .filter(|q| q.bounds.size.width.0 <= most)
+                    .filter_map(|q| q.background.as_solid())
+                    .filter(|c| same(Hsla { a: dot.a, ..*c }, dot) && c.a > 0.0)
+                    .map(|c| c.a / dot.a)
+                    .collect()
+            })
+        };
+        let whole = |found: &[f32]| found.len() == 1 && found.iter().all(|a| *a > 0.99);
+        let at = centre(bounds(cx, "native-checkbox-indicator"));
+        cx.simulate_click(at, Modifiers::default());
+        assert!(on.get(), "the click selects it");
+        redraw(cx);
+        let found = alphas(cx);
+        assert_eq!(whole(&found), at_once, "the first frame: {found:?}");
+        after(cx, 1000);
+        on.set(false);
+        cx.update(|window, _| window.refresh());
+        redraw(cx);
+        let found = alphas(cx);
+        assert_eq!(found.is_empty(), at_once, "the first frame off: {found:?}");
     }
 }
 
@@ -1205,6 +1318,102 @@ fn without_slide_fill_the_track_is_the_states_at_once(cx: &mut TestAppContext) {
     );
 }
 
+/// macos-rows.md MAC-60.39, MAC-60.40: a switch's track goes from colour to
+/// colour over `switch.track`'s transition of the state it goes to, not of
+/// the one it leaves; a press whose transition is stated at once is drawn in
+/// its first frame. At its end no frame is asked for, and under reduced
+/// motion the track is the state's at once. Without the transition read it
+/// was so always. Half way from white to a blue it is the lighter blue
+/// between them; mixed by the hue it was green.
+#[gpui::test]
+fn a_switchs_track_goes_by_its_own_transition(cx: &mut TestAppContext) {
+    use native_theme::{Color, Paint, PartPatch, SwitchRule, ThemePatch, Timing, Transition};
+    let [off, on, between, pressed] = [
+        Color::new(1.0, 1.0, 1.0, 1.0),
+        Color::new(0.2, 0.6, 1.0, 1.0),
+        Color::new(0.6, 0.8, 1.0, 1.0),
+        Color::new(0.5, 1.0, 0.0, 1.0),
+    ];
+    let track = |colour: Color, duration_ms: u32| {
+        PartPatch::new()
+            .fill(Paint::Solid(colour))
+            .transition(Some(Transition {
+                duration_ms,
+                delay_ms: 0,
+                timing: Timing::Linear,
+            }))
+    };
+    let mut r = breeze();
+    r.switch.slide_fill = None;
+    r.apply_patch(
+        &ThemePatch::new()
+            .switch(SwitchRule::new().track(track(off, 200)))
+            .switch(
+                SwitchRule::new()
+                    .states(WidgetState::CHECKED)
+                    .track(track(on, 100)),
+            )
+            .switch(
+                SwitchRule::new()
+                    .states(WidgetState::PRESSED)
+                    .track(track(pressed, 0)),
+            ),
+    );
+    let [off, on, between, pressed] = [off, on, between, pressed].map(crate::hsla);
+    for reduced in [false, true] {
+        let mut app = cx.clone();
+        app.update(|cx| cx.set_reduce_motion(reduced));
+        let flag = Rc::new(Cell::new(false));
+        let shown = flag.clone();
+        let sw = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(move |_, _| switch(shown.get(), shown.clone())),
+        );
+        let b = bounds(sw, "native-switch-track");
+        assert!(fades::filled(sw, b, off), "reduced {reduced}: off at rest");
+        for (to, goes, ms) in [(true, on, 100), (false, off, 200)] {
+            flag.set(to);
+            sw.update(|window, _| window.refresh());
+            redraw(sw);
+            after(sw, ms / 2);
+            let drawn = if reduced { goes } else { between };
+            assert!(
+                fades::filled(sw, b, drawn),
+                "reduced {reduced}, to {to}: after half its {ms} ms"
+            );
+            after(sw, ms);
+            assert!(
+                fades::filled(sw, b, goes),
+                "reduced {reduced}, to {to}: its end"
+            );
+            after(sw, 400);
+            assert_eq!(next_frame(sw), 0, "reduced {reduced}, to {to}: still");
+            redraw(sw);
+        }
+        sw.simulate_mouse_move(centre(b), None, Modifiers::default());
+        after(sw, 400);
+        sw.simulate_mouse_down(centre(b), MouseButton::Left, Modifiers::default());
+        after(sw, 0);
+        assert!(
+            fades::filled(sw, b, pressed),
+            "reduced {reduced}: pressed at once"
+        );
+    }
+    cx.update(|cx| cx.set_reduce_motion(false));
+    let undrawable = PartPatch::new().transition(Some(Transition {
+        duration_ms: 200,
+        delay_ms: 0,
+        timing: Timing::Steps(0),
+    }));
+    r.apply_patch(&ThemePatch::new().switch(SwitchRule::new().track(undrawable)));
+    let homes: Vec<_> = crate::widgets::transitions_unmapped(&r)
+        .iter()
+        .map(crate::Unmapped::home)
+        .collect();
+    assert_eq!(homes, ["switch.track.transition"]);
+}
+
 /// Qt's buttons act on Space, on its release, and leave Enter to the
 /// dialog: Space toggles the check box, the radio and the switch on its
 /// release, not on its press; Enter toggles none, and its press and its
@@ -1262,12 +1471,12 @@ fn space_toggles_and_enter_goes_on(cx: &mut TestAppContext) {
 }
 
 /// The gpui audit, row 1: Enter going on to the dialog is kde-breeze's
-/// alone (`button.interaction`, K177, K234). Under adwaita, which leaves it
-/// unstated, gpui-base's check box, radio and switch toggle on Enter.
+/// alone (`button.interaction`, K177, K234). Under adwaita without it,
+/// gpui-base's check box, radio and switch toggle on Enter.
 #[gpui::test]
-fn under_adwaita_enter_toggles(cx: &mut TestAppContext) {
-    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
-    assert!(r.button.interaction.is_none(), "precondition");
+fn without_interaction_enter_toggles(cx: &mut TestAppContext) {
+    let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    r.button.interaction = None;
     let builds: [(Control, &str); 3] = [
         (checkbox, "check box"),
         (radio, "radio"),
@@ -1276,11 +1485,8 @@ fn under_adwaita_enter_toggles(cx: &mut TestAppContext) {
     for (build, what) in builds {
         let on = Rc::new(Cell::new(false));
         let o = on.clone();
-        let cx = window_with(
-            cx,
-            Some((Preset::Adwaita, ThemeContext::light())),
-            Box::new(move |_, _| build(o.get(), o.clone())),
-        );
+        let cx =
+            window_with_preset_resolved(cx, &r, Box::new(move |_, _| build(o.get(), o.clone())));
         focus_next(cx);
         activate_key(cx, "enter");
         assert!(on.get(), "{what}: Enter toggles it");
@@ -1419,6 +1625,53 @@ fn space_held_presses_the_box_and_toggles_at_the_release(cx: &mut TestAppContext
                 );
             }
         }
+    }
+}
+
+/// kde-more.md K205: under kde-breeze (`button.interaction`
+/// `QAbstractButton`) a press on a check box gives it the focus, before the
+/// release, and so under adwaita (`GtkButton`, GN-89.25: the focus comes at
+/// the press); a press past its text and on a disabled one, and under
+/// material-3, which states no interaction, gpui-component's own, leaves the
+/// window's focus where it was.
+#[gpui::test]
+fn a_press_on_a_check_box_focuses_it_only_where_the_theme_says(cx: &mut TestAppContext) {
+    for (preset, off, past, takes) in [
+        (Preset::KdeBreeze, false, false, true),
+        (Preset::KdeBreeze, false, true, false),
+        (Preset::KdeBreeze, true, false, false),
+        (Preset::Adwaita, false, false, true),
+        (Preset::Adwaita, true, false, false),
+        (Preset::Material3, false, false, false),
+    ] {
+        let mut app = cx.clone();
+        let cx = window_with(
+            &mut app,
+            Some((preset, ThemeContext::light())),
+            Box::new(move |_, _| {
+                Checkbox::new("c")
+                    .w(px(200.))
+                    .label("Label")
+                    .disabled(off)
+                    .on_change(|_, _, _| {})
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        cx.update(|window, cx| window.blur(cx));
+        redraw(cx);
+        let at = if past {
+            let row = bounds(cx, "native-checkbox-row");
+            point(row.right() - px(5.), row.center().y)
+        } else {
+            bounds(cx, "native-checkbox-label").center()
+        };
+        cx.simulate_mouse_down(at, gpui::MouseButton::Left, Modifiers::default());
+        let focused = cx.update(|window, cx| window.focused(cx).is_some());
+        assert_eq!(
+            focused, takes,
+            "{preset:?}, disabled: {off}, past the text: {past}"
+        );
     }
 }
 

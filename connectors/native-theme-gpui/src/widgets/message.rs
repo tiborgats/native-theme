@@ -14,7 +14,9 @@ use gpui_base::LogicalStyledExt as _;
 use gpui_component::StyledExt as _;
 use gpui_component::alert::Alert;
 use native_theme::icons::IconRole;
-use native_theme::{ButtonVariant, Corners, IconStated, PartStyle, ResolvedTheme, StatusKind};
+use native_theme::{
+    ButtonVariant, Corners, IconStated, PartStyle, ResolvedTheme, StatusKind, TitleAlign,
+};
 
 use super::button::{KIT_XSMALL, roomless};
 use super::frame::padding_inside;
@@ -56,6 +58,8 @@ struct Look {
     gap: Pixels,
     /// `message.icon_centred_up_to`.
     centred_up_to: Option<f32>,
+    /// `message.label_align`.
+    align: Option<TitleAlign>,
 }
 
 impl Look {
@@ -85,6 +89,7 @@ impl Look {
             own: OwnColours::of(&icon),
             gap,
             centred_up_to: m.icon_centred_up_to,
+            align: m.label_align,
         })
     }
 }
@@ -101,7 +106,9 @@ fn frame(container: &PartStyle, fill_corners: Option<&Corners>) -> Mapped<PartFr
 /// colours, and the text in `message.label`. An optional title stands above
 /// the text in the label's font, semibold as `Alert`'s, and
 /// [`Message::on_close`] adds a flat tool button at the end, with the
-/// theme's `dialog-close`.
+/// theme's `dialog-close`. Title and text stand where `message.label_align`
+/// says between the icon and that button, at the start where the theme
+/// states none.
 ///
 /// It is as wide as its place. A text of several lines grows it; the icon
 /// is centred beside a text up to `message.icon_centred_up_to` high and
@@ -209,7 +216,11 @@ impl RenderOnce for Message {
             .justify_center()
             .flex_1()
             .min_w_0()
-            .text_start(cx)
+            .map(|texts| match look.align {
+                Some(TitleAlign::Center) => texts.text_center(),
+                Some(TitleAlign::End) => texts.text_end(cx),
+                _ => texts.text_start(cx),
+            })
             .text_color(look.colour)
             .children(self.title.map(|title| line("title", title).font_semibold()))
             .child(line("text", self.text));

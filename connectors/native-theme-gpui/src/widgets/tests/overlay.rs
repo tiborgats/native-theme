@@ -11,6 +11,10 @@ use native_theme::{ResolvedTheme, StatusKind};
 
 use super::*;
 
+mod fade;
+mod rows;
+mod shares;
+
 /// The page under the overlays: a focusable square that counts its clicks,
 /// in a container that takes the focus from the application alone.
 struct Page {
@@ -33,7 +37,7 @@ impl Render for Page {
 }
 
 /// A window with a `Root`, its page focused.
-struct Opened {
+pub(super) struct Opened {
     focus: FocusHandle,
     around: FocusHandle,
     clicks: Rc<Cell<usize>>,
@@ -65,7 +69,7 @@ fn root_window(cx: &mut TestAppContext, area: Size<Pixels>) -> (VisualTestContex
 }
 
 /// A 1000 by 800 window under `r`, opened after `apply`.
-fn themed(cx: &mut TestAppContext, r: &ResolvedTheme) -> (VisualTestContext, Opened) {
+pub(super) fn themed(cx: &mut TestAppContext, r: &ResolvedTheme) -> (VisualTestContext, Opened) {
     install(cx, r);
     root_window(cx, size(px(1000.), px(800.)))
 }
@@ -108,14 +112,14 @@ fn body(height: f32) -> AnyElement {
 }
 
 /// A dialog titled, with a body `height` high and two buttons.
-fn sample(dialog: Dialog, height: f32) -> Dialog {
+pub(super) fn sample(dialog: Dialog, height: f32) -> Dialog {
     dialog
         .title("Title")
         .child(body(height))
         .buttons(DialogButton::new("OK"), DialogButton::new("Cancel"))
 }
 
-fn open(cx: &mut VisualTestContext, f: impl Fn(Dialog) -> Dialog + 'static) {
+pub(super) fn open(cx: &mut VisualTestContext, f: impl Fn(Dialog) -> Dialog + 'static) {
     let shown = cx.update(|window, cx| open_dialog(window, cx, move |dialog, _, _| f(dialog)));
     assert_ne!(shown, Shown::Nowhere);
     cx.run_until_parked();
@@ -347,7 +351,7 @@ fn a_theme_it_cannot_draw_opens_components_dialog(cx: &mut TestAppContext) {
 
 /// Under kde-breeze the panel is as wide as its body with the panel's side
 /// paddings and lines, in the middle of the window (K65, K189), and never
-/// nearer its edge than `dialog.window_margin`; under adwaita, which states
+/// nearer its edge than `dialog.window_margin`; under material-3, which states
 /// neither, component's 448 px, at most the panel's greatest width, a tenth
 /// of the window down.
 #[gpui::test]
@@ -386,7 +390,7 @@ fn a_dialog_is_centred_and_sized_in_three_window_sizes(cx: &mut TestAppContext) 
         );
     }
 
-    let r = adwaita();
+    let r = preset_resolved(Preset::Material3, &ThemeContext::light());
     assert_eq!(
         (r.dialog.placement, r.dialog.width_from_content),
         (None, None)
@@ -1421,6 +1425,165 @@ fn a_long_body_scrolls_between_two_area_lines(cx: &mut TestAppContext) {
     }
 }
 
+/// Where `dialog.area_line_placement` is `FooterOverMore` (adwaita,
+/// gnome-rows.md GN-92.11), the line stands on the last row above the
+/// buttons' while the body has more below, at its top and in its middle, and
+/// is gone at its end; never under the title. kde-breeze's two lines stand
+/// at the end too.
+#[gpui::test]
+fn the_line_above_the_buttons_goes_at_the_bodys_end(cx: &mut TestAppContext) {
+    use native_theme::DialogAreaLinePlacement::FooterOverMore;
+    let mut r = kde();
+    r.dialog.area_line_placement = Some(FooterOverMore);
+    for (r, over_more) in [(r, true), (kde(), false)] {
+        let (mut cx, _) = themed(cx, &r);
+        open(&mut cx, |dialog| sample(dialog, 2000.));
+        settle(&mut cx);
+        settle(&mut cx);
+        let position = bounds(&mut cx, "native-dialog-body").center();
+        for (by, more) in [(0., true), (-300., true), (-5000., false), (100., true)] {
+            cx.simulate_event(gpui::ScrollEvent {
+                position,
+                delta: gpui::ScrollDelta::Pixels(point(px(0.), px(by))),
+                ..Default::default()
+            });
+            settle(&mut cx);
+            settle(&mut cx);
+            assert_eq!(
+                shown(&mut cx, "native-dialog-header-line"),
+                !over_more,
+                "under the title after {by}"
+            );
+            assert_eq!(
+                shown(&mut cx, "native-dialog-footer-line"),
+                !over_more || more,
+                "above the buttons after {by}"
+            );
+            if over_more && more {
+                let footer = bounds(&mut cx, "native-dialog-footer");
+                let line = bounds(&mut cx, "native-dialog-footer-line");
+                assert_eq!(line.bottom(), footer.top());
+                assert_eq!(line.size.height, px(1.));
+            }
+        }
+    }
+}
+
+/// Under windows-11 the line stands above the command area alone, in a
+/// dialog whose body scrolls and in one whose body does not
+/// (windows-rows.md W-16, W-39), in a row of its own over the area's fill,
+/// 24 above the buttons. Drawn while the body scrolls alone, the second had
+/// none.
+#[gpui::test]
+fn windows_line_stands_over_the_command_area_always(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    let Some(native_theme::Stroke::Uniform { color, .. }) = r.dialog.area_line else {
+        panic!("a stated line");
+    };
+    let pad = r.dialog.footer_padding.expect("a stated padding").top;
+    for height in [40., 2000.] {
+        let (mut cx, _) = themed(cx, &r);
+        open(&mut cx, move |dialog| sample(dialog, height));
+        settle(&mut cx);
+        settle(&mut cx);
+        assert!(!shown(&mut cx, "native-dialog-header-line"), "{height}");
+        let line = bounds(&mut cx, "native-dialog-footer-line");
+        let footer = bounds(&mut cx, "native-dialog-footer");
+        let body = bounds(&mut cx, "native-dialog-body");
+        assert_eq!(line.top(), footer.top(), "{height}");
+        assert_eq!(line.top(), body.bottom(), "{height}");
+        assert_eq!(line.size.height, px(1.), "{height}");
+        assert_eq!(line.size.width, footer.size.width, "{height}");
+        assert_eq!(fill_on(&mut cx, line), Some(crate::hsla(color)));
+        let button = bounds(&mut cx, "native-dialog-accept");
+        let gap = f32::from(button.top() - line.bottom());
+        assert!(near(gap, pad), "{height}: {gap}, not {pad}");
+    }
+}
+
+/// A dialog grows to `dialog.panel`'s greatest height and no further, its
+/// body scrolling between its title and its buttons, and to what the window
+/// leaves it where the theme states more (backlog 3248). Without the limit
+/// the first is as high as the window, as gpui-component's dialog is.
+#[gpui::test]
+fn a_dialog_is_at_most_as_high_as_stated(cx: &mut TestAppContext) {
+    for (most, height) in [(300., 300.), (2000., 784.)] {
+        let mut r = kde();
+        r.dialog.panel.max_size[1] = Some(most);
+        let (mut cx, _) = themed(cx, &r);
+        open(&mut cx, |dialog| sample(dialog, 2000.));
+        settle(&mut cx);
+        settle(&mut cx);
+        let panel = bounds(&mut cx, "native-dialog-0");
+        assert_eq!(panel.size.height, px(height), "at most {most}");
+        let footer = bounds(&mut cx, "native-dialog-footer");
+        assert!(footer.bottom() <= panel.bottom(), "the buttons inside");
+        assert_eq!(
+            bounds(&mut cx, "native-dialog-body").bottom(),
+            footer.top(),
+            "the body down to the buttons"
+        );
+    }
+}
+
+/// The buttons' row lies on `dialog.button_row`'s fill from the panel's line
+/// to its line and down to its foot, rounded there as the panel inside its
+/// line, in a panel higher than its content too. Without it the panel's fill
+/// shows behind the buttons.
+#[gpui::test]
+fn a_dialogs_buttons_lie_on_their_rows_fill(cx: &mut TestAppContext) {
+    use native_theme::{Color, DialogPatch, Paint, PartPatch, ThemePatch, WidgetPatchMap};
+    let ink = Color::rgb(1.0, 0.0, 1.0);
+    let row = PartPatch::new().fill(Paint::Solid(ink));
+    for least in [None, Some(400.)] {
+        for stated in [false, true] {
+            let mut r = preset_resolved(Preset::Windows11, &ThemeContext::light());
+            if stated {
+                let dialog = DialogPatch::new().button_row(row.clone());
+                let rules = WidgetPatchMap::new().dialog(dialog);
+                r.apply_patch(&ThemePatch::new().widget_rules(rules));
+                r.dialog.panel.min_size[1] = least;
+            }
+            let (mut cx, _) = themed(cx, &r);
+            open(&mut cx, |dialog| sample(dialog, 50.));
+            settle(&mut cx);
+            settle(&mut cx);
+            repaint(&mut cx);
+            let panel = bounds(&mut cx, "native-dialog-0");
+            let found: Vec<gpui::Quad> = cx.update(|window, _| {
+                let fill = crate::hsla(ink);
+                let inked = |quad: &gpui::Quad| quad.background.as_solid() == Some(fill);
+                scene_quads(window).into_iter().filter(inked).collect()
+            });
+            if !stated {
+                assert!(found.is_empty(), "no fill stated: {found:?}");
+                continue;
+            }
+            assert_eq!(found.len(), 1, "one row: {found:?}");
+            let line = crate::stroke_width_of(&r.dialog.panel).unwrap_or_default();
+            let radius = crate::radius_of(&r.dialog.panel).unwrap_or_default();
+            let scale = cx.update(|window, _| window.scale_factor());
+            for quad in found {
+                let near = |device: f32, b: f32| (device / scale - b).abs() <= 1.0;
+                let (b, p) = (quad.bounds, panel);
+                assert!(
+                    near(b.left().0, f32::from(p.left()) + line)
+                        && near(b.right().0, f32::from(p.right()) - line)
+                        && near(b.bottom().0, f32::from(p.bottom()) - line),
+                    "{b:?} at the foot of {p:?}"
+                );
+                let corners = quad.corner_radii;
+                assert_eq!((corners.top_left.0, corners.top_right.0), (0.0, 0.0));
+                let inside = (radius - line).max(0.0);
+                assert!(
+                    near(corners.bottom_left.0, inside) && near(corners.bottom_right.0, inside),
+                    "{corners:?} inside a corner of {radius}"
+                );
+            }
+        }
+    }
+}
+
 /// A body higher than its room scrolls under bars that lie over it too.
 #[gpui::test]
 fn a_long_body_scrolls_under_adwaita(cx: &mut TestAppContext) {
@@ -1440,13 +1603,16 @@ fn a_long_body_scrolls_under_adwaita(cx: &mut TestAppContext) {
 }
 
 /// Buttons without room beside one another stand in two rows, whole, at the
-/// trailing edge and the theme's gap apart, and each can be pressed; with
-/// room they stand side by side.
+/// trailing edge and the theme's gap apart, and each can be pressed, where
+/// the theme states no rule of its own for them; with room they stand side
+/// by side.
 #[gpui::test]
 fn the_dialogs_buttons_wrap_where_they_have_no_room(cx: &mut TestAppContext) {
     use gpui_base::LayoutDirection;
     let ctx = ThemeContext::light().with_text_scale(2.0);
-    let r = preset_resolved(Preset::KdeBreeze, &ctx);
+    let mut r = preset_resolved(Preset::KdeBreeze, &ctx);
+    r.dialog.button_row_stacks = None;
+    r.dialog.button_row_shares = None;
     let gap = px(r.dialog.button_gap);
     install(cx, &r);
     for direction in [LayoutDirection::Ltr, LayoutDirection::Rtl] {
@@ -1522,15 +1688,21 @@ fn a_short_body_has_no_area_line(cx: &mut TestAppContext) {
     assert!(!shown(&mut cx, "native-dialog-footer-line"));
 }
 
-/// kde-breeze's body ends where the buttons' row begins, whose padding is 8;
-/// adwaita's one padding keeps component's distance, its top side, at least
-/// 8.
+/// The body keeps its own padding over the buttons' row, as far from the
+/// buttons as each platform has it: kde-breeze's 0 and the row's 8
+/// (kde-more.md K136), adwaita's 9 and 12 (gnome-rows.md GN-92.18), macOS'
+/// 0 and 16 (macos-rows.md F2D-2.3), windows-11's 24 on either side of its
+/// line (windows-rows.md W-39). Without the body's own, adwaita's were 12
+/// and windows-11's 25.
 #[gpui::test]
-fn body_to_buttons_is_8_under_kde_and_unchanged_under_adwaita(cx: &mut TestAppContext) {
-    let a = adwaita();
-    let [top, ..] = crate::padding_of(&a.dialog.panel);
-    let between = top.unwrap_or(16.0).max(8.0);
-    for (r, between) in [(kde(), 8.0), (a, between)] {
+fn the_body_keeps_its_own_padding_over_the_buttons(cx: &mut TestAppContext) {
+    for (preset, between) in [
+        (Preset::KdeBreeze, 8.0),
+        (Preset::Adwaita, 21.0),
+        (Preset::MacosTahoe, 16.0),
+        (Preset::Windows11, 49.0),
+    ] {
+        let r = preset_resolved(preset, &ThemeContext::light());
         let (mut cx, _) = themed(cx, &r);
         open(&mut cx, |dialog| sample(dialog, 40.));
         settle(&mut cx);
@@ -1538,7 +1710,37 @@ fn body_to_buttons_is_8_under_kde_and_unchanged_under_adwaita(cx: &mut TestAppCo
         let button = bounds(&mut cx, "native-dialog-accept");
         assert!(
             near(f32::from(button.top() - body.bottom()), between),
-            "{body:?} to {button:?}, not {between}"
+            "{preset:?}: {body:?} to {button:?}, not {between}"
+        );
+    }
+}
+
+/// A dialog with neither title's row nor buttons ends at its body as far in
+/// as those rows end it: windows-11's 24 above and below, adwaita's 32 and
+/// 24, kde-breeze's 8 and 8, inside the panel's line. With the body's own
+/// sides there, windows-11's text stood at the upper edge and kde-breeze's
+/// at the lower one.
+#[gpui::test]
+fn a_body_alone_ends_the_dialog_as_its_rows_would(cx: &mut TestAppContext) {
+    for (preset, above, below) in [
+        (Preset::KdeBreeze, 8.0, 8.0),
+        (Preset::Adwaita, 32.0, 24.0),
+        (Preset::Windows11, 24.0, 24.0),
+    ] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let [top, _, bottom, _] =
+            crate::widgets::button::bands_inside(&r.dialog.panel, "dialog.panel")
+                .map(Option::unwrap_or_default);
+        let (mut cx, _) = themed(cx, &r);
+        // higher than every preset's least dialog
+        open(&mut cx, |dialog| dialog.child(body(300.)).closable(false));
+        settle(&mut cx);
+        let panel = bounds(&mut cx, "native-dialog-0");
+        let body = bounds(&mut cx, "body");
+        let (over, under) = (body.top() - panel.top(), panel.bottom() - body.bottom());
+        assert!(
+            near(f32::from(over), above + top) && near(f32::from(under), below + bottom),
+            "{preset:?}: {over:?} over and {under:?} under the body"
         );
     }
 }
@@ -2042,7 +2244,9 @@ fn a_title_of_no_stated_line_is_centred_on_its_laid_line(cx: &mut TestAppContext
 }
 
 /// OK before Cancel under KDE, its row at the panel's right (K136); the
-/// accepting button last where the theme puts it right.
+/// accepting button last where the theme puts it right. Under adwaita the
+/// two share the row evenly, as far from the panel's one side as from its
+/// other (gnome-rows.md GN-56).
 #[gpui::test]
 fn the_buttons_stand_in_the_themes_order(cx: &mut TestAppContext) {
     for (r, first) in [(kde(), true), (adwaita(), false)] {
@@ -2062,10 +2266,15 @@ fn the_buttons_stand_in_the_themes_order(cx: &mut TestAppContext) {
             r.dialog.button_gap
         ));
         let panel = bounds(&mut cx, "native-dialog-0");
-        assert!(
-            panel.right() - other.right() < one.left() - panel.left(),
-            "at the panel's right"
-        );
+        let before = f32::from(one.left() - panel.left());
+        let after = f32::from(panel.right() - other.right());
+        if first {
+            assert!(after < before, "at the panel's right");
+        } else {
+            assert!(near(before, after), "{before} before, {after} after");
+            let widths = [one, other].map(|b| f32::from(b.size.width));
+            assert!(near(widths[0], widths[1]), "{widths:?}");
+        }
     }
 }
 
@@ -2107,6 +2316,43 @@ fn the_entrance_at_half_time_and_at_zero_duration(cx: &mut TestAppContext) {
     assert_eq!(bounds(&mut window, "native-dialog-0"), rest);
 }
 
+/// A dialog whose theme states an entrance and no shadow (adwaita's,
+/// windows-11's and material-3's panels, a fade of 200 ms patched in and a
+/// stated shadow taken out) casts its shadow outside the panel while it
+/// fades: half way in, it is quads round the panel. As gpui's shadow, which
+/// lies under the whole box, it darkened the panel, and no quad lay there.
+#[gpui::test]
+fn a_fading_dialogs_shadow_lies_outside_it(cx: &mut TestAppContext) {
+    for preset in [Preset::Adwaita, Preset::Windows11, Preset::Material3] {
+        let mut r = preset_resolved(preset, &ThemeContext::light());
+        let stated = r.dialog.panel.stated;
+        r.dialog.panel.stated = stated.difference(native_theme::PartStated::SHADOWS);
+        r.dialog.entrance = Some(native_theme::DialogEntranceStyle::Fade);
+        r.dialog.entrance_scale = None;
+        r.dialog.entrance_transition = Some(native_theme::Transition {
+            duration_ms: 200,
+            delay_ms: 0,
+            timing: native_theme::Timing::Linear,
+        });
+        let (mut window, _) = themed(cx, &r);
+        open(&mut window, |dialog| sample(dialog, 40.));
+        later(&mut window, 100);
+        let panel = bounds(&mut window, "native-dialog-0");
+        let filled = fills(&mut window);
+        assert!(
+            filled
+                .iter()
+                .any(|(b, c)| (b.size.width - panel.size.width).abs() <= px(1.)
+                    && (b.size.height - panel.size.height).abs() <= px(1.)
+                    && c.a > 0.0
+                    && c.a < 1.0),
+            "precondition: {preset:?}'s panel {panel:?} is on its way: {filled:?}"
+        );
+        let (below, _) = super::cast::cut_shadow(&mut window, panel);
+        assert!(below.is_some(), "{preset:?}: no quad below the panel");
+    }
+}
+
 /// K62, K189: leaving is the entrance backwards; the page gets the pointer
 /// and the focus back only once the dialog is gone.
 #[gpui::test]
@@ -2139,7 +2385,7 @@ fn the_dialog_leaves_backwards_and_keeps_the_window_until_gone(cx: &mut TestAppC
 
 /// The gpui audit, rows 3 to 6: the dialog's Qt rules are kde-breeze's
 /// alone (`dialog.interaction` `QDialog`, `button.interaction`; K234, K585,
-/// K189). Under adwaita, which states neither, gpui-component's: the focus
+/// K189). Under adwaita without either, gpui-component's: the focus
 /// starts on the first Tab stop, a push button of the body too; Enter on a
 /// focused button of the dialog's is the dialog's `Confirm` and accepts it;
 /// Control with Enter in a text field accepts nothing; a press outside
@@ -2149,9 +2395,9 @@ fn under_adwaita_the_dialog_is_gpui_components(cx: &mut TestAppContext) {
     use crate::widgets::TextField;
     use gpui_component::input::{Input, InputState};
 
-    let r = adwaita();
-    assert!(r.dialog.interaction.is_none(), "precondition");
-    assert!(r.button.interaction.is_none(), "precondition");
+    let mut r = adwaita();
+    r.dialog.interaction = None;
+    r.button.interaction = None;
     let (mut cx, page) = themed(cx, &r);
     let cx = &mut cx;
     open(cx, |dialog| {
@@ -3016,6 +3262,54 @@ fn a_sheet_is_square_at_the_windows_edge(base: &mut TestAppContext) {
                     "{theme}, {placement:?}: {radii:?}"
                 );
             }
+        }
+    }
+}
+
+/// A sheet lies over the window's content, and no colour of it shows through:
+/// its fill is macOS' card, a few hundredths of ink, over the window's
+/// background, opaque; drawn as the card alone it would be seen through.
+#[gpui::test]
+fn a_sheet_hides_the_window_s_content_under_it(base: &mut TestAppContext) {
+    for preset in [
+        Preset::MacosMonterey,
+        Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
+    ] {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let what = format!("{preset:?}, {:?}", ctx.scheme);
+            let r = preset_resolved(preset, &ctx);
+            let card = crate::fill(&r.card.container(WidgetState::NONE), "fill").ok();
+            let window = r.colors.window.background.map(crate::hsla);
+            assert!(card.is_some_and(|card| card.a < 1.0), "{what}: {card:?}");
+            assert!(window.is_some_and(|fill| fill.a >= 1.0), "{what}");
+            let want = window
+                .zip(card)
+                .map(|(window, card)| crate::colors::over(window, card));
+            let mut app = TestAppContext::build(base.dispatcher.clone(), None);
+            let (mut cx, _page) = themed(&mut app, &r);
+            let opened = open_sheet_of(&mut cx, gpui_base::Placement::Right, |sheet| {
+                sheet.child(body(40.))
+            });
+            assert_eq!(opened, Shown::Ours, "{what}");
+            let sheet = bounds(&mut cx, "native-sheet");
+            let near = |a: Pixels, b: Pixels| (a - b).abs() <= px(4.);
+            let grounds: Vec<Hsla> = fills(&mut cx)
+                .into_iter()
+                .filter(|(b, _)| {
+                    near(b.size.width, sheet.size.width)
+                        && near(b.size.height, sheet.size.height)
+                        && sheet.contains(&b.center())
+                })
+                .map(|(_, colour)| colour)
+                .collect();
+            let bytes = crate::colors::hsla_to_hex;
+            assert!(
+                grounds
+                    .iter()
+                    .any(|ground| ground.a >= 1.0 && Some(bytes(*ground)) == want.map(bytes)),
+                "{what}: {grounds:?}, not {want:?}"
+            );
         }
     }
 }

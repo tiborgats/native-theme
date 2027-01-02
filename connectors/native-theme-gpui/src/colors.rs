@@ -7,8 +7,8 @@
 //! fields; the remaining ones are derived via shade generation, blending, or
 //! fallback logic that mirrors gpui-component's own `apply_config` derivation.
 //!
-//! Upstream citations in this module are verified against gpui-component 1.0.0,
-//! gpui-base 1.0.0 and gpui 0.3.0, but where one names its version.
+//! Upstream citations in this module are verified against gpui-component 1.2.0,
+//! gpui-base 1.2.0 and gpui 0.3.0, but where one names its version.
 use gpui::Hsla;
 use gpui_component::theme::{Theme, ThemeColor, ThemeToken};
 
@@ -370,7 +370,7 @@ fn assign_core(tc: &mut ThemeColor, c: &ResolvedColors) {
     // `accent` is upstream's item highlight, not the platform's accent colour
     // (gpui-component `src/theme/schema.rs:268-269`); see `ResolvedColors`.
     // `Toggle` reads the same token for its pressed state
-    // (`src/button/toggle.rs:190, 241`), where Adwaita, Windows 11 and Material
+    // (`src/button/toggle.rs:193, 252`), where Adwaita, Windows 11 and Material
     // would want `segmented_control.segment(SELECTED).fill`; the menu family has
     // seven readers to its one, and no value serves both. Tier U.
     tc.accent = c.menu_hover_bg;
@@ -381,7 +381,7 @@ fn assign_core(tc: &mut ThemeColor, c: &ResolvedColors) {
     tc.link = c.link;
     // Both are text colours upstream, each the `fg` of a `Button::link` over
     // the transparent fill that variant paints in every state
-    // (`button/button.rs:1310, 1387, 1429` against `:1304, 1295, 1335`), so
+    // (`button/button.rs:1335, 1412, 1454` against `:1329, 1320, 1360`), so
     // they take the platform's hover and pressed link text. Feeding
     // `link.container(HOVER).fill` into `link_hover` painted a ~9 % alpha fill as
     // a label.
@@ -460,7 +460,7 @@ fn assign_status(tc: &mut ThemeColor, c: &SliceColors, is_dark: bool) {
 }
 
 /// The 28 `button*` fields gpui-component reads for `Button`
-/// (`src/button/button.rs:1100-1165`) take the values the semantic fields their
+/// (`src/button/button.rs:1125-1190`) take the values the semantic fields their
 /// variant used in 0.5.1 (`0.5.1 src/button/button.rs:642-647, 936-941`), so a
 /// native theme's solid button surfaces render as before (v0.5.8 spec §6.1). Nothing
 /// new is read; upstream's alternative is a tinted house style (rationale §2.4).
@@ -501,8 +501,8 @@ fn assign_list_table_slice(tc: &mut ThemeColor, c: &SliceColors) {
     tc.list_active = c.list_selection_bg;
     tc.list_even = c.alternate_row;
     // The column header's own fill, which upstream paints as the header row
-    // (`table/column.rs:304`, `table/state.rs:2304, :2627`,
-    // `table/table.rs:278`) and the model states as `list.header(NONE).fill`.
+    // (`table/column.rs:307`, `table/state.rs:3402, :3761`,
+    // `table/table.rs:287`) and the model states as `list.header(NONE).fill`.
     // Not the window background: that is the surface the header sits on,
     // not the header.
     tc.list_head = c.list_header_bg;
@@ -518,12 +518,12 @@ fn assign_list_table_slice(tc: &mut ThemeColor, c: &SliceColors) {
     tc.table_active = tc.list_active;
     tc.table_even = tc.list_even;
     tc.table_head = c.list_header_bg;
-    // The header row's own text (`table/table.rs:279`,
-    // `table/state.rs:2628`): `list.header_label(NONE).color`, not the muted
+    // The header row's own text (`table/table.rs:288`,
+    // `table/state.rs:3762`): `list.header_label(NONE).color`, not the muted
     // foreground upstream falls back to (`theme/schema.rs:1029`).
     tc.table_head_foreground = c.list_header_fg;
-    // The grid line between rows and columns (`table/table.rs:282`,
-    // `table/state.rs:2144`), which the model states as `list.grid_color`.
+    // The grid line between rows and columns (`table/table.rs:291`,
+    // `table/state.rs:3242`), which the model states as `list.grid_color`.
     tc.table_row_border = c.list_grid;
     // The footer's text: see `table_foot` in `assign_list_table`.
     tc.table_foot_foreground = c.muted_fg;
@@ -537,14 +537,14 @@ fn assign_list_table(tc: &mut ThemeColor, c: &ResolvedColors) {
     // `list_active_border`).
     tc.list_active_border = c.bg.blend(c.primary.opacity(0.6));
     tc.table_active_border = tc.list_active_border;
-    // The grid of a chart (`chart/mod.rs:504`, `chart/bar_chart.rs:916`,
+    // The grid of a chart (`chart/mod.rs:554`, `chart/bar_chart.rs:916`,
     // `chart/radar_chart.rs:521`): a set of separating lines, so the model's
     // separator colour (issue #4's D2); `list.grid_color` is a table's grid,
     // Qt's `Mid` on KDE, which would all but vanish under a chart in dark
     // mode, and stays `table_row_border`'s (above).
     tc.chart_grid = c.separator;
     // Derivation (v0.5.8 spec §6.2): upstream paints a table footer
-    // (`table/table.rs:419-420`) and the model states no footer colour of any
+    // (`table/table.rs:428-429`) and the model states no footer colour of any
     // kind, so these stay the window's own background and muted text rather
     // than naming a native footer value there is none of.
     tc.table_foot = c.bg;
@@ -557,11 +557,11 @@ fn assign_tab_sidebar(tc: &mut ThemeColor, c: &ResolvedColors) {
     tc.tab_active_foreground = c.tab_active_fg;
     tc.tab_bar = c.tab_bar_bg;
     // The track a `TabBar` paints for its `Segmented` variant
-    // (`tab/tab_bar.rs:431`). `SegmentedControlWidget` is the model's widget
+    // (`tab/tab_bar.rs:686`). `SegmentedControlWidget` is the model's widget
     // for exactly this control, so the token takes its track's fill,
     // `segmented_control.track(NONE).fill` (Issue 42). The active segment is not
     // reachable: upstream fills it with `tokens.background`
-    // (`tab/tab.rs:307`) and labels it `tab_active_foreground` (`:305`).
+    // (`tab/tab.rs:320`) and labels it `tab_active_foreground` (`:318`).
     tc.tab_bar_segmented = c.segmented_bg;
     tc.tab_foreground = c.tab_fg;
 
@@ -618,7 +618,7 @@ fn assign_misc_slice(tc: &mut ThemeColor, c: &SliceColors, reduce_transparency: 
     // `accessibilityDisplayShouldReduceTransparency` asks for no
     // semitransparent backgrounds ("use only opaque windows"), and an opaque
     // scrim would hide the whole window. Transparent black is upstream's own
-    // colour for no overlay (dialog/dialog.rs:375-377); the backdrop still
+    // colour for no overlay (dialog/dialog.rs:416-418); the backdrop still
     // takes the clicks, whatever its colour.
     tc.overlay = if reduce_transparency {
         Hsla::transparent_black()
@@ -862,7 +862,8 @@ mod tests {
         Mapped, fill, hsla, slice_colors, stated, stroke_color, text_color, widget_colors,
     };
     use native_theme::{
-        ButtonQuery, Palette, Preset, ResolvedTheme, Theme, ThemeContext, WidgetState, WindowState,
+        ButtonQuery, Palette, PartStated, Preset, ResolvedTheme, Stroke, Theme, ThemeContext,
+        WidgetState, WindowState,
     };
 
     /// `preset` resolved for the light or the dark scheme.
@@ -1245,6 +1246,7 @@ mod tests {
         for (r, discriminates) in [
             (mocha(), false),
             (resolved(Preset::MacosTahoe, false), true),
+            (resolved(Preset::MacosGoldenGate, false), true),
         ] {
             let tc = colours(&r)?;
             assert_eq!(
@@ -1707,9 +1709,15 @@ mod tests {
             let tc = colours(&r)?;
             // A field whose source the theme states transparent holds it, as
             // assigned: kde-breeze's scroll bar track, its flat button's
-            // hovered fill and its segmented control, which has no track
-            // (kde-more.md K18).
+            // hovered fill, its segmented control, which has no track
+            // (kde-more.md K18), and its title bar, which draws no line
+            // (K914).
             let (flat_hover, _) = crate::flat_button_states(&r)?;
+            let bar = r.window.title_bar(normal());
+            assert!(
+                bar.stated.contains(PartStated::STROKE) && bar.stroke == Stroke::None,
+                "kde-breeze states that its title bar draws no line"
+            );
             let track = fill(
                 &r.scrollbar.track(WidgetState::NONE),
                 "scrollbar.track(NONE).fill",
@@ -1722,6 +1730,7 @@ mod tests {
                 ("scrollbar", tc.scrollbar, track),
                 ("secondary_hover", tc.secondary_hover, flat_hover),
                 ("tab_bar_segmented", tc.tab_bar_segmented, segmented_track),
+                ("title_bar_border", tc.title_bar_border, Hsla::default()),
             ]
             .into_iter()
             .filter(|(_, field, source)| field == source && *source == Hsla::default())
@@ -1825,11 +1834,11 @@ mod tests {
 
     #[test]
     fn coverage_scrollbar_slider_fields_mapped() -> Mapped<()> {
-        // adwaita, whose scroll bar track has a fill: kde-breeze states its
-        // track transparent, which `!= default` cannot tell from unassigned
-        // (`no_theme_color_field_is_left_at_default` and
-        // `per_widget_fields_used` cover it there).
-        let tc = colours(&resolved(Preset::Adwaita, true))?;
+        // material-3, whose scroll bar track has a fill: the desktops state
+        // their track transparent, which `!= default` cannot tell from
+        // unassigned (`no_theme_color_field_is_left_at_default` and
+        // `per_widget_fields_used` cover it under kde-breeze).
+        let tc = colours(&resolved(Preset::Material3, true))?;
         let d = ThemeColor::default();
         let mapped = [
             tc.scrollbar != d.scrollbar,
@@ -2278,10 +2287,9 @@ mod tests {
                 "window.title_bar(normal).fill"
             )?
         );
-        assert_eq!(
-            tc.title_bar_border,
-            stroke_color(&frame, "window.frame(normal).stroke.color")?
-        );
+        // kde-breeze states that its title bar draws no line (kde-more.md
+        // K914), so its foot is not the frame's.
+        assert_eq!(tc.title_bar_border, Hsla::transparent_black());
         assert_eq!(
             tc.window_border,
             stroke_color(&frame, "window.frame(normal).stroke.color")?

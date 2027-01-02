@@ -256,7 +256,7 @@ fn frame_info(framed: &Framed, part: &PartStyle, unmapped: Option<String>) -> Wi
     if let Some(unmapped) = unmapped {
         return info.instance(
             "drawn by",
-            format!("nothing: widgets::PartFrame cannot draw {} ({unmapped}); beside a round corner, sides of different colours are drawn as the prevailing line (Stroke::prevailing) where it reduces to one, and are Unmapped where it does not (0.8.3 spec, the gpui part, G1, The lines); each side's own colour at a round corner waits for L27", framed.home),
+            format!("nothing: widgets::PartFrame cannot draw {} ({unmapped}); beside a round corner, a side of a line of one width on all four is drawn in its own colour where the left and the right side, or the top and the bottom one, share theirs, and other sides are drawn as the prevailing line (Stroke::prevailing) where it reduces to one, and are Unmapped where it does not (0.8.3 spec, the gpui part, G1, The lines)", framed.home),
         );
     }
     let info = if part.stated.contains(PartStated::FILL) {
@@ -310,7 +310,7 @@ fn frame_info(framed: &Framed, part: &PartStyle, unmapped: Option<String>) -> Wi
     if framed.home == "tooltip.panel" {
         info.instance(
             "hover",
-            "a widgets::Tooltip by widgets::hosted_tooltip: a PartFrame of tooltip.panel, its text tooltip.text, after timings.tooltip_show_ms, or after tooltip_reshow_delay_ms less than tooltip_reshow_ms after the last one was shown; in over tooltip.panel.transition, out over tooltip.exit_transition, tooltip_linger_ms after the pointer has left and tooltip_hide_ms after it was shown at the latest",
+            "a widgets::Tooltip by widgets::hosted_tooltip: a PartFrame of tooltip.panel, its text tooltip.text, after timings.tooltip_show_ms, or after tooltip_reshow_delay_ms less than tooltip_reshow_ms after the last one was shown, or closed where tooltip_reshow_from is Closed; in over tooltip.panel.transition, out over tooltip.exit_transition, tooltip_linger_ms after the pointer has left and tooltip_hide_ms after it was shown at the latest",
         )
     } else {
         info

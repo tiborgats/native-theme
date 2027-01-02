@@ -92,9 +92,11 @@ fn look(r: &ResolvedTheme) -> Mapped<(PartFrame, StyleRefinement, Option<Pixels>
     // The rem `apply` installs.
     let rem = r.typography.body.size_px;
     let room = padding_inside(panel, PADDING.map(|side| side * rem), "tooltip.panel");
+    // A theme may state the font without its colour; the colour is the body's.
+    let stated = r.typography.over_body(Some(&r.tooltip.text));
     let text = geometry::coloured_text(
         geometry::padding(StyleRefinement::default(), room.map(Some)),
-        &crate::font(&r.tooltip.text, "tooltip.text")?,
+        &crate::font(&stated, "tooltip.text")?,
         crate::line_height(r),
     );
     Ok((frame, text, super::paragraph::line_gap(&r.tooltip.text)))

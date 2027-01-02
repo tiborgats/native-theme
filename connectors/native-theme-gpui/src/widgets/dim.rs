@@ -8,6 +8,10 @@ use native_theme::{
 };
 
 use crate::icons::OwnColours;
+pub(super) use crate::mapping::readable::filled_over;
+use crate::mapping::readable::hardly_read;
+
+mod layers;
 
 /// What dims a disabled widget, each part once (docs/platform-facts.md §2.1):
 /// where the theme states another look for a part at `DISABLED` than enabled
@@ -33,6 +37,9 @@ pub(super) struct Dim {
     /// The opaque colour under the part a label stands on, where the opacity
     /// dims that part's opaque fill too ([`Dim::on`]).
     under: Option<Color>,
+    /// Whether an opacity stated at `DISABLED` is the part's own fade, which
+    /// the widget's lies over ([`Dim::over_fades`]).
+    over_fades: bool,
 }
 
 impl Dim {
@@ -45,6 +52,18 @@ impl Dim {
             opacity,
             text: opacity.is_none().then_some(r.colors.disabled_text),
             under: None,
+            over_fades: false,
+        }
+    }
+
+    /// This for a part with a disabled state of its own in the widget, a
+    /// number field's step button, which is disabled at its bound too: an
+    /// opacity stated there is that button's fade, and the widget's comes
+    /// over it (gnome-rows.md GN-89.31); a colour of its own stays final.
+    pub(super) fn over_fades(self) -> Self {
+        Self {
+            over_fades: true,
+            ..self
         }
     }
 
@@ -85,7 +104,7 @@ impl Dim {
                 let whole = !off.stated.contains(PartStated::OPACITY) || off.opacity >= 1.0;
                 let dimmed = whole
                     && fill.a >= 1.0
-                    && enabled_looks(state, &off, &part)
+                    && enabled_looks(state, &off, false, &part)
                         .is_some_and(|looks| looks.iter().any(|look| look.fill == off.fill));
                 self.under = ground.filter(|ground| dimmed && ground.a >= 1.0);
             }
@@ -195,17 +214,29 @@ impl Dim {
         off
     }
 
-    /// `part` at `state` as it is drawn.
+    /// `part` at `state` as it is drawn. A fill with a linear gradient keeps
+    /// its layers, each dimmed.
     pub(super) fn part(
         self,
         state: WidgetState,
+        part: impl Fn(WidgetState) -> PartStyle,
+    ) -> PartStyle {
+        self.drawn(state, None, part)
+    }
+
+    /// [`Dim::part`]; the layers of a fill with a linear gradient dimmed as
+    /// one over `ground`, where it is given, an opaque colour.
+    fn drawn(
+        self,
+        state: WidgetState,
+        ground: Option<Color>,
         part: impl Fn(WidgetState) -> PartStyle,
     ) -> PartStyle {
         let mut off = part(state);
         let Some(opacity) = self.at(state) else {
             return off;
         };
-        let Some(looks) = enabled_looks(state, &off, part) else {
+        let Some(looks) = enabled_looks(state, &off, self.over_fades, part) else {
             return off;
         };
         let same = |alike: fn(&PartStyle, &PartStyle) -> bool| looks.iter().any(|l| alike(l, &off));
@@ -215,7 +246,8 @@ impl Dim {
             same(|a, b| a.shadows == b.shadows),
         ];
         if fill && off.stated.contains(PartStated::FILL) {
-            off.fill = changed_paint(&off.fill, |colour| colour.mul_alpha(opacity));
+            off.fill = layers::dimmed(&off.fill, opacity, ground)
+                .unwrap_or_else(|| changed_paint(&off.fill, |colour| colour.mul_alpha(opacity)));
         }
         if stroke && off.stated.contains(PartStated::STROKE) {
             off.stroke = changed_stroke(&off.stroke, |colour| colour.mul_alpha(opacity));
@@ -241,11 +273,13 @@ impl Dim {
         ground: Option<Color>,
         part: impl Fn(WidgetState) -> PartStyle,
     ) -> PartStyle {
-        let mut off = self.part(state, part);
+        let ground = ground.filter(|ground| ground.a >= 1.0);
+        let mut off = self.drawn(state, ground, part);
         if self.at(state).is_some()
-            && let Some(ground) = ground.filter(|ground| ground.a >= 1.0)
+            && let Some(ground) = ground
         {
-            off.fill = changed_paint(&off.fill, |colour| colour.composite_over(ground));
+            off.fill = layers::over(&off.fill, ground)
+                .unwrap_or_else(|| changed_paint(&off.fill, |own| own.composite_over(ground)));
             off.stroke = changed_stroke(&off.stroke, |colour| colour.composite_over(ground));
         }
         off
@@ -320,7 +354,7 @@ impl Dim {
             && state.contains(WidgetState::DISABLED)
             && off.stated.contains(IconStated::COLOR)
             && !disabled.from_state.contains(IconStated::COLOR)
-            && as_enabled(state, icon)
+            && as_enabled(state, false, icon)
         {
             let label = self.label(state, text);
             let stated = label.stated.contains(TextStated::COLOR);
@@ -356,19 +390,20 @@ impl Dim {
     /// The opacity that dims `icon` at `state`; `None` where the theme states
     /// it a disabled look of its own.
     fn picture(self, state: WidgetState, icon: impl Fn(WidgetState) -> IconStyle) -> Option<f32> {
-        self.at(state).filter(|_| as_enabled(state, icon))
+        self.at(state)
+            .filter(|_| as_enabled(state, self.over_fades, icon))
     }
 }
 
 /// Whether `icon` at `state`, a disabled one, is drawn as an enabled one at
-/// `state` or at rest is.
-fn as_enabled(state: WidgetState, icon: impl Fn(WidgetState) -> IconStyle) -> bool {
+/// `state` or at rest is, whatever its opacity where `faded`.
+fn as_enabled(state: WidgetState, faded: bool, icon: impl Fn(WidgetState) -> IconStyle) -> bool {
     let drawn = |state| {
         let icon = icon(state);
         let has = |bit| icon.stated.contains(bit);
         (
             has(IconStated::COLOR).then_some(icon.color),
-            has(IconStated::OPACITY).then_some(icon.opacity),
+            (!faded && has(IconStated::OPACITY)).then_some(icon.opacity),
             has(IconStated::RENDERING_MODE).then_some(icon.rendering_mode),
         )
     };
@@ -379,35 +414,20 @@ fn as_enabled(state: WidgetState, icon: impl Fn(WidgetState) -> IconStyle) -> bo
 /// `part` with `state` but for `DISABLED`, and at rest: the looks one of
 /// whose properties `off`, the part at `state`, has where it is dimmed;
 /// `None` where the part's opacity at `state` is neither's, a disabled look
-/// of the whole part.
+/// of the whole part unless it is the part's own fade, as where `faded`
+/// ([`Dim::over_fades`]).
 fn enabled_looks(
     state: WidgetState,
     off: &PartStyle,
+    faded: bool,
     part: impl Fn(WidgetState) -> PartStyle,
 ) -> Option<[PartStyle; 2]> {
     let looks = [
         part(state.difference(WidgetState::DISABLED)),
         part(WidgetState::NONE),
     ];
-    let alike = looks.iter().any(|look| look.opacity == off.opacity);
+    let alike = faded || looks.iter().any(|look| look.opacity == off.opacity);
     alike.then_some(looks)
-}
-
-/// The contrast ratio a disabled text keeps on a chosen fill to be read
-/// there, whatever it has on the resting ground.
-const READ: f32 = 2.0;
-
-/// The share of its contrast on the resting ground a disabled text keeps on
-/// a chosen fill to be read as well there: a tolerance, not a look.
-const AS_WELL: f32 = 0.9;
-
-/// Whether `text` could hardly be read on the fill `chosen` where it can on
-/// `resting`, both as they are drawn: its contrast there is under [`READ`]
-/// and under [`AS_WELL`] of its contrast on `resting`.
-pub(super) fn hardly_read(text: Color, chosen: Color, resting: Color) -> bool {
-    let contrast = |ground| text.composite_over(ground).contrast_ratio(ground);
-    let on = contrast(chosen);
-    on < READ && on < AS_WELL * contrast(resting)
 }
 
 /// The window's background with the fills of `parts` over it, each over the
@@ -415,14 +435,6 @@ pub(super) fn hardly_read(text: Color, chosen: Color, resting: Color) -> bool {
 pub(super) fn ground_of<const N: usize>(r: &ResolvedTheme, parts: [PartStyle; N]) -> Option<Color> {
     let window = r.colors.window.background?;
     Some(parts.iter().fold(window, filled_over))
-}
-
-/// `part`'s fill as it shows over `ground`, `ground` where it has none.
-pub(super) fn filled_over(ground: Color, part: &PartStyle) -> Color {
-    part.fill
-        .fallback_color()
-        .filter(|_| part.stated.contains(PartStated::FILL))
-        .map_or(ground, |fill| fill.composite_over(ground))
 }
 
 /// `paint` in `change` of the one colour it is drawn in

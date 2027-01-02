@@ -4,7 +4,9 @@ use gpui::{Context, IntoElement, ParentElement, SharedString, Styled, Window, pr
 use gpui_component::{IconName, attachment::AttachmentStatus, h_flex, v_flex};
 
 use crate::app::Showcase;
-use crate::demo::{self, BubbleKind, DemoAttachment, DemoPagination};
+use crate::demo::{
+    self, AvatarKind, BubbleKind, DemoAttachment, DemoPagination, chat_kit, data_kit, list_kit,
+};
 use crate::pages::page_root;
 use crate::support::{ChatMessage, PAGE_COUNT, metric, next_attachment_status, with_gap};
 use crate::{
@@ -13,14 +15,51 @@ use crate::{
 };
 
 impl Showcase {
+    /// The views that select as a Qt item view under a selection mode
+    /// (`demo::selection_tables`), under their heading, where a theme is
+    /// installed.
+    #[cfg(feature = "widgets")]
+    fn selection_samples(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<gpui::AnyElement> {
+        if crate::support::resolved(cx).is_none() {
+            return Vec::new();
+        }
+        let widget_gap = metric(cx, native_theme_gpui::geometry::widget_gap);
+        let heading = demo::heading(
+            &self.info_ui,
+            cx,
+            "data-heading-selection-modes",
+            "Selection modes (several rows, columns, none; a list and a tree of several rows)",
+        );
+        let samples = demo::selection_tables(&self.info_ui, window, cx);
+        vec![
+            heading.into_any_element(),
+            with_gap(h_flex(), widget_gap)
+                .flex_wrap()
+                .items_start()
+                .children(samples)
+                .into_any_element(),
+        ]
+    }
+
+    /// Without the theme-drawn widgets there is none to show.
+    #[cfg(not(feature = "widgets"))]
+    fn selection_samples(&self, _: &mut Window, _: &mut Context<Self>) -> Vec<gpui::AnyElement> {
+        Vec::new()
+    }
+
     // -----------------------------------------------------------------------
     // Page: Data
     // -----------------------------------------------------------------------
     pub(crate) fn render_data_page(
         &self,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + InteractiveElement {
+        let modes = self.selection_samples(window, cx);
         let ui = &self.info_ui;
         let widget_gap = metric(cx, native_theme_gpui::geometry::widget_gap);
         let on_page = cx.listener(|this, page: &usize, _w, cx| {
@@ -40,6 +79,14 @@ impl Showcase {
             this.chat_scroller.update(cx, |state, cx| {
                 state.append(1, cx);
             });
+            cx.notify();
+        });
+        let on_load = cx.listener(|this, _ev, _w, cx| {
+            this.list_kit.load(cx);
+            cx.notify();
+        });
+        let on_pin = cx.listener(|this, ix: &usize, _w, cx| {
+            this.chat_kit.toggle_pin(*ix);
             cx.notify();
         });
         let on_attachment = cx.listener(|this, _ev, _w, cx| {
@@ -96,6 +143,7 @@ impl Showcase {
                 &self.table_state,
                 px(220.0),
             ))
+            .children(modes)
             // The other table: rows written out instead of driven by a
             // delegate. This one is `Styled` (`table/table.rs:96`), so it is
             // the receiver `geometry::table` documents.
@@ -103,7 +151,7 @@ impl Showcase {
                 ui,
                 cx,
                 "data-heading-table-declarative",
-                "Table (declarative)",
+                "Table (declarative, with a footer and a caption)",
             ))
             .child(demo::table(
                 ui,
@@ -116,7 +164,10 @@ impl Showcase {
                     ["font", "typography.body.family"],
                     ["row text", "list.item_label(NONE)"],
                 ],
-                None,
+                demo::TableMore::Ends {
+                    foot: ["fields", "3"],
+                    caption: "Where the theme states them",
+                },
             ))
             .child(demo::heading(
                 ui,
@@ -197,8 +248,12 @@ impl Showcase {
                 cx,
                 "data-tree",
                 &self.tree_state,
-                px(260.0),
-                px(200.0),
+                [px(260.0), px(200.0)],
+                demo::TreeIcons {
+                    folder: self.sample_icon(IconName::Folder),
+                    open: self.sample_icon(IconName::FolderOpen),
+                    file: self.sample_icon(IconName::File),
+                },
             ))
             .child(demo::heading(
                 ui,
@@ -217,6 +272,61 @@ impl Showcase {
             .child(demo::heading(
                 ui,
                 cx,
+                "data-heading-cell-table",
+                "DataTable, a range of cells (drag over them; Ctrl+C, Cmd+C on macOS, copies), the last column fills",
+            ))
+            .child(data_kit::cell_table(ui, cx, &self.data_kit))
+            .child(demo::heading(
+                ui,
+                cx,
+                "data-heading-rows-table",
+                "DataTable, several rows (Ctrl+click, Cmd+click on macOS; Shift+click), the first one frozen",
+            ))
+            .child(data_kit::rows_table(ui, cx, &self.data_kit))
+            .child(demo::heading(
+                ui,
+                cx,
+                "data-heading-pick-list",
+                "List, several rows, each as tall as its text",
+            ))
+            .child(data_kit::pick_list(ui, cx, &self.data_kit))
+            .child(demo::heading(
+                ui,
+                cx,
+                "data-heading-pick-tree",
+                "Tree, several rows",
+            ))
+            .child(data_kit::pick_tree(ui, cx, &self.data_kit))
+            .child(demo::heading(
+                ui,
+                cx,
+                "data-heading-list-kit",
+                "List with a separator item, and a DataTable; Load shows both as they load",
+            ))
+            .child(
+                demo::action_button(
+                    ui,
+                    cx,
+                    list_kit::LOAD,
+                    "Load",
+                    "shows the List and the DataTable under it as they load, for a time of the showcase's own, which their infos name",
+                    on_load,
+                )
+                .self_start(),
+            )
+            .child(
+                with_gap(h_flex(), widget_gap)
+                    .items_start()
+                    .child(list_kit::separated_list(ui, cx, &self.list_kit).flex_none())
+                    .child(
+                        list_kit::loading_table(ui, cx, &self.list_kit)
+                            .flex_1()
+                            .min_w_0(),
+                    ),
+            )
+            .child(demo::heading(
+                ui,
+                cx,
                 "data-heading-avatar",
                 "Avatar & AvatarGroup",
             ))
@@ -227,7 +337,28 @@ impl Showcase {
                         with_gap(h_flex(), widget_gap)
                             .child(demo::avatar(ui, "data-avatar-alice", "Alice"))
                             .child(demo::avatar(ui, "data-avatar-bob", "Bob"))
-                            .child(demo::avatar(ui, "data-avatar-carol", "Carol")),
+                            .child(demo::avatar(ui, "data-avatar-carol", "Carol"))
+                            .child(demo::avatar_of(
+                                ui,
+                                cx,
+                                "data-avatar-picture",
+                                "Dana",
+                                AvatarKind::Picture,
+                            ))
+                            .child(demo::avatar_of(
+                                ui,
+                                cx,
+                                "data-avatar-failed",
+                                "Erik",
+                                AvatarKind::FailedPicture,
+                            ))
+                            .child(demo::avatar_of(
+                                ui,
+                                cx,
+                                "data-avatar-own-size",
+                                "Fay",
+                                AvatarKind::OwnSize,
+                            )),
                     )
                     .child(demo::avatar_group(
                         ui,
@@ -319,6 +450,17 @@ impl Showcase {
             .child(demo::heading(
                 ui,
                 cx,
+                "data-heading-groups",
+                "MessageGroup (a header, a footer) and BubbleGroup (reactions)",
+            ))
+            .child(
+                with_gap(v_flex().w(px(420.0)), widget_gap)
+                    .child(chat_kit::message_group(ui, cx))
+                    .child(chat_kit::bubble_group(ui, cx)),
+            )
+            .child(demo::heading(
+                ui,
+                cx,
                 "data-heading-message-scroller",
                 format!(
                     "MessageScroller (virtualised thread, {} messages)",
@@ -356,7 +498,7 @@ impl Showcase {
                 cx,
                 "data-heading-attachment",
                 format!(
-                    "Attachment (complete, uploading, and one at {:?} — click it)",
+                    "Attachment (complete, failed, and one at {:?} — click it)",
                     self.attachment_status
                 ),
             ))
@@ -378,11 +520,11 @@ impl Showcase {
                         ui,
                         cx,
                         DemoAttachment {
-                            id: "data-attachment-uploading",
-                            status: AttachmentStatus::Uploading,
+                            id: "data-attachment-failed",
+                            status: AttachmentStatus::Failed,
                             icon: self.sample_icon(IconName::Copy),
                             file: "breeze-palette.png",
-                            description: "uploading…".into(),
+                            description: "not uploaded".into(),
                         },
                         None::<fn(&gpui::ClickEvent, &mut Window, &mut gpui::App)>,
                     ))
@@ -401,6 +543,21 @@ impl Showcase {
                             Some(on_attachment),
                         ),
                     )),
+            )
+            .child(demo::heading(
+                ui,
+                cx,
+                "data-heading-attachment-group",
+                "AttachmentGroup (each card with an action; scrolls sideways)",
+            ))
+            .child(
+                v_flex().w(px(420.0)).child(chat_kit::attachment_group(
+                    ui,
+                    cx,
+                    &self.chat_kit,
+                    chat_kit::FILES.map(|(.., icon)| self.sample_icon(icon)),
+                    on_pin,
+                )),
             )
     }
 }

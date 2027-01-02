@@ -9,8 +9,8 @@ use crate::pages::page_root;
 use crate::support::{metric, with_gap};
 use crate::{
     FEEDBACK_ALERT_INFO, FEEDBACK_ALERT_SUCCESS, FEEDBACK_BADGE_COUNT, FEEDBACK_BADGE_DOT,
-    FEEDBACK_CIRCLE_LOADING, FEEDBACK_SPINNER_SMALL, FEEDBACK_TAG_DANGER, FEEDBACK_TAG_PRIMARY,
-    PROBE_NOTIFICATION, probe,
+    FEEDBACK_CIRCLE_LOADING, FEEDBACK_NOTIFY_UNCLOSABLE, FEEDBACK_SPINNER_SMALL,
+    FEEDBACK_TAG_DANGER, FEEDBACK_TAG_PRIMARY, PROBE_NOTIFICATION, probe,
 };
 
 /// The Alerts, as `(id, severity, message)`.
@@ -167,7 +167,7 @@ pub(crate) fn markers_heading() -> String {
 ///
 /// `secondary` is resolved with gpui's runtime OS (`save_tooltip`), and
 /// `Kbd::format` draws the keystroke by the compile target (gpui-component
-/// kbd.rs:107-236); the two agree on every native target.
+/// kbd.rs:152-161); the two agree on every native target.
 pub(crate) const SAVE_KEYS: &str = "secondary-s";
 
 /// The shortcut tooltip's text: [`SAVE_KEYS`] as a `Kbd` draws it on this
@@ -356,7 +356,10 @@ impl Showcase {
                                 "feedback-circle-73",
                                 CircleKind::Value,
                             ))
-                            .child(demo::label(ui, cx, "feedback-circle-73-label", "73%")),
+                            .child(
+                                demo::label(ui, cx, "feedback-circle-73-label", "73%")
+                                    .self_center(),
+                            ),
                     )
                     .child(
                         with_gap(h_flex(), widget_gap)
@@ -367,7 +370,10 @@ impl Showcase {
                                 "feedback-circle-100",
                                 CircleKind::ValueLarge,
                             ))
-                            .child(demo::label(ui, cx, "feedback-circle-100-label", "100%")),
+                            .child(
+                                demo::label(ui, cx, "feedback-circle-100-label", "100%")
+                                    .self_center(),
+                            ),
                     )
                     .child(demo::progress_circle(
                         ui,
@@ -375,12 +381,10 @@ impl Showcase {
                         FEEDBACK_CIRCLE_LOADING,
                         CircleKind::Indeterminate,
                     ))
-                    .child(demo::caption(
-                        ui,
-                        cx,
-                        "feedback-circle-loading-label",
-                        "indeterminate",
-                    )),
+                    .child(
+                        demo::caption(ui, cx, "feedback-circle-loading-label", "indeterminate")
+                            .self_center(),
+                    ),
             )
             .child(demo::heading(
                 ui,
@@ -395,7 +399,7 @@ impl Showcase {
                         with_gap(h_flex(), widget_gap)
                             .items_center()
                             .child(demo::spinner(ui, cx, id, kind, &spinner_icons))
-                            .child(demo::label(ui, cx, label_id, kind.name()))
+                            .child(demo::label(ui, cx, label_id, kind.name()).self_center())
                     })),
             )
             .child(demo::heading(
@@ -554,7 +558,7 @@ impl Showcase {
                         "This popup carries geometry::tooltip and geometry::tooltip_content: \
                          the platform's padding, radius, text size and text colour, and the \
                          max width the text wraps at.",
-                        demo::ButtonKind::Default,
+                        demo::ButtonKind::Bordered,
                     )),
             )
             .child(demo::heading(
@@ -578,7 +582,14 @@ impl Showcase {
                     ))
                     .children(NOTIFICATIONS.map(|(id, severity, label, message)| {
                         demo::notification_button(ui, cx, id, severity, label, message)
-                    })),
+                    }))
+                    .child(demo::unclosable_notification_button(
+                        ui,
+                        cx,
+                        FEEDBACK_NOTIFY_UNCLOSABLE,
+                        "Info, not closable",
+                        "This notification has no close button; it goes by itself.",
+                    )),
             )
             .child(demo::heading(
                 ui,

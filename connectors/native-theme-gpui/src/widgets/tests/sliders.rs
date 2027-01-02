@@ -371,6 +371,68 @@ fn a_slider_without_marks_is_the_thumbs_room_across(cx: &mut TestAppContext) {
     }
 }
 
+/// Across, a slider is no thinner than the theme states for its container,
+/// the height of one lying flat and the width of an upright one, its rail
+/// and its handle in the middle, with marks that fit in it too; a smaller
+/// least leaves K130's 20. Windows' is 32 (windows.md W-10) round a handle
+/// of 22. Without the container read each is as thick as its handle's room.
+#[gpui::test]
+fn a_slider_is_no_thinner_than_its_container_states(cx: &mut TestAppContext) {
+    use native_theme::{PartPatch, SliderRule, ThemePatch};
+    let kde = |least: [f32; 2]| {
+        let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+        let container = PartPatch::new().min_size(least.map(Some));
+        r.apply_patch(&ThemePatch::new().slider(SliderRule::new().container(container)));
+        r
+    };
+    let windows = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    for (what, r, marked, [upright, flat]) in [
+        ("Windows'", windows, false, [32., 32.]),
+        ("stated", kde([40., 30.]), false, [40., 30.]),
+        ("stated, marks below", kde([40., 30.]), true, [40., 30.]),
+        ("a smaller one", kde([10., 10.]), false, [20., 20.]),
+    ] {
+        for axis in [gpui::Axis::Horizontal, gpui::Axis::Vertical] {
+            let state = cx.new(|_| SliderState::new().min(0.).max(100.).default_value(50.));
+            let cx = window_with_preset_resolved(
+                cx,
+                &r,
+                Box::new(move |_, _| {
+                    let slider = Slider::new(&state).axis(axis);
+                    let slider = match axis {
+                        gpui::Axis::Horizontal => slider.w(px(140.)),
+                        gpui::Axis::Vertical => slider.h(px(140.)),
+                    };
+                    if marked {
+                        slider.ticks([0., 50., 100.], TickSide::Below)
+                    } else {
+                        slider
+                    }
+                    .into_any_element()
+                }),
+            );
+            let root = bounds(cx, "native-slider");
+            let across = |b: Bounds<Pixels>| match axis {
+                gpui::Axis::Horizontal => (b.size.height, b.center().y),
+                gpui::Axis::Vertical => (b.size.width, b.center().x),
+            };
+            let want = match axis {
+                gpui::Axis::Horizontal => flat,
+                gpui::Axis::Vertical => upright,
+            };
+            let (thick, middle) = across(root);
+            assert_eq!(thick, px(want), "{what}, {axis:?}");
+            for part in ["native-slider-rail", "native-slider-thumb"] {
+                let (_, at) = across(bounds(cx, part));
+                assert!(
+                    (f32::from(at) - f32::from(middle)).abs() < 0.6,
+                    "{what}, {axis:?}: {part} at {at:?}, the middle {middle:?}"
+                );
+            }
+        }
+    }
+}
+
 /// Vertical marks (K130, mirrored): on both sides they stand 1 from the
 /// rail, 9 long and 1 high, left and right of it; the slider 26 wide, 3
 /// larger on each side than the thumb's 20 of room.
@@ -466,7 +528,7 @@ fn a_marks_width_is_the_ticks_size_on_the_sliders_axis(cx: &mut TestAppContext) 
 #[gpui::test]
 fn ticks_without_a_colour_leave_the_slider_as_it_is(cx: &mut TestAppContext) {
     let state = cx.new(|_| SliderState::new().min(0.).max(100.).default_value(50.));
-    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let r = preset_resolved(Preset::Material3, &ThemeContext::light());
     for state in [WidgetState::NONE, WidgetState::CHECKED] {
         assert!(
             crate::fill(
@@ -475,14 +537,14 @@ fn ticks_without_a_colour_leave_the_slider_as_it_is(cx: &mut TestAppContext) {
                 "slider.tick"
             )
             .is_err(),
-            "adwaita states no tick colour"
+            "material-3 states no tick colour"
         );
     }
     let bare = |cx: &mut TestAppContext, ticked: bool| {
         let s = state.clone();
         let cx = window_with(
             cx,
-            Some((Preset::Adwaita, ThemeContext::light())),
+            Some((Preset::Material3, ThemeContext::light())),
             Box::new(move |_, _| {
                 let slider = Slider::new(&s);
                 let slider = if ticked {

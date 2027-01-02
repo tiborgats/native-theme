@@ -297,6 +297,8 @@ struct PartedOptions {
     header_row_height: Option<Pixels>,
     borderless: bool,
     boxed_head: bool,
+    /// Whether the header row is [`TableParts::header`]'s.
+    header_part: bool,
     covered: bool,
     /// Where given, the weight each header's text is laid in, as a probe in
     /// it reads it.
@@ -324,6 +326,19 @@ impl TableDelegate for Parted {
         match self.options.paddings {
             Some(paddings) => column.paddings(paddings),
             None => column,
+        }
+    }
+
+    fn render_header(
+        &mut self,
+        _: &mut Window,
+        _: &mut gpui::Context<TableState<Self>>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let header = div().id("header");
+        if self.options.header_part {
+            self.parts.header(header)
+        } else {
+            header
         }
     }
 
@@ -603,9 +618,9 @@ fn below_scale_one_the_grids_line_is_one_device_column_at_the_scale() {
                 (false, cell(column - 40., column + 1.)),
                 (true, cell(column, column + 41.)),
             ] {
-                let (line, share) = grid_line(qt, whole, rtl, scale);
+                let (line, share) = grid_line(1.0, qt, whole, rtl, scale);
                 assert_eq!(
-                    grid_line(None, whole, rtl, scale).1,
+                    grid_line(1.0, None, whole, rtl, scale).1,
                     1.0,
                     "no rule at {scale}"
                 );
@@ -616,7 +631,7 @@ fn below_scale_one_the_grids_line_is_one_device_column_at_the_scale() {
             }
         }
     }
-    let (line, share) = grid_line(qt, cell(61., 102.), false, 1.0);
+    let (line, share) = grid_line(1.0, qt, cell(61., 102.), false, 1.0);
     assert_eq!(
         (line.left(), line.right(), share),
         (px(101.), px(102.), 1.0)
@@ -646,6 +661,113 @@ fn above_scale_one_the_grids_line_keeps_its_laid_width(cx: &mut TestAppContext) 
             .map(|q| [q.bounds.left().0, q.bounds.right().0].map(f32::round))
             .collect();
         assert_eq!(lines, [[right - wide, right]], "at {scale}");
+    }
+}
+
+/// K818: the grid's lines are `list.grid_width` wide, kde-breeze's 1; with
+/// it patched to 3 the line down a cell is 3 logical pixels at scale 1,
+/// ending at the cell's right edge, and the row's line along its lower
+/// edge 3 high. Without the field read both stay 1 under either.
+#[gpui::test]
+fn the_grids_lines_are_grid_width_wide(cx: &mut TestAppContext) {
+    let kde = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(kde.list.grid_width, Some(1.0), "K818");
+    let grid = crate::hsla(kde.list.grid_color);
+    for width in [1.0_f32, 3.0] {
+        let (_, cx) = parted_window(
+            cx,
+            |r| r.list.grid_width = Some(width),
+            sorting(None, false),
+        );
+        cx.simulate_scale_factor_change(1.0);
+        redraw(cx);
+        let content = bounds(cx, PARTED_CELLS[0][0]);
+        let cell = whole_cell(content);
+        let middle = cell.center().y.scale(1.0);
+        let down: Vec<_> = quads_within(cx, cell)
+            .into_iter()
+            .filter(|q| q.background.as_solid() == Some(grid))
+            .filter(|q| q.bounds.top() <= middle && q.bounds.bottom() >= middle)
+            .map(|q| [q.bounds.left().0, q.bounds.right().0])
+            .collect();
+        let right = f32::from(cell.right());
+        assert_eq!(down, [[right - width, right]], "down the cell at {width}");
+        let centre = content.center().scale(1.0);
+        let along = cx.update(|window, _| {
+            scene_quads(window)
+                .iter()
+                .filter(|q| q.border_color == grid && q.bounds.contains(&centre))
+                .map(|q| q.border_widths.bottom.0)
+                .find(|w| *w > 0.)
+        });
+        assert_eq!(along, Some(width), "along the row at {width}");
+    }
+}
+
+/// A `list.grid_width` no line can be drawn at is refused, named, not drawn
+/// at component's width.
+#[test]
+fn a_grid_width_that_is_none_is_unmapped() {
+    for width in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+        let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+        r.list.grid_width = Some(width);
+        assert_eq!(
+            TableParts::new(&r, gpui_component::Size::default()).err(),
+            Some(crate::Unmapped("list.grid_width")),
+            "{width}"
+        );
+    }
+}
+
+/// K818, K809: the line along the header's foot is `list.header`'s own
+/// bottom line, kde-breeze's 1 px, over the line component draws there in
+/// `theme.border`: in a [`TableLayer`] above it, outside one under it, as
+/// the separators ([`in_a_table_layer_the_separator_lies_over_components_line`]),
+/// and on GPUI Fast under it in both (the README's limit). Without
+/// [`TableParts::header`]'s part there is no line in the theme's colour.
+#[gpui::test]
+fn in_a_table_layer_the_headers_foot_is_the_themes_line(cx: &mut TestAppContext) {
+    for layered in [false, true] {
+        let options = PartedOptions {
+            borderless: true,
+            header_part: true,
+            ..PartedOptions::default()
+        };
+        let (r, cx) = parted_window_in(cx, |_| {}, options, layered);
+        let part = r.list.header(table_query(native_theme::WidgetState::NONE));
+        let line = match &part.stroke {
+            native_theme::Stroke::Complex(sides) => match sides.bottom.paint {
+                native_theme::Paint::Solid(colour) => crate::hsla(colour),
+                _ => panic!("the header's bottom line is of one colour"),
+            },
+            _ => panic!("kde-breeze states the header's bottom line alone"),
+        };
+        let theirs = cx.update(|_, cx| cx.theme().border);
+        assert_ne!(line, theirs, "precondition: the two lines differ");
+        let head = whole_cell(bounds(cx, PARTED_HEADS[0]));
+        // In the pixel under the cell, which the header row's border takes.
+        let at = point(head.center().x, head.bottom() + px(0.5));
+        let drawn = cx.update(|window, _| {
+            let at = at.scale(window.scale_factor());
+            let place = |colour: Hsla| {
+                scene_read::scene_place(window, &|q: &gpui::Quad| {
+                    let bordered = q.border_color == colour && q.border_widths.bottom.0 > 0.;
+                    (bordered || q.background.as_solid() == Some(colour)) && q.bounds.contains(&at)
+                })
+            };
+            (place(line), place(theirs))
+        });
+        let (Some((our_scene, our_order, our_place)), Some((their_scene, order, place))) =
+            drawn.clone()
+        else {
+            panic!("layered {layered}: the theme's line and component's: {drawn:?}");
+        };
+        assert_eq!(our_scene, their_scene, "layered {layered}: in one scene");
+        assert_eq!(
+            (our_order, our_place) > (order, place),
+            layered && cfg!(not(feature = "gpui-fast")),
+            "layered {layered}: the theme's line over component's"
+        );
     }
 }
 
@@ -1234,7 +1356,7 @@ fn a_pressed_header_cell_takes_the_pressed_fill(cx: &mut TestAppContext) {
 /// DISABLED, which the section already laid after its fill before it took
 /// its line by its state; that it takes it so is
 /// `each_sections_line_takes_its_own_states_separator`'s. Official GPUI
-/// alone: on GPUI Fast 0.1.24 component's line at a resizable column's edge
+/// alone: on GPUI Fast 0.1.25 component's line at a resizable column's edge
 /// lies over the separator in every table (limits.md, gpui's table header
 /// on GPUI Fast; the README's limit), which
 /// `in_a_table_layer_the_separator_lies_over_components_line` pins.
@@ -1299,7 +1421,7 @@ fn a_sections_line_lies_over_its_own_fill(cx: &mut TestAppContext) {
 /// kde-breeze states one colour at all four, so the theme is patched to
 /// state an opaque red hovered, green pressed and blue selected. Official
 /// GPUI alone, as [`a_sections_line_lies_over_its_own_fill`] is: the test
-/// reads the last line drawn at the section's edge, on GPUI Fast 0.1.24
+/// reads the last line drawn at the section's edge, on GPUI Fast 0.1.25
 /// component's.
 #[cfg(not(feature = "gpui-fast"))]
 #[gpui::test]
@@ -1393,7 +1515,7 @@ fn each_sections_line_takes_its_own_states_separator(cx: &mut TestAppContext) {
 /// asserts: GPUI Fast draws a rounded clip's content, a bordered table's, in
 /// a scene of its own (round 37f), where both lines lie (round 37g).
 ///
-/// On GPUI Fast 0.1.24 in no table: component's line comes after the
+/// On GPUI Fast 0.1.25 in no table: component's line comes after the
 /// separator, at a later order in a bordered table's clip scene and in a
 /// borderless table outside a [`TableLayer`], and at one order and a later
 /// place in a borderless one inside it (with gpui-component 1.0.0

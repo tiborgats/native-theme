@@ -8,6 +8,8 @@ use native_theme::{Direction, ResolvedTheme, WidgetState};
 
 use super::*;
 
+mod own_marks;
+
 gpui::actions!(native_menu_test, [Ping, Pong]);
 
 /// The menu shown in the window, once built.
@@ -397,7 +399,7 @@ fn a_row_is_as_high_as_the_theme_states_it(cx: &mut TestAppContext) {
             exact.push((preset, height));
         }
     }
-    for want in [(Preset::Material3, 48.0), (Preset::Adwaita, 32.0)] {
+    for want in [(Preset::Material3, 48.0), (Preset::MacosTahoe, 24.0)] {
         assert!(exact.contains(&want), "{want:?} not among {exact:?}");
     }
 }
@@ -507,8 +509,8 @@ fn a_menu_without_shortcuts_takes_its_own_trailing_padding(cx: &mut TestAppConte
         crate::stroke_sides(&r.menu.item(WidgetState::NONE), "menu.item")
             .ok()
             .flatten()
-            .is_none(),
-        "precondition: no line round the item"
+            .is_some_and(|sides| sides.iter().all(Option::is_none)),
+        "precondition: no line round the item (K1290)"
     );
     cx.update(|cx| {
         let binding = gpui::KeyBinding::load("ctrl-o", Box::new(Ping), None, false, None, cx);
@@ -1579,7 +1581,7 @@ fn a_context_menu_opened_by_its_key_keeps_the_elements_corner(cx: &mut TestAppCo
 
 /// Review 25 M1: under a theme that states neither KDE's placement
 /// (`layout.popup_placement`) nor its dismissal
-/// (`layout.context_menu_dismissal`), adwaita's, a context menu opened near
+/// (`layout.context_menu_dismissal`), material-3's, a context menu opened near
 /// the window's foot keeps its top left corner at the pointer and slides up
 /// into the window, kept `CONTEXT_MENU_MARGIN` from its edge as
 /// gpui-component's `ContextMenu` keeps it, not flipped above
@@ -1589,7 +1591,7 @@ fn a_context_menu_opened_by_its_key_keeps_the_elements_corner(cx: &mut TestAppCo
 fn a_context_menu_where_the_theme_states_no_placement_slides_and_passes_the_press_on(
     cx: &mut TestAppContext,
 ) {
-    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let r = preset_resolved(Preset::Material3, &ThemeContext::light());
     assert_eq!(r.layout.popup_placement, None, "precondition");
     assert_eq!(r.layout.context_menu_dismissal, None, "precondition");
     cx.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
@@ -2011,8 +2013,8 @@ fn a_long_heading_without_a_theme_stays_on_one_line(base: &mut TestAppContext) {
 }
 
 /// The gpui sweep's F4: where `menu.section_label` states no colour
-/// (adwaita), a heading's text takes gpui-component's heading colour,
-/// `muted_foreground`, not the window's text. GPUI Fast only.
+/// (adwaita, its own taken out), a heading's text takes gpui-component's
+/// heading colour, `muted_foreground`, not the window's text. GPUI Fast only.
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn an_unstated_heading_colour_is_gpui_components(base: &mut TestAppContext) {
@@ -2022,7 +2024,9 @@ fn an_unstated_heading_colour_is_gpui_components(base: &mut TestAppContext) {
         None,
         std::sync::Arc::new(scene_read::PaintedGlyphs),
     );
-    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let stated = r.menu.section_label.stated;
+    r.menu.section_label.stated = stated.difference(native_theme::TextStated::COLOR);
     assert_eq!(
         crate::text_color_of(&r.menu.section_label),
         None,
@@ -2127,17 +2131,24 @@ fn the_row_text_and_shortcut_take_their_state_colours(base: &mut TestAppContext)
 
 /// Where the theme states no colour of `menu.shortcut`, a row's shortcut is
 /// lettered as its label, at rest, under the pointer and disabled, its
-/// dimming with it: windows-11 and material-3, whose labels have a colour
-/// of their own in a state, and adwaita, which dims by
-/// `colors.disabled_opacity`. GPUI Fast only.
+/// dimming with it: material-3, whose labels have a colour of their own in
+/// a state, and ios-13, which dims by `colors.disabled_opacity` once its
+/// labels are patched to one colour in every state. GPUI Fast only.
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn an_unstated_shortcut_is_lettered_as_its_label(base: &mut TestAppContext) {
-    for (preset, ctx) in [Preset::Windows11, Preset::Material3, Preset::Adwaita]
+    use native_theme::{MenuRule, TextPatch, ThemePatch};
+    for (preset, ctx) in [Preset::Material3, Preset::Ios13]
         .into_iter()
         .flat_map(|p| [(p, ThemeContext::light()), (p, ThemeContext::dark())])
     {
         let mut r = preset_resolved(preset, &ctx);
+        if preset == Preset::Ios13 {
+            // A rule of no required state clears those of the states.
+            let rest = r.menu.item_label(WidgetState::NONE).color;
+            let label = MenuRule::new().item_label(TextPatch::new().color(rest));
+            r.apply_patch(&ThemePatch::new().menu(label));
+        }
         // The test font draws a glyph 0.65 em below the middle of its line.
         r.typography.line_height_multiplier = 1.5;
         let mut app = TestAppContext::build_with_text_system(
@@ -2186,11 +2197,8 @@ fn an_unstated_shortcut_is_lettered_as_its_label(base: &mut TestAppContext) {
                 "{what}: want {want:?}: {got:?}"
             );
         };
-        let dim = if preset == Preset::Adwaita {
-            r.colors.disabled_opacity
-        } else {
-            1.0
-        };
+        let dim = r.colors.disabled_opacity;
+        assert_eq!(dim < 1.0, preset == Preset::Ios13, "precondition");
         check(cx, 0, WidgetState::NONE, 1.0);
         check(cx, 1, WidgetState::DISABLED, dim);
         let first = row(cx, 0, 0);
@@ -2481,7 +2489,7 @@ fn a_menu_opens_with_its_row_over_the_control(cx: &mut TestAppContext) {
     let themes: [(&str, Themed, bool); 5] = [
         ("kde", Some((Preset::KdeBreeze, light())), false),
         ("kde, rtl", Some((Preset::KdeBreeze, rtl())), true),
-        ("adwaita", Some((Preset::Adwaita, light())), false),
+        ("material-3", Some((Preset::Material3, light())), false),
         ("no theme", None, false),
         ("no theme, rtl", None, true),
     ];
@@ -2887,7 +2895,7 @@ fn an_inline_menu_leaves_escape_and_tab(cx: &mut TestAppContext) {
 }
 
 /// Review 24 minor 1: a menu laid in place is no popup, so a letter its
-/// mnemonics do not mark goes on to the window's bindings; KQ-25.2's open
+/// mnemonics do not mark goes on to the window's bindings; K694's open
 /// menu that uses it up is a bar's.
 #[gpui::test]
 fn an_inline_menu_passes_an_unmarked_letter_on(cx: &mut TestAppContext) {
@@ -3571,7 +3579,7 @@ fn the_titles_take_the_menu_bars_font(cx: &mut TestAppContext) {
 }
 
 /// M3 of the G9 review: where the theme states no fill for a title open
-/// (adwaita), and without a theme, the title is filled as gpui-component's
+/// (material-3), and without a theme, the title is filled as gpui-component's
 /// own, its `AppMenuBar`'s ghost Button: `secondary_active` open, `accent`
 /// under the pointer (0.8.0 spec §10, rule 0). A theme's hovered title it
 /// states no fill for is a hovered menu row's, `menu.item(HOVER).fill`,
@@ -3586,22 +3594,22 @@ fn an_unstated_title_fill_is_gpui_components_own(cx: &mut TestAppContext) {
         let dark = ctx.as_ref() == Some(&ThemeContext::dark());
         let mut row = None;
         if let Some(ctx) = &ctx {
-            let r = preset_resolved(Preset::Adwaita, ctx);
+            let r = preset_resolved(Preset::Material3, ctx);
             let hovered = r.menu.item(WidgetState::HOVER);
             row = crate::state_fill_of(&hovered, "menu.item").ok().flatten();
-            assert!(row.is_some(), "adwaita states a hovered row's fill");
+            assert!(row.is_some(), "material-3 states a hovered row's fill");
             for state in [WidgetState::HOVER, WidgetState::OPEN] {
                 let part = r.menu_bar.item(state);
                 assert_eq!(
                     crate::state_fill_of(&part, "menu_bar.item").ok().flatten(),
                     None,
-                    "adwaita states a title's fill"
+                    "material-3 states a title's fill"
                 );
             }
         }
         let cx = window_with(
             cx,
-            ctx.map(|ctx| (Preset::Adwaita, ctx)),
+            ctx.map(|ctx| (Preset::Material3, ctx)),
             Box::new(|window, cx| {
                 let bar = window.use_keyed_state("bar", cx, |_, cx| {
                     MenuBar::of(Vec::new(), cx).menu("File", |b| b.item(MenuItem::new("Quit")))
@@ -5383,7 +5391,7 @@ fn the_typed_character_is_the_letter_read(cx: &mut TestAppContext) {
 /// not reach it while a context menu has the focus, nor with the menus
 /// closed, where it opens the title's menu. A bar menu's submenu passes it
 /// on as a plain press that fires no shortcut, nothing opening or closing
-/// (K580, K605, K682, KQ-25.2): no binding takes it. Alt with a letter
+/// (K580, K605, K682, K694): no binding takes it. Alt with a letter
 /// nothing marks, which core leaves unmeasured, goes on to the binding.
 #[gpui::test]
 fn an_open_menu_keeps_a_titles_letter_from_the_bindings(cx: &mut TestAppContext) {
@@ -5439,7 +5447,7 @@ fn an_open_menu_keeps_a_titles_letter_from_the_bindings(cx: &mut TestAppContext)
         assert_eq!(
             pinged.get(),
             0,
-            "KQ-25.2: {press} in the submenu fired a shortcut"
+            "K694: {press} in the submenu fired a shortcut"
         );
         assert_eq!(
             opened(cx, &bar),
@@ -5587,7 +5595,7 @@ fn a_bar_not_drawn_takes_no_letter(cx: &mut TestAppContext) {
     tie(&second, 2, "K692: enabled again", cx);
 }
 
-/// K580, K682, KQ-25.2: with a text field focused and a bar's menu opened
+/// K580, K682, K694: with a text field focused and a bar's menu opened
 /// from it by Alt+F, a letter no entry marks and Alt with another title's
 /// letter go on as plain presses: nothing is typed into the field, the
 /// window's shortcut on Alt+E does not fire, and File's menu stays open;
@@ -5646,11 +5654,7 @@ fn a_key_a_bars_menu_passes_on_reaches_no_shortcut_and_no_field(cx: &mut TestApp
     );
     cx.simulate_keystrokes("alt-e");
     redraw(cx);
-    assert_eq!(
-        pinged.get(),
-        0,
-        "KQ-25.2: Alt+E fired the window's shortcut"
-    );
+    assert_eq!(pinged.get(), 0, "K694: Alt+E fired the window's shortcut");
     assert_eq!(value(cx), "", "K682: Alt+E typed into the field");
     assert_eq!(opened(cx, &bar), Some((0, Some(0), None)), "K682: the menu");
     key(cx, "escape");
@@ -5919,15 +5923,15 @@ fn a_letter_in_an_open_menu_triggers_its_row(cx: &mut TestAppContext) {
 }
 
 /// K593 to K595, K643 and ruling 2: the keys work under each of Breeze's
-/// modes, `never` too; under a theme that states none (`adwaita`) no key
-/// opens a menu; a context menu read with mnemonics takes its rows' letters
-/// as the bar's menus do.
+/// modes, `never` too; under a theme that states none (`adwaita`, its own
+/// taken out) no key opens a menu; a context menu read with mnemonics takes
+/// its rows' letters as the bar's menus do.
 #[gpui::test]
 fn the_keys_follow_the_themes_mnemonic_mode(base: &mut TestAppContext) {
     use native_theme::MnemonicUnderline;
 
-    let adwaita = preset_resolved(Preset::Adwaita, &ThemeContext::light());
-    assert_eq!(adwaita.typography.mnemonic_underline, None);
+    let mut adwaita = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    adwaita.typography.mnemonic_underline = None;
     let modes = [
         MnemonicUnderline::WhileAltHeld,
         MnemonicUnderline::Always,
@@ -6069,7 +6073,7 @@ fn a_dialogs_control_alone_takes_a_letter_the_page_under_it_shares(cx: &mut Test
     assert_eq!(*log.borrow(), ["OK"], "K644: Alt+O");
 }
 
-/// Iced review 42 M2, checked in gpui (K692, KQ-25.1): presses made while
+/// Iced review 42 M2, checked in gpui (K692, K693): presses made while
 /// the bar is disabled, `&Find` alone clicked twice, keep no turn: enabled
 /// again, the next Alt+F goes to Find again, the tie's first turn, its
 /// focus alone, and opens no menu; the one after opens File.
@@ -6105,7 +6109,7 @@ fn presses_made_while_the_bar_is_disabled_keep_no_turn(cx: &mut TestAppContext) 
     bar.update_in(cx, |bar, window, cx| bar.set_disabled(false, window, cx));
     redraw(cx);
     key(cx, "alt-f");
-    assert_eq!(opened(cx, &bar), None, "KQ-25.1: Alt+F opened File");
+    assert_eq!(opened(cx, &bar), None, "K693: Alt+F opened File");
     assert_eq!(
         *log.borrow(),
         ["Find", "Find"],

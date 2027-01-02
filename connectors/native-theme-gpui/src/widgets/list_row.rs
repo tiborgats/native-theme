@@ -20,7 +20,8 @@ use native_theme::{
 };
 
 use super::dim::Dim;
-use super::frame::{FramePointer, RoundClip, pointer_area, under_pointer};
+use super::frame::{FramePointer, Place, RoundClip, Spot, pointer_area, under_pointer};
+use super::interaction::Toolkit;
 use super::{
     BUTTON_ICON_SIZE, ButtonIcon, FrameLook, FrameParts, LabelFont, PartFrame, ThemeSource,
     at_opacity, item_icon_opacity, item_opacity, item_own_colours,
@@ -39,7 +40,7 @@ const PADDING_X: Rems = rems(0.75);
 
 /// Its padding above and below where `list.row(NONE)` states none: that
 /// `ListItem`'s `py_1`.
-const PADDING_Y: Rems = rems(0.25);
+pub(super) const PADDING_Y: Rems = rems(0.25);
 
 /// The group a row's label takes its hovered colour from.
 const ROW_GROUP: &str = "native-list-row";
@@ -95,7 +96,7 @@ impl ListRowLook {
             asked
         };
         let part = |s| dim.part(s, |s| r.list.highlight(at(s)));
-        let answers = r.list.interaction.is_some();
+        let answers = Toolkit::list(r) == Some(Toolkit::Qt);
         let highlight = if query.state.contains(WidgetState::DISABLED) {
             FrameParts::inert(query.state, answers, part)
         } else {
@@ -157,7 +158,7 @@ impl ListRowLook {
             asked
         };
         let row = |s| r.list.row(at(s));
-        let hovered = under_pointer(query.state, r.list.interaction.is_some());
+        let hovered = under_pointer(query.state, Toolkit::list(r) == Some(Toolkit::Qt));
         self.dims = [query.state, hovered].map(|s| {
             let view = super::dim::ground_of(r, [ground.clone()]);
             let under = super::dim::ground_of(r, [ground.clone(), dim.part(s, row)]);
@@ -172,6 +173,31 @@ impl ListRowLook {
         self.ground = crate::fill_of(&ground, "list.container")?;
         Ok(self)
     }
+}
+
+/// The bar at the start of a row at `query` over its highlight,
+/// `list.selection_indicator` with the highlight's flags; `None` where the
+/// theme states no fill for it.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] where the theme states one gpui cannot draw.
+pub(super) fn row_bar(r: &ResolvedTheme, query: ListQuery) -> Mapped<Option<Spot>> {
+    let dim = Dim::of(r);
+    let part = |s| {
+        dim.part(s, |s| {
+            let mut asked = query;
+            asked.state = s;
+            r.list.selection_indicator(asked)
+        })
+    };
+    let parts = if query.state.contains(WidgetState::DISABLED) {
+        let answers = Toolkit::list(r) == Some(Toolkit::Qt);
+        FrameParts::inert(query.state, answers, part)
+    } else {
+        FrameParts::pointed(query.state, part)
+    };
+    Spot::of(&parts, "list.selection_indicator", Place::Start)
 }
 
 /// How a row with an icon draws it and makes room for it.
@@ -208,7 +234,7 @@ impl RowIcon {
             l.item_icon(asked)
         };
         let mut hovered = query;
-        hovered.state = under_pointer(query.state, l.interaction.is_some());
+        hovered.state = under_pointer(query.state, Toolkit::list(r) == Some(Toolkit::Qt));
         let label = |s: WidgetState| {
             let mut asked = query;
             asked.state = s;
@@ -280,6 +306,8 @@ pub(super) fn margin_of(part: &PartStyle) -> [f32; 4] {
 ///   row by (`Styled`, where the row meets a rounded frame) the highlight
 ///   takes where it reaches it, so its fill keeps inside the frame on either
 ///   engine;
+/// - over the highlight, a bar at its start where the theme states
+///   `list.selection_indicator`'s fill at those flags;
 /// - the content, lettered `list.item_label` at the state, and at the state
 ///   with `HOVER` while the pointer is on the row.
 ///
@@ -315,6 +343,13 @@ pub(super) fn margin_of(part: &PartStyle) -> [f32; 4] {
 ///   `FOCUS_VISIBLE`. A disabled current row, never selected, takes it
 ///   with `DISABLED` too (kde-more.md K275 (5)); a disabled view's rows
 ///   take none.
+/// - Over all of it, the focus ring the theme states for `list.row`, round
+///   the row's rectangle by its own offset, on the same current row: where
+///   its trigger is the keyboard, once a key made the row current or gave
+///   its view the focus, until a press on a row or, where the theme gives
+///   the focus back as no key's, the window made active again. A
+///   [`super::SelectRow`] and a [`super::SelectingTree`]'s row ask their
+///   view; another keeps the answer itself while it is drawn and current.
 ///
 /// In a view without the focus ([`ListRow::view_focused`]) the row is drawn
 /// at its state with `UNFOCUSED_VIEW`, as Qt draws a view's rows from the
@@ -341,7 +376,7 @@ pub(super) fn margin_of(part: &PartStyle) -> [f32; 4] {
 /// such state. A selected row among selected neighbours
 /// (`selected_neighbors`, a multiple selection's) draws its highlight as a
 /// lone selected row does, each row inset by its own margin with its own
-/// corners, as KDE draws several selected rows (probe Q63, KQ-63.2: two
+/// corners, as KDE draws several selected rows (probe Q63, K1172: two
 /// rows of the view's ground between adjacent rows, from the highlight's
 /// margin 1 above and below); only gpui-component's own row joins a run
 /// into one block. Without an installed theme, or where it states a home the
@@ -356,6 +391,8 @@ pub struct ListRow {
     neighbours: (bool, bool),
     alternate: bool,
     current: bool,
+    /// Whether the view's focus shows as a key's, where its view tells.
+    by_key: Option<bool>,
     unfocused: bool,
     disabled: bool,
     view_disabled: bool,
@@ -363,6 +400,7 @@ pub struct ListRow {
     covers: bool,
     check: Option<bool>,
     on_check: Option<Rc<CheckToggle>>,
+    bar: Option<Mapped<Option<Spot>>>,
 }
 
 /// What a press on a checkable row's box hands its new state to.
@@ -380,6 +418,7 @@ impl ListRow {
             neighbours: (false, false),
             alternate: false,
             current: false,
+            by_key: None,
             unfocused: false,
             disabled: false,
             view_disabled: false,
@@ -387,7 +426,15 @@ impl ListRow {
             covers: false,
             check: None,
             on_check: None,
+            bar: None,
         }
+    }
+
+    /// Draws `bar` at the row's start in place of `list.selection_indicator`:
+    /// a drop-down's row's, its own widget's.
+    pub(super) fn bar(mut self, bar: Mapped<Option<Spot>>) -> Self {
+        self.bar = Some(bar);
+        self
     }
 
     /// Makes the row a checkable one, its box `checked` or not
@@ -442,10 +489,18 @@ impl ListRow {
 
     /// Marks the row its view's current one, the one the keys act on, which
     /// in a view with the focus takes `list.item_focus`'s frame, as KDE
-    /// rings a focused view's current, unselected item (kde-more.md K267).
+    /// rings a focused view's current, unselected item (kde-more.md K267),
+    /// and `list.row`'s focus ring where the theme states one.
     #[must_use]
     pub fn current(mut self, current: bool) -> Self {
         self.current = current;
+        self
+    }
+
+    /// Whether the focus of the row's view shows as a key's, which the view
+    /// keeps ([`super::part_rings::RowFocus`]).
+    pub(super) fn by_key(mut self, by_key: bool) -> Self {
+        self.by_key = Some(by_key);
         self
     }
 
@@ -622,6 +677,22 @@ impl RenderOnce for ListRow {
             state |= WidgetState::DISABLED;
         }
         let query = ListQuery::new(state).alternate(self.alternate);
+        let current = self.current && !self.unfocused && !self.view_disabled;
+        // Its own answer, where its view keeps none: a press on it clears it,
+        // and a window in the background, whose view is drawn without the
+        // focus, leaves it.
+        let (kept, seen) = match self.by_key {
+            Some(by_key) => (None, current.then_some(by_key)),
+            None if super::part_rings::row_has_ring(query, cx) => {
+                let key = (self.id.clone(), "row-focus-visible");
+                let away = self.current && !self.view_disabled && !window.is_window_active();
+                let (kept, seen) = super::focus_kept(key, current || away, false, window, cx);
+                let seen = seen.filter(|_| current);
+                (Some(kept).filter(|_| seen == Some(true)), seen)
+            }
+            None => (None, None),
+        };
+        let ring = super::part_rings::row_ring(&self.id, query, seen, window, cx);
         let Some(source) = ThemeSource::of(cx) else {
             return self.fallback();
         };
@@ -672,8 +743,9 @@ impl RenderOnce for ListRow {
                 } else {
                     WidgetState::NONE
                 };
+                let shape = r.marks.check.as_ref();
                 let indicator =
-                    |state| super::checkbox::indicator_alone(r, false, checked, state, cx);
+                    |state| super::checkbox::indicator_alone(r, false, checked, shape, state, cx);
                 let Some(rest) = indicator(state) else {
                     let text = item_text();
                     return self.fallback_lettered(text);
@@ -709,11 +781,23 @@ impl RenderOnce for ListRow {
             return self.fallback();
         };
         let pointer = FramePointer::default();
+        let ThemeSource::Next(r) = source;
+        let Ok(bar) = self.bar.clone().unwrap_or_else(|| row_bar(r, query)) else {
+            return self.fallback();
+        };
         let [top, right, bottom, left] = look.margin.map(px);
+        let bar = bar.map(|bar| {
+            div()
+                .absolute()
+                .top(top)
+                .right(right)
+                .bottom(bottom)
+                .left(left)
+                .child(bar.sharing(&pointer).over())
+        });
         // Under Qt's raster rule a hovered highlight over the row's own
         // opaque ground is painted as Qt lays it, its corner pixels
         // included (kde-more.md K306), where it changes at once.
-        let ThemeSource::Next(r) = source;
         let qt_raster = r.layout.raster_rule == Some(native_theme::RasterRule::QtRaster);
         let at_once = |part: &PartStyle| {
             part.transition
@@ -749,7 +833,7 @@ impl RenderOnce for ListRow {
                     r.list.item_focus(asked)
                 };
                 Ok(if focused.contains(WidgetState::DISABLED) {
-                    FrameParts::inert(focused, r.list.interaction.is_some(), part)
+                    FrameParts::inert(focused, Toolkit::list(r) == Some(Toolkit::Qt), part)
                 } else {
                     FrameParts::pointed(focused, part)
                 })
@@ -759,10 +843,7 @@ impl RenderOnce for ListRow {
                     part.stated
                         .intersects(PartStated::FILL | PartStated::STROKE)
                 };
-                self.current
-                    && !self.unfocused
-                    && !self.view_disabled
-                    && (drawn(&parts.rest) || drawn(&parts.hovered) || drawn(&parts.pressed))
+                current && (drawn(&parts.rest) || drawn(&parts.hovered) || drawn(&parts.pressed))
             });
         // In a row with an icon the box begins the row's leading padding
         // before the text, the icon outside it; where a padding is a
@@ -954,10 +1035,20 @@ impl RenderOnce for ListRow {
                     .left(left),
             )
             .children(raster)
+            .children(bar)
             .children(focus)
             .children(check)
             .children(icon)
             .child(label)
+            .when_some(ring, |row, ring| ring.draw(row, window))
+            .when_some(kept, |row, kept| {
+                row.capture_any_mouse_down(move |_, _, cx| {
+                    kept.update(cx, |seen, cx| {
+                        seen.keyboard = false;
+                        cx.notify();
+                    });
+                })
+            })
             .into_any_element()
     }
 }

@@ -548,7 +548,7 @@ colours = [
   "#ff383c on #ffcdce",
 ]
 at = ["destructive pressed"]
-question = "a destructive button, pressed: MAC-27.1 and MAC-58.11 read it at rest alone, and the presets keep the red on the pressed bezel. A line of 'To measure' in the report of 0.8.4's macOS unit (reports/A4-macos.md)"
+question = "a destructive button, pressed: MAC-27.1 and MAC-58.11 read an alert's at rest alone, and the presets keep the red on the pressed bezel; in a plain window it is the plain button, held too (MAC-62.2). A line of 'To measure' in the report of 0.8.4's macOS unit (reports/A4-macos.md)"
 
 # ---------------------------------------------------------------------------
 # A text whose colour the preset does not state

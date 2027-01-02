@@ -367,6 +367,68 @@ fn every_enabled_segment_is_a_tab_stop_and_arrows_choose_nothing(cx: &mut TestAp
     );
 }
 
+/// Tab goes through the page in its order: the control in front, each
+/// segment in index order, the chosen one too, which is painted last, and the
+/// control behind; Shift+Tab back. In a tab group the segments come after the
+/// control behind, and as the stops are painted the chosen one comes last.
+#[gpui::test]
+fn the_segments_stand_in_the_pages_tab_order(cx: &mut TestAppContext) {
+    let handle = || cx.update(|cx| cx.focus_handle().tab_index(0).tab_stop(true));
+    let (before, after) = (handle(), handle());
+    let (first, last) = (before.clone(), after.clone());
+    let log: Rc<RefCell<Vec<usize>>> = Rc::default();
+    let chosen = log.clone();
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| {
+            let chosen = chosen.clone();
+            div()
+                .child(div().id("before").track_focus(&first).size(px(10.)))
+                .child(
+                    SegmentedControl::new("seg")
+                        .segments(LABELS.map(Segment::new))
+                        .selected(1)
+                        .on_change(move |ix, _, _| chosen.borrow_mut().push(*ix)),
+                )
+                .child(div().id("after").track_focus(&last).size(px(10.)))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    // What Space chooses at each place: nothing outside of the control, nor
+    // on the chosen segment.
+    let here = |cx: &mut VisualTestContext| {
+        redraw(cx);
+        activate_key(cx, "space");
+        let name = cx.update(|window, _| {
+            if before.is_focused(window) {
+                "before"
+            } else if after.is_focused(window) {
+                "after"
+            } else {
+                "a segment"
+            }
+        });
+        (name, std::mem::take(&mut *log.borrow_mut()))
+    };
+    let order = [
+        ("before", vec![]),
+        ("a segment", vec![0]),
+        ("a segment", vec![]),
+        ("a segment", vec![2]),
+        ("after", vec![]),
+    ];
+    for place in &order {
+        focus_next(cx);
+        assert_eq!(&here(cx), place, "Tab");
+    }
+    for place in order.iter().rev().skip(1) {
+        cx.update(|window, cx| window.focus_prev(cx));
+        assert_eq!(&here(cx), place, "Shift+Tab");
+    }
+}
+
 /// Measured 2026-12-15 (`kde-measure/keys-and-marks`): a segment is a QQC2 `AbstractButton`,
 /// pressed by Space on its release; Enter (gpui's name for Return too)
 /// chooses nothing and goes on to a listener round the control.
@@ -584,32 +646,17 @@ fn space_held_presses_the_segment_and_chooses_at_the_release(cx: &mut TestAppCon
 /// The gpui audit's rows 1 to 3, gated: where the theme leaves
 /// `button.interaction` unstated (kde-breeze's look kept), a segment takes
 /// gpui-base's keys: Enter chooses it, and Space, held, draws no press and
-/// chooses it at its release.
+/// chooses it at its release. Without the gate Enter chooses nothing. The
+/// group's stop is the chosen segment, the third, whence Right wraps to the
+/// first.
 #[gpui::test]
 fn without_qabstractbutton_enter_and_space_choose_as_gpui_bases(cx: &mut TestAppContext) {
-    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
-    r.button.interaction = None;
     for ending in ["enter", "space"] {
-        let log = Rc::new(RefCell::new(Vec::new()));
-        let l = log.clone();
-        let cx = window_with_preset_resolved(
-            cx,
-            &r,
-            Box::new(move |_, _| {
-                let l = l.clone();
-                div()
-                    .flex()
-                    .p(px(20.))
-                    .child(
-                        SegmentedControl::new("seg")
-                            .segments(LABELS)
-                            .selected(2)
-                            .on_change(move |ix, _, _| l.borrow_mut().push(*ix)),
-                    )
-                    .into_any_element()
-            }),
-        );
+        let (cx, log) = silent_window(cx, 2, None);
         focus_next(cx);
+        settle(cx);
+        key(cx, "right", true);
+        key(cx, "right", false);
         settle(cx);
         if ending == "enter" {
             key(cx, "enter", true);
@@ -621,6 +668,90 @@ fn without_qabstractbutton_enter_and_space_choose_as_gpui_bases(cx: &mut TestApp
         settle(cx);
         assert_eq!(*log.borrow(), [0], "{ending}");
     }
+}
+
+/// A kde-breeze segmented control of three segments whose theme leaves
+/// `button.interaction` unstated, before a Tab stop of the window's own, the
+/// segment at `selected` chosen, the one at `disabled` disabled; and every
+/// index chosen.
+fn silent_window(
+    cx: &mut TestAppContext,
+    selected: usize,
+    disabled: Option<usize>,
+) -> (&mut VisualTestContext, Rc<RefCell<Vec<usize>>>) {
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    r.button.interaction = None;
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let l = log.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            let l = l.clone();
+            div()
+                .flex()
+                .p(px(20.))
+                .child(
+                    SegmentedControl::new("seg")
+                        .segments(LABELS.iter().enumerate().map(|(ix, label)| {
+                            Segment::new(*label)
+                                .disabled(Some(ix) == disabled)
+                                .debug_selector(move || format!("seg-{ix}"))
+                        }))
+                        .selected(selected)
+                        .on_change(move |ix, _, _| l.borrow_mut().push(*ix)),
+                )
+                .child(div().id("after").tab_index(0).size(px(10.)))
+                .into_any_element()
+        }),
+    );
+    (cx, log)
+}
+
+/// Where the theme leaves `button.interaction` unstated the control keeps
+/// gpui-base's `ToggleGroup`: one Tab stop, the chosen segment, which the
+/// next Tab leaves; Left, Right, Home and End move the focus past a disabled
+/// segment and choose nothing. With a stop per segment the first Tab lands
+/// on the first segment, and Enter after the arrows chooses it.
+#[gpui::test]
+fn without_qabstractbutton_the_control_is_one_tab_stop_with_arrows(cx: &mut TestAppContext) {
+    let (cx, log) = silent_window(cx, 2, Some(1));
+    let press = |cx: &mut VisualTestContext, name: &str| {
+        activate_key(cx, name);
+        redraw(cx);
+    };
+    focus_next(cx);
+    redraw(cx);
+    press(cx, "enter");
+    assert!(
+        log.borrow().is_empty(),
+        "the stop is the chosen segment, which Enter does not choose again"
+    );
+    let taken = |cx: &mut VisualTestContext| {
+        press(cx, "enter");
+        std::mem::take(&mut *log.borrow_mut())
+    };
+    press(cx, "left");
+    assert!(log.borrow().is_empty(), "Left chooses nothing");
+    assert_eq!(taken(cx), [0], "Left passes the disabled second");
+    press(cx, "right");
+    assert!(taken(cx).is_empty(), "Right is back on the chosen third");
+    press(cx, "home");
+    assert_eq!(taken(cx), [0], "Home");
+    press(cx, "end");
+    assert!(taken(cx).is_empty(), "End");
+    press(cx, "home");
+    focus_next(cx);
+    redraw(cx);
+    assert!(taken(cx).is_empty(), "the next Tab leaves the control");
+    cx.update(|window, cx| window.focus_prev(cx));
+    redraw(cx);
+    press(cx, "left");
+    assert_eq!(
+        taken(cx),
+        [0],
+        "Shift+Tab comes back on the chosen segment, whence Left goes to the first"
+    );
 }
 
 /// A track gpui cannot draw (concentric corners, which no frame of its own

@@ -247,6 +247,11 @@ part 2 builds these for egui and iced in its new units K7 and K8 and leaves gpui
 
 The way looked for was the same each time: a public setter, a style the caller gives, or a colour of the theme that this part alone reads. Either none was found, or a widget of ours is the way and draws it. P10 reads the rows marked "not verified" once at 1.2.0 before it writes the class.
 
+*2027-01-01, unit P10 read them all at GPUI Kit 1.2.0.* Three rows came out otherwise than sorted here: backlog 3209
+is ours to draw (the caller's style reaches a `Toggle` that is on; built by unit P11), limits L28 no longer holds and is closed, and the
+font hinting needs no trial, its entry closed into the `[toolkit]` one. The entries in docs/todo.md hold what was
+read.
+
 **Becomes [toolkit]: 28 entries.** Reason: the kit's own widget is what is left, and nothing of ours can reach the part.
 - Menus and tooltips: backlog 3008, 3370.
 - Letter colours: backlog 3040 (selected row), 3055 (check box), 3089 (placeholder).
@@ -726,3 +731,24 @@ Parts of kept entries that become [unknown]: backlog 5481 for WinUI and AppKit; 
 - GNOME 1.18 stands in G1's row list, its text (sizes and lines) is G2's.
 - The GNOME prep paper proposes a new raster rule for GTK. Not needed: GN-70 describes what the connectors do where none is stated.
 - The macOS prep paper's one unit K7 for all behaviour is split here: K7 (values and small code) and K8 (keys). Its items K181, K251, K266, K269, K334, K412, K558 and K721's pixel rule are not worth a unit.
+
+## Part 3: where it stands (2027-01-01)
+
+At 0.8.4's close-out on 2027-01-01 the state of every entry and of every pending item is in [todo.md](todo.md): what is
+closed stands in [todo_closed.md](archive/todo_closed.md) under "0.8.4's close-out", with its unit and its test or its reason.
+The tables above are kept as they were sorted, since docs/unstated-properties.toml and docs/contrast.toml cite them; their
+column of classes is no longer the state.
+
+What came out otherwise than sorted here:
+
+- Pending (82), no home for `sidebar.item_focus`: closed as not applicable. No element of the list draws it, and
+  Widget Info names the property in all three showcases.
+- Backlog 5631: `FontTweak::hinting` was tried and has no size to apply to, so the entry is `[toolkit]`.
+- Limits L125: `[toolkit]` on iced's own widgets alone; the connector's widgets draw the line on the ground.
+- Limits L66 and L130: `[wish]`, as the specification decides.
+- Pending (549, 570), the empty Canvas sample: drawn through a cache now; open until a picture on wgpu is looked at.
+- Pending (549, 558, 565), no chosen tab in `iced_aw`'s bar: not built; `widgets::TabBar` draws it.
+- Pending (588) and (547), the chip and the tab strip under adwaita: open until the comparison run, beside GNOME's
+  pictures.
+- Arabic joins and combining marks under a mnemonic's line: `[wish]`; the split tab label and the group box of the
+  same entry are built.

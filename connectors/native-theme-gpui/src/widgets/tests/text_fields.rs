@@ -110,8 +110,8 @@ fn stated(text: &native_theme::TextStyle, home: &str) -> Hsla {
 /// The placeholder in `input.placeholder`, the text in `input.text`, the
 /// selected text in `colors.text_selection.foreground`, a disabled field's
 /// text in `input.text(DISABLED)` at its stated alpha, light and dark, under
-/// kde-breeze, windows-11 and macos-tahoe. The placeholder is read on two
-/// frames: the `canvas` before the field sets the editor's style on every
+/// kde-breeze, windows-11, macos-tahoe and macos-golden-gate. The placeholder
+/// is read on two frames: the `canvas` before the field sets the editor's style on every
 /// frame, after component's `Input::render` and before the text is shaped
 /// (*Open* 11).
 #[cfg(feature = "gpui-fast")]
@@ -123,7 +123,12 @@ fn field_glyphs_take_the_themes_colours(base: &mut TestAppContext) {
         std::sync::Arc::new(PaintedGlyphs),
     );
     let cx = &mut app;
-    for preset in [Preset::KdeBreeze, Preset::Windows11, Preset::MacosTahoe] {
+    for preset in [
+        Preset::KdeBreeze,
+        Preset::Windows11,
+        Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
+    ] {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let r = preset_resolved(preset, &ctx);
             let what = format!("{preset:?} {:?}", ctx.scheme);
@@ -234,7 +239,12 @@ fn a_password_all_selected_takes_the_selected_colour(base: &mut TestAppContext) 
 #[gpui::test]
 fn the_field_ring_after_a_click_and_a_key(cx: &mut TestAppContext) {
     use native_theme::FocusTrigger;
-    for preset in [Preset::KdeBreeze, Preset::MacosTahoe, Preset::Windows11] {
+    for preset in [
+        Preset::KdeBreeze,
+        Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
+        Preset::Windows11,
+    ] {
         let r = preset_resolved(preset, &ThemeContext::light());
         let focused = r.input.field(WidgetState::FOCUS_VISIBLE);
         let ring = part_focus(&r, &focused, RingHomes::INPUT).and_then(|(f, homes)| {
@@ -857,9 +867,10 @@ fn step_column_at_the_trailing_end(cx: &mut TestAppContext, rtl: bool) {
 }
 
 /// M9-177 under the connector's number field: no step glyph overflows its
-/// step. Under macos-tahoe, which states no `marks.arrow` and whose field
-/// leaves each step shorter than `icons.sizes.small`, component's chevrons
-/// are at most a step tall, each inside its step and inside the field.
+/// step. Under macos-tahoe, which states no size of a step arrow and whose
+/// field leaves each step shorter than `icons.sizes.small`, component's
+/// chevrons are at most a step tall, each inside its step and inside the
+/// field.
 #[gpui::test]
 fn a_step_glyph_fits_its_step(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::MacosTahoe, &ThemeContext::light());
@@ -868,18 +879,18 @@ fn a_step_glyph_fits_its_step(cx: &mut TestAppContext) {
         .zip(crate::stroke_width_of(&field))
         .map(|(height, line)| (height - line - line) / 2.0);
     assert!(
-        r.marks.arrow.is_none()
+        !TextField::step_arrow_unmapped(&r).is_empty()
             && r.input.step_column.is_none()
             && step
                 .zip(r.icons.sizes.small)
                 .is_some_and(|(step, small)| step < small),
-        "macos-tahoe now states an arrow mark or a step column, or a step as tall as a small icon, so this test no longer runs the capped case"
+        "macos-tahoe now states its step arrows or a step column, or a step as tall as a small icon, so this test no longer runs the capped case"
     );
     step_glyphs_fit(cx, step, |_| {});
 }
 
 /// The gpui sweep's F5 and the review of round 37j, M2: the step arrows
-/// take only what the theme states for them. Under adwaita, which states no
+/// take only what the theme states for them. Under material-3, which states no
 /// `marks.arrow`, with `icons.sizes.small` made 4, component's chevrons are
 /// their own size, at most a step tall, not 4; given kde-breeze's
 /// `marks.arrow` and a `combo_box.chevron` size and stroke patched in, but
@@ -895,7 +906,7 @@ fn the_step_arrows_are_their_own_size_within_the_step(cx: &mut TestAppContext) {
             .is_empty(),
         "kde-breeze states the step arrows (K46)"
     );
-    let mut small = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let mut small = preset_resolved(Preset::Material3, &ThemeContext::light());
     let field = small.input.field(WidgetState::NONE);
     let step = small.input.step_column.map_or_else(
         || {
@@ -907,7 +918,7 @@ fn the_step_arrows_are_their_own_size_within_the_step(cx: &mut TestAppContext) {
     );
     assert!(
         small.marks.arrow.is_none() && step.is_some_and(|step| step > 4.0),
-        "adwaita states an arrow mark or no step taller than 4: {step:?}"
+        "material-3 states an arrow mark or no step taller than 4: {step:?}"
     );
     small.icons.sizes.small = Some(4.0);
     let mut marked = small.clone();
@@ -1464,21 +1475,21 @@ fn a_right_click_opens_the_themed_menu_with_components_rows(cx: &mut TestAppCont
 
 /// Review 25 S2: the field's own menu uses up the press outside it where
 /// the theme states `layout.context_menu_dismissal` `OutsidePressConsumed`
-/// (kde-breeze, K705, K706): a left press on a button beside the field
-/// closes the menu and does not click the button, and a right press on the
-/// field closes it and opens none. Under adwaita, which states no
-/// dismissal, the left press closes the menu and clicks the button.
+/// (kde-breeze, K705, K706; adwaita, GN-84.8): a left press on a button
+/// beside the field closes the menu and does not click the button, and a
+/// right press on the field closes it and opens none. Under material-3, which
+/// states no dismissal, the left press closes the menu and clicks the button.
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 #[gpui::test]
 fn the_fields_menu_uses_up_the_press_outside_it_where_the_theme_states_it(cx: &mut TestAppContext) {
     use native_theme::ContextMenuDismissal;
-    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+    for preset in [Preset::KdeBreeze, Preset::Adwaita, Preset::Material3] {
         let r = preset_resolved(preset, &ThemeContext::light());
         let consumed =
             r.layout.context_menu_dismissal == Some(ContextMenuDismissal::OutsidePressConsumed);
         assert_eq!(
             consumed,
-            preset == Preset::KdeBreeze,
+            preset != Preset::Material3,
             "{preset:?}: precondition"
         );
         let clicks = Rc::new(std::cell::Cell::new(0_usize));
@@ -2013,7 +2024,7 @@ fn shift_tab_and_the_wrap_into_a_kde_line_field_select_its_text(cx: &mut TestApp
     }
 }
 
-/// Probe Q63, KQ-63.1: in KDE's fields Ctrl+Insert copies, Shift+Insert
+/// Probe Q63, K1171: in KDE's fields Ctrl+Insert copies, Shift+Insert
 /// pastes and Shift+Delete cuts, and Shift+Delete with nothing selected
 /// does nothing, the clipboard kept; GPUI Kit 1.1.0 binds the three so off
 /// macOS (gpui-base `input/base/state.rs`, `init`, and `InputState::cut`,
@@ -2076,4 +2087,69 @@ fn the_text_field_keeps_the_insert_and_delete_clipboard_keys(cx: &mut TestAppCon
         Some("CLIP"),
         "the cut text on the clipboard"
     );
+}
+
+/// A text field's keys by `input.interaction`, the caret in "quick" before:
+/// macOS's Home and End do nothing and its Up and Down go to the text's ends
+/// (macos-rows.md F2I-1.1, F2I-1.5), and Command with Left and Right, which
+/// gpui-base binds on macOS alone, to the line's (F2I-1.2); Escape keeps the
+/// text and the focus in
+/// macOS's and GNOME's (F2I-1.7; gnome-rows.md GN-23). Under a silent theme
+/// Home and End go to the ends.
+#[gpui::test]
+fn a_text_fields_keys_are_its_toolkits(base: &mut TestAppContext) {
+    use native_theme::InputInteraction::{GtkEntry, NsTextField};
+    const TEXT: &str = "a quick fox";
+    for (toolkit, key, caret) in [
+        (Some(NsTextField), "home", 4),
+        (Some(NsTextField), "end", 4),
+        (Some(NsTextField), "up", 0),
+        (Some(NsTextField), "down", TEXT.len()),
+        (Some(NsTextField), "escape", 4),
+        #[cfg(target_os = "macos")]
+        (Some(NsTextField), "cmd-left", 0),
+        #[cfg(target_os = "macos")]
+        (Some(NsTextField), "cmd-right", TEXT.len()),
+        (Some(GtkEntry), "escape", 4),
+        (None, "home", 0),
+        (None, "end", TEXT.len()),
+    ] {
+        // `gpui_component::init` binds its keys again at each window, in one
+        // application over those the connector takes out once.
+        let mut base = base.new_app();
+        let held: Rc<RefCell<Option<Entity<InputState>>>> = Rc::default();
+        let kept = held.clone();
+        let cx = window_with_resolved(
+            &mut base,
+            Preset::KdeBreeze,
+            ThemeContext::light(),
+            |r| r.input.interaction = toolkit,
+            Box::new(move |window, cx| {
+                let state = window.use_keyed_state("field-state", cx, |window, cx| {
+                    InputState::new(window, cx).default_value(TEXT)
+                });
+                *kept.borrow_mut() = Some(state.clone());
+                TextField::input(&state, Input::new(&state)).into_any_element()
+            }),
+        );
+        redraw(cx);
+        let state = held.borrow().clone().expect("the field was drawn");
+        cx.update(|window, cx| {
+            state.update(cx, |state, cx| {
+                state.focus(window, cx);
+                state.set_selected_range(4..4, cx);
+            });
+        });
+        cx.run_until_parked();
+        redraw(cx);
+        activate_key(cx, key);
+        cx.run_until_parked();
+        let (text, selected, focused) = cx.update(|window, cx| {
+            let focused = gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window);
+            let state = state.read(cx);
+            (state.value().to_string(), state.selected_range(), focused)
+        });
+        assert_eq!(selected, caret..caret, "{toolkit:?}: {key}");
+        assert_eq!((text.as_str(), focused), (TEXT, true), "{toolkit:?}: {key}");
+    }
 }

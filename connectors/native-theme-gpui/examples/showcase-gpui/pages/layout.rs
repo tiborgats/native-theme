@@ -4,12 +4,12 @@ use gpui::{
     Context, Decorations, IntoElement, ParentElement, Rems, SharedString, Styled, Window, div,
     prelude::*, px, rems,
 };
-use gpui_component::{IconName, h_flex, v_flex};
+use gpui_component::{IconName, h_flex, v_flex, window_paddings};
 
 use crate::app::Showcase;
 use crate::demo::{
     self, ButtonKind, ButtonState, DemoButton, DemoCollapsible, GroupBoxKind, SeparatorKind,
-    SidebarSample, SpacingBox, StepperKind,
+    SidebarSample, SpacingBox, StepperKind, dock_kit, layout_kit,
 };
 use crate::pages::{CAROUSEL_SIDE_ROOM, page_root};
 use crate::support::{
@@ -20,7 +20,8 @@ use crate::{
     LAYOUT_FOLDER_TAB_DISABLED, LAYOUT_FOLDER_TAB_LABELS, LAYOUT_FOLDER_TABS,
     LAYOUT_GROUP_BOX_NORMAL, LAYOUT_GROUP_BOX_OUTLINE, LAYOUT_SEPARATOR_DASHED,
     LAYOUT_SEPARATOR_SOLID, LAYOUT_SIDEBAR_COLLAPSED, LAYOUT_SIDEBAR_EXPANDED,
-    LAYOUT_SIDEBAR_ITEMS, LAYOUT_TITLE_BAR, PROBE_STEPPER, Page, WINDOW_TITLE, probe,
+    LAYOUT_SIDEBAR_ITEMS, LAYOUT_SIDEBAR_TOGGLE, LAYOUT_TITLE_BAR, PROBE_STEPPER, Page,
+    WINDOW_TITLE, probe,
 };
 
 /// The Separators, as `(id, kind)`.
@@ -75,11 +76,21 @@ const SPACING_BUTTONS: [(&str, &str); 3] = [
 /// The Sidebar samples' header text.
 const SIDEBAR_HEADER: &str = "Workspace";
 
-/// The Sidebar samples' height. A Sidebar lays its items out as a list,
-/// which takes the height it is given (sidebar/mod.rs, `RenderOnce for
-/// Sidebar`), so a sample needs one. The model states none, so this is the
-/// showcase's own: room for the header and the three items, in rems, so it
-/// grows with the text as the rows do (`h_7`, sidebar/menu.rs:828).
+/// The Sidebar samples' footer text, a user's name.
+const SIDEBAR_FOOTER: &str = "Dana";
+
+/// The height of gpui-component's Sidebar samples, [`SIDEBAR_HEIGHT`] with
+/// room for a footer and for the padding a `SidebarHeader` and a
+/// `SidebarFooter` take round their text (`p_2`, sidebar/header.rs and
+/// sidebar/footer.rs), the showcase's own as well.
+const SIDEBAR_FOOTED_HEIGHT: Rems = rems(16.);
+
+/// The height of the connector's own Sidebar sample. A Sidebar lays its
+/// items out as a list, which takes the height it is given (sidebar/mod.rs,
+/// `RenderOnce for Sidebar`), so a sample needs one. The model states none,
+/// so this is the showcase's own: room for the header and the three items,
+/// in rems, so it grows with the text as the rows do (`h_7`,
+/// sidebar/menu.rs:1001).
 const SIDEBAR_HEIGHT: Rems = rems(12.);
 
 /// How wide the connector's Sidebar sample is where the theme states no
@@ -124,6 +135,13 @@ pub(crate) fn title_bar_heading(os: &str) -> String {
     )
 }
 
+/// The window's width, without the shadow it draws itself where the system
+/// leaves its frame to it.
+fn window_width(window: &Window) -> gpui::Pixels {
+    let edge = window_paddings(window);
+    window.viewport_size().width - edge.left - edge.right
+}
+
 /// The pages the Breadcrumb leads through to this one.
 const BREADCRUMB_PAGES: [Page; 4] = [Page::Buttons, Page::Inputs, Page::Data, Page::Feedback];
 
@@ -131,7 +149,11 @@ impl Showcase {
     /// The connector's Sidebar, under its heading; nothing without the
     /// theme-drawn widgets.
     #[cfg(feature = "widgets")]
-    fn native_sidebar_sample(&self, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
+    fn native_sidebar_sample(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<gpui::AnyElement> {
         let ui = &self.info_ui;
         let showcase = cx.entity().downgrade();
         let on_choose = move |ix: usize, _: &mut Window, cx: &mut gpui::App| {
@@ -142,9 +164,10 @@ impl Showcase {
                 })
                 .ok();
         };
+        let in_window = f32::from(window_width(window));
         let width = match crate::support::resolved(cx).and_then(|r| r.sidebar.width) {
-            Some(native_theme::SidebarWidth::Fixed(width)) => px(width),
-            _ => NATIVE_SIDEBAR_WIDTH,
+            Some(width) => px(width.in_window(in_window)),
+            None => NATIVE_SIDEBAR_WIDTH,
         };
         vec![
             demo::heading(
@@ -172,7 +195,7 @@ impl Showcase {
 
     /// Without the theme-drawn widgets there is none to show.
     #[cfg(not(feature = "widgets"))]
-    fn native_sidebar_sample(&self, _: &mut Context<Self>) -> Vec<gpui::AnyElement> {
+    fn native_sidebar_sample(&self, _: &Window, _: &mut Context<Self>) -> Vec<gpui::AnyElement> {
         Vec::new()
     }
 
@@ -211,6 +234,91 @@ impl Showcase {
         Vec::new()
     }
 
+    /// The TabBar whose tabs the user puts in another order, under its
+    /// heading.
+    fn reorder_sample(&self, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
+        let show = cx.listener(|this, ix: &usize, _w, cx| {
+            this.layout_kit.show_tab(*ix);
+            cx.notify();
+        });
+        let reorder = cx.listener(|this, places: &(usize, usize), _w, cx| {
+            this.layout_kit.move_tab(*places);
+            cx.notify();
+        });
+        vec![
+            demo::heading(
+                &self.info_ui,
+                cx,
+                "layout-heading-reorder-tabs",
+                "TabBar, its tabs dragged into another order",
+            )
+            .into_any_element(),
+            layout_kit::reorder_tab_row(&self.info_ui, cx, &self.layout_kit, show, reorder)
+                .into_any_element(),
+        ]
+    }
+
+    /// The DockArea, under its heading and the controls of its tab variant,
+    /// its close buttons and its bottom dock.
+    fn dock_sample(&self, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
+        let pick_variant = cx.listener(|this, ix: &usize, _w, cx| {
+            this.dock_kit.set_variant(*ix, cx);
+            cx.notify();
+        });
+        let toggle_spans = cx.listener(|this, spans: &bool, _w, cx| {
+            this.dock_kit.set_spans_sides(*spans, cx);
+            cx.notify();
+        });
+        let toggle_close = cx.listener(|this, visible: &bool, _w, cx| {
+            this.dock_kit.set_close_buttons(*visible, cx);
+            cx.notify();
+        });
+        let ui = &self.info_ui;
+        let widget_gap = metric(cx, native_theme_gpui::geometry::widget_gap);
+        let variants = dock_kit::VARIANTS.map(|(label, _)| label);
+        vec![
+            demo::heading(
+                ui,
+                cx,
+                "layout-heading-dock",
+                "DockArea (tab variant, close and overflow buttons, bottom dock beneath the sides)",
+            )
+            .into_any_element(),
+            with_gap(h_flex(), widget_gap)
+                .flex_wrap()
+                .items_center()
+                .child(demo::radio_group(
+                    ui,
+                    cx,
+                    "layout-dock-variant",
+                    &variants,
+                    Some(self.dock_kit.variant()),
+                    pick_variant,
+                ))
+                .child(demo::switch(
+                    ui,
+                    cx,
+                    "layout-dock-bottom-spans",
+                    "Bottom dock beneath the sides",
+                    self.dock_kit.spans_sides(),
+                    Some(toggle_spans),
+                    None,
+                ))
+                .child(demo::switch(
+                    ui,
+                    cx,
+                    "layout-dock-close-buttons",
+                    "Close buttons",
+                    self.dock_kit.close_buttons(),
+                    Some(toggle_close),
+                    None,
+                ))
+                .child(dock_kit::restore_button(ui, cx, &self.dock_kit))
+                .into_any_element(),
+            dock_kit::dock_area(ui, cx, &self.dock_kit).into_any_element(),
+        ]
+    }
+
     // -----------------------------------------------------------------------
     // Page: Layout
     // -----------------------------------------------------------------------
@@ -219,8 +327,10 @@ impl Showcase {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + InteractiveElement {
-        let native_sidebar = self.native_sidebar_sample(cx);
+        let native_sidebar = self.native_sidebar_sample(window, cx);
         let disabled = self.disabled_samples(window, cx);
+        let reorder = self.reorder_sample(cx);
+        let dock = self.dock_sample(cx);
         let ui = &self.info_ui;
         let collapsible_open = self.collapsible_open;
         // The four layout metrics of the installed 0.8.0 theme. `None` where
@@ -245,6 +355,10 @@ impl Showcase {
             .map(|(_, icon)| self.sample_icon(icon.clone()))
             .collect();
         let presets = native_theme::Preset::ALL.len();
+        let toggle_sidebar = cx.listener(|this, _ev, _w, cx| {
+            this.sidebar_collapsed = !this.sidebar_collapsed;
+            cx.notify();
+        });
         let toggle_collapsible = cx.listener(|this, _ev, _w, cx| {
             this.collapsible_open = !this.collapsible_open;
             cx.notify();
@@ -279,7 +393,7 @@ impl Showcase {
                     DemoButton {
                         id,
                         label,
-                        kind: ButtonKind::Default,
+                        kind: ButtonKind::Bordered,
                         state: ButtonState::Idle,
                         icon: None,
                     },
@@ -328,32 +442,49 @@ impl Showcase {
                 ui,
                 cx,
                 "layout-heading-sidebar",
-                "Sidebar (expanded / collapsed to its icons)",
+                "Sidebar & SidebarToggleButton (expanded / collapsed to its icons)",
             ))
             .child(
-                with_gap(h_flex(), widget_gap).items_start().children(
-                    [
-                        (LAYOUT_SIDEBAR_EXPANDED, false),
-                        (LAYOUT_SIDEBAR_COLLAPSED, true),
-                    ]
-                    .map(|(id, collapsed)| {
-                        demo::sidebar(
-                            ui,
-                            cx,
-                            SidebarSample {
-                                id,
-                                collapsed,
-                                header: SIDEBAR_HEADER,
-                                items: LAYOUT_SIDEBAR_ITEMS.map(|(label, icon, expanded, rail)| {
-                                    let item = if collapsed { rail } else { expanded };
-                                    (item, label, icon.clone(), self.chrome_icon(&icon))
-                                }),
-                                set: self.icon_set_label().into(),
-                                height: SIDEBAR_HEIGHT,
-                            },
-                        )
-                    }),
-                ),
+                with_gap(h_flex(), widget_gap)
+                    .items_start()
+                    .child(demo::sidebar_toggle(
+                        ui,
+                        cx,
+                        LAYOUT_SIDEBAR_TOGGLE,
+                        self.sidebar_collapsed,
+                        toggle_sidebar,
+                    ))
+                    .children(
+                        [
+                            (LAYOUT_SIDEBAR_EXPANDED, self.sidebar_collapsed),
+                            (LAYOUT_SIDEBAR_COLLAPSED, true),
+                        ]
+                        .map(|(id, collapsed)| {
+                            demo::sidebar(
+                                ui,
+                                cx,
+                                SidebarSample {
+                                    id,
+                                    collapsed,
+                                    header: SIDEBAR_HEADER,
+                                    footer: SIDEBAR_FOOTER,
+                                    items: LAYOUT_SIDEBAR_ITEMS.map(
+                                        |(label, icon, first, second)| {
+                                            let item = if id == LAYOUT_SIDEBAR_EXPANDED {
+                                                first
+                                            } else {
+                                                second
+                                            };
+                                            (item, label, icon.clone(), self.chrome_icon(&icon))
+                                        },
+                                    ),
+                                    set: self.icon_set_label().into(),
+                                    height: SIDEBAR_FOOTED_HEIGHT,
+                                    window_width: window_width(window),
+                                },
+                            )
+                        }),
+                    ),
             )
             .children(native_sidebar)
             // Where the window manager draws the window's frame, the
@@ -403,7 +534,7 @@ impl Showcase {
                                 DemoButton {
                                     id: "layout-group-box-action-a",
                                     label: "Action A",
-                                    kind: ButtonKind::Default,
+                                    kind: ButtonKind::Bordered,
                                     state: ButtonState::Idle,
                                     icon: None,
                                 },
@@ -658,5 +789,7 @@ impl Showcase {
                 &self.grid_layout_state,
                 px(480.0),
             ))
+            .children(reorder)
+            .children(dock)
     }
 }

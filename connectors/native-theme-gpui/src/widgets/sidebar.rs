@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, ElementId, FocusHandle, Hsla, InteractiveElement as _,
@@ -11,21 +12,25 @@ use gpui::{
     Styled, Window, canvas, div, point, prelude::FluentBuilder as _, px,
 };
 use gpui_base::{LayoutDirection, LogicalStyledExt as _};
-use gpui_component::{ActiveTheme as _, Collapsible, Side, StyledExt as _};
+use gpui_component::{ActiveTheme as _, Collapsible, Side, StyledExt as _, window_paddings};
 use native_theme::{
-    Color, IconStated, IconStyle, Paint, PartStated, PartStyle, ResolvedTheme, Stroke, StrokeSide,
-    WidgetState,
+    Color, IconStated, IconStyle, Paint, PartStated, PartStyle, ResolvedTheme, SidebarWidth,
+    Stroke, StrokeSide, WidgetState,
 };
 
 use super::button::bands_inside;
 use super::dim::Dim;
 use super::frame::{
-    FramePointer, or_filled, or_rounded, padding_inside, pointer_area, under_pointer,
+    FramePointer, Place, Spot, line_room, or_filled, or_rounded, padding_inside, pointer_area,
+    under_pointer,
 };
 use super::inert::keep_focus_out;
+use super::interaction::Toolkit;
+use super::list_keys::{RowAsk, TypedLetters, hear_keys, leave, letter_in, letter_of};
 use super::list_row::margin_of;
+use super::list_select::{reveal_left, stroke_key, watched};
 use super::{
-    A11yDisabled, BUTTON_ICON_SIZE, ButtonIcon, FrameParts, LabelFont, OwnTrigger, PartFrame,
+    A11yDisabled, BUTTON_ICON_SIZE, ButtonIcon, CurrentKey, FrameParts, LabelFont, PartFrame,
     RingHomes, ThemeSource, at_opacity, colour_at, focus_seen, item_icon_opacity, item_opacity,
     item_own_colours, scroll_area,
 };
@@ -111,7 +116,7 @@ impl SidebarItem {
     }
 
     /// What a click on it, Enter and Space, and, where the theme states
-    /// `sidebar.interaction`, Up, Down, Home and End reaching it do:
+    /// `sidebar.interaction`, a key that chooses it ([`Sidebar`]) do:
     /// choosing it is the application's.
     #[must_use]
     pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
@@ -128,7 +133,8 @@ struct Section {
 
 /// A panel of items at a window's side: `sidebar.container` in a
 /// [`PartFrame`], its line on the edge towards the content alone, or on the
-/// sides the theme states one by one, `sidebar.width` wide unless the
+/// sides the theme states one by one, `sidebar.width` wide, a fixed width or
+/// a part of the window's within bounds, unless the
 /// application sets a width, and as high as its place;
 /// items that pass its height scroll inside its padding, the scroll bar at
 /// the panel's edge.
@@ -136,7 +142,9 @@ struct Section {
 /// Each item is a row of `sidebar.item` at its state, inset by its margin:
 /// at rest, hovered, pressed, at SELECTED for the chosen one, and with
 /// UNFOCUSED_VIEW while the sidebar does not have the focus, as Qt draws a
-/// view's rows. Its text is `sidebar.item_label`'s; its icon stands
+/// view's rows; over its fill, where the theme states
+/// `sidebar.selection_indicator`'s at that state, a bar at its start. Its
+/// text is `sidebar.item_label`'s; its icon stands
 /// `sidebar.icon_inset` from the item's side, at `sidebar.item_icon`'s
 /// size. Every size is the resting item's, so no state moves anything;
 /// where the theme states nothing of an item at rest, as every preset but
@@ -150,8 +158,30 @@ struct Section {
 /// its handler, no other button does, and the keys are gpui-component's
 /// `SidebarMenu`'s (`sidebar/menu.rs`, `navigate_menu`): Up, Down, Home and
 /// End move the current item, at first the chosen one, and choose nothing;
-/// Enter and Space tell its handler; none with a modifier. What follows is
-/// KDE's page list, where the theme states it (kde-breeze).
+/// Enter and Space tell its handler; none with a modifier.
+///
+/// Where it states GNOME's list box it answers as `AdwSidebar`
+/// (gnome-rows.md GN-89.13, GN-89.14): the keys choose the item they reach,
+/// Page Up and Page Down too, and past an end give the focus to the control
+/// there; with Control they move the focus alone; Space, Ctrl+Space and
+/// Enter choose the focused item; the focus coming back goes to the chosen
+/// one; an item clicked that is shown in part is scrolled whole at once, a
+/// click gives the focus as it chooses, a press dragged off its item and
+/// back chooses nothing, and the other buttons move no focus. No item has a
+/// menu or can be disabled. Where it states macOS's
+/// outline view Up and Down choose, End scrolls to the last item and
+/// chooses nothing, a letter chooses the first item that begins with the
+/// letters typed, a press chooses, and an item pressed that is shown in part
+/// is scrolled whole after the theme's wait (`timings.row_reveal_wait_ms()`).
+/// Where the theme says when a left press chooses its item
+/// (`sidebar.selects_at_press`), at once or by the click at its release, as
+/// macOS 27, that holds under every one of these.
+/// Every other key is gpui-component's in both, and GNOME's click chooses at
+/// its release. Where it states WinUI 3's navigation view the keys are
+/// gpui-component's, a click gives the focus as it chooses, and the focus
+/// coming by another way goes to the chosen item, where none is to the
+/// first, by Shift+Tab to the last. What follows is KDE's page list, where
+/// the theme states it (kde-breeze).
 ///
 /// Its current item is the chosen one, as
 /// KDE's page list always has its current item selected (kde-more.md
@@ -170,9 +200,12 @@ struct Section {
 /// KDE's (kde-more.md K360): Enter and Return activate it alone, telling
 /// its handler and leaving it unselected; Space selects it again, through
 /// its handler, told as Space. Control
-/// with Space on a current item that is not chosen chooses it. After a key the current item has the theme's
-/// focus ring where the theme states one for `sidebar.container`; a click
-/// takes it away until the next key. The current item goes back to the
+/// with Space on a current item that is not chosen chooses it. After a key
+/// the current item has the focus ring the theme states for `sidebar.item`,
+/// by its own offset from the item's fill, none where it states none for
+/// it; where it states nothing for the item, the one it states for
+/// `sidebar.container`, or the theme's own where it states nothing there
+/// either; a click takes it away until the next key. The current item goes back to the
 /// chosen one when the application chooses another or changes how many
 /// there are, and stays where it was, unselected, when the application
 /// chooses none.
@@ -261,7 +294,7 @@ impl Sidebar {
         self
     }
 
-    fn fallback(self, cx: &App) -> AnyElement {
+    fn fallback(self, window: &Window, cx: &App) -> AnyElement {
         use gpui_component::sidebar::{
             Sidebar as Upstream, SidebarGroup, SidebarMenu, SidebarMenuItem,
         };
@@ -306,7 +339,7 @@ impl Sidebar {
             }
         });
         let width = ThemeSource::of(cx)
-            .and_then(|t| t.look(crate::geometry::sidebar))
+            .and_then(|t| t.look(|r| crate::geometry::sidebar(r, window_width(window))))
             .unwrap_or_default();
         Upstream::new(self.id)
             .side(self.side)
@@ -481,7 +514,7 @@ impl Styled for Sidebar {
 /// `part`, which a theme states for a panel at the start side in its own
 /// reading direction, with the lines of its left and right side changed
 /// over, for one at the end side.
-fn mirrored(mut part: PartStyle) -> PartStyle {
+pub(super) fn mirrored(mut part: PartStyle) -> PartStyle {
     if let Stroke::Complex(sides) = &part.stroke {
         part.stroke = Stroke::sides(
             sides.top.clone(),
@@ -534,7 +567,7 @@ struct Look {
     /// gaps between them and the panel's padding are gpui-component's where
     /// unstated ([`ROW_HEIGHT`], [`ROW_PADDING`], [`PANEL_PADDING`]).
     own_rows: bool,
-    width: Option<Pixels>,
+    width: Option<SidebarWidth>,
     /// `None` where the theme leaves it unstated ([`ROW_GAP`] in rows of
     /// gpui-component's sizes, else none).
     gap: Option<Pixels>,
@@ -547,10 +580,17 @@ struct Look {
     icon_gap: Option<Pixels>,
     icon_room: Pixels,
     icon: Option<Pixels>,
-    /// Whether the theme states `sidebar.interaction` (kde-breeze's
-    /// `KPageView`): its keys, its press rules and its wait; where it does
-    /// not, a click chooses an item and the keys are gpui-component's.
+    /// Whether `sidebar.interaction` is KDE's `KPageView` (kde-breeze's):
+    /// its keys, its press rules and its wait; where it is not, a click
+    /// chooses an item.
     page_view: bool,
+    /// The toolkit whose rules the side bar follows, as the theme states it;
+    /// `None` for gpui-component's.
+    toolkit: Option<Toolkit>,
+    /// Whether a left press chooses its item, not the click at its release:
+    /// as the theme states it (`sidebar.selects_at_press`), else macOS's
+    /// alone, as on macOS 15 and 26 (macos-rows.md MAC-57.22).
+    at_press: bool,
 }
 
 impl Look {
@@ -598,7 +638,7 @@ impl Look {
         Ok(Self {
             container,
             own_rows: s.item(WidgetState::NONE).stated.is_empty(),
-            width: s.width.and_then(super::length),
+            width: s.width,
             gap: s.item_gap.and_then(super::length),
             header,
             faded: state.contains(WidgetState::DISABLED).then(|| Dim::of(r)),
@@ -610,7 +650,11 @@ impl Look {
                 .contains(IconStated::SIZE)
                 .then(|| super::length(icon.size))
                 .flatten(),
-            page_view: s.interaction.is_some(),
+            page_view: Toolkit::sidebar(r) == Some(Toolkit::Qt),
+            toolkit: Toolkit::sidebar(r),
+            at_press: s
+                .selects_at_press
+                .unwrap_or(Toolkit::sidebar(r) == Some(Toolkit::AppKit)),
         })
     }
 }
@@ -618,6 +662,8 @@ impl Look {
 /// What an item paints at a state.
 struct ItemLook {
     parts: FrameParts,
+    /// The bar at the item's start, `sidebar.selection_indicator`.
+    bar: Option<Spot>,
     /// The item at rest, whose sizes hold in every state.
     rest: PartStyle,
     colour: Hsla,
@@ -654,13 +700,20 @@ impl ItemLook {
         // Where the theme states no corners, gpui-component's item's
         // (`sidebar/menu.rs`, `rounded(cx.theme().radius)`).
         let item = |at| or_rounded(s.item(at), r.layout.corner_radius);
-        let answers = s.interaction.is_some();
+        let answers = Toolkit::sidebar(r) == Some(Toolkit::Qt);
         let parts = if state.contains(WidgetState::DISABLED) {
             FrameParts::inert(state, answers, |at| Dim::of(r).part(at, item))
         } else {
             FrameParts::pointed(state, item)
         };
         PartFrame::answering("look", &parts, "sidebar.item")?;
+        let bar = |at: WidgetState| s.selection_indicator(at);
+        let bar = if state.contains(WidgetState::DISABLED) {
+            FrameParts::inert(state, answers, |at| Dim::of(r).part(at, bar))
+        } else {
+            FrameParts::pointed(state, bar)
+        };
+        let bar = Spot::of(&bar, "sidebar.selection_indicator", Place::Start)?;
         let panel = super::dim::ground_of(r, [panel.clone()]);
         let dim_at = |at| Dim::of(r).on(at, panel, |at| s.item(at));
         let colour = |at| {
@@ -693,6 +746,7 @@ impl ItemLook {
         let [rest, over, down] = dims;
         Ok(Self {
             parts,
+            bar,
             opacity,
             icon_opacity,
             rest: s.item(WidgetState::NONE),
@@ -727,6 +781,8 @@ struct Walk {
     /// Whether Control left the chosen current item unselected
     /// ([`turn_over`]).
     unselected: bool,
+    /// Whether the sidebar had the focus.
+    focused: bool,
     /// The chosen item and the number of items it was kept for.
     among: (Option<usize>, usize),
 }
@@ -748,6 +804,15 @@ struct Wait {
     current: Option<usize>,
     /// The panel's paddings above and below the items, as last drawn.
     room: [f32; 2],
+    /// When the last press in the sidebar was.
+    at: Option<Instant>,
+    /// The letters typed in it ([`Toolkit::letters_choose`]).
+    letters: TypedLetters,
+    /// The item the left button was last pressed on under GNOME's rules,
+    /// and whether the pointer left it since, whose release then chooses
+    /// nothing (gnome-rows.md GN-89.9).
+    held: Option<usize>,
+    strayed: bool,
 }
 
 impl Wait {
@@ -756,14 +821,19 @@ impl Wait {
     /// it, on an item or not, or not
     /// ([`super::current_item::PressSeen::new`]).
     fn pressed(&mut self, event: &gpui::MouseDownEvent, cx: &App) {
+        let now = cx.background_executor().now();
+        self.at = Some(now);
+        self.letters.clear();
         self.last = Some(super::current_item::PressSeen::new(
-            cx.background_executor().now(),
+            now,
             event.position,
             event.button,
             self.last,
             &timings(cx),
         ));
         self.doubled = false;
+        self.held = None;
+        self.strayed = false;
     }
 }
 
@@ -824,12 +894,52 @@ fn press_on_item(
     if double {
         return;
     }
+    let length = Duration::from_millis(u64::from(length));
+    reveal_after((wait, scroll, places), length, window, cx);
+}
+
+/// The item `ix`, just clicked, scrolled whole as `toolkit`'s side bar
+/// scrolls one shown in part: GNOME's at once (gnome-rows.md GN-83.22),
+/// macOS's after the theme's wait, counted from the press (macos-rows.md
+/// MAC-48.1), Qt's by its press alone ([`press_on_item`]).
+fn show_clicked(
+    toolkit: Toolkit,
+    (wait, scroll, places): &(gpui::Entity<Wait>, ScrollHandle, Places),
+    ix: usize,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let now = cx.background_executor().now();
+    let held = wait
+        .read(cx)
+        .at
+        .map_or(Duration::ZERO, |at| now.saturating_duration_since(at));
+    let Some(left) = reveal_left(toolkit, held, cx) else {
+        return;
+    };
+    if left.is_zero() {
+        let room = wait.read(cx).room;
+        if let Some(place) = places.borrow().get(ix) {
+            reveal(scroll, *place, room);
+        }
+    } else {
+        reveal_after((wait, scroll, places), left, window, cx);
+    }
+}
+
+/// Scrolls the item that is current when `length` is over the least that
+/// shows it whole, unless a key the sidebar receives or a scroll ends the
+/// wait first; it takes the place of a wait that runs.
+fn reveal_after(
+    (wait, scroll, places): (&gpui::Entity<Wait>, &ScrollHandle, &Places),
+    length: Duration,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let at = super::ScrollSeen::at(Some(scroll.offset()));
     let (ended, scroll, places) = (wait.downgrade(), scroll.clone(), places.clone());
     let end = window.spawn(cx, async move |cx| {
-        cx.background_executor()
-            .timer(std::time::Duration::from_millis(u64::from(length)))
-            .await;
+        cx.background_executor().timer(length).await;
         // An error is a window gone, and the wait with it.
         let _ = cx.update(|window, cx| {
             let Ok((Some(current), room)) =
@@ -901,9 +1011,116 @@ fn page_items(view: f32, row: f32, gap: f32) -> usize {
     page_rows(view + gap, row + gap)
 }
 
+/// What a key does in a side bar of another toolkit's than Qt's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Walked {
+    /// The item it goes to, which is scrolled into view.
+    target: usize,
+    /// Whether that item is then the current one.
+    moves: bool,
+    /// Whether that item is chosen, where it is not already.
+    chooses: bool,
+}
+
+/// What the key `event` does in a side bar of `count` items, `current` the
+/// current one and `page` the rows a page moves, as `toolkit`'s list asks
+/// ([`Toolkit::row_ask`]); `None` for a key that list does not take. At an
+/// end no key goes round, and one that moves nothing chooses nothing.
+///
+/// GNOME's (`GtkListBox`, gnome-rows.md GN-83.19, GN-89.13): the keys that
+/// move choose the item they reach, with Control the focus moves alone, and
+/// Space, Ctrl+Space and Enter choose the focused item; Shift changes
+/// nothing. A key past an end is [`past_the_end`]'s.
+/// macOS's (`NSOutlineView`, macos-rows.md F2I-3.1, F2I-3.2): Up and Down
+/// choose, End scrolls to the last item and chooses nothing. WinUI 3's
+/// (`NavigationView`, windows.md E45 to E47) takes none here: its keys are
+/// those of gpui-component's `SidebarMenu`, which move the focus alone and
+/// choose by Enter and Space.
+fn walked_by(
+    toolkit: Toolkit,
+    event: &KeyDownEvent,
+    (current, count): (usize, usize),
+    page: &dyn Fn() -> Option<usize>,
+    cx: &App,
+) -> Option<Walked> {
+    let last = count.saturating_sub(1);
+    let plain = !event.keystroke.modifiers.modified();
+    let enter = toolkit
+        .enter_asks()
+        .filter(|_| plain && event.keystroke.key == "enter");
+    let ask = match enter {
+        Some(ask) => ask,
+        None => {
+            let (key, shift) = stroke_key(event, false, cx)?;
+            if shift && toolkit != Toolkit::Gtk {
+                return None;
+            }
+            toolkit.row_ask(key, shift)?
+        }
+    };
+    let reached = |key| match key {
+        CurrentKey::Up => current.saturating_sub(1),
+        CurrentKey::Down => current.saturating_add(1).min(last),
+        CurrentKey::Home => 0,
+        CurrentKey::End => last,
+        CurrentKey::PageUp => current.saturating_sub(page().unwrap_or_default()),
+        CurrentKey::PageDown => current.saturating_add(page().unwrap_or_default()).min(last),
+        _ => current,
+    };
+    Some(match ask {
+        RowAsk::Move(key, _) => {
+            let target = reached(key);
+            Walked {
+                target,
+                moves: true,
+                chooses: target != current,
+            }
+        }
+        RowAsk::MoveAlone(key) => Walked {
+            target: reached(key),
+            moves: true,
+            chooses: false,
+        },
+        // GNOME's item is never turned back: what Ctrl+Space does on the
+        // chosen one is not measured (gnome-rows.md GN-89.13). WinUI 3's
+        // navigation view has no such key.
+        RowAsk::TurnOver if toolkit != Toolkit::Gtk => return None,
+        RowAsk::Select | RowAsk::TurnOver => Walked {
+            target: current,
+            moves: true,
+            chooses: true,
+        },
+        RowAsk::ScrollToEnd => Walked {
+            target: last,
+            moves: false,
+            chooses: false,
+        },
+        RowAsk::Go(..)
+        | RowAsk::Choose
+        | RowAsk::ChooseShifted { .. }
+        | RowAsk::Step(..)
+        | RowAsk::Take(_) => return None,
+    })
+}
+
+/// Whether `event` is a key that moves past an end of GNOME's side bar of
+/// `count` items, `current` the current one, back past the first where
+/// `true`: the focus then goes to the next control that way and the choice
+/// stays (gnome-rows.md GN-89.13). With Control, which is not measured
+/// there, it stays.
+fn past_the_end(event: &KeyDownEvent, (current, count): (usize, usize), cx: &App) -> Option<bool> {
+    let first = current == 0;
+    let last = current.saturating_add(1) >= count;
+    match stroke_key(event, false, cx)?.0 {
+        CurrentKey::Up | CurrentKey::PageUp if first => Some(true),
+        CurrentKey::Down | CurrentKey::PageDown if last => Some(false),
+        _ => None,
+    }
+}
+
 /// Scrolls `handle` by as much as brings `place` into its view, the panel's
 /// paddings `above` and `below` kept free.
-fn reveal(handle: &ScrollHandle, place: Bounds<Pixels>, [above, below]: [f32; 2]) {
+pub(super) fn reveal(handle: &ScrollHandle, place: Bounds<Pixels>, [above, below]: [f32; 2]) {
     let view = handle.bounds();
     let at = handle.offset();
     let (top, bottom) = (f32::from(place.top()), f32::from(place.bottom()));
@@ -924,6 +1141,11 @@ fn reveal(handle: &ScrollHandle, place: Bounds<Pixels>, [above, below]: [f32; 2]
     handle.set_offset(point(at.x, px(f32::from(at.y) + down)));
 }
 
+/// The window's width without the shadow it draws itself.
+fn window_width(window: &Window) -> Pixels {
+    super::overlay::within(window.viewport_size(), &window_paddings(window)).width
+}
+
 impl RenderOnce for Sidebar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = if self.disabled {
@@ -934,8 +1156,12 @@ impl RenderOnce for Sidebar {
         let rtl = LayoutDirection::global(cx).is_rtl();
         let look = ThemeSource::of(cx).and_then(|t| t.look(|r| Look::of(r, self.side, rtl, state)));
         let Some(mut look) = look else {
-            return self.fallback(cx);
+            return self.fallback(window, cx);
         };
+        let in_window = f32::from(window_width(window));
+        let width = look
+            .width
+            .and_then(|width| super::length(width.in_window(in_window)));
         if look.container.stated.is_empty() {
             let left = (self.side == Side::Right) != rtl;
             let opacity = look.faded.and_then(|dim| dim.at(state));
@@ -948,7 +1174,7 @@ impl RenderOnce for Sidebar {
             px(0.)
         });
         let Ok(panel) = PartFrame::new(&look.container, "sidebar.container") else {
-            return self.fallback(cx);
+            return self.fallback(window, cx);
         };
         // The panel holds its line's width, and the scrolled items its
         // padding inside that, so the scroll bar stands at the panel's edge.
@@ -977,7 +1203,10 @@ impl RenderOnce for Sidebar {
             .use_keyed_state((id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
             .read(cx)
             .clone();
-        let walk = window.use_keyed_state((id.clone(), "walk"), cx, |_, _| Walk::default());
+        let walk = window.use_keyed_state((id.clone(), "walk"), cx, |window, cx| {
+            super::regained_focus_by_no_key(window, cx, |walk: &mut Walk| walk.shown = None);
+            Walk::default()
+        });
         let scroll = window
             .use_keyed_state((id.clone(), "scroll"), cx, |_, _| ScrollHandle::new())
             .read(cx)
@@ -1011,7 +1240,21 @@ impl RenderOnce for Sidebar {
         }
         if !focused {
             at.shown = None;
+            // The focus comes back to WinUI 3's chosen item (windows.md E49),
+            // and where none is chosen no item is remembered (E108); to
+            // GNOME's chosen one too (gnome-rows.md GN-89.13).
+            if matches!(look.toolkit, Some(Toolkit::WinUi | Toolkit::Gtk)) {
+                at.current = None;
+            }
+        } else if look.toolkit == Some(Toolkit::WinUi)
+            && !last.focused
+            && at.current.or(chosen).is_none()
+            && by_key
+            && window.modifiers().shift
+        {
+            at.current = count.checked_sub(1);
         }
+        at.focused = focused;
         if at != last {
             walk.update(cx, |walk, _| *walk = at);
         }
@@ -1023,11 +1266,15 @@ impl RenderOnce for Sidebar {
         wait.update(cx, |wait, _| {
             wait.current = (count > 0).then_some(current);
             wait.room = room;
+            if !focused {
+                wait.letters.clear();
+            }
             if wait.end.is_some() && wait.seen.drawn(now, scale) {
                 wait.end = None;
             }
         });
         let shown = focused && at.shown.unwrap_or(by_key);
+        let (_, counted) = last.among;
         let row = RowContext {
             id: &id,
             look: &look,
@@ -1039,10 +1286,25 @@ impl RenderOnce for Sidebar {
             focused,
             disabled,
             marked: shown.then_some(current),
+            renumbered: counted > 0 && counted != count,
             current: (focused && count > 0).then_some(current),
             at: (current, chosen),
             unselected: at.unselected.then_some(current),
             by_key,
+        };
+        let letters = look.toolkit.is_some_and(Toolkit::letters_choose);
+        if letters {
+            let heard = wait.downgrade();
+            hear_keys((id.clone(), "heard"), window, cx, move |stroke, cx| {
+                if letter_in(stroke).is_none() {
+                    let _ = heard.update(cx, |wait, _| wait.letters.clear());
+                }
+            });
+        }
+        let labels: Vec<Option<SharedString>> = if letters {
+            items().map(|item| Some(item.label.clone())).collect()
+        } else {
+            Vec::new()
         };
         let mut ix = 0;
         let mut groups = Vec::new();
@@ -1072,6 +1334,7 @@ impl RenderOnce for Sidebar {
         let keys = {
             let (walk, scroll, places) = (walk.clone(), scroll.clone(), places.clone());
             let (wait, page_view) = (wait.clone(), look.page_view);
+            let other = look.toolkit.filter(|toolkit| *toolkit != Toolkit::Qt);
             move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
                 // Any key the sidebar receives ends the wait a press
                 // started, with nothing scrolled (kde-more.md K363).
@@ -1089,6 +1352,69 @@ impl RenderOnce for Sidebar {
                     })
                 };
                 let handler = |ix: usize| handlers.get(ix).cloned().flatten();
+                // The rows a page moves, from the view's height, the
+                // current item's and the gap between two items, none before
+                // the item was laid.
+                let page = || {
+                    let view = f32::from(scroll.bounds().size.height) - top - bottom;
+                    let row = places
+                        .borrow()
+                        .get(current)
+                        .map(|b| f32::from(b.size.height));
+                    row.map(|row| page_items(view, row, gap))
+                };
+                if let Some(toolkit) = other {
+                    let past = past_the_end(event, (current, count), cx)
+                        .filter(|_| toolkit == Toolkit::Gtk);
+                    if let Some(back) = past {
+                        cx.stop_propagation();
+                        leave(back, window, cx);
+                        return;
+                    }
+                    let typed = toolkit
+                        .letters_choose()
+                        .then(|| letter_of(event))
+                        .flatten()
+                        .map(|letter| {
+                            wait.update(cx, |wait, _| wait.letters.typed(&letter, &labels))
+                        });
+                    let walked = match typed {
+                        Some(Some(row)) => Some(Walked {
+                            target: row,
+                            moves: true,
+                            chooses: true,
+                        }),
+                        // No item begins with it.
+                        Some(None) => {
+                            cx.stop_propagation();
+                            return;
+                        }
+                        None => walked_by(toolkit, event, (current, count), &page, cx),
+                    };
+                    // A key no row measured is gpui-component's, below.
+                    if let Some(walked) = walked {
+                        cx.stop_propagation();
+                        let target = walked.target;
+                        if walked.moves {
+                            walk.update(cx, |walk, _| {
+                                walk.current = Some(target);
+                                walk.shown = Some(true);
+                            });
+                        }
+                        let tells = walked.chooses && (chosen != Some(target) || key == "enter");
+                        if tells
+                            && !(event.is_held && target == current)
+                            && let Some(f) = handler(target)
+                        {
+                            f(&click(target, KeyboardButton::Enter), window, cx);
+                        }
+                        if let Some(place) = places.borrow().get(target) {
+                            reveal(&scroll, *place, room);
+                        }
+                        window.refresh();
+                        return;
+                    }
+                }
                 let control =
                     page_view && modifiers.secondary(cx) && modifiers.number_of_modifiers() == 1;
                 if key == "space" && control {
@@ -1106,17 +1432,6 @@ impl RenderOnce for Sidebar {
                 if modifiers.modified() && !(either && control) {
                     return;
                 }
-                // The rows a page moves, from the view's height, the
-                // current item's and the gap between two items, none before
-                // the item was laid.
-                let page = || {
-                    let view = f32::from(scroll.bounds().size.height) - top - bottom;
-                    let row = places
-                        .borrow()
-                        .get(current)
-                        .map(|b| f32::from(b.size.height));
-                    row.map(|row| page_items(view, row, gap))
-                };
                 let target = match key {
                     "up" => current.saturating_sub(1),
                     "down" => current.saturating_add(1).min(count.saturating_sub(1)),
@@ -1204,8 +1519,11 @@ impl RenderOnce for Sidebar {
         )
         .of_view(&focus)
         .disabled(disabled)
+        .on_panel(crate::fill_color(&look.container))
         .size_full();
-        let [line_top, line_right, line_bottom, line_left] = lines.map(px);
+        let scale = window.scale_factor();
+        let [line_top, line_right, line_bottom, line_left] =
+            lines.map(|width| px(line_room(width, scale)));
         let name = id.clone();
         let pressed = wait.clone();
         let root = div()
@@ -1226,7 +1544,7 @@ impl RenderOnce for Sidebar {
             // on the panel's edge, gives the sidebar the focus and changes
             // nothing else, as KDE's page list (probe Q10, K538,
             // K539; K467).
-            .when(look.page_view, |panel| {
+            .when(look.toolkit.is_some(), |panel| {
                 panel.capture_any_mouse_down(move |event, _, cx| {
                     pressed.update(cx, |wait, cx| wait.pressed(event, cx))
                 })
@@ -1234,7 +1552,7 @@ impl RenderOnce for Sidebar {
             .flex()
             .flex_none()
             .h_full()
-            .w(look.width.unwrap_or(SIDEBAR_WIDTH))
+            .w(width.unwrap_or(SIDEBAR_WIDTH))
             .child(
                 panel
                     .flex_1()
@@ -1294,6 +1612,9 @@ struct RowContext<'a> {
     disabled: bool,
     /// The item a key is at, while that is shown.
     marked: Option<usize>,
+    /// Whether the number of items is another than in the last frame, so that
+    /// a place in the list may hold another item: no ring is on its way then.
+    renumbered: bool,
     /// The current item, the one the keys act on, while the sidebar has the
     /// focus.
     current: Option<usize>,
@@ -1324,15 +1645,19 @@ impl RowContext<'_> {
         if self.disabled {
             state |= WidgetState::DISABLED;
         }
+        let fade = super::ring_fade::RingFade::of(
+            ElementId::from((self.id.clone(), format!("item-{ix}-focus-ring"))),
+            window,
+            cx,
+        );
+        if self.renumbered {
+            fade.settle(marked);
+        }
         let theme = ThemeSource::of(cx);
-        let ring = theme.filter(|_| marked).and_then(|t| {
-            t.ring(
-                true,
-                OwnTrigger::KeyboardOnly,
-                |r, s| r.sidebar.container(s),
-                RING,
-            )
-        });
+        let ring = theme
+            .filter(|_| marked)
+            .and_then(|t| super::part_rings::item_ring(t, state, RING));
+        let ring = fade.drawn(ring, window, cx);
         // `Look::of` mapped the item at rest; a state it cannot draw shows
         // the resting one.
         let look = theme.and_then(|t| {
@@ -1392,6 +1717,16 @@ impl RowContext<'_> {
         } else {
             high
         };
+        // The item's least height is its box's, inside its margins.
+        let least = look.rest.min_size[1].and_then(super::length);
+        let high = high + top + bottom;
+        let high = match least {
+            Some(least) => {
+                let [over, _, under, _] = margin;
+                high.max(over + f32::from(least) + under)
+            }
+            None => high,
+        };
         // The focused view's chosen row is the one lettered in the
         // selection's text colour, which the icon takes too.
         let on_selection = selected && self.focused;
@@ -1422,6 +1757,15 @@ impl RowContext<'_> {
                 Some(ring) => ring.draw(frame, window),
                 None => frame,
             }
+        });
+        let bar = look.bar.map(|bar| {
+            div()
+                .absolute()
+                .top(margin_top)
+                .right(margin_right)
+                .bottom(margin_bottom)
+                .left(margin_left)
+                .child(bar.sharing(&pointer).over())
         });
         // In an item with an icon the box begins the item's leading margin
         // and padding before the text, the icon outside it; without one it
@@ -1504,7 +1848,7 @@ impl RowContext<'_> {
             .flex_none()
             .flex_row_dir(cx)
             .items_center()
-            .h(px(high + top + bottom))
+            .h(px(high))
             .pt(px(top))
             .pr(px(right))
             .pb(px(bottom))
@@ -1512,6 +1856,7 @@ impl RowContext<'_> {
             .gap(icon_gap)
             .when(!disabled, |row| {
                 let doubled = self.wait.clone();
+                let (toolkit, clicked) = (self.look.toolkit, pressed.clone());
                 // The item chosen by a click, or by a right or a middle press.
                 let choose = Rc::new(
                     move |event: &ClickEvent, window: &mut Window, cx: &mut App| {
@@ -1537,6 +1882,10 @@ impl RowContext<'_> {
                         if let Some(f) = &handler {
                             f(event, window, cx);
                         }
+                        // WinUI 3's is not measured.
+                        if let Some(toolkit) = toolkit.filter(|by| *by != Toolkit::WinUi) {
+                            show_clicked(toolkit, &clicked, ix, window, cx);
+                        }
                         window.refresh();
                     },
                 );
@@ -1545,11 +1894,9 @@ impl RowContext<'_> {
                 // release gives no click), and starts the wait as a left
                 // press (probe Q10, K537); the application is told a
                 // click of that button, released where it was pressed.
-                let other = {
-                    let (pressed, choose) = (pressed.clone(), choose.clone());
+                let at_press = {
+                    let choose = choose.clone();
                     move |event: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
-                        let (wait, scroll, places) = &pressed;
-                        press_on_item((wait, scroll, places), ix, event, window, cx);
                         let click = ClickEvent::Mouse(gpui::MouseClickEvent {
                             down: event.clone(),
                             up: gpui::MouseUpEvent {
@@ -1562,19 +1909,66 @@ impl RowContext<'_> {
                         choose(&click, window, cx);
                     }
                 };
-                row.when(page_view, |row| {
-                    row.on_mouse_down(gpui::MouseButton::Left, move |event, window, cx| {
+                let other = {
+                    let (pressed, at_press) = (pressed.clone(), at_press.clone());
+                    move |event: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
                         let (wait, scroll, places) = &pressed;
                         press_on_item((wait, scroll, places), ix, event, window, cx);
-                    })
-                    .on_mouse_down(gpui::MouseButton::Right, other.clone())
-                    .on_mouse_down(gpui::MouseButton::Middle, other)
+                        at_press(event, window, cx);
+                    }
+                };
+                let at_once = self.look.at_press;
+                let gnome = toolkit == Some(Toolkit::Gtk);
+                let strayed = self.wait.clone();
+                row.when(page_view, |row| {
+                    let row = if at_once {
+                        row.on_mouse_down(gpui::MouseButton::Left, other.clone())
+                    } else {
+                        row.on_mouse_down(gpui::MouseButton::Left, move |event, window, cx| {
+                            let (wait, scroll, places) = &pressed;
+                            press_on_item((wait, scroll, places), ix, event, window, cx);
+                        })
+                    };
+                    row.on_mouse_down(gpui::MouseButton::Right, other.clone())
+                        .on_mouse_down(gpui::MouseButton::Middle, other)
                 })
-                .on_click(move |event, window, cx| choose(event, window, cx))
+                .when(at_once && !page_view, |row| {
+                    row.on_mouse_down(gpui::MouseButton::Left, at_press)
+                })
+                // WinUI 3's item takes the focus at the release, as the
+                // click chooses it (windows.md E48).
+                .when(toolkit == Some(Toolkit::WinUi), |row| {
+                    row.on_mouse_down(gpui::MouseButton::Left, |_, window, _| {
+                        window.prevent_default();
+                    })
+                })
+                // So does GNOME's, and the other buttons move no focus; a
+                // press dragged off the item and back chooses nothing
+                // (gnome-rows.md GN-89.9, GN-89.14).
+                .when(gnome, |row| {
+                    let (held, left) = (self.wait.clone(), self.wait.downgrade());
+                    row.on_any_mouse_down(move |event, window, cx| {
+                        window.prevent_default();
+                        if event.button == gpui::MouseButton::Left {
+                            held.update(cx, |wait, _| wait.held = Some(ix));
+                        }
+                    })
+                    .child(watched(move |cx| {
+                        let _ = left.update(cx, |wait, _| wait.strayed |= wait.held == Some(ix));
+                    }))
+                })
+                .on_click(move |event, window, cx| {
+                    let mouse = matches!(event, ClickEvent::Mouse(_));
+                    let dragged = gnome && strayed.read(cx).strayed;
+                    if !(mouse && (at_once || dragged)) {
+                        choose(event, window, cx);
+                    }
+                })
             })
             .child(place)
             .child(pointer_area(&pointer))
             .children(frame)
+            .children(bar)
             .children(current)
             .children(icon.map(|(size, icon)| {
                 at_opacity(div(), look.icon_opacity)

@@ -224,8 +224,8 @@ fn check_quads(
     let by = part.opacity.clamp(0.0, 1.0) * whole;
     let sides = crate::widgets::stroke_sides_of(part, "button.body").unwrap_or_default();
     let per_side = sides.iter().flatten().any(|side| Some(*side) != sides[0]);
-    // Beside a round corner the stroke's prevailing line is drawn on every
-    // side (`PartFrame`), which `line_of` reads.
+    // Beside a round corner the prevailing line, which `line_of` reads, is
+    // the corners' too, a side of another colour a line on its own edge.
     let round = crate::radius_of(part).is_some_and(|radius| radius > 0.0);
     if per_side && round {
         if let Some(line) = line.filter(|l| l.a > 0.0) {
@@ -434,6 +434,76 @@ fn every_variant_answers_the_pointer_and_the_key(cx: &mut TestAppContext) {
                 check_body_ringed(cx, b, &shown, 1.0, &format!("{what} by Tab"), ring);
             }
         }
+    }
+}
+
+/// A primary button's line, and its line, label and icon pressed apart from
+/// those under the pointer, each in the colour the theme states for that
+/// state (L32, L35, L37): gpui-component's own button has one line colour
+/// for both, no line on a primary one and one colour for its icon.
+#[gpui::test]
+fn a_pressed_button_has_its_own_line_label_and_icon(cx: &mut TestAppContext) {
+    use native_theme::{ButtonRule, Color, IconPatch, PartPatch, Stroke, TextPatch, ThemePatch};
+    let states = [
+        (WidgetState::NONE, Color::rgb(0.75, 0.125, 0.125)),
+        (WidgetState::HOVER, Color::rgb(0.125, 0.625, 0.125)),
+        (WidgetState::PRESSED, Color::rgb(0.125, 0.125, 0.75)),
+    ];
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for (state, colour) in states {
+        r.apply_patch(
+            &ThemePatch::new().button(
+                ButtonRule::new()
+                    .variant(ButtonVariant::Primary)
+                    .states(state)
+                    .body(PartPatch::new().stroke(Stroke::uniform(1.0, colour)))
+                    .label(TextPatch::new().color(colour))
+                    .icon(IconPatch::new().color(colour)),
+            ),
+        );
+    }
+    let look = ButtonLook::of(&r, ButtonQuery::from(ButtonVariant::Primary), false);
+    let look = look.expect("the button maps");
+    let drawn = Rc::new(std::cell::Cell::new(None));
+    let seen = drawn.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            let seen = seen.clone();
+            let icon = gpui::canvas(
+                |_, _, _| {},
+                move |_, (), window, _| seen.set(Some(window.text_style().color)),
+            )
+            .size_full();
+            Button::new("b")
+                .label("B")
+                .icon(icon.into_any_element())
+                .variant(ButtonVariant::Primary)
+                .into_any_element()
+        }),
+    );
+    let b = bounds(cx, "b");
+    let labels = [look.label.rest, look.label.hovered, look.label.pressed];
+    for ((state, colour), label) in states.into_iter().zip(labels) {
+        if state == WidgetState::NONE {
+            away(cx);
+        } else if state == WidgetState::HOVER {
+            cx.simulate_mouse_move(b.center(), None, Modifiers::default());
+        } else {
+            cx.simulate_mouse_down(b.center(), MouseButton::Left, Modifiers::default());
+        }
+        settle(cx);
+        let want = crate::hsla(colour);
+        assert!(same(label, want), "{state:?}: the label in {label:?}");
+        let icon = drawn.get().expect("the icon is painted");
+        assert!(same(icon, want), "{state:?}: the icon in {icon:?}");
+        let near = quads_within(cx, b);
+        assert!(
+            near.iter()
+                .any(|q| q.border_widths.top.0 > 0.0 && same(q.border_color, want)),
+            "{state:?}: the line in {near:?}"
+        );
     }
 }
 
@@ -1116,7 +1186,8 @@ fn a_toolbar_text_button_is_drawn_as_a_push_button_where_stated(cx: &mut TestApp
             }),
         );
         cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
-        redraw(cx);
+        // The fill fades as the pointer leaves (gnome-rows.md GN-30).
+        settle(cx);
         let filled = |cx: &mut VisualTestContext, name: &'static str| {
             let b = bounds(cx, name);
             cx.update(|window, _| {
@@ -1287,6 +1358,95 @@ fn an_icon_tool_button_is_at_least_its_stated_size(base: &mut TestAppContext) {
             (px(want), px(want)),
             "{preset:?}: the icon tool button's box"
         );
+    }
+}
+
+/// `build` drawn at the start of a row under `r`, its box and its icon's.
+fn tool_box(
+    base: &TestAppContext,
+    r: &native_theme::ResolvedTheme,
+    build: fn() -> Button,
+) -> (Bounds<Pixels>, Bounds<Pixels>) {
+    let mut app = base.clone();
+    let cx = window_with_preset_resolved(
+        &mut app,
+        r,
+        Box::new(move |_, _| div().flex().items_start().child(build()).into_any_element()),
+    );
+    redraw(cx);
+    (bounds(cx, "t"), bounds(cx, "t-icon"))
+}
+
+/// A toolbar's button showing an icon alone.
+fn icon_tool() -> Button {
+    Button::new("t")
+        .toolbar()
+        .icon(gpui_component::IconName::Close)
+        .accessibility_label("T")
+}
+
+/// `toolbar.image_button_width` (macos-rows.md MAC-60.59): a toolbar's
+/// button showing its icon alone, or its spinner, is 36 square under
+/// macos-golden-gate and 40 wide under macos-monterey, the icon in its
+/// middle; its 12 and 7 a side, which stand beside a title, made it 46 and
+/// 34. Under macos-tahoe and kde-breeze, which state no such width, the
+/// padding round the icon holds: 20 and 8 a side, 36, and K149's 34.
+#[gpui::test]
+fn a_tool_button_of_an_icon_alone_has_its_stated_width(base: &mut TestAppContext) {
+    let builds: [fn() -> Button; 2] = [icon_tool, || icon_tool().loading(true)];
+    for (preset, stated, want, high) in [
+        (Preset::MacosGoldenGate, Some(36.0), 36.0, Some(36.0)),
+        (Preset::MacosMonterey, Some(40.0), 40.0, None),
+        (Preset::MacosTahoe, None, 36.0, Some(36.0)),
+        (Preset::KdeBreeze, None, 34.0, Some(34.0)),
+    ] {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = preset_resolved(preset, &ctx);
+            assert_eq!(r.toolbar.image_button_width, stated, "{preset:?}");
+            for build in builds {
+                let (b, icon) = tool_box(base, &r, build);
+                assert_eq!(b.size.width, px(want), "{preset:?}: the width");
+                if let Some(high) = high {
+                    assert_eq!(b.size.height, px(high), "{preset:?}: the height");
+                }
+                assert_eq!(
+                    icon.left() - b.left(),
+                    b.right() - icon.right(),
+                    "{preset:?}: the icon in the middle"
+                );
+            }
+        }
+    }
+}
+
+/// A width stated for a toolbar's button of an icon alone never cuts the
+/// icon: one 50 wide makes the button 52 under macos-golden-gate, its line 1
+/// on either side of it, and 50 under macos-monterey, which draws no line.
+#[gpui::test]
+fn a_tool_button_is_as_wide_as_a_wide_icon_asks(base: &mut TestAppContext) {
+    for (preset, want) in [
+        (Preset::MacosGoldenGate, 52.0),
+        (Preset::MacosMonterey, 50.0),
+    ] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let (b, icon) = tool_box(base, &r, || icon_tool().icon_sized(px(50.)));
+        assert_eq!(icon.size.width, px(50.), "{preset:?}: the icon");
+        assert_eq!(b.size.width, px(want), "{preset:?}: the button");
+    }
+}
+
+/// `toolbar.image_button_width` is the width of an icon alone: with a label
+/// beside it the button is as wide as with none stated.
+#[gpui::test]
+fn a_labelled_tool_button_keeps_its_padding(base: &mut TestAppContext) {
+    for preset in [Preset::MacosGoldenGate, Preset::MacosMonterey] {
+        let stated = preset_resolved(preset, &ThemeContext::light());
+        let mut unstated = stated.clone();
+        unstated.toolbar.image_button_width = None;
+        let labelled = || icon_tool().label("Reply to all");
+        let [with, without] =
+            [&stated, &unstated].map(|r| tool_box(base, r, labelled).0.size.width);
+        assert_eq!(with, without, "{preset:?}");
     }
 }
 
@@ -1694,16 +1854,15 @@ fn space_holds_the_button_down_and_acts_at_the_release(cx: &mut TestAppContext) 
 }
 
 /// The gpui audit, row 2: Space's hold is kde-breeze's alone
-/// (`button.interaction`, K177, K166). Under adwaita, which leaves it
-/// unstated, a button held by Space keeps its focused body, as gpui draws
+/// (`button.interaction`, K177, K166). Under adwaita without it, a button
+/// held by Space keeps its focused body, as gpui draws
 /// no press from a key, and gpui's keyboard click acts at the release.
 #[gpui::test]
-fn under_adwaita_space_held_draws_no_press(cx: &mut TestAppContext) {
+fn without_interaction_space_held_draws_no_press(cx: &mut TestAppContext) {
     use std::sync::atomic::{AtomicUsize, Ordering};
     static CLICKS: AtomicUsize = AtomicUsize::new(0);
     CLICKS.store(0, Ordering::SeqCst);
     let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
-    assert!(r.button.interaction.is_none(), "precondition");
     let at = |s: WidgetState| r.button.body(ButtonQuery::default().state(s));
     let shown = at(WidgetState::FOCUS_VISIBLE);
     let pressed = at(WidgetState::FOCUS_VISIBLE | WidgetState::PRESSED);
@@ -1720,7 +1879,7 @@ fn under_adwaita_space_held_draws_no_press(cx: &mut TestAppContext) {
     let cx = one_button(
         cx,
         Preset::Adwaita,
-        |_| {},
+        |r| r.button.interaction = None,
         || {
             Button::new("b").label("B").on_click(|_, _, _| {
                 CLICKS.fetch_add(1, Ordering::SeqCst);

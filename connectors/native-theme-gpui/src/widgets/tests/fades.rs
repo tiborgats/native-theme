@@ -103,7 +103,7 @@ pub(super) fn filled(cx: &mut VisualTestContext, b: Bounds<Pixels>, colour: Hsla
 /// callbacks waited for it.
 pub(super) fn pass(cx: &mut VisualTestContext, ms: u64) -> usize {
     cx.executor().advance_clock(Duration::from_millis(ms));
-    let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+    let asked = next_frame(cx);
     cx.run_until_parked();
     redraw(cx);
     asked
@@ -443,15 +443,15 @@ fn a_sliders_thumb_answers_the_pointer_over_its_whole_box(cx: &mut TestAppContex
     assert!(lined(cx, b, rest), "at rest again");
 }
 
-/// Kde-breeze states no corners for a slider's thumb, which is then the
-/// circle gpui-component draws, at rest, in a fade, held and disabled: the
-/// fill and the line of both thumbs of a range. Its shade takes the radii
-/// of the same look (`Look::paint`).
+/// Kde-breeze states a slider's thumb round, 9 of its 18 (K1015), at rest,
+/// in a fade, held and disabled: the fill and the line of both thumbs of a
+/// range. Its shade takes the radii of the same look (`Look::paint`).
 #[gpui::test]
 fn a_fading_thumb_is_round(cx: &mut TestAppContext) {
     let r = told_apart();
-    let stated = r.slider.thumb(WidgetState::NONE).stated;
-    assert!(!stated.contains(native_theme::PartStated::CORNERS));
+    let stated = r.slider.thumb(WidgetState::NONE);
+    assert!(stated.stated.contains(native_theme::PartStated::CORNERS));
+    assert_eq!(stated.corners, native_theme::Corners::uniform(9.0));
     let state = cx.new(|_| SliderState::new().default_value(20.0..80.0));
     let disabled = Rc::new(Cell::new(false));
     let (shown, told) = (state.clone(), disabled.clone());
@@ -568,12 +568,13 @@ fn a_held_thumb_stays_hovered(cx: &mut TestAppContext) {
     assert!(lined(cx, b, half), "half way: {:?}", quads_within(cx, b));
 }
 
-/// Without `slider.interaction` a held thumb is gpui-component's, which has
-/// no pressed look and keeps its hover ring while held: kde-breeze's look,
-/// its pressed thumb filled cyan, with the rule taken away draws a held
-/// thumb, over it and off it, at HOVER; under `QSlider`, at PRESSED (K921).
+/// A held thumb is drawn as the theme states it pressed, over it and off it,
+/// whatever `slider.interaction` says (D9): kde-breeze's look, its pressed
+/// thumb filled cyan, under `QSlider` (K921) and with the rule taken away,
+/// where it was drawn at HOVER, as gpui-component's own thumb, which has no
+/// pressed look.
 #[gpui::test]
-fn without_qslider_a_held_thumb_is_drawn_hovered(cx: &mut TestAppContext) {
+fn a_held_thumb_is_drawn_pressed_under_every_interaction(cx: &mut TestAppContext) {
     use native_theme::{Paint, PartPatch, SliderRule, ThemePatch};
     let cyan = native_theme::Color::new(0.0, 1.0, 1.0, 1.0);
     for qt in [false, true] {
@@ -590,13 +591,13 @@ fn without_qslider_a_held_thumb_is_drawn_hovered(cx: &mut TestAppContext) {
     }
 }
 
-/// Holds the thumb of a slider under `r`, over it and then off it, and
-/// checks it is drawn at PRESSED where `pressed`, else at HOVER.
-fn held_thumb(cx: &mut TestAppContext, r: &ResolvedTheme, pressed: bool) {
+/// Holds the thumb of a slider under `r`, `QSlider`'s where `qt`, over it
+/// and then off it, and checks it is drawn at PRESSED.
+fn held_thumb(cx: &mut TestAppContext, r: &ResolvedTheme, qt: bool) {
     let hovered = r.slider.thumb(WidgetState::HOVER);
     let held = r.slider.thumb(WidgetState::HOVER | WidgetState::PRESSED);
     assert_ne!(fill(&hovered), fill(&held), "precondition");
-    let want = if pressed { fill(&held) } else { fill(&hovered) };
+    let want = fill(&held);
     let state = cx.new(|_| SliderState::new().default_value(50.));
     let shown = state.clone();
     let cx = window_with_preset_resolved(
@@ -614,11 +615,11 @@ fn held_thumb(cx: &mut TestAppContext, r: &ResolvedTheme, pressed: bool) {
     onto(cx, b);
     press(cx, b);
     pass(cx, 200);
-    assert!(filled(cx, b, want), "pressed {pressed}: held over it");
+    assert!(filled(cx, b, want), "QSlider {qt}: held over it");
     let away = point(b.center().x, px(300.));
     cx.simulate_mouse_move(away, MouseButton::Left, Modifiers::default());
     pass(cx, 200);
-    assert!(filled(cx, b, want), "pressed {pressed}: held off it");
+    assert!(filled(cx, b, want), "QSlider {qt}: held off it");
     release(cx, away);
 }
 
@@ -813,6 +814,29 @@ fn a_track_press_holds_and_focuses_only_under_qscrollbar(cx: &mut TestAppContext
         assert_eq!(moved, qt, "{preset:?}: the handle followed the pointer");
         release(cx, below);
     }
+}
+
+/// The trough of adwaita's floating bar comes with the pointer on the bar
+/// and goes with it over the 200 ms its track states. Without the track's
+/// fade it was there, and gone, at once.
+#[gpui::test]
+fn a_floating_bars_trough_fades_with_the_pointer(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert!(r.scrollbar.overlay_mode, "precondition");
+    let pointed = WidgetState::HOVER_WITHIN | WidgetState::HOVER | WidgetState::UNFOCUSED_VIEW;
+    let trough = fill(&r.scrollbar.track(pointed));
+    let (cx, _) = bar(cx, &r);
+    let strip = Bounds::new(point(px(76.), px(0.)), gpui::size(px(24.), px(100.)));
+    assert!(!filled(cx, strip, trough), "at rest");
+    cx.simulate_mouse_move(point(px(97.), px(90.)), None, Modifiers::default());
+    redraw(cx);
+    pass(cx, 100);
+    assert!(!filled(cx, strip, trough), "on its way");
+    pass(cx, 200);
+    assert!(filled(cx, strip, trough), "on the bar");
+    off(cx);
+    pass(cx, 300);
+    assert!(!filled(cx, strip, trough), "off the bar");
 }
 
 /// K200: a header's section fades in and out, each pass from its end, and

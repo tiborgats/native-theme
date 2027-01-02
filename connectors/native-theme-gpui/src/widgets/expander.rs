@@ -17,10 +17,15 @@ use native_theme::{
     ArrowSide, IconStated, IconStyle, MarkShape, PartStated, TextStyle, WidgetState,
 };
 
+use arrow_box::ArrowBox;
+
 use super::dim::Dim;
-use super::frame::under_pointer;
+use super::frame::{FramePointer, under_pointer};
 use super::{FrameParts, Mark, Part, PartBounds, PartFrame, ThemeSource, part_bounds};
 use crate::Mapped;
+
+// The box round the arrow.
+mod arrow_box;
 
 /// A title row's side padding where `expander.header(NONE)` states no
 /// side, and its body's: gpui-component's `AccordionItem` at the default
@@ -90,7 +95,8 @@ pub struct ExpanderLook {
     pub arrow_size: Option<f32>,
     /// `expander.arrow(NONE).stroke_width`, the mark's line.
     pub arrow_stroke: Option<f32>,
-    /// `marks.arrow`, the arrow's shape, pointing down. With its size, line
+    /// `expander.arrow_shape`, else `marks.arrow`, the arrow's shape,
+    /// pointing down. With its size, line
     /// and colour stated the arrow is this mark ([`Mark`]); else
     /// gpui-component's `ChevronDown`, turned.
     pub mark: Option<MarkShape>,
@@ -172,7 +178,7 @@ impl ExpanderLook {
                 .contains(IconStated::STROKE_WIDTH)
                 .then_some(arrow.stroke_width)
                 .flatten(),
-            mark: r.marks.arrow.clone(),
+            mark: e.arrow_shape.clone().or_else(|| r.marks.arrow.clone()),
             hover: crate::state_fill_of(&e.header(pointed), "expander.header(HOVER).fill")?,
             header_height: header.min_size[1],
             padding: crate::padding_of(&header),
@@ -199,9 +205,9 @@ fn header_parts(r: &native_theme::ResolvedTheme, state: WidgetState) -> FramePar
 /// Whether a disabled expander's title row answers the pointer
 /// ([`under_pointer`]): `expander` has no `interaction` of its own, and the
 /// row is pressed as a button is, so where the theme states
-/// `button.interaction` (kde-breeze).
+/// `button.interaction` `QAbstractButton` (kde-breeze).
 fn disabled_answers(r: &native_theme::ResolvedTheme) -> bool {
-    r.button.interaction.is_some()
+    super::interaction::Toolkit::button(r) == Some(super::interaction::Toolkit::Qt)
 }
 
 /// `value`, read at the theme's `home`: the expander draws upstream's own
@@ -290,10 +296,14 @@ type OnToggle = Rc<dyn Fn(usize, bool, &mut Window, &mut App)>;
 ///   `expander.header(NONE).min_size[1]`, growing with its text, padded by
 ///   `expander.header(NONE).padding`, rounded where it meets the corners of
 ///   the frame round it, its title in `expander.header_label(NONE)`;
-/// * its arrow `marks.arrow` at `expander.arrow`'s size, line and colour, on
+/// * its arrow, `expander.arrow_shape`, else `marks.arrow`, at
+///   `expander.arrow`'s size, line and colour, on
 ///   the `arrow_side` the theme states, `arrow_gap` from the title, pointing
 ///   at the title while closed and down while open where it leads, down
-///   while closed and up while open where it trails;
+///   while closed and up while open where it trails; where the theme states
+///   `expander.arrow_button`'s size, in the middle of that box, its fill,
+///   line and corners as the row's state has them, its margin from the
+///   row's edge;
 /// * the content `content_indent` in from the leading edge;
 /// * where `frame_enabled` is true each item framed on its own by
 ///   `expander.container(NONE)` ([`PartFrame::new`]) and the gap given to
@@ -334,8 +344,8 @@ impl Expander {
 
     /// Whether the whole expander is disabled: its frame, title rows,
     /// titles and arrows are asked `DISABLED`, the row under the pointer
-    /// `HOVER` too where the theme states `button.interaction` (kde-breeze;
-    /// the expander has none of its own), each dimmed by
+    /// `HOVER` too where `button.interaction` is `QAbstractButton`
+    /// (kde-breeze; the expander has none of its own), each dimmed by
     /// `colors.disabled_opacity` where the theme states it no disabled look
     /// of its own, and no row opens, closes or takes the focus. What its
     /// items hold is the caller's to disable.
@@ -436,6 +446,9 @@ impl RenderOnce for Expander {
             [PADDING_Y, PADDING_X, PADDING_Y, PADDING_X].map(|side| f32::from(side.to_pixels(rem)));
         let [top, right, bottom, left] =
             super::frame::padding_inside(&header_parts.rest, own, "expander.header").map(px);
+        let Ok(arrow_box) = ArrowBox::of(r, state) else {
+            return self.fallback();
+        };
         let dim = Dim::of(r);
         let container = dim.part(state, |s| r.expander.container(s));
         let font = source.label_font(
@@ -448,6 +461,7 @@ impl RenderOnce for Expander {
         let [muted, foreground] =
             [t.muted_foreground, t.foreground].map(|own| dim.own_label(state, own));
         let radius_lg = t.radius_lg;
+        let arrow_colours = arrow_colours(r, &look, state, muted);
         let rtl = LayoutDirection::global(cx).is_rtl();
         // The title row's own focus indicator, for a focus that followed no
         // key and for one that did; none where the theme states none of its
@@ -486,6 +500,14 @@ impl RenderOnce for Expander {
         let sides = frame_sides(&container, line_width, look.line.is_none(), scale);
         let radius = look.radius.map_or(radius_lg, |radius| px(radius.max(0.0)));
         let leading = look.arrow_side == Some(ArrowSide::Leading);
+        // A box round the arrow states its own distance from the row's edge.
+        let at_left = leading != rtl;
+        let from_edge = arrow_box.as_ref().and_then(|at| at.from_edge(at_left));
+        let (left, right) = match from_edge.map(px) {
+            Some(edge) if at_left => (edge, right),
+            Some(edge) => (left, edge),
+            None => (left, right),
+        };
         let framed = look.frame_enabled != Some(false);
         let own_frames = look.frame_enabled == Some(true);
         let shared_frame = framed && !own_frames;
@@ -531,16 +553,21 @@ impl RenderOnce for Expander {
                     window,
                     cx,
                 );
+                let fade = super::ring_fade::RingFade::of(
+                    SharedString::from(format!("{id}-focus-ring-{ix}")),
+                    window,
+                    cx,
+                );
                 let (row_ring, row_line) = match seen {
                     Some(true) => (key_ring, key_line),
                     Some(false) => (pointer_ring, pointer_line),
                     None => (None, None),
                 };
+                let row_ring = fade.drawn(row_ring, window, cx);
                 let title_box = super::underline::TextBox::default();
-                let colour = match look.arrow_hovered {
-                    Some(hover) if is_hovered => hover,
-                    _ => look.arrow.unwrap_or(muted),
-                };
+                let [closed, opened] = arrow_colours;
+                let [rest, pointed] = if open { opened } else { closed };
+                let colour = if is_hovered { pointed } else { rest };
                 let to = arrow_way(leading, open);
                 let mark = match (&look.mark, look.arrow_size, look.arrow_stroke) {
                     (Some(shape), Some(size), Some(stroke)) => Some(
@@ -576,6 +603,11 @@ impl RenderOnce for Expander {
                     })
                     .child(arrow)
                     .children(observed(&parts, Part::ExpanderArrow(ix)));
+                let pointer = FramePointer::default();
+                let arrow = match arrow_box.clone() {
+                    Some(around) => around.round(arrow, &pointer),
+                    None => arrow,
+                };
                 let title = match &font {
                     Some(font) => font.text(),
                     None => div().font_medium().text_size(EXPANDER_TITLE_SIZE),
@@ -604,6 +636,7 @@ impl RenderOnce for Expander {
                     })
                     .map(|frame| {
                         let frame = frame
+                            .sharing(&pointer)
                             .pt(top)
                             .pr(right)
                             .pb(bottom)
@@ -911,6 +944,32 @@ fn item_bounds(part: Part, observer: &PartBounds, edges: [Pixels; 4]) -> impl In
     .right(px(-f32::from(right)))
     .bottom(px(-f32::from(bottom)))
     .left(px(-f32::from(left)))
+}
+
+/// The arrow's colours, a closed item's and an open one's, each at rest and
+/// with the pointer on the title row: `look`'s, or `own` where the theme
+/// states none, and open the one the theme states with OPEN
+/// (`expander.arrow(OPEN).color`), where it states one.
+pub(super) fn arrow_colours(
+    r: &native_theme::ResolvedTheme,
+    look: &ExpanderLook,
+    state: WidgetState,
+    own: Hsla,
+) -> [[Hsla; 2]; 2] {
+    let (e, dim) = (&r.expander, Dim::of(r));
+    let open = |state: WidgetState, closed: Hsla| {
+        let open = state | WidgetState::OPEN;
+        let arrow = dim.icon_beside(open, |s| e.arrow(s), |s| e.header_label(s));
+        let colour = arrow
+            .from_state
+            .contains(IconStated::COLOR)
+            .then(|| crate::icon_color(&arrow));
+        stated(colour, "expander.arrow(OPEN).color").unwrap_or(closed)
+    };
+    let rest = look.arrow.unwrap_or(own);
+    let hovered = look.arrow_hovered.unwrap_or(rest);
+    let pointed = under_pointer(state, disabled_answers(r));
+    [[rest, hovered], [open(state, rest), open(pointed, hovered)]]
 }
 
 /// The box that reports `part`'s bounds to `parts`, where one is given.

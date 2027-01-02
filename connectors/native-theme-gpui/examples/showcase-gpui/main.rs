@@ -42,8 +42,10 @@
 //! (`native_theme_showcase_support`); `app.rs` the `Showcase` view, its
 //! state and theme switching; `pages/` one module per page; `chrome.rs` and
 //! `demo.rs` the window's chrome and the helpers that build a widget with
-//! its info; `info/` what each widget reports; `inspector.rs` the
-//! inspector; `elements.rs` the elements the three showcases share; `host.rs`
+//! its info, `demo/` one module per group of samples with a state or sample
+//! content of its own, `demo/editor.rs` what the code editor answers about
+//! its sample; `info/` what each widget reports;
+//! `inspector.rs` the inspector; `elements.rs` the elements the three showcases share; `host.rs`
 //! the actions hosted around the whole window; `speech.rs` the synthetic
 //! audio input and the silent recognizer the Inputs page's SpeechWaveform
 //! and SpeechIndicator run on; `tests.rs` the self-tests; and `support.rs`
@@ -54,7 +56,7 @@
 #![deny(clippy::disallowed_methods)]
 
 // GPUI through gpui-kit, which re-exports the core it is built on: official
-// GPUI, or GPUI Fast under `gpui-kit/gpui-fast` (gpui-kit `src/lib.rs:94, 101-103`).
+// GPUI, or GPUI Fast under `gpui-kit/gpui-fast` (gpui-kit `src/lib.rs:103-106`).
 extern crate gpui_kit as gpui;
 
 mod app;
@@ -361,7 +363,7 @@ pub(crate) const PAGE_ROOT: &str = "page-root";
 
 /// The debug selector the content pane's scrolled element carries. Its right
 /// edge is the scroll area's, which is where a vertical scrollbar's track ends
-/// (gpui-base `src/scrollbar.rs:1500-1530`), so
+/// (gpui-base `src/scrollbar.rs:1591-1621`), so
 /// `a_non_overlay_scrollbar_keeps_off_the_content` can see whether the page
 /// reaches under the bar.
 pub(crate) const CONTENT_SCROLL: &str = "content-scroll";
@@ -508,6 +510,8 @@ pub(crate) const INPUTS_GROUP_COPY: &str = "inputs-group-copy";
 /// list (`Input::list`), whose popup `the_list_input_opens_its_popup_below_the_field`
 /// opens with Down.
 pub(crate) const INPUTS_LIST_INPUT: &str = "inputs-list-input";
+/// The id and debug selector of the Inputs page's SpeechButton.
+pub(crate) const INPUTS_SPEECH_BUTTON: &str = "inputs-speech-button";
 /// The id and debug selector of the Inputs page's spell-checked Input, whose
 /// underlines `the_spelling_input_underlines_its_two_misspellings` reads.
 pub(crate) const INPUTS_SPELLING_INPUT: &str = "inputs-spelling-input";
@@ -563,16 +567,23 @@ pub(crate) const FEEDBACK_CIRCLE_LOADING: &str = "feedback-circle-loading";
 /// `the_count_button_raises_the_live_regions_count` presses.
 pub(crate) const FEEDBACK_LIVE_REGION: &str = "feedback-live-region";
 pub(crate) const FEEDBACK_LIVE_BUTTON: &str = "feedback-live-button";
+/// The id and debug selector of the Feedback page's button that pushes a
+/// Notification without a close button, which
+/// `the_unclosable_notification_stays_on_a_middle_click` presses.
+pub(crate) const FEEDBACK_NOTIFY_UNCLOSABLE: &str = "feedback-notify-unclosable";
 
 /// The ids and debug selectors of the Typography page's plain Label and its
 /// Label with secondary text, which
 /// `a_plain_label_and_a_secondary_one_show_different_infos` hovers.
 pub(crate) const TYPOGRAPHY_LABEL_PLAIN: &str = "typography-label-plain";
 pub(crate) const TYPOGRAPHY_LABEL_SECONDARY: &str = "typography-label-secondary";
-/// The ids and debug selectors of the Typography page's first two heading
-/// levels, which `two_heading_levels_show_different_infos` hovers.
-pub(crate) const TYPOGRAPHY_H1: &str = "typography-h1";
-pub(crate) const TYPOGRAPHY_H2: &str = "typography-h2";
+/// The id and debug selector of the Typography page's selectable Label,
+/// which `a_drag_across_the_selectable_label_selects_its_text` drags across.
+pub(crate) const TYPOGRAPHY_LABEL_SELECTABLE: &str = "typography-label-selectable";
+/// The ids and debug selectors of two of the Typography page's text roles,
+/// which `the_text_roles_are_the_themes` measures.
+pub(crate) const TYPOGRAPHY_ROLE_SECTION: &str = "typography-role-section";
+pub(crate) const TYPOGRAPHY_ROLE_TITLE: &str = "typography-role-title";
 /// The id and debug selector of the Typography page's `Kbd::label`, whose
 /// glyphs `the_kbd_label_paints_its_text_in_muted_foreground` reads.
 pub(crate) const TYPOGRAPHY_KBD_LABEL: &str = "typography-kbd-label";
@@ -619,10 +630,13 @@ pub(crate) const LAYOUT_SETTINGS_REVEAL: &str = "layout-settings-reveal";
 /// reveals (`SettingsState::reveal_item`), whose tint
 /// `the_reveal_button_tints_word_wrap_in_selection` finds.
 pub(crate) const LAYOUT_SETTINGS_WORD_WRAP: &str = "layout-settings-word-wrap";
-/// The ids and debug selectors of the Layout page's two Sidebar samples,
-/// expanded and collapsed, and of their items, as `(label, icon, id in the
-/// expanded sample, id in the collapsed one)`, which
-/// `the_sidebar_samples_icons_fit_their_items` measures.
+/// The id and debug selector of the toggle that collapses the Layout page's
+/// first Sidebar sample.
+pub(crate) const LAYOUT_SIDEBAR_TOGGLE: &str = "layout-sidebar-toggle";
+/// The ids and debug selectors of the Layout page's two Sidebar samples, the
+/// one expanded until its toggle is clicked and the one collapsed, and of
+/// their items, as `(label, icon, id in the first sample, id in the second)`,
+/// which `the_sidebar_samples_icons_fit_their_items` measures.
 pub(crate) const LAYOUT_SIDEBAR_EXPANDED: &str = "layout-sidebar-expanded";
 pub(crate) const LAYOUT_SIDEBAR_COLLAPSED: &str = "layout-sidebar-collapsed";
 pub(crate) const LAYOUT_SIDEBAR_ITEMS: [(&str, IconName, &str, &str); 3] = [
@@ -671,14 +685,17 @@ pub(crate) const OVERLAYS_SHEET_BOTTOM: &str = "overlays-sheet-bottom";
 pub(crate) const OVERLAYS_SHEET_RIGHT_TITLE: &str = "overlays-sheet-right-title";
 pub(crate) const OVERLAYS_SHEET_BOTTOM_TITLE: &str = "overlays-sheet-bottom-title";
 
-/// The ids and debug selectors of the Charts page's seven charts, which
+/// The ids and debug selectors of the Charts page's ten charts, which
 /// `every_chart_shows_its_own_info` hovers.
 pub(crate) const CHARTS_BAR_CHART: &str = "charts-bar-chart";
 pub(crate) const CHARTS_LINE_CHART: &str = "charts-line-chart";
 pub(crate) const CHARTS_AREA_CHART: &str = "charts-area-chart";
 pub(crate) const CHARTS_PIE_CHART: &str = "charts-pie-chart";
 pub(crate) const CHARTS_CANDLESTICK_CHART: &str = "charts-candlestick-chart";
+pub(crate) const CHARTS_CANDLESTICK_LINES: &str = "charts-candlestick-lines";
 pub(crate) const CHARTS_RADAR_CHART: &str = "charts-radar-chart";
+pub(crate) const CHARTS_RADIAL_BAR_CHART: &str = "charts-radial-bar-chart";
+pub(crate) const CHARTS_SCATTER_CHART: &str = "charts-scatter-chart";
 pub(crate) const CHARTS_SANKEY_CHART: &str = "charts-sankey-chart";
 
 // ---------------------------------------------------------------------------
@@ -955,8 +972,14 @@ pub(crate) fn dump_layout(
         let mut settle = DumpSettle::default();
         loop {
             cx.background_executor().timer(DUMP_POLL).await;
+            // The next reading's frame is drawn whole. GPUI Fast else draws an
+            // area it saw scroll by moving its last picture, and skips the
+            // children's prepaint, where the elements record their places
+            // (gpui-fast fast/layers, `Window::refresh` turns it off).
             let reading = cx.update_window(window, |_view, window, cx| {
-                layout_dump(showcase.read(cx), window, cx)
+                let reading = layout_dump(showcase.read(cx), window, cx);
+                window.refresh();
+                reading
             });
             let Ok(reading) = reading else { break };
             match settle.read(reading) {
@@ -973,6 +996,23 @@ pub(crate) fn dump_layout(
         }
     })
     .detach();
+}
+
+/// Whether `keystroke` runs its binding while the window is shielded from the
+/// keyboard (`Showcase::keyboard_shield`): on macOS (`mac`) ⌘Q, ⌘W, ⌘H, ⌥⌘H
+/// and ⌘M, the keys of the menu rows that are the system's own in every
+/// application, which the egui showcase leaves running too; elsewhere none.
+/// None of them changes what the window shows.
+pub(crate) fn passes_the_shield(keystroke: &gpui::Keystroke, mac: bool) -> bool {
+    let held = keystroke.modifiers;
+    if !mac || !held.platform || held.control || held.shift {
+        return false;
+    }
+    match keystroke.key.as_str() {
+        "h" => true,
+        "q" | "w" | "m" => !held.alt,
+        _ => false,
+    }
 }
 
 /// Why `--dump-layout` to `path` failed when its layout never settled.
@@ -1097,9 +1137,13 @@ fn apply_cli_args(
     cx: &mut gpui::Context<Showcase>,
 ) {
     s.pointer_shield = cli_args.shields_pointer();
-    s.keyboard_shield = cli_args
-        .shields_keyboard()
-        .then(|| cx.intercept_keystrokes(|_event, _window, cx| cx.stop_propagation()));
+    s.keyboard_shield = cli_args.shields_keyboard().then(|| {
+        cx.intercept_keystrokes(|event, _window, cx| {
+            if !passes_the_shield(&event.keystroke, cfg!(target_os = "macos")) {
+                cx.stop_propagation();
+            }
+        })
+    });
     let mode = cli_args
         .variant
         .as_deref()

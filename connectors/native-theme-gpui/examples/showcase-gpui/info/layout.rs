@@ -2,9 +2,9 @@
 
 use gpui::Pixels;
 use gpui_component::theme::Theme;
-#[cfg(feature = "widgets")]
-use native_theme::TabIndicatorSide;
 use native_theme::{ResolvedTheme as NtTheme, WidgetState};
+#[cfg(feature = "widgets")]
+use native_theme::{SidebarInteraction, TabIndicatorSide};
 #[cfg(feature = "widgets")]
 use native_theme_gpui::widgets::ring_stroke_color_of;
 #[cfg(feature = "widgets")]
@@ -185,7 +185,7 @@ fn content_padding(native: Option<&NtTheme>, margin: Option<Pixels>, own: &str) 
         .map(|r| padding_of(&r.card.container(WidgetState::NONE)))
         .unwrap_or_default();
     format!(
-        "{}; {}; {}; {}. A side card.container(NONE) leaves without padding takes layout.container_margin, the padding inside containers (platform-facts §2.20), where the installed theme states one, else the variant's own (group_box.rs, GroupBox)",
+        "{}; {}; {}; {}. A side card.container(NONE) leaves without padding takes layout.container_margin, the padding inside containers (platform-facts §2.20), where the installed theme states one, else the variant's own (gpui-component/group_box.rs, GroupBox)",
         side("top", top),
         side("right", right),
         side("bottom", bottom),
@@ -206,6 +206,16 @@ fn card_edge(info: WidgetInfo, t: &Theme, r: &NtTheme, kind: GroupBoxKind) -> Wi
     let Some(width) = stroke_width_of(&container) else {
         return unstated_card_edge(info, t, kind);
     };
+    if outline && !card_lined(r) {
+        return info
+            .color(claim(
+                "border",
+                "border",
+                t.border,
+                "gpui-component/group_box.rs:146",
+            ))
+            .config("edge", "the Outline variant's own border_1 in border: card.container(NONE)'s stroke is 0 wide, which the showcase leaves out of geometry::group_box_content's refinement here, as an Outline box without a line is none (gpui-component/group_box.rs, GroupBox)");
+    }
     info.colors(edge_claim(
         "edge",
         "card.container(NONE).stroke.color",
@@ -213,11 +223,16 @@ fn card_edge(info: WidgetInfo, t: &Theme, r: &NtTheme, kind: GroupBoxKind) -> Wi
         Some(width),
         "native-theme-gpui/mapping/builders.rs:790",
     ))
-    .config("edge", match (width > 0.0, outline) {
-        (true, _) => format!("card.container(NONE)'s stroke, {}px, on every variant: geometry::group_box_content sets it on the content, which the GroupBox refines last (group_box.rs, GroupBox) -- over an Outline's own border colour, and on a Normal or Fill box, which draws no edge of its own", px_text(width)),
-        (false, true) => "none: card.container(NONE)'s stroke is 0 wide, and geometry::group_box_content sets that width on the content, which the GroupBox refines last, so the Outline box's own border_1 gives way to it (group_box.rs, GroupBox)".to_string(),
-        (false, false) => "none: card.container(NONE)'s stroke is 0 wide, so geometry::group_box_content draws no edge on the content, and a Normal or Fill box draws none of its own (group_box.rs, GroupBox)".to_string(),
+    .config("edge", match width > 0.0 {
+        true => format!("card.container(NONE)'s stroke, {}px, on every variant: geometry::group_box_content sets it on the content, which the GroupBox refines last (gpui-component/group_box.rs, GroupBox) -- over an Outline's own border colour, and on a Normal or Fill box, which draws no edge of its own", px_text(width)),
+        false => "none: card.container(NONE)'s stroke is 0 wide, so geometry::group_box_content draws no edge on the content, and a Normal or Fill box draws none of its own (gpui-component/group_box.rs, GroupBox)".to_string(),
     })
+}
+
+/// Whether `r`'s card draws a line, which an Outline `GroupBox` then takes:
+/// `card.container(NONE)`'s stroke, wider than 0.
+pub(crate) fn card_lined(r: &NtTheme) -> bool {
+    stroke_width_of(&r.card.container(WidgetState::NONE)).is_some_and(|width| width > 0.0)
 }
 
 /// [`card_edge`] where the theme states no `card.container(NONE)`
@@ -230,9 +245,9 @@ pub(crate) fn unstated_card_edge(info: WidgetInfo, t: &Theme, kind: GroupBoxKind
             t.border,
             "gpui-component/group_box.rs:146",
         ))
-        .config("edge", "the Outline variant's own border_1 in border: the theme states no card.container(NONE) stroke, so geometry::group_box_content sets none on the content (group_box.rs, GroupBox)")
+        .config("edge", "the Outline variant's own border_1 in border: the theme states no card.container(NONE) stroke, so geometry::group_box_content sets none on the content (gpui-component/group_box.rs, GroupBox)")
     } else {
-        info.config("edge", "none: the theme states no card.container(NONE) stroke, so geometry::group_box_content sets none on the content, and a Normal or Fill box draws none of its own (group_box.rs, GroupBox)")
+        info.config("edge", "none: the theme states no card.container(NONE) stroke, so geometry::group_box_content sets none on the content, and a Normal or Fill box draws none of its own (gpui-component/group_box.rs, GroupBox)")
     }
 }
 
@@ -318,6 +333,7 @@ pub fn group_box(
     // (fill, edge) per variant (group_box.rs:143-147), under the card's
     // fill and edge where the builder refined the content.
     let info = match (kind, native) {
+        (GroupBoxKind::Outline, Some(r)) => card_edge(info, t, r, kind),
         (_, Some(r)) => card_edge(
             info.colors(stated_claim(
                 "fill",
@@ -355,17 +371,21 @@ pub fn group_box(
             .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
             .not_themeable(
                 "edge",
-                "none: only the Outline variant draws a border (group_box.rs, GroupBox)",
+                "none: only the Outline variant draws a border (gpui-component/group_box.rs, GroupBox)",
             ),
     };
     let info = match (kind, native) {
+        (GroupBoxKind::Outline, Some(_)) => info.config(
+            "fill",
+            "none: an Outline box paints no background of its own, and the showcase leaves card.container(NONE)'s fill and shadow out of geometry::group_box_content's refinement here, so that the box is told from the others by its line (gpui-component/group_box.rs, GroupBox)",
+        ),
         (_, Some(_)) => info.config(
             "fill",
-            "card.container(NONE).fill, on every variant: geometry::group_box_content sets it on the content, which the GroupBox refines last (group_box.rs, GroupBox) -- over a Fill box's group_box token, and on a Normal or Outline box, which paints no background of its own",
+            "card.container(NONE).fill, on the Normal and the Fill variant: geometry::group_box_content sets it on the content, which the GroupBox refines last (gpui-component/group_box.rs, GroupBox) -- over a Fill box's group_box token, and on a Normal box, which paints no background of its own",
         ),
         (GroupBoxKind::Normal, None) => info.not_themeable(
             "fill",
-            "none: the Normal variant paints no background (group_box.rs, GroupBox)",
+            "none: the Normal variant paints no background (gpui-component/group_box.rs, GroupBox)",
         ),
         (GroupBoxKind::Fill | GroupBoxKind::Outline, None) => info,
     };
@@ -380,7 +400,7 @@ pub fn group_box(
     };
     info.not_themeable(
         "gaps",
-        "gap_3 between the title and the content on a Fill or Outline box and gap_4 on a Normal one -- rems, so the platform's font -- and settable: the GroupBox refines its outer box after them (group_box.rs, GroupBox)",
+        "gap_3 between the title and the content on a Fill or Outline box and gap_4 on a Normal one -- rems, so the platform's font -- and settable: the GroupBox refines its outer box after them (gpui-component/group_box.rs, GroupBox)",
     )
     .instance("title", title.to_string())
 }
@@ -461,7 +481,7 @@ fn upstream_accordion(
             "bg",
             "accordion",
             t.accordion,
-            "gpui-component/accordion.rs:416",
+            "gpui-component/accordion.rs:440",
         ));
     let info = if edges {
         info
@@ -476,7 +496,7 @@ fn upstream_accordion(
             "line between items",
             "border",
             t.border,
-            "gpui-component/accordion.rs:419",
+            "gpui-component/accordion.rs:443",
         ))
     };
     let info = if titles {
@@ -486,11 +506,11 @@ fn upstream_accordion(
             "open item's title",
             "foreground",
             t.foreground,
-            "gpui-component/accordion.rs:331",
+            "gpui-component/accordion.rs:354",
         ))
-        // A closed item's title row sets no colour (accordion.rs:331 is
-        // the open one's), so it takes the colour the showcase sets on its
-        // window.
+        // A closed item's title row sets no colour
+        // (gpui-component/accordion.rs:354 is the open one's), so it takes
+        // the colour the showcase sets on its window.
         .color(claim(
             "closed item's title, inherited",
             "foreground",
@@ -507,7 +527,7 @@ fn upstream_accordion(
             "chevron",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/accordion.rs:356",
+            "gpui-component/accordion.rs:376",
         ))
         .config(
             "border-radius",
@@ -538,14 +558,14 @@ pub(crate) fn accordion_ring(t: &Theme) -> ColorClaim {
             "focus band inside the header, ring at 50%",
             "ring",
             t.ring.alpha(0.5),
-            "gpui-component/styled.rs:395",
+            "gpui-component/styled.rs:520",
         )
     } else {
         claim(
             "focus line inside the header",
             "ring",
             t.ring,
-            "gpui-component/styled.rs:397",
+            "gpui-component/styled.rs:522",
         )
     }
 }
@@ -560,14 +580,14 @@ pub(crate) fn stepper_ring(t: &Theme) -> ColorClaim {
             "focus band round the step, ring at 50%",
             "ring",
             t.ring.alpha(0.5),
-            "gpui-component/styled.rs:292",
+            "gpui-component/styled.rs:417",
         )
     } else {
         claim(
             "focus line at the step's edge",
             "ring",
             t.ring,
-            "gpui-component/styled.rs:307",
+            "gpui-component/styled.rs:432",
         )
     }
 }
@@ -616,7 +636,7 @@ pub fn card(t: &Theme, native: Option<&NtTheme>, container_margin: Option<Pixels
 
 /// The ring gpui-component's own tab draws while it has the focus from the
 /// keyboard.
-const UPSTREAM_TAB_RING: &str = "on keyboard focus only: ring, the theme's focus ring colour (without its alpha where the theme says keyboard only or its ring has no width), as an inset shadow 2px wide inside the tab, a literal the theme's focus_ring.stroke.width and focus_ring.offset do not reach (gpui-component/tab/tab.rs:970, ring; :1002-1011, focus_visible)";
+const UPSTREAM_TAB_RING: &str = "on keyboard focus only: ring, the theme's focus ring colour (without its alpha where the theme says keyboard only or its ring has no width), as an inset shadow 2px wide inside the tab, a literal the theme's focus_ring.stroke.width and focus_ring.offset do not reach (gpui-component/tab/tab.rs:987, ring; :1019-1028, focus_visible)";
 
 /// A `TabBar` of the Tab variant over `labels`, the one at `selected`
 /// shown, its per-call seams taken from `native` where a 0.8.0 theme is
@@ -650,43 +670,43 @@ pub fn tab_row(
 
 /// `info` with what gpui-component's `TabBar` of the Tab variant paints on
 /// `t` and what of it no theme reaches.
-fn upstream_tab_row(t: &Theme, info: WidgetInfo) -> WidgetInfo {
+pub(super) fn upstream_tab_row(t: &Theme, info: WidgetInfo) -> WidgetInfo {
     info
         .color(claim(
                 "bar",
                 "tab_bar",
                 t.tab_bar,
-                "gpui-component/tab/tab_bar.rs:528",
+                "gpui-component/tab/tab_bar.rs:663",
             ))
             .color(claim(
                 "label",
                 "tab_foreground",
                 t.tab_foreground,
-                "gpui-component/tab/tab.rs:187",
+                "gpui-component/tab/tab.rs:191",
             ))
             .color(claim(
                 "selected label",
                 "tab_active_foreground",
                 t.tab_active_foreground,
-                "gpui-component/tab/tab.rs:291",
+                "gpui-component/tab/tab.rs:295",
             ))
             .color(claim(
                 "selected tab",
                 "tab_active",
                 t.tab_active,
-                "gpui-component/tab/tab.rs:292",
+                "gpui-component/tab/tab.rs:296",
             ))
             .color(claim(
                 "selected tab's sides",
                 "border",
                 t.border,
-                "gpui-component/tab/tab.rs:298",
+                "gpui-component/tab/tab.rs:302",
             ))
             .color(claim(
                 "rule under the bar",
                 "border",
                 t.border,
-                "gpui-component/tab/tab_bar.rs:930",
+                "gpui-component/tab/tab_bar.rs:1107",
             ))
             .not_themeable("hover", "transparent: a Tab-variant tab paints no hover fill, and the Tab sets its hover style itself, which replaces one a caller gives (tab/tab.rs, TabVariant::hovered and RenderOnce for Tab), so tab.tab(HOVER).fill has no receiver")
             .not_themeable("edges", "the selected tab's 1px sides and the bar's 1px bottom rule in border, px literals set inside render (tab/tab.rs, TabVariant::selected; tab/tab_bar.rs, RenderOnce for TabBar), while the model's tab.tab(SELECTED).stroke states the tab's own edge")
@@ -711,53 +731,57 @@ pub fn folder_tab_row(
     };
     let info = WidgetInfo::new("TabBar")
         .variant("Folder")
-        .color(claim(
-            "bar",
-            "tab_bar",
-            t.tab_bar,
-            "gpui-component/tab/tab_bar.rs:568",
-        ))
+        .color(if crate::demo::folder_bar_fill(t).is_some() {
+            claim("bar", "tab", t.tab, "showcase")
+        } else {
+            claim(
+                "bar",
+                "tab_bar",
+                t.tab_bar,
+                "gpui-component/tab/tab_bar.rs:703",
+            )
+        })
         .color(claim(
             "label",
             "tab_foreground",
             t.tab_foreground,
-            "gpui-component/tab/tab.rs:226",
+            "gpui-component/tab/tab.rs:230",
         ))
         .color(claim(
             "hovered label",
             "tab_active_foreground",
             t.tab_active_foreground,
-            "gpui-component/tab/tab.rs:281",
+            "gpui-component/tab/tab.rs:285",
         ))
         .color(claim(
             "selected label",
             "tab_active_foreground",
             t.tab_active_foreground,
-            "gpui-component/tab/tab.rs:332",
+            "gpui-component/tab/tab.rs:336",
         ))
         .color(claim(
-            "disabled label",
-            "muted_foreground",
-            t.muted_foreground,
-            "gpui-component/tab/tab.rs:405",
+            "disabled label, at 50%",
+            "tab_foreground",
+            t.tab_foreground.opacity(0.5),
+            "gpui-component/tab/tab.rs:230",
         ))
         .color(claim(
             "selected tab",
             "tab_active",
             t.tab_active,
-            "gpui-component/tab/tab.rs:1063",
+            "gpui-component/tab/tab.rs:746",
         ))
         .color(claim(
             "hovered tab",
             "secondary",
             t.secondary,
-            "gpui-component/tab/tab.rs:1077",
+            "gpui-component/tab/tab.rs:748",
         ))
         .color(claim(
             "separator",
             "border",
             t.border,
-            "gpui-component/tab/tab.rs:1091",
+            "gpui-component/tab/tab.rs:1086",
         ))
         .color(claim("panel", "tab_active", t.tab_active, "showcase"))
         .color(claim(
@@ -768,9 +792,9 @@ pub fn folder_tab_row(
         ))
         .config("corner radius", format!("{}px drawn: radius_lg, {}px{}, at the default size this bar takes, capped at a third of its {} tab height; Theme::radius, {}px{}, at XSmall and Small, capped the same way (tab/tab.rs, FolderTabMetrics::new)", px_text(t.radius_lg.as_f32().min(FOLDER_TAB_HEIGHT.to_pixels(t.font_size).as_f32() / 3.)), px_text(t.radius_lg.as_f32()), from("corner_radius_lg"), super::rems_text(FOLDER_TAB_HEIGHT, t), px_text(t.radius.as_f32()), from("corner_radius")))
         .not_themeable("outward corners", "the theme's tab.active_outward_corner_radius: upstream's Folder curves at Theme::radius / radius_lg, capped at a third of the height (tab/tab.rs, FolderTabMetrics::new); widgets::TabBar draws the theme's")
-        .not_themeable("one radius", "the selected tab's top corners and its curves out into the panel take the same radius, so a theme cannot give them two (tab/tab.rs, FolderTabMetrics); nor can it reach the curves alone: upstream's Folder has no seam for a theme's tab shape. Only on a tab narrower than three radii do the two differ: its top corners shrink to a third of its width, keeping a third of the top flat (tab/tab.rs, folder_tab_shape)")
-        .not_themeable("hover", "an inset fill in secondary, a button token, which the connector maps from button.body(NONE).fill, so tab.tab(HOVER).fill has no receiver (tab/tab.rs, RenderOnce for Tab)")
-        .not_themeable("outline", "none: the selected tab's shape is a filled path, stroked by nothing (tab/tab.rs, folder_tab_shape), so the model's tab.tab(SELECTED).stroke is not drawn")
+        .not_themeable("one radius", "the selected tab's top corners and its curves out into the panel take the same radius, so a theme cannot give them two (tab/tab.rs, FolderTabMetrics); nor can it reach the curves alone: upstream's Folder has no seam for a theme's tab shape. Only on a tab narrower than three radii do the two differ: its top corners shrink to a third of its width, keeping a third of the top flat (tab/tab.rs, paint_folder_tab_shape)")
+        .not_themeable("hover", "an inset fill in secondary, a button token, which the connector maps from button.body(NONE).fill, so tab.tab(HOVER).fill has no receiver (tab/tab.rs, Tab::folder_fill)")
+        .not_themeable("outline", "none: the selected tab's shape is a filled path, stroked by nothing (tab/tab.rs, paint_folder_tab_shape), so the model's tab.tab(SELECTED).stroke is not drawn")
         .not_themeable("separator", "1px wide in border, a px literal set inside render (tab/tab.rs, RenderOnce for Tab), drawn between two tabs neither of which is selected or hovered (tab/tab_bar.rs, RenderOnce for TabBar)")
         .not_themeable("padding", format!("rem multiples per Size at the theme's font size (tab/tab.rs, FolderTabMetrics::new): the bar's space above the tabs is 0.125, 0.25, 0.25 and 0.5 rem at XSmall, Small, the default size and Large ({} at the default size), the tab's side padding 0.5, 0.5, 0.75 and 1 rem ({}) and the separator 0.75, 0.75, 1 and 1 rem tall ({}), so the model's tab.tab(NONE).padding is not applied", super::rems_text(crate::demo::FOLDER_TOP_PADDING, t), super::rems_text(crate::demo::FOLDER_PADDING_X, t), super::rems_text(crate::demo::FOLDER_SEPARATOR_HEIGHT, t)))
         .not_themeable("gap", format!("{} between two tabs, holding their separator: FOLDER_TAB_GAP, a rem multiple (tab/tab.rs)", super::rems_text(crate::demo::FOLDER_TAB_GAP, t)))
@@ -952,6 +976,12 @@ pub fn native_expander(
             "as at rest: no rule states expander.arrow(HOVER).color",
         ),
     };
+    let info = info.colors(stated_claim(
+        "arrow, open",
+        "expander.arrow(OPEN).color",
+        state_icon_color_of(&r.expander.arrow(WidgetState::OPEN)),
+        "native-theme-gpui/widgets/expander.rs:934",
+    ));
     let info = info
         .config("arrow", match e.arrow_size {
             Some(size) => format!("expander.arrow(NONE).size, {}px", px_text(size)),
@@ -1234,6 +1264,19 @@ pub fn native_page_tab_row(
     }
 }
 
+/// How far off its place a tab's or a segment's box is drawn by `margin`, at
+/// `home`.
+fn drawn_off(home: &str, margin: &native_theme::Edges) -> String {
+    let sides = [margin.top, margin.right, margin.bottom, margin.left];
+    if sides == [0.0; 4] {
+        return format!("none: {home} is 0, its box drawn at its place");
+    }
+    let [top, right, bottom, left] = sides.map(px_text);
+    format!(
+        "{home}, {top}, {right}, {bottom} and {left}px at the top, right, bottom and left: paint alone, the box drawn so far inside its place, over its neighbour where below 0, and the label and the presses at the place"
+    )
+}
+
 /// [`native_tab_row`], the bar over its pages where `over_pages`, whose
 /// line under no stated `tab.layout` the caller names.
 #[cfg(feature = "widgets")]
@@ -1296,7 +1339,7 @@ fn tab_row_info(t: &Theme, r: &NtTheme, variant: &'static str, over_pages: bool)
         .colors(edge_claim(
             "selected tab's outline",
             "tab.tab(SELECTED).stroke.color",
-            stroke_color_of(&r.tab.tab(WidgetState::SELECTED)),
+            Some(look.border),
             Some(f32::from(look.border_width)),
             "native-theme-gpui/widgets/tab_bar.rs:485",
         ))
@@ -1357,8 +1400,9 @@ fn tab_row_info(t: &Theme, r: &NtTheme, variant: &'static str, over_pages: bool)
     };
     let outline = if look.border_width.as_f32() > 0.0 {
         format!(
-            "tab.tab(SELECTED).stroke on the selected tab only: {}px, on its top corners {radius}, as Breeze and Windows draw it (docs/platform-facts.md §2.11){}",
+            "tab.tab(SELECTED).stroke on the selected tab only: {}px, on its top corners {radius}, as Breeze and Windows draw it (docs/platform-facts.md §2.11){}{}",
             px_text(look.border_width.as_f32()),
+            super::side_colours_text(look.border_colors),
             if look.outward_radius.is_some() {
                 "; no bottom edge: it runs on down the outward corners instead"
             } else {
@@ -1371,6 +1415,10 @@ fn tab_row_info(t: &Theme, r: &NtTheme, variant: &'static str, over_pages: bool)
         )
     };
     let info = info
+        .config(
+            "selected tab's margin",
+            drawn_off("tab.tab(SELECTED).margin", &selected.margin),
+        )
         .config(
             "size",
             match look.min_width_stated {
@@ -1447,7 +1495,7 @@ fn tab_row_info(t: &Theme, r: &NtTheme, variant: &'static str, over_pages: bool)
             "line under the bar",
             "border",
             t.border,
-            "gpui-component/tab/tab_bar.rs:930",
+            "gpui-component/tab/tab_bar.rs:1107",
         ))
         .not_themeable("line under the bar", "gpui-component's, 1px in border on the bar's bottom, drawn before the tabs, as widgets::TabBar draws it standing alone where the theme states no tab.layout (native-theme-gpui/widgets/tab_bar/line.rs, BarLine::of): tab.bar(NONE).stroke is not applied")
     };
@@ -1521,14 +1569,14 @@ fn tab_bar_ring(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
             "focus ring",
             "focus_ring.stroke.color",
             ring_stroke_color_of(&r.focus_ring.stroke),
-            "native-theme-gpui/widgets/mod.rs:526",
+            "native-theme-gpui/widgets/mod.rs:527",
         ))
         .colors(inner.and_then(|_| {
             stated_claim(
                 "focus ring inner",
                 "focus_ring.inner_stroke.color",
                 ring_stroke_color_of(&r.focus_ring.inner_stroke),
-                "native-theme-gpui/widgets/mod.rs:527",
+                "native-theme-gpui/widgets/mod.rs:528",
             )
         }))
     } else {
@@ -1549,7 +1597,7 @@ fn tab_bar_ring(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
                     "on the focused tab, for a focus that followed a key press only (native-theme-gpui/widgets/mod.rs, focus_followed_key):"
                 }
                 None => {
-                    "on the focused tab, for a focus that followed a key press only: the theme states no trigger, and gpui-component's own tab rings a keyboard focus only (gpui-component/tab/tab.rs:1002, focus_visible; native-theme-gpui/widgets/mod.rs, OwnTrigger):"
+                    "on the focused tab, for a focus that followed a key press only: the theme states no trigger, and gpui-component's own tab rings a keyboard focus only (gpui-component/tab/tab.rs:1019, focus_visible; native-theme-gpui/widgets/mod.rs, OwnTrigger):"
                 }
                 Some(_) => "on the focused tab:",
             },
@@ -1915,7 +1963,12 @@ pub fn segmented(
             info.config("why its own", "upstream's segmented TabBar fills its selected segment with the window's background through a sliding indicator and its hovered one inside render, and labels its segments from the tab tokens (tab/tab_bar.rs, TabBar::render_indicator; tab/tab.rs, TabVariant::hovered), so segmented_control.segment's fills, lines, corners and motion per state and position, and the labels' colours, would have no receiver there")
                 .config("segment look", "segmented_control.segment at each segment's state and position (first, middle, last, single): fill, line (none in a track the theme outlines), corners, shadow and motion, as the PartFrame draws them")
                 .config("gap", gap)
-                .config("keyboard", "every enabled segment is a Tab stop of its own, in order; Space or Enter chooses the focused segment; the arrow keys move nothing; a disabled segment is no Tab stop")
+                .config("segment margin", drawn_off("segmented_control.segment(SELECTED).margin", &r.segmented_control.segment(WidgetState::SELECTED).margin))
+                .config("keyboard", match r.button.interaction {
+                    Some(native_theme::ButtonInteraction::QAbstractButton) => "every enabled segment is a Tab stop of its own, in order; Space chooses the focused one as it is let go and Enter does not (button.interaction QAbstractButton); the arrow keys move nothing; a disabled segment is no Tab stop",
+                    Some(native_theme::ButtonInteraction::GtkButton) => "one Tab stop, the chosen segment; Left, Right, Home and End move the focus past a disabled segment, Enter and Space choose the focused one at the key's press (button.interaction GtkButton, gnome-rows.md GN-89.26; gpui-base/toggle_group.rs, ToggleGroup)",
+                    _ => "one Tab stop, the chosen segment; Left, Right, Home and End move the focus past a disabled segment, Enter and Space choose the focused one (gpui-base/toggle_group.rs, ToggleGroup)",
+                })
                 .config("focus", "the focused segment is drawn at segmented_control.segment(FOCUS_VISIBLE) after a key moved the focus; the connector's ring round it only where that state states a ring")
                 .config("direction", "right to left under a right-to-left theme: the first segment stands right-most")
                 .config("size", size)
@@ -1932,25 +1985,25 @@ pub fn segmented(
                 "track",
                 "tab_bar_segmented",
                 t.tab_bar_segmented,
-                "gpui-component/tab/tab_bar.rs:551",
+                "gpui-component/tab/tab_bar.rs:686",
             ))
             .color(claim(
                 "selected segment",
                 "background",
                 t.background,
-                "gpui-component/tab/tab_bar.rs:415",
+                "gpui-component/tab/tab_bar.rs:546",
             ))
             .color(claim(
                 "label",
                 "tab_foreground",
                 t.tab_foreground,
-                "gpui-component/tab/tab.rs:215",
+                "gpui-component/tab/tab.rs:219",
             ))
             .color(claim(
                 "selected label",
                 "tab_active_foreground",
                 t.tab_active_foreground,
-                "gpui-component/tab/tab.rs:314",
+                "gpui-component/tab/tab.rs:318",
             ))
             .not_themeable("font", "text_sm, the Tab's own: no native theme is installed (tab/tab.rs, RenderOnce for Tab)"),
     };
@@ -2007,31 +2060,31 @@ pub fn collapsible_toggle(t: &Theme, open: bool, label: &str, icon: &SampleIcon)
 pub fn carousel(t: &Theme, reduce_motion: bool) -> WidgetInfo {
     let info = WidgetInfo::new("Carousel");
     // Carousel::render hands its focus overlay, which has a 1px border
-    // (carousel/carousel.rs:206), to focus_ring_style (:200), whose
-    // focus_style (styled.rs:185, :263-323) tints the border and draws the
-    // ring outside it at FOCUS_RING_OPACITY, 0.5, where the theme turns the
-    // ring on (styled.rs:14, :282-287). Where it is off, a bordered element
-    // only has its border tinted (:294-296), and the 1px ring line a
-    // borderless one gets instead (:298-322) does not apply to this overlay.
+    // (carousel/carousel.rs:206), to focus_ring_style (:209), whose
+    // focus_style (gpui-component/styled.rs:317, :395-455) tints the border
+    // and draws the ring outside it at FOCUS_RING_OPACITY, 0.5, where the
+    // theme turns the ring on (:15, :413-420). Where it is off, a bordered
+    // element only has its border tinted (:426-428), and the 1px ring line a
+    // borderless one gets instead (:430-454) does not apply to this overlay.
     let info = if t.focus_ring {
         info.color(claim(
             "focused border",
             "ring",
             t.ring,
-            "gpui-component/styled.rs:290",
+            "gpui-component/styled.rs:415",
         ))
         .color(claim(
             "focus ring, ring at 50%",
             "ring",
             t.ring.alpha(0.5),
-            "gpui-component/styled.rs:292",
+            "gpui-component/styled.rs:417",
         ))
     } else {
         info.color(claim(
             "focused border",
             "ring",
             t.ring,
-            "gpui-component/styled.rs:302",
+            "gpui-component/styled.rs:427",
         ))
     };
     info.config("border-radius", format!("radius: {}px", t.radius.as_f32()))
@@ -2088,26 +2141,26 @@ pub fn carousel_slide(t: &Theme, index: usize, title: &str, caption: &str) -> Wi
 pub fn carousel_page(t: &Theme, index: usize, selected: bool) -> WidgetInfo {
     let info = WidgetInfo::new("CarouselPaginationItem");
     // A selected Button takes its selected style and no hover or press
-    // style (button/button.rs:781, :819, :902-907).
+    // style (button/button.rs:804, :842, :925-930).
     let info = if selected {
         info.variant("selected")
             .color(claim(
                 "bg",
                 "button_active",
                 t.button_active,
-                "gpui-component/button/button.rs:1414",
+                "gpui-component/button/button.rs:1439",
             ))
             .color(claim(
                 "text",
                 "button_foreground",
                 t.button_foreground,
-                "gpui-component/button/button.rs:1120",
+                "gpui-component/button/button.rs:1145",
             ))
             .color(claim(
                 "border",
                 "input",
                 t.input,
-                "gpui-component/button/button.rs:1172",
+                "gpui-component/button/button.rs:1197",
             ))
             .not_themeable(
                 "hover",
@@ -2118,31 +2171,31 @@ pub fn carousel_page(t: &Theme, index: usize, selected: bool) -> WidgetInfo {
             "bg",
             "button",
             t.button,
-            "gpui-component/button/button.rs:1106",
+            "gpui-component/button/button.rs:1131",
         ))
         .color(claim(
             "text",
             "button_foreground",
             t.button_foreground,
-            "gpui-component/button/button.rs:1120",
+            "gpui-component/button/button.rs:1145",
         ))
         .color(claim(
             "border",
             "input",
             t.input,
-            "gpui-component/button/button.rs:1172",
+            "gpui-component/button/button.rs:1197",
         ))
         .color(claim(
             "hover",
             "button_hover",
             t.button_hover,
-            "gpui-component/button/button.rs:1250",
+            "gpui-component/button/button.rs:1275",
         ))
         .color(claim(
             "active",
             "button_active",
             t.button_active,
-            "gpui-component/button/button.rs:1335",
+            "gpui-component/button/button.rs:1360",
         ))
     };
     info.config("border-radius", format!("radius: {}px", t.radius.as_f32()))
@@ -2182,13 +2235,13 @@ pub fn stepper(
                 "icon, completed / current",
                 "primary_foreground",
                 t.primary_foreground,
-                "gpui-component/stepper/trigger.rs:149",
+                "gpui-component/stepper/trigger.rs:118",
             ),
             claim(
                 "icon, pending",
                 "secondary_foreground",
                 t.secondary_foreground,
-                "gpui-component/stepper/trigger.rs:146",
+                "gpui-component/stepper/trigger.rs:120",
             ),
         ),
         StepperKind::Icons if shown > 0 => (
@@ -2196,13 +2249,13 @@ pub fn stepper(
                 "icon or number, completed / current",
                 "primary_foreground",
                 t.primary_foreground,
-                "gpui-component/stepper/trigger.rs:149",
+                "gpui-component/stepper/trigger.rs:118",
             ),
             claim(
                 "icon or number, pending",
                 "secondary_foreground",
                 t.secondary_foreground,
-                "gpui-component/stepper/trigger.rs:146",
+                "gpui-component/stepper/trigger.rs:120",
             ),
         ),
         StepperKind::Icons | StepperKind::Numbers => (
@@ -2210,13 +2263,13 @@ pub fn stepper(
                 "number, completed / current",
                 "primary_foreground",
                 t.primary_foreground,
-                "gpui-component/stepper/trigger.rs:149",
+                "gpui-component/stepper/trigger.rs:118",
             ),
             claim(
                 "number, pending",
                 "secondary_foreground",
                 t.secondary_foreground,
-                "gpui-component/stepper/trigger.rs:146",
+                "gpui-component/stepper/trigger.rs:120",
             ),
         ),
     };
@@ -2226,7 +2279,7 @@ pub fn stepper(
             "completed / current",
             "primary",
             t.primary,
-            "gpui-component/stepper/trigger.rs:148",
+            "gpui-component/stepper/trigger.rs:118",
         ))
         .color(checked_mark);
     let info = if pending {
@@ -2234,26 +2287,26 @@ pub fn stepper(
             "pending",
             "secondary",
             t.secondary,
-            "gpui-component/stepper/trigger.rs:141",
+            "gpui-component/stepper/trigger.rs:120",
         ))
         .color(pending_mark)
         .color(claim(
             "pending hover",
             "secondary_hover",
             t.secondary_hover,
-            "gpui-component/stepper/trigger.rs:143",
+            "gpui-component/stepper/trigger.rs:157",
         ))
         .color(claim(
             "pending pressed",
             "secondary_active",
             t.secondary_active,
-            "gpui-component/stepper/trigger.rs:144",
+            "gpui-component/stepper/trigger.rs:158",
         ))
         .color(claim(
             "separator",
             "border",
             t.border,
-            "gpui-component/stepper/item.rs:276",
+            "gpui-component/stepper/item.rs:284",
         ))
     } else {
         info
@@ -2263,7 +2316,7 @@ pub fn stepper(
             "passed separator",
             "primary",
             t.primary,
-            "gpui-component/stepper/item.rs:277",
+            "gpui-component/stepper/item.rs:285",
         ))
     } else {
         info
@@ -2322,7 +2375,7 @@ pub fn breadcrumb(t: &Theme, pages: &[Page], current: Page) -> WidgetInfo {
             "separators",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/breadcrumb.rs:171",
+            "gpui-component/breadcrumb.rs:169",
         ))
         .not_themeable("own icons", super::own_icons("the ChevronRight between its items, ChevronLeft in a right-to-left layout (gpui-component/breadcrumb.rs, BreadcrumbSeparator)"))
         .not_themeable("separator icon", "a ChevronRight built inline with no setter to replace it, a ChevronLeft in a right-to-left layout (gpui-component/breadcrumb.rs, BreadcrumbSeparator) -- unlike an Alert's icon, which Alert::icon takes")
@@ -2468,19 +2521,19 @@ pub fn scroll_area(t: &Theme, styled: bool, items: usize, native: Option<&NtThem
             "track",
             "scrollbar",
             t.scrollbar,
-            "gpui-component/theme/mod.rs:446",
+            "gpui-component/theme/mod.rs:479",
         ))
         .color(claim(
             "thumb",
             "scrollbar_thumb",
             t.scrollbar_thumb,
-            "gpui-component/theme/mod.rs:451",
+            "gpui-component/theme/mod.rs:484",
         ))
         .color(claim(
             "thumb hover",
             "scrollbar_thumb_hover",
             t.scrollbar_thumb_hover,
-            "gpui-component/theme/mod.rs:462",
+            "gpui-component/theme/mod.rs:495",
         ))
         .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
         .config(
@@ -2520,7 +2573,22 @@ fn themed_scroll_area(t: &Theme, r: &NtTheme, items: usize) -> WidgetInfo {
     } else {
         "scrollbar.overlay_mode is false: the bar stands in a strip beside the content, the groove's width, while the content is taller than the area; the content is laid out narrower by it, which is the bar's room (as Qt lays out a scroll area; not measured)".to_string()
     };
+    use native_theme::ScrollbarReveal;
+    let shows = match r.scrollbar.reveal.filter(|_| r.scrollbar.overlay_mode) {
+        _ if !r.scrollbar.overlay_mode => "always: scrollbar.overlay_mode is false",
+        Some(ScrollbarReveal::Scroll) => {
+            "scrollbar.reveal Scroll: as the view scrolls, for timings.scrollbar_auto_hide_ms (native-theme-gpui/widgets/scroll_bar/reveal.rs, Reveal)"
+        }
+        Some(ScrollbarReveal::ScrollOrBar) => {
+            "scrollbar.reveal ScrollOrBar: as the view scrolls and as the pointer moves over the bar's own strip, for timings.scrollbar_auto_hide_ms (native-theme-gpui/widgets/scroll_bar/reveal.rs, Reveal)"
+        }
+        Some(ScrollbarReveal::ScrollOrPointer) => {
+            "scrollbar.reveal ScrollOrPointer: as the view scrolls and as the pointer moves in it, for timings.scrollbar_auto_hide_ms (native-theme-gpui/widgets/scroll_bar/reveal.rs, Reveal)"
+        }
+        _ => "as the view scrolls, for gpui-base's own wait: the theme states no scrollbar.reveal",
+    };
     WidgetInfo::new("ScrollBar")
+        .config("shows", shows)
         .instance(
             "drawn by",
             "native_theme_gpui::widgets::scroll_area: a div tracking the showcase's handle, in widgets::ScrollBars, in gpui-base's ScrollBounce (native-theme-gpui/widgets/scroll_bar.rs, scroll_area)",
@@ -2573,7 +2641,7 @@ fn themed_scroll_area(t: &Theme, r: &NtTheme, items: usize) -> WidgetInfo {
         ))
         .config(
             "track and handle",
-            "the track scrollbar.track(NONE; orientation=Vertical), its line on the side the theme states, scrollbar.track(NONE; orientation=Vertical).min_size[0] wide; the handle scrollbar.thumb(NONE; orientation=Vertical).min_size[0] wide, centred, the track's length times the view over the content and at least scrollbar.min_thumb_length long, with no inset off its ends where the theme states its corners, else rounded by layout.corner_radius and drawn as far from the track's ends as from its sides, gpui-base's own; its corners and pen as scrollbar.thumb states them, gpui-component's own scrollbar_thumb where the theme fills none at rest, its colours mixed over its transition (native-theme-gpui/widgets/scroll_bar.rs, ScrollBar)",
+            "the track scrollbar.track(NONE; orientation=Vertical), its line on the side the theme states, scrollbar.track(NONE; orientation=Vertical).min_size[0] wide, from scrollbar.track(NONE; orientation=Vertical).margin inside the view's top to as far inside its bottom, to both ends where the theme states none there; the handle within it, scrollbar.thumb(NONE; orientation=Vertical).min_size[0] wide, scrollbar.thumb(NONE; orientation=Vertical).margin from the view's edge, centred where the theme states none there, in the track's length less scrollbar.track(NONE; orientation=Vertical).padding at its top and its bottom, that length times the view over the content and at least scrollbar.min_thumb_length long, scrollbar.thumb(NONE; orientation=Vertical).margin at its own top and bottom counted in and not drawn, with no inset off its ends where the theme states its corners, else rounded by layout.corner_radius and drawn as far from the track's ends as from its sides, gpui-base's own; its corners and pen as scrollbar.thumb states them, gpui-component's own scrollbar_thumb where the theme fills none at rest, its colours mixed over its transition; where the bar floats (scrollbar.overlay_mode) the track is scrollbar.track at what the pointer does, its fill mixed over its transition; the widths and the handle's distance from the edge are asked for the same states, and gone to over the part's transition (native-theme-gpui/widgets/scroll_bar.rs, ScrollBar)",
         )
         .config("room", room)
         .config(
@@ -2618,7 +2686,7 @@ fn themed_scroll_area(t: &Theme, r: &NtTheme, items: usize) -> WidgetInfo {
 /// `demo::settings` applies the builder to its groups.
 pub fn settings(t: &Theme) -> WidgetInfo {
     super::chrome::settings(t, "two pages")
-        .not_themeable("own icons", super::own_icons("Search before its sidebar's search field (setting/settings.rs, Settings), Undo2 on the reset button a page shows while one of its settings can be reset (setting/page.rs, SettingPage), the checkbox field's Check while it is checked (setting/fields/bool.rs, BoolField; checkbox.rs, checkbox_check_icon), and the dropdown field's caret, ChevronDown, and Check beside the chosen option in its menu (setting/fields/dropdown.rs, DropdownField; select.rs, Caret; menu/popup_menu.rs, PopupMenu)"))
+        .not_themeable("own icons", super::own_icons("Search before its sidebar's search field (setting/settings.rs, Settings) and Close on that field's clear button while it holds text (gpui-component/input/clear_button.rs, clear_button), Undo2 on the reset button a page shows while one of its settings can be reset (setting/page.rs, SettingPage), the checkbox field's Check while it is checked (setting/fields/bool.rs, BoolField; checkbox.rs, checkbox_check_icon), and the dropdown field's caret, ChevronDown, and Check beside the chosen option in its menu (setting/fields/dropdown.rs, DropdownField; select.rs, Caret; menu/popup_menu.rs, PopupMenu)"))
         .color(claim(
             "group title",
             "muted_foreground",
@@ -2637,6 +2705,27 @@ pub fn settings(t: &Theme) -> WidgetInfo {
             t.selection,
             "gpui-component/setting/reveal.rs:209",
         ))
+        // The search field's clear button is a Text Button (input/clear_button.rs),
+        // which paints no fill and letters its icon in foreground at 90%, 100%
+        // under the pointer and 70% pressed.
+        .color(claim(
+            "search clear button's icon, at 90%",
+            "foreground",
+            t.foreground.opacity(0.9),
+            "gpui-component/button/button.rs:1190",
+        ))
+        .color(claim(
+            "search clear button's icon under the pointer",
+            "foreground",
+            t.foreground,
+            "gpui-component/button/button.rs:1336",
+        ))
+        .color(claim(
+            "search clear button's icon pressed, at 70%",
+            "foreground",
+            t.foreground.opacity(0.7),
+            "gpui-component/button/button.rs:1413",
+        ))
         .config(
             "revealed item tint radius",
             format!("radius: {}px (setting/reveal.rs, ItemMark)", t.radius.as_f32()),
@@ -2648,6 +2737,8 @@ pub fn settings(t: &Theme) -> WidgetInfo {
         .instance("pages", "Appearance, open, with the groups Theme and Editor, and Keyboard, with Shortcuts; the sidebar lists the pages, each in a section of its own: Appearance under the heading General, Keyboard under Input")
         .instance("section headings", "a SidebarGroup label row, text_xs at 70% of sidebar_foreground, with no fill, edge or hover of its own; a heading hides while the search leaves none of its pages (gpui-component/setting/settings.rs, Settings::section)")
         .instance("fields", "switch, checkbox, input, number input, dropdown, or an element of the application's own (setting/fields/mod.rs, SettingFieldType). This sample shows the first three and a dropdown, which upstream builds inside each SettingItem, so they report through the Settings. The Theme group also holds a whole-row item of the showcase's own, a 1px strip built with SettingItem::render (setting/item.rs, SettingItem::render), whose right edge is where a row ends: the self-tests measure it against the page's scrollbar")
+        .instance("search clear button", "type in the sidebar's search field: while it holds text, an extra-small Text Button with the Close icon stands at its end, out of the Tab order, and a click empties the field, which shows every page again (gpui-component/setting/settings.rs, cleanable; gpui-component/input/clear_button.rs, clear_button)")
+        .instance("search", "on, upstream's default: Settings::searchable(false) leaves the search field out of the sidebar, a query the application sets still filters the pages, and focusing the state focuses the page list (gpui-component/setting/settings.rs, Settings::searchable)")
         .instance("revealed item", "Word Wrap, whose id the Reveal Word Wrap button above the frame asks the showcase's own SettingsState to reveal: the Settings select its page, scroll it into view and tint it (setting/settings.rs, SettingsState::reveal_item)")
 }
 
@@ -2712,7 +2803,7 @@ pub fn grid_layout(t: &Theme) -> WidgetInfo {
         ),
     )
     .config("focus_ring", format!("{}", t.focus_ring))
-    .not_themeable("gap", format!("{}px, spacing_tokens().md: Theme::spacing_tokens returns SpacingTokens::default() with no field behind it, so no theme reaches it (gpui-component/grid_layout.rs:65; gpui-component/theme/mod.rs:617-619; gpui-base/theme_tokens.rs:146-158)", px_text(t.spacing_tokens().md.as_f32())))
+    .not_themeable("gap", format!("{}px, spacing_tokens().md: Theme::spacing_tokens returns SpacingTokens::default() with no field behind it, so no theme reaches it (gpui-component/grid_layout.rs:65; gpui-component/theme/mod.rs:650-652; gpui-base/theme_tokens.rs:146-158)", px_text(t.spacing_tokens().md.as_f32())))
     .not_themeable("motion", "cards settle on Theme::motion's duration_normal and easing_move (gpui-component/grid_layout.rs:66): apply writes the duration from the theme's motion_tokens.standard where stated, the application's else, and leaves the curve")
     .not_themeable("dragged card", "shadow_lg, two black layers at 10%, gpui's literal (gpui-component/grid_layout.rs:67, dragging_item)")
     .not_themeable("rings", "both are the card's shadow, so the focus ring replaces the selection ring while the keyboard drives the grid, and a read-only grid shows no selection (gpui-component/grid_layout.rs:28-31, :68-73)")
@@ -2724,8 +2815,9 @@ pub fn grid_layout(t: &Theme) -> WidgetInfo {
 }
 
 /// One of the Layout page's `Sidebar` samples (showcase-layout S5), `collapsed` to its
-/// icon rail or expanded, its header reading `header`.
-pub fn sidebar(t: &Theme, collapsed: bool, header: &str) -> WidgetInfo {
+/// icon rail or expanded, its header reading `header` and its footer
+/// `footer`.
+pub fn sidebar(t: &Theme, collapsed: bool, header: &str, footer: &str) -> WidgetInfo {
     let info = WidgetInfo::new("Sidebar")
         .variant(if collapsed { "collapsed" } else { "expanded" })
         .color(claim(
@@ -2746,6 +2838,22 @@ pub fn sidebar(t: &Theme, collapsed: bool, header: &str) -> WidgetInfo {
             t.sidebar_border,
             "gpui-component/sidebar/mod.rs:459",
         ))
+        .color(claim(
+            "header and footer, hover bg",
+            "sidebar_accent",
+            t.sidebar_accent,
+            "gpui-component/sidebar/header.rs:94",
+        ))
+        .color(claim(
+            "header and footer, hover text",
+            "sidebar_accent_foreground",
+            t.sidebar_accent_foreground,
+            "gpui-component/sidebar/header.rs:95",
+        ))
+        .config(
+            "header and footer, border-radius",
+            format!("radius: {}px", t.radius.as_f32()),
+        )
         .not_themeable(
             "width",
             "collapsed, its fixed icon rail (sidebar/mod.rs, COLLAPSED_WIDTH); expanded, its default width (sidebar/mod.rs, DEFAULT_WIDTH) where geometry::sidebar sets none. sidebar.container(NONE).min_size[0] is read nowhere",
@@ -2761,10 +2869,14 @@ pub fn sidebar(t: &Theme, collapsed: bool, header: &str) -> WidgetInfo {
         .instance(
             "header",
             if collapsed {
-                format!("{header}, as plain text truncated with an ellipsis to the rail's width: upstream draws the header in the rail too, padded pt_2 and px_2 (sidebar/mod.rs, RenderOnce for Sidebar)")
+                format!("{header}, a SidebarHeader, its text truncated with an ellipsis to the rail's width: upstream draws the header in the rail too, padded pt_2 and px_2 (sidebar/mod.rs, RenderOnce for Sidebar), and the showcase drops the SidebarHeader's own side padding there")
             } else {
-                format!("{header}, as plain text in the slot upstream pads with pt_3 and px_3 (sidebar/mod.rs, RenderOnce for Sidebar)")
+                format!("{header}, a SidebarHeader, padded p_2, in the slot upstream pads with pt_3 and px_3 (sidebar/header.rs; sidebar/mod.rs, RenderOnce for Sidebar)")
             },
+        )
+        .instance(
+            "footer",
+            format!("{footer}, in the rail its first letter, a SidebarFooter, whose p_2 no caller can change, below the items, in the slot upstream pads with pb_3 and px_3, or with pt_2 and px_2 as well in the rail (sidebar/footer.rs; sidebar/mod.rs, RenderOnce for Sidebar)"),
         )
         .instance(
             "height",
@@ -2782,6 +2894,31 @@ pub fn sidebar(t: &Theme, collapsed: bool, header: &str) -> WidgetInfo {
     } else {
         info
     }
+}
+
+/// The `SidebarToggleButton` of the Layout page's first `Sidebar` sample,
+/// which is `collapsed` or not.
+pub fn sidebar_toggle(t: &Theme, collapsed: bool) -> WidgetInfo {
+    WidgetInfo::new("SidebarToggleButton")
+        .variant(if collapsed { "collapsed" } else { "expanded" })
+        .colors(ghost_colours(t, GhostContent::Icon))
+        .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
+        .not_themeable(
+            "box",
+            "the square of a small icon Button, its icon 1 rem: the widget builds both, with no setter (sidebar/mod.rs, SidebarToggleButton::new and RenderOnce for SidebarToggleButton)",
+        )
+        .not_themeable(
+            "variant",
+            "gpui-component's own .ghost(), which the widget gives its Button: it hovers with the item-highlight pair (button/button.rs, ButtonVariant::hovered Ghost arm)",
+        )
+        .not_themeable(
+            "own icons",
+            super::own_icons("PanelLeftClose while the sidebar is expanded and PanelLeftOpen while it is collapsed, mirrored to the right-hand pair in a right-to-left window (sidebar/mod.rs, RenderOnce for SidebarToggleButton)"),
+        )
+        .instance(
+            "click",
+            "collapses the sample to its icon rail, or expands it again",
+        )
 }
 
 /// A widget of the Layout page's disabled section, drawn by `widget` of
@@ -2825,7 +2962,8 @@ pub fn native_sidebar(t: &Theme, native: Option<&NtTheme>, labels: &str) -> Widg
             && native_theme_gpui::label_font_unmapped(&label, "sidebar.item_label").is_none()
     });
     let info = WidgetInfo::new("Sidebar").variant("native_theme_gpui::widgets::Sidebar");
-    let answers = drawn.is_none_or(|r| r.sidebar.interaction.is_some());
+    let interaction = drawn.and_then(|r| r.sidebar.interaction);
+    let answers = interaction == Some(SidebarInteraction::KPageView);
     let info = match drawn {
         Some(r) => {
             let label = r.sidebar.item_label(WidgetState::NONE);
@@ -2925,16 +3063,24 @@ pub fn native_sidebar(t: &Theme, native: Option<&NtTheme>, labels: &str) -> Widg
     };
     info.config(
         "keys",
-        if answers {
-            "one Tab stop: Up, Down, Home and End move through the items, Enter activates the current one and goes on to what holds the sidebar"
-        } else {
-            "one Tab stop, the theme stating no sidebar.interaction: Up, Down, Home and End move the current item and choose nothing, Enter and Space choose it, as gpui-component's own (native-theme-gpui/widgets/sidebar.rs, Sidebar)"
+        match interaction {
+            Some(SidebarInteraction::KPageView) => "one Tab stop: Up, Down, Home and End move through the items, Enter activates the current one and goes on to what holds the sidebar",
+            Some(SidebarInteraction::GtkListBox) => "one Tab stop, entered on the chosen item: Up, Down, Home, End, Page Up and Page Down choose the item they reach, one past an end gives the focus to the control before or after, Control with a moving key moves the focus alone, Space, Ctrl+Space and Enter choose the focused item; a click chooses at the release (gnome-rows.md GN-83.19, GN-89.13, GN-89.14; native-theme-gpui/widgets/sidebar.rs, Sidebar)",
+            Some(SidebarInteraction::WinUiNavigationView) => "one Tab stop, the chosen item, where none is chosen the first, by Shift+Tab the last: Up, Down, Home and End move the focus alone, Enter and Space choose the focused item, letters and the page keys do nothing (windows.md E45 to E49; native-theme-gpui/widgets/sidebar.rs, Sidebar)",
+            Some(SidebarInteraction::NsOutlineView) => "one Tab stop: Up and Down choose the item they reach, End scrolls to the last one and chooses nothing, a letter chooses the first item that begins with the letters typed (macos-rows.md F2I-3.1 to F2I-3.3; native-theme-gpui/widgets/sidebar.rs, Sidebar)",
+            _ => "one Tab stop, the theme stating no sidebar.interaction: Up, Down, Home and End move the current item and choose nothing, Enter and Space choose it, as gpui-component's own (native-theme-gpui/widgets/sidebar.rs, Sidebar)",
         },
     )
     .instance("items", format!("{labels}, the last under a section header; a click chooses one. The Sidebar draws its items itself, so it reports for them"))
     .instance("width", match native.and_then(|r| r.sidebar.width) {
         Some(native_theme::SidebarWidth::Fixed(width)) => format!("{}px, sidebar.width", px_text(width)),
-        _ => "the sample's own, as the theme states no one sidebar.width: a caller's style sets it over SIDEBAR_WIDTH, the Sidebar's own there (native-theme-gpui/widgets/sidebar.rs, SIDEBAR_WIDTH)".to_string(),
+        Some(native_theme::SidebarWidth::Fraction { of_window, least, greatest }) => format!(
+            "{} of the window's width, {}px at least{}, sidebar.width",
+            px_text(of_window),
+            px_text(least),
+            greatest.map_or_else(String::new, |greatest| format!(" and {}px at most", px_text(greatest))),
+        ),
+        _ => "the sample's own, as the theme states no sidebar.width: a caller's style sets it over SIDEBAR_WIDTH, the Sidebar's own there (native-theme-gpui/widgets/sidebar.rs, SIDEBAR_WIDTH)".to_string(),
     })
 }
 
@@ -2959,13 +3105,13 @@ pub fn sidebar_item(
             "bg",
             "sidebar_accent",
             t.sidebar_accent,
-            "gpui-component/sidebar/menu.rs:828",
+            "gpui-component/sidebar/menu.rs:990",
         ))
         .color(claim(
             "text",
             "sidebar_accent_foreground",
             t.sidebar_accent_foreground,
-            "gpui-component/sidebar/menu.rs:829",
+            "gpui-component/sidebar/menu.rs:991",
         ))
     } else {
         info.color(claim(
@@ -2978,13 +3124,13 @@ pub fn sidebar_item(
             "hover bg, at 80%",
             "sidebar_accent",
             t.sidebar_accent.opacity(0.8),
-            "gpui-component/sidebar/menu.rs:822",
+            "gpui-component/sidebar/menu.rs:984",
         ))
         .color(claim(
             "hover text",
             "sidebar_accent_foreground",
             t.sidebar_accent_foreground,
-            "gpui-component/sidebar/menu.rs:823",
+            "gpui-component/sidebar/menu.rs:985",
         ))
     };
     let info = info
@@ -3003,7 +3149,7 @@ pub fn sidebar_item(
         )
         .not_themeable(
             "label overflow",
-            "an expanded item's label ends in an ellipsis where it does not fit (gpui-component/sidebar/menu.rs:851, truncate)",
+            "an expanded item's label ends in an ellipsis where it does not fit (gpui-component/sidebar/menu.rs:1013, truncate)",
         )
         .instance(
             "icon",

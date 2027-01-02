@@ -13,26 +13,29 @@ use gpui_base::{
 };
 use gpui_component::{ActiveTheme as _, StyledExt as _};
 
-use native_theme::WidgetState;
+use native_theme::{PartStated, WidgetState};
 
-use super::frame::Fading;
-use super::{
-    A11yDisabled, FrameParts, Part, PartBounds, PartFrame, ThemeSource, faded, length, over,
-    part_bounds,
+use super::frame::{
+    Fading, FramePointer, Place, Spot, has_gradients, painted_fill as fill,
+    painted_state_fill as state_fill_of,
 };
-use crate::{Mapped, control_line, fill, state_fill_of, state_stroke_color, stated};
+use super::{
+    A11yDisabled, FrameParts, KIT_DISABLED, Part, PartBounds, PartFrame, ThemeSource, faded,
+    length, over, part_bounds,
+};
+use crate::{Mapped, control_line, state_stroke_color, stated};
 
 /// The alpha of the thumb's outline, which `SliderWidget` does not state:
 /// gpui-component's own, its fill colour at half alpha round the thumb
-/// (slider.rs:268-271).
+/// (slider.rs:310).
 const THUMB_OUTLINE_ALPHA: f32 = 0.5;
 
 /// The outline's width inside the thumb: gpui-component's `p(px(1.))`
-/// (slider.rs:271).
+/// (slider.rs:310).
 const THUMB_OUTLINE_WIDTH: Pixels = gpui::px(1.);
 
 /// The length of a vertical slider, which `SliderWidget` does not state:
-/// gpui-component's own, `h(px(120.))` (slider.rs:336).
+/// gpui-component's own, `h(px(120.))` (slider.rs:375).
 const VERTICAL_LENGTH: Pixels = gpui::px(120.);
 
 /// The group name the thumb's hover style listens to.
@@ -47,9 +50,12 @@ pub struct SliderLook {
     pub track_height: Pixels,
     /// `slider.thumb(NONE).min_size[0]`.
     pub thumb: Pixels,
-    /// The widget's height: the larger of the thumb and the rail.
+    /// The larger of the thumb and the rail; the widget may be thicker ([`Slider`]).
     pub height: Pixels,
-    /// The rail: `slider.track(NONE).fill`, or `(DISABLED)`'s disabled.
+    /// The rail: `slider.track(NONE).fill`, or `(DISABLED)`'s disabled; of a
+    /// fill with linear gradients what lies under them, transparent for
+    /// gradients alone, which the widget paints over it. So are `fill` and
+    /// `thumb_color`.
     pub track: Hsla,
     /// The filled part: `slider.active_track(NONE).fill`, or `(DISABLED)`'s disabled.
     pub fill: Hsla,
@@ -60,10 +66,10 @@ pub struct SliderLook {
     /// hover is stated, where the slider is enabled.
     pub hover_thumb: Option<Hsla>,
     /// The thumb's outline, which the model does not state: gpui-component's
-    /// fill colour at half alpha (gpui-component's, slider.rs:268-271).
+    /// fill colour at half alpha (gpui-component's, slider.rs:310).
     pub outline: Hsla,
-    /// The whole control's opacity: `slider.disabled_opacity` when disabled,
-    /// on top of the disabled colours (docs/platform-facts.md §2.1.6), else 1.
+    /// The whole control's opacity: disabled, `slider.disabled_opacity` on
+    /// top of the disabled colours, or gpui-component's own half; else 1.
     pub opacity: f32,
 }
 
@@ -225,13 +231,13 @@ impl SliderLook {
     /// gives the enabled part, the disabled colour's `None`), the hovered
     /// thumb's fill where a rule states it for `HOVER`, the rail's thickness
     /// (its minimum height, an exact thickness being stated as its minimum
-    /// and maximum), the thumb's minimum width and `slider.disabled_opacity`.
+    /// and maximum), the thumb's minimum width and its opacity (`fade_of`).
     ///
     /// # Errors
     ///
     /// [`Unmapped`](crate::Unmapped) where the theme leaves one of them
-    /// unstated, states a fill gpui cannot draw, or gives a length that is
-    /// not finite.
+    /// unstated, states a fill, or a dot (`slider.thumb_dot`), gpui cannot
+    /// draw, or gives a length that is not finite.
     pub fn of(r: &native_theme::ResolvedTheme, disabled: bool) -> Mapped<Self> {
         let s = &r.slider;
         let state = if disabled {
@@ -241,6 +247,7 @@ impl SliderLook {
         };
         let at = |none: &'static str, off: &'static str| if disabled { off } else { none };
         let rest_thumb = s.thumb(WidgetState::NONE);
+        thumb_dot(r, state, disabled, |colour| colour)?;
         super::finite(
             Self::from_reads(
                 &SliderReads {
@@ -269,7 +276,7 @@ impl SliderLook {
                         rest_thumb.min_size[0],
                         "slider.thumb(NONE).min_size[0]",
                     )?,
-                    disabled_opacity: s.disabled_opacity,
+                    disabled_opacity: fade_of(s),
                 },
                 disabled,
             ),
@@ -328,9 +335,9 @@ struct SliderReads {
 /// the minimum, and a change emits `SliderEvent::Change` then `Release`; a
 /// horizontal slider in a right-to-left layout (`LayoutDirection::global`)
 /// swaps Left and Right. These are gpui-base's slider's rules (gpui-base
-/// 1.0.0 slider.rs, `key_delta`, `step_thumb`), ported in `slider/steps.rs`. The
-/// thumb's centre travels the widget's length less one thumb radius at each
-/// end, so the thumb stays inside the widget.
+/// 1.0.0 slider.rs, `key_delta`, `step_thumb`), ported in `slider/steps.rs`. Its
+/// focus ring is the thumb's, and `slider.container`'s round it all where stated.
+/// The thumb's centre travels the length less a thumb radius at each end.
 ///
 /// A horizontal slider runs from the start edge of the layout direction, the
 /// right in a right-to-left layout, where gpui-base maps the pointer from
@@ -342,7 +349,7 @@ struct SliderReads {
 /// (gpui-component 0.8.1 slider.rs:157-164, :316-319): a press moves the nearer thumb, as
 /// gpui-base picks it, and the keys move the end, which stops at the start.
 /// The start moves by pointer only: a screen reader is told the range's end
-/// alone, as gpui-base's slider reports it (slider.rs:793), and AccessKit's
+/// alone, as gpui-base's slider reports it (slider.rs:802), and AccessKit's
 /// Increment and Decrement step the end.
 ///
 /// Where the theme states `slider.thumb(NONE).stroke.width`, a thumb takes
@@ -371,9 +378,13 @@ struct SliderReads {
 /// fading as its fades state (K1113, K1114, K1116; native-theme
 /// `SliderInteraction`, "The hover"): its hitbox is that box.
 ///
+/// Where the theme states `slider.thumb_dot`'s fill, a dot of its size at
+/// rest, hovered, pressed and disabled lies in the middle of the thumb
+/// (Windows' accent dot).
+///
 /// Its length is the caller's (`Styled`): a horizontal slider's width, a
-/// vertical one's height, gpui-component's 120 px where not given. Without a
-/// native theme it renders gpui-component's `Slider`.
+/// vertical one's height, gpui-component's 120 px where not given; across, `slider.container`'s
+/// `min_size` is its least. Without a native theme it renders gpui-component's `Slider`.
 pub struct Slider {
     state: Entity<SliderState>,
     axis: Axis,
@@ -598,7 +609,7 @@ impl TickMarks {
                 } else {
                     at
                 };
-                let colour = fill(&tick(state), "slider.tick.fill").ok()?;
+                let colour = crate::fill(&tick(state), "slider.tick.fill").ok()?;
                 Some(((v - min) / range, colour))
             })
             .collect::<Vec<_>>();
@@ -801,25 +812,13 @@ fn fading_thumb(
 }
 
 /// `slider.thumb` at `state`, gpui-component's circle `size` across where
-/// the theme states no corners. A held thumb is drawn pressed where the
-/// theme states `slider.interaction` `QSlider` (K921); elsewhere at HOVER in
-/// place of PRESSED, as gpui-component's thumb has no pressed look and keeps
-/// its hover ring while it is held (gpui-component `slider.rs`,
-/// `ThumbInteraction::is_active`).
+/// the theme states no corners.
 fn thumb_part(
     r: &native_theme::ResolvedTheme,
     state: WidgetState,
     size: Pixels,
 ) -> native_theme::PartStyle {
     use native_theme::{Corners, PartStated};
-    let qt = r.slider.interaction == Some(native_theme::SliderInteraction::QSlider);
-    let state = if qt || !state.contains(WidgetState::PRESSED) {
-        state
-    } else {
-        state
-            .difference(WidgetState::PRESSED)
-            .union(WidgetState::HOVER)
-    };
     let mut part = r.slider.thumb(state);
     if !part.stated.contains(PartStated::CORNERS) {
         // The radius itself: a pill's is one no shade is computed at
@@ -836,8 +835,9 @@ fn thumb_part(
 /// answering the pointer over the part's `transition`; disabled, the part
 /// at `DISABLED`, its fill and line in what `fade` makes of them, the
 /// slider's fade over its filled rail ([`SliderLook::faded_over`]). `None`
-/// where the theme states no line at rest, the thumb
-/// then taking gpui-component's ring ([`SliderLook::outline`]).
+/// where the theme states neither a line nor a shadow nor a dot at rest nor a
+/// linear gradient, the
+/// thumb then taking gpui-component's ring ([`SliderLook::outline`]).
 fn framed_thumb(
     r: &native_theme::ResolvedTheme,
     state: WidgetState,
@@ -849,44 +849,104 @@ fn framed_thumb(
     if !disabled && let Some(frame) = fading_thumb(r, state, size) {
         return Some(frame);
     }
-    if !r
-        .slider
-        .thumb(WidgetState::NONE)
-        .stated
-        .contains(PartStated::STROKE)
-    {
+    let rest = r.slider.thumb(WidgetState::NONE);
+    let shadowed = rest
+        .shadows
+        .as_deref()
+        .is_some_and(|layers| !layers.is_empty());
+    let dot = r.slider.thumb_dot(WidgetState::NONE);
+    let drawn = rest.stated.contains(PartStated::STROKE)
+        || dot.stated.contains(PartStated::FILL)
+        || has_gradients(&rest)
+        || (disabled && has_gradients(&r.slider.thumb(WidgetState::DISABLED)));
+    if !drawn && !shadowed {
         return None;
     }
     if disabled {
         let part = thumb_part(r, WidgetState::DISABLED, size);
         let home = "slider.thumb(DISABLED)";
         let frame = PartFrame::new(&part, home).ok()?.lined(&fade);
-        return match crate::fill_of(&part, home) {
-            Ok(Some(fill)) => Some(frame.filled([fade(fill); 3])),
-            _ => Some(frame),
+        return match fill(&part, home) {
+            Ok(fill) => Some(frame.filled([fade(fill); 3], fade)),
+            Err(_) => Some(frame),
         };
     }
     let parts = FrameParts::pointed(state, |state| thumb_part(r, state, size));
     PartFrame::answering("thumb", &parts, "slider.thumb").ok()
 }
 
+/// The dot in the middle of a thumb at `state`, `slider.thumb_dot`, at its
+/// size in each state; disabled, in what `fade` makes of its colour where
+/// the theme states no other for `DISABLED`. `None` where the theme states
+/// no fill for it.
+///
+/// # Errors
+///
+/// [`Unmapped`](crate::Unmapped) where the theme states a dot gpui cannot
+/// draw.
+fn thumb_dot(
+    r: &native_theme::ResolvedTheme,
+    state: WidgetState,
+    disabled: bool,
+    fade: impl Fn(Hsla) -> Hsla,
+) -> Mapped<Option<Spot>> {
+    let dot = |s: WidgetState| r.slider.thumb_dot(s);
+    let parts = if disabled {
+        FrameParts::inert(WidgetState::DISABLED, false, dot)
+    } else {
+        FrameParts::pointed(state, dot)
+    };
+    let own = disabled && parts.rest.fill != dot(WidgetState::NONE).fill;
+    let spot = Spot::of(&parts, "slider.thumb_dot", Place::Middle)?;
+    Ok(spot.map(|spot| {
+        if disabled && !own {
+            spot.filled(fade)
+        } else {
+            spot
+        }
+    }))
+}
+
 /// The rail, or its filled part, as `part` draws it: `colour`, the look's,
-/// and the line the part states, in what `line` makes of its colour; `pill`
-/// round where the theme states no corners, as gpui-component's rail is
-/// unless the theme squares its corners (slider.rs:214).
+/// under the gradients the part states and its line, in what `line` makes of
+/// their colours; `pill` round where the theme states no corners, as
+/// gpui-component's rail is unless the theme squares its corners (slider.rs:246). `part` is given the
+/// pointer's flags: an enabled slider's (`pointer`, which it answers) takes
+/// the looks the theme states under the pointer and pressed.
 fn groove(
-    mut part: native_theme::PartStyle,
+    part: impl Fn(WidgetState) -> native_theme::PartStyle,
     home: &'static str,
     pill: Pixels,
     colour: Hsla,
     line: impl Fn(Hsla) -> Hsla,
+    pointer: Option<&FramePointer>,
 ) -> Mapped<PartFrame> {
     use native_theme::{Corners, PartStated};
-    if !part.stated.contains(PartStated::CORNERS) {
-        part.corners = Corners::uniform(f32::from(pill));
-        part.stated |= PartStated::CORNERS;
-    }
-    Ok(PartFrame::new(&part, home)?.filled([colour; 3]).lined(line))
+    let round = |flags| {
+        let mut part = part(flags);
+        if !part.stated.contains(PartStated::CORNERS) {
+            part.corners = Corners::uniform(f32::from(pill));
+            part.stated |= PartStated::CORNERS;
+        }
+        part
+    };
+    let Some(pointer) = pointer else {
+        let part = round(WidgetState::NONE);
+        return Ok(PartFrame::new(&part, home)?
+            .filled([colour; 3], &line)
+            .lined(line));
+    };
+    let pointed = WidgetState::HOVER;
+    let fills = [
+        colour,
+        fill(&part(pointed), home)?,
+        fill(&part(pointed | WidgetState::PRESSED), home)?,
+    ];
+    let parts = FrameParts::pointed(WidgetState::NONE, round);
+    Ok(PartFrame::answering(home, &parts, home)?
+        .filled(fills, &line)
+        .lined(line)
+        .sharing(pointer))
 }
 
 /// A thumb of `state` at `position` of the travel along `axis`, from its
@@ -992,20 +1052,29 @@ impl RenderOnce for Slider {
                 native_theme::Orientation::Horizontal
             });
         let pill = cx.theme().radius_full();
+        // The whole slider is what the pointer hovers and presses for its
+        // rail and its filled part, each of which keeps its own press.
+        let pointers = (!disabled).then(<[FramePointer; 2]>::default);
+        let [rail_pointer, fill_pointer] = match &pointers {
+            Some([rail, fill]) => [Some(rail), Some(fill)],
+            None => [None, None],
+        };
         let (Ok(rail), Ok(filled)) = (
             groove(
-                r.slider.track(at),
+                |flags| r.slider.track(at.with_state(flags)),
                 "slider.track(NONE).stroke.color",
                 pill,
                 look.track,
                 rail_line,
+                rail_pointer,
             ),
             groove(
-                r.slider.active_track(at),
+                |flags| r.slider.active_track(at.with_state(flags)),
                 "slider.active_track(NONE).stroke.color",
                 pill,
                 look.fill,
                 fill_line,
+                fill_pointer,
             ),
         ) else {
             return self.fallback();
@@ -1042,7 +1111,15 @@ impl RenderOnce for Slider {
                 (room, room)
             }
         };
-        // gpui-base's slider's id (slider.rs:786), under which gpui-kit's
+        // The thumb stays in the middle of the least thickness, which the
+        // marks lie within as far as they fit.
+        let spare = ThemeSource::of(cx)
+            .and_then(|ThemeSource::Next(r)| least_across(r, at, vertical))
+            .map_or(px(0.), |least| {
+                px((least.as_f32() - look.height.as_f32()) / 2.)
+            });
+        let (before, after) = (before.max(spare), after.max(spare));
+        // gpui-base's slider's id (slider.rs:794), under which gpui-kit's
         // test API finds gpui-component's slider, so one query finds either.
         let id = ElementId::from(("slider", entity_id));
         let focus_handle = window
@@ -1061,22 +1138,20 @@ impl RenderOnce for Slider {
                 .absolute()
                 .inset_0()
         });
-        // The thumb's own ring where the theme states one, else the global
-        // ring, round the thumb.
-        let at = super::checked_disabled(false, disabled);
+        // The thumb's own ring and the whole slider's where the theme states
+        // them, else the global ring, round the thumb.
+        let states = (super::checked_disabled(false, disabled), at);
         let seen = super::focus_seen((id.clone(), "focus-visible"), focused, window, cx);
-        let ring = seen.and_then(|by_key| {
-            // Read again: the keyed states took `cx` mutably.
-            ThemeSource::of(cx)?.ring(
-                by_key,
-                super::OwnTrigger::AnyFocus,
-                move |r, focus| r.slider.thumb(focus | at),
-                super::RingHomes::SLIDER,
-            )
-        });
+        let [ring, whole_ring] = super::part_rings::slider_rings(&id, states, seen, window, cx);
         let framed = |state: WidgetState| {
             let ThemeSource::Next(r) = ThemeSource::of(cx)?;
-            framed_thumb(r, state, look.thumb, disabled, fill_line)
+            let frame = framed_thumb(r, state, look.thumb, disabled, fill_line)?;
+            let Ok(Some(dot)) = thumb_dot(r, state, disabled, fill_line) else {
+                return Some(frame);
+            };
+            let pointer = FramePointer::default();
+            let dot = dot.sharing(&pointer).over();
+            Some(frame.sharing(&pointer).child(dot))
         };
         let end_frame = framed(seen.map_or(WidgetState::NONE, super::focus_state));
         let start_frame = framed(WidgetState::NONE);
@@ -1203,6 +1278,7 @@ impl RenderOnce for Slider {
                     track.items_center().px(radius).pt(before).pb(after)
                 }
             })
+            .children(pointers.map(super::frame::pressed_area))
             .children(qt_layer)
             .child(travel);
 
@@ -1272,7 +1348,8 @@ impl RenderOnce for Slider {
                     window.listener_for(&state, |state, _, _, cx| state.handle_release(cx)),
                 )
             })
-            .child(track);
+            .child(track)
+            .when_some(whole_ring, |root, ring| ring.draw(root, window));
         // Registered for gpui-kit's test API outside the disabled mark, so its
         // snapshot sees the flag, and the focus bound after the registration,
         // so the snapshot sees the binding (gpui-base a11y_disabled.rs:63-72,
@@ -1283,5 +1360,36 @@ impl RenderOnce for Slider {
                 root.track_focus(&focus_handle.tab_stop(true))
             })
             .into_any_element()
+    }
+}
+
+/// `slider.container`'s `min_size` across a slider `vertical` or not, laid
+/// out as `at` says: the least thickness of the whole control, its thumb and
+/// rail in the middle (Windows' 32 round its 22 px thumb, windows.md W-10);
+/// `None` where the theme states none, or no finite length.
+fn least_across(
+    r: &native_theme::ResolvedTheme,
+    at: native_theme::StyleQuery,
+    vertical: bool,
+) -> Option<Pixels> {
+    let [width, height] = r.slider.container(at).min_size;
+    let least = if vertical { width } else { height };
+    least.and_then(super::length)
+}
+
+/// What fades the disabled slider `s` as a whole: `slider.disabled_opacity`
+/// (docs/platform-facts.md §2.1.6), or where that fades nothing and no rule
+/// states a fill of it for `DISABLED`, gpui-component's own half, its
+/// disabled slider being the enabled one at it ([`KIT_DISABLED`]; 0.8.0 spec
+/// §10, rule 0).
+fn fade_of(s: &native_theme::SliderWidget) -> Option<f32> {
+    let off = WidgetState::DISABLED;
+    let stated = [s.track(off), s.active_track(off), s.thumb(off)]
+        .iter()
+        .any(|part| part.from_state.contains(PartStated::FILL));
+    match s.disabled_opacity {
+        Some(opacity) if opacity < 1.0 || stated => Some(opacity),
+        None if stated => None,
+        _ => Some(KIT_DISABLED),
     }
 }

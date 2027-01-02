@@ -4,8 +4,8 @@
 //! the size the builder of its name returns. The rules they follow are
 //! [`crate::geometry`]'s module doc's.
 //!
-//! Upstream citations in this module are verified against gpui-component 1.0.0,
-//! gpui-base 1.0.0 and gpui 0.3.0, but where one names its version.
+//! Upstream citations in this module are verified against gpui-component 1.2.0,
+//! gpui-base 1.2.0 and gpui 0.3.0, but where one names its version.
 
 use gpui::{BoxShadow, FontWeight, Hsla, Pixels, StyleRefinement, Styled, px, relative};
 use gpui_component::Size;
@@ -138,9 +138,9 @@ pub(crate) fn padding(
 /// The platform's line height is the control's line height, which
 /// [`text`] sets, or [`line_height_of`] where no text size is: each
 /// receiving widget takes the refinement after its own line height
-/// (`button/button.rs:827` → `:828`, `input/input.rs:935` → `:958`) or sets
-/// none (`list/list_item.rs:199-211`, `select.rs:565-576`,
-/// `combobox.rs:1027-1044`), so the platform's wins. `stated` is the control's
+/// (`button/button.rs:850` → `:851`, `input/input.rs:969` → `:992`) or sets
+/// none (`list/list_item.rs:209-221`, `select.rs:674-685`,
+/// `combobox.rs:1084-1101`), so the platform's wins. `stated` is the control's
 /// height at a text-scaling factor of 1 or less; above 1 it is its minimum
 /// and the height is automatic, so layout grows the control around its drawn
 /// text and padding. Without a stated height the control keeps the toolkit's
@@ -165,10 +165,9 @@ pub(crate) struct ButtonFrame {
     pub(crate) line_height: f32,
     /// The label's stated line height ([`line_height_of`]).
     pub(crate) line: Option<f32>,
-    pub(crate) text_scale: f32,
     /// The least width, `None` where the theme states none.
     pub(crate) min_width: Option<f32>,
-    /// The stated height, `None` where the theme states none.
+    /// The least height, `None` where the theme states none.
     pub(crate) min_height: Option<f32>,
     pub(crate) padding: [Option<f32>; 4],
     pub(crate) radius: f32,
@@ -180,8 +179,10 @@ pub(crate) struct ButtonFrame {
     pub(crate) margin: [Option<f32>; 4],
 }
 
-/// [`crate::geometry::button`] of `b`. Where the theme states no height
-/// but states a vertical padding side, the height is automatic, so layout
+/// [`crate::geometry::button`] of `b`. A stated height is the button's
+/// least (`PartStyle::min_size`), as `widgets::Button` and the other
+/// connectors draw it. Where the theme states one or a vertical padding
+/// side, the height is automatic, so layout
 /// grows the button around its label's line, that padding and its border:
 /// upstream fixes a `Size::Medium` Button's height (`h_8`, button/button.rs,
 /// `RenderOnce for Button`) and pads it at the sides alone (`px_2p5`), so a
@@ -189,16 +190,12 @@ pub(crate) struct ButtonFrame {
 /// drawn. The margin lies round the frame, so the button's box is the frame
 /// and the margin.
 pub(crate) fn button_from(b: &ButtonFrame) -> StyleRefinement {
-    let r = height_rule(
-        line_height_of(StyleRefinement::default(), b.line, b.line_height),
-        b.min_height,
-        b.text_scale,
-    );
+    let r = line_height_of(StyleRefinement::default(), b.line, b.line_height);
     let [top, _, bottom, _] = b.padding;
-    let r = if b.min_height.is_none() && (top.is_some() || bottom.is_some()) {
-        r.h_auto()
-    } else {
-        r
+    let r = match b.min_height {
+        Some(h) => r.min_h(px(h)).h_auto(),
+        None if top.is_some() || bottom.is_some() => r.h_auto(),
+        None => r,
     };
     let r = match b.min_width {
         Some(w) => r.min_w(px(w)),
@@ -207,7 +204,7 @@ pub(crate) fn button_from(b: &ButtonFrame) -> StyleRefinement {
     let r = stated_margin(r, b.margin);
     bordered(padding(r, b.padding).rounded(px(b.radius)), b.border)
         // The weight, and deliberately not the size. This refinement lands on
-        // the button's outer element (`button/button.rs:828`), and GPUI
+        // the button's outer element (`button/button.rs:851`), and GPUI
         // cascades text style to descendants: the label is a child that sets
         // its own size from the `Size` enum (`button_text_size`, which maps
         // to `text_xs`/`text_sm`/`text_base`) and so would overrule a size
@@ -511,16 +508,19 @@ pub(crate) fn dialog_footer_from(gap: f32) -> StyleRefinement {
 }
 
 /// [`crate::geometry::list`] of the edge `border` ([`bordered`]), corners of
-/// `radius` and the fill `background`.
+/// `radius`, left unset where the theme states none, and the fill
+/// `background`.
 pub(crate) fn list_from(
     border: Option<(f32, Hsla)>,
-    radius: f32,
+    radius: Option<f32>,
     background: Hsla,
 ) -> StyleRefinement {
-    bordered(StyleRefinement::default(), border)
-        .rounded(px(radius))
-        .bg(background)
-        .overflow_hidden()
+    let frame = bordered(StyleRefinement::default(), border);
+    let frame = match radius {
+        Some(radius) => frame.rounded(px(radius)),
+        None => frame,
+    };
+    frame.bg(background).overflow_hidden()
 }
 
 /// [`crate::geometry::progress`] of the track's height, corner radius and
@@ -656,7 +656,7 @@ pub(crate) fn combobox_from(
     line_height: f32,
     text_scale: f32,
 ) -> StyleRefinement {
-    text(combo_frame(c, text_scale), font, line_height)
+    coloured_text(combo_frame(c, text_scale), font, line_height)
 }
 
 /// [`crate::geometry::title_bar_inactive`] of the inactive bar's fill
@@ -759,8 +759,8 @@ pub(crate) fn list_header_height_from(
 }
 
 /// The bottom border upstream draws under a `DataTable` row and under its
-/// header row, inside the row's height: `border_b_1()` (`src/table/state.rs:3094`,
-/// the header's `:2690-2691`), 1 px (gpui-pre-macros 0.3.12 `src/styles.rs:1336-1340`).
+/// header row, inside the row's height: `border_b_1()` (`src/table/state.rs:4315`,
+/// the header's `:3828-3829`), 1 px (gpui-pre-macros 0.3.12 `src/styles.rs:1336-1340`).
 const TABLE_ROW_BORDER: f32 = 1.0;
 
 /// A `DataTable` row's height by the control-height rule
@@ -826,11 +826,13 @@ pub(crate) fn input_height_from(
 /// The theme's values a field's fill is made of
 /// ([`crate::geometry::input_fill`],
 /// [`crate::geometry::combo_box_fill`]): the fill at rest, the
-/// disabled fill where the theme states one, the disabled text colour and
+/// disabled fill where the theme states one, the disabled line's colour
+/// where the toolkit's own is not to stand, the disabled text colour and
 /// opacity.
 pub(crate) struct FieldFill {
     pub(crate) rest: Hsla,
     pub(crate) disabled_fill: Option<Hsla>,
+    pub(crate) disabled_line: Option<Hsla>,
     pub(crate) disabled_text: Hsla,
     pub(crate) disabled_opacity: f32,
 }
@@ -839,10 +841,14 @@ pub(crate) struct FieldFill {
 /// [`crate::geometry::combo_box_fill`] of the fill `f`.
 pub(crate) fn field_fill(f: &FieldFill, disabled: bool) -> StyleRefinement {
     if disabled {
-        StyleRefinement::default()
+        let style = StyleRefinement::default()
             .bg(f.disabled_fill.unwrap_or(f.rest))
             .text_color(f.disabled_text)
-            .opacity(unit(f.disabled_opacity))
+            .opacity(unit(f.disabled_opacity));
+        match f.disabled_line {
+            Some(line) => style.border_color(line),
+            None => style,
+        }
     } else {
         StyleRefinement::default().bg(f.rest)
     }
@@ -1039,15 +1045,20 @@ pub(crate) fn list_item_selected_from(text: Hsla) -> StyleRefinement {
     StyleRefinement::default().text_color(text)
 }
 
-/// [`crate::geometry::link`] of the font `font`, the fill `background`, and whether the link
-/// is underlined at rest.
+/// [`crate::geometry::link`] of the font `font`, the fill `background`, none
+/// where unstated, as gpui-component's, and whether the link is underlined at
+/// rest.
 pub(crate) fn link_from(
     font: &Font<'_>,
     line_height: f32,
-    background: Hsla,
+    background: Option<Hsla>,
     underlined: bool,
 ) -> StyleRefinement {
-    let r = text(StyleRefinement::default(), font, line_height).bg(background);
+    let r = text(StyleRefinement::default(), font, line_height);
+    let r = match background {
+        Some(background) => r.bg(background),
+        None => r,
+    };
     if underlined { r } else { r.text_decoration_0() }
 }
 
@@ -1202,6 +1213,30 @@ mod tests {
             *self.0.entry((what.to_owned(), "height")).or_default() +=
                 usize::from(stated.is_some());
         }
+        /// The border a builder sets for `part`'s line, in the colour read at
+        /// `home` where it sets one: none where the theme states no stroke or
+        /// one that no border of one width and colour draws (the foot of
+        /// macOS's text field, the lit top of its dark panels), so the
+        /// widget's own line stands.
+        fn line(
+            &mut self,
+            out: &StyleRefinement,
+            part: &native_theme::PartStyle,
+            home: Option<&'static str>,
+            what: &str,
+        ) {
+            let width = crate::stroke_width_of(part);
+            assert_eq!(
+                out.border_widths.top,
+                width.and_then(abs),
+                "{what}: line's width"
+            );
+            if let Some(home) = home {
+                let colour = width.and_then(|_| crate::stroke_color(part, home).ok());
+                assert_eq!(out.border_color, colour, "{what}: line's colour");
+            }
+            *self.0.entry((what.to_owned(), "line")).or_default() += usize::from(width.is_some());
+        }
         /// Fails for a builder whose cases stated none of a kind: its
         /// assertions of that kind compared `None` with `None` and tested
         /// nothing.
@@ -1299,57 +1334,49 @@ mod tests {
             let label = r.button.label(WidgetState::NONE);
             let out = crate::geometry::button(&r)?;
             let [top, _, bottom, _] = crate::padding_of(&body);
-            let grows = body.min_size[1].is_none() && (top.is_some() || bottom.is_some());
+            let least = body.min_size[1];
+            let padded = top.is_some() || bottom.is_some();
             *stated
                 .0
                 .entry(("button".to_owned(), "vertical padding with no height"))
-                .or_default() += usize::from(grows);
-            if grows {
-                // No stated height but a stated top or bottom padding: an
-                // automatic height, so the padding is drawn (`button_from`).
-                assert_eq!(
-                    out.text.line_height,
-                    line_box(&r, &label),
-                    "{at}: the label's line box"
-                );
-                assert_eq!(
-                    out.size.height,
-                    Some(Length::Auto),
-                    "{at}: automatic height"
-                );
-                assert_eq!(out.min_size.height, None, "{at}: no stated minimum");
-            } else {
-                stated.height(&out, (&r, &label), body.min_size[1], s, "button");
-            }
+                .or_default() += usize::from(least.is_none() && padded);
+            *stated
+                .0
+                .entry(("button".to_owned(), "least height"))
+                .or_default() += usize::from(least.is_some());
+            assert_eq!(
+                out.text.line_height,
+                line_box(&r, &label),
+                "{at}: the label's line box"
+            );
+            // A stated height is the least one at every text scale, and the
+            // button grows round its line and padding (backlog 5637).
+            assert_eq!(out.min_size.height, least.and_then(len), "{at} x{s}: least");
+            assert_eq!(
+                out.size.height,
+                (least.is_some() || padded).then_some(Length::Auto),
+                "{at} x{s}: automatic height"
+            );
             assert_eq!(
                 out.min_size.width,
-                len(crate::stated(
-                    body.min_size[0],
-                    "button.body(NONE).min_size[0]"
-                )?),
-                "{at}"
+                body.min_size[0].and_then(len),
+                "{at}: the least width, windows-11's none"
             );
+            *stated
+                .0
+                .entry(("button".to_owned(), "least width"))
+                .or_default() += usize::from(body.min_size[0].is_some());
             stated.padding(&out, crate::padding_of(&body), "button");
             assert_eq!(
                 out.corner_radii.top_left,
                 abs(crate::radius(&body, "button.body(NONE).corners")?.max(0.0)),
                 "{at}"
             );
-            assert_eq!(
-                out.border_widths.top,
-                abs(crate::stroke_width(
-                    &body,
-                    "button.body(NONE).stroke.width"
-                )?),
-                "{at}"
-            );
-            assert_eq!(
-                out.border_color,
-                Some(crate::stroke_color(
-                    &body,
-                    "button.body(NONE).stroke.color"
-                )?),
-                "{at}"
+            stated.line(
+                &out,
+                &body,
+                Some("button.body(NONE).stroke.color"),
+                "button",
             );
             assert_eq!(
                 out.text.font_size, None,
@@ -1571,14 +1598,7 @@ mod tests {
                 abs(crate::radius(&field, "input.field(NONE).corners")?.max(0.0)),
                 "{at}"
             );
-            assert_eq!(
-                out.border_widths.top,
-                abs(crate::stroke_width(
-                    &field,
-                    "input.field(NONE).stroke.width"
-                )?),
-                "{at}"
-            );
+            stated.line(&out, &field, None, "input");
             assert_next_text(&out, &r, &r.input.text(WidgetState::NONE), &at);
         }
         stated.assert_each_compared();
@@ -1629,8 +1649,10 @@ mod tests {
 
     /// `input_fill` is `input.field(NONE).fill`, or for a disabled field
     /// `input.field(DISABLED).fill` where a rule states it (the enabled fill
-    /// where none does) and `input.text(DISABLED).color`, faded by
-    /// `input.disabled_opacity`; it carries nothing else.
+    /// where none does), `input.field(DISABLED).stroke.color` and
+    /// `input.text(DISABLED).color`, faded by `input.disabled_opacity`; it
+    /// carries nothing else. Without the line's colour a disabled `Input`
+    /// keeps upstream's, halved before the field's opacity fades it again.
     #[test]
     fn input_fill_is_the_platforms_in_either_state() -> Mapped<()> {
         let mut stated_disabled = 0usize;
@@ -1664,17 +1686,29 @@ mod tests {
                 )?),
                 "{at}: disabled text"
             );
+            let line = crate::line_of(
+                &i.field(WidgetState::DISABLED),
+                "input.field(DISABLED).stroke.color",
+            );
+            assert_eq!(
+                disabled.border_color,
+                line.map(|(_, line)| line)
+                    .or_else(|| r.colors.window.border.map(crate::hsla)),
+                "{at}: disabled line"
+            );
+            assert!(disabled.border_color.is_some(), "{at}: a line of its own");
             stated_disabled += usize::from(disabled_fill.is_some());
             let bare = StyleRefinement {
                 background: None,
                 opacity: None,
                 text: Default::default(),
+                border_color: None,
                 ..disabled
             };
             assert_eq!(
                 bare,
                 StyleRefinement::default(),
-                "{at}: only the fill, the text colour and the fade"
+                "{at}: only the fill, the line, the text colour and the fade"
             );
         }
         assert!(stated_disabled > 0, "no preset states a disabled fill");
@@ -1714,7 +1748,7 @@ mod tests {
     }
 
     /// What upstream's `TitleBar` paints for `title_bar` and `background`
-    /// (`title_bar.rs:27-42`, at `:518-521`), written out again from the
+    /// (`title_bar.rs:27-42`, at `:527-530`), written out again from the
     /// tokens it reads.
     fn upstream_bar(title_bar: gpui::Hsla, background: gpui::Hsla) -> gpui::Background {
         let (t, b) = (title_bar.to_rgb(), background.to_rgb());
@@ -1906,47 +1940,63 @@ mod tests {
         Ok(())
     }
 
-    /// Review gpui 37g M1: under kde-breeze as bundled an inactive window's
-    /// title bar draws the line along its foot in the inactive window's
-    /// frame line the preset states (#c6c8c9 light, #4c4e51 dark,
-    /// `presets/kde.rs`, `title_bar_inactive_frame`), not the active one's
-    /// (#b9bbbd, #535659), in either order, and reports nothing.
+    /// gpui sweep F9: a title bar draws along its foot the line its theme
+    /// states for it, in an active window and in an inactive one, in either
+    /// order of the builders. kde-breeze states none (kde-more.md K914), so
+    /// there the line is transparent, where the connector drew the window's
+    /// frame line before; the macOS presets state one below the bar alone
+    /// (measured/macos-rows.md MAC-60.12, MAC-58.27); a preset that states
+    /// no stroke of its title bar keeps its frame's line of the same state,
+    /// as before. Each kind is among the presets.
     #[test]
-    fn an_inactive_bars_foot_is_the_inactive_frame_line() -> Mapped<()> {
-        for (ctx, inactive_line, active_line) in [
-            (ThemeContext::light(), 0x00c6_c8c9, 0x00b9_bbbd),
-            (ThemeContext::dark(), 0x004c_4e51, 0x0053_5659),
-        ] {
-            let at = format!("{:?}", ctx.scheme);
-            let r = NtTheme::preset(Preset::KdeBreeze).resolve(&ctx);
-            let inactive =
-                NtTheme::preset(Preset::KdeBreeze).resolve(&ctx.with_window_active(false));
-            assert_eq!(
-                crate::theme_color(&r)?.title_bar_border,
-                Hsla::from(gpui::rgb(active_line)),
-                "{at}: precondition, the active line"
-            );
-            let want = Some(Hsla::from(gpui::rgb(inactive_line)));
-            assert_eq!(inactive_bar(&r, &inactive)?.2, want, "{at}");
+    fn a_title_bars_foot_is_its_own_line_else_the_frames() -> Mapped<()> {
+        use native_theme::{Paint, PartStated, Stroke};
+        const HOME: &str = "window.title_bar(normal).stroke";
+        let normal = WindowState::default();
+        let (mut none, mut own, mut frames) = (0usize, 0usize, 0usize);
+        for (at, r, inactive) in with_inactive() {
+            let want = |t: &NtResolved| -> Mapped<Hsla> {
+                let bar = t.window.title_bar(normal);
+                if !bar.stated.contains(PartStated::STROKE) {
+                    return Ok(crate::theme_color(t)?.window_border);
+                }
+                match &bar.stroke {
+                    Stroke::None => Ok(crate::hsla(native_theme::Color::TRANSPARENT)),
+                    Stroke::Complex(sides) => match &sides.bottom.paint {
+                        Paint::Solid(color) if sides.bottom.width > 0.0 => Ok(crate::hsla(*color)),
+                        _ => Err(crate::Unmapped(HOME)),
+                    },
+                    Stroke::Uniform { .. } => Err(crate::Unmapped(HOME)),
+                }
+            };
+            let bar = r.window.title_bar(normal);
+            if !bar.stated.contains(PartStated::STROKE) {
+                frames += 1;
+            } else if bar.stroke == Stroke::None {
+                none += 1;
+            } else {
+                own += 1;
+            }
+            assert_eq!(crate::theme_color(&r)?.title_bar_border, want(&r)?, "{at}");
+            let foot = Some(want(&inactive)?);
+            assert_eq!(inactive_bar(&r, &inactive)?.2, foot, "{at}, inactive");
             assert_eq!(
                 inactive_bar_082(&r, &inactive)?.2,
-                want,
-                "{at}: 0.8.2's order"
+                foot,
+                "{at}, inactive, 0.8.2's order"
             );
-            let unmapped = crate::geometry::title_bar_inactive_unmapped(&inactive);
-            assert!(unmapped.is_empty(), "{at}: {unmapped:?}");
         }
+        assert!(none > 0 && own > 0 && frames > 0, "{none} {own} {frames}");
         Ok(())
     }
 
-    /// Review gpui 37g M1: where core leaves the inactive frame line
-    /// unstated, under kde-breeze read with the inactive title bar's colour
-    /// unread (`OsColors::kde_title_bar_unread` `[false, true]`), an
-    /// inactive window's bar draws its foot in gpui-component's own
-    /// `window_border`, not the active line kde-breeze states, and
-    /// `title_bar_inactive_unmapped` names the inactive line.
+    /// Where core leaves the inactive frame line unstated, under kde-breeze
+    /// read with the inactive title bar's colour unread
+    /// (`OsColors::kde_title_bar_unread` `[false, true]`), an inactive
+    /// window's bar still draws no line along its foot, as the preset states
+    /// for the bar itself, and the report names no line.
     #[test]
-    fn an_unread_inactive_frame_line_is_components_and_reported() -> Mapped<()> {
+    fn an_unread_inactive_frame_line_draws_no_foot() -> Mapped<()> {
         use native_theme::PartStated;
         let (r, inactive) = kde_unread(|c| c.kde_title_bar_unread = [false, true]);
         let normal = WindowState::default();
@@ -1959,23 +2009,14 @@ mod tests {
                 && r.window.frame(normal).stated.contains(PartStated::STROKE),
             "precondition: no inactive frame line stated, the active one stated"
         );
-        let own = gpui_component::theme::ThemeColor::light().window_border;
-        assert_ne!(
-            crate::theme_color(&r)?.title_bar_border,
-            own,
-            "precondition: the active line is not gpui-component's"
-        );
-        assert_eq!(inactive_bar(&r, &inactive)?.2, Some(own));
-        assert_eq!(
-            inactive_bar_082(&r, &inactive)?.2,
-            Some(own),
-            "0.8.2's order"
-        );
+        let none = Some(crate::hsla(native_theme::Color::TRANSPARENT));
+        assert_eq!(inactive_bar(&r, &inactive)?.2, none);
+        assert_eq!(inactive_bar_082(&r, &inactive)?.2, none, "0.8.2's order");
         assert!(
             crate::geometry::title_bar_inactive_unmapped(&inactive)
                 .iter()
-                .any(|u| u.home() == "window.frame(normal).stroke.color, inactive"),
-            "the inactive line reported"
+                .all(|u| !u.home().contains("stroke")),
+            "no line reported"
         );
         Ok(())
     }
@@ -2026,8 +2067,8 @@ mod tests {
     /// upstream's gradient over the window's fill under no rule, else
     /// upstream's gradient from the installed `title_bar` and `background`
     /// tokens; the title in the inactive colour, else the installed
-    /// `foreground`; the bar's foot in the inactive frame line, else
-    /// gpui-component's own `window_border`. `title_bar_inactive_unmapped`
+    /// `foreground`; no line along the bar's foot, as kde-breeze states for
+    /// the bar whatever was read. `title_bar_inactive_unmapped`
     /// names each unstated inactive half, and `title_bar_unmapped` of the
     /// active theme the homes `active_report` lists.
     fn matrix_row(
@@ -2039,7 +2080,6 @@ mod tests {
         let (r, inactive) = kde_unread(unread);
         let bar_fill = |t: &NtResolved| crate::fill_color(&t.window.title_bar(normal));
         let title = |t: &NtResolved| crate::text_color_of(&t.window.title(normal));
-        let line = |t: &NtResolved| crate::stroke_color_of(&t.window.frame(normal));
         assert_eq!(
             [
                 bar_fill(&inactive).is_some(),
@@ -2063,9 +2103,6 @@ mod tests {
             title(&inactive)
                 .is_none()
                 .then_some("window.title(normal).color, inactive"),
-            line(&inactive)
-                .is_none()
-                .then_some("window.frame(normal).stroke.color, inactive"),
         ]
         .into_iter()
         .flatten()
@@ -2096,12 +2133,10 @@ mod tests {
                 Some(fill) => upstream_bar(fill, window),
                 None => upstream_bar(installed.title_bar, installed.background),
             };
-            let foot =
-                line(inactive).unwrap_or(gpui_component::theme::ThemeColor::light().window_border);
             let want = (
                 Some(gpui::Fill::from(ground)),
                 Some(title(inactive).unwrap_or(installed.foreground)),
-                Some(foot),
+                Some(crate::hsla(native_theme::Color::TRANSPARENT)),
             );
             assert_eq!(
                 inactive_bar(r, inactive)?,
@@ -2218,9 +2253,9 @@ mod tests {
     /// Core rounds 89 (S3) and 90 (S1): where the View text is a colour the
     /// reader does not know (`OsColors::kde_view_foreground_unread`), core
     /// states no window outline. `title_bar_unmapped` names the frame line
-    /// alone, the installed `title_bar_border` and `window_border` are
-    /// gpui-component's own `window_border`, no colour standing in, and the
-    /// title bar's fill stays the theme's.
+    /// alone, the installed `window_border` is gpui-component's own, no
+    /// colour standing in, and the title bar keeps what the theme states for
+    /// it: its fill, and no line along its foot.
     #[test]
     fn an_unread_view_text_leaves_the_frame_line_components_and_reported() -> Mapped<()> {
         use native_theme::PartStated;
@@ -2240,8 +2275,11 @@ mod tests {
         let own = gpui_component::theme::ThemeColor::light();
         assert_eq!(
             (t.title_bar_border, t.window_border),
-            (own.window_border, own.window_border),
-            "gpui-component's own window_border"
+            (
+                crate::hsla(native_theme::Color::TRANSPARENT),
+                own.window_border
+            ),
+            "the bar's own line, none, and gpui-component's own window_border"
         );
         assert_eq!(
             Some(t.title_bar),
@@ -2287,7 +2325,9 @@ mod tests {
     /// `TITLE_BAR_HEIGHT`, and none where it states none: kde-breeze's 28
     /// (kde-more.md K914, K1036), the same for a maximized window (K988,
     /// K1050), which the refinement does not tell apart; no 36, the harness
-    /// error K914 corrected.
+    /// error K914 corrected. windows-11 alone states the normal window's and
+    /// none of a maximized one's, which was never read
+    /// (docs/unstated-properties.toml).
     #[test]
     fn the_title_bar_is_as_high_as_the_theme_states() -> Mapped<()> {
         let normal = WindowState::default();
@@ -2302,9 +2342,10 @@ mod tests {
                 height.and_then(len),
                 "{at}"
             );
+            let read = !at.starts_with("Windows11");
             assert_eq!(
                 r.window.title_bar_height(maximized),
-                height,
+                height.filter(|_| read),
                 "{at}: a maximized window's bar"
             );
             stated += usize::from(height.is_some());
@@ -2427,6 +2468,10 @@ mod tests {
                 crate::state_stroke_color(&body, "button.body(DISABLED).stroke.color"),
                 "{at}: disabled edge"
             );
+            assert!(
+                crate::geometry::button(&r)?.border_color.is_some(),
+                "{at}: without the edge at rest upstream's own, halved, is faded again"
+            );
             stated_fill += usize::from(ruled.is_some());
             let bare = StyleRefinement {
                 background: None,
@@ -2516,13 +2561,11 @@ mod tests {
             "kde-breeze's stated button padding"
         );
         let padding = 5.999;
-        assert_eq!(
-            crate::fill_of(
-                &r.toolbar.button(WidgetState::NONE),
-                "toolbar.button(NONE).fill"
-            )?,
-            None,
-            "kde-breeze states no toolbar button fill at rest"
+        let tool = r.toolbar.button(WidgetState::NONE);
+        assert!(
+            tool.stated.contains(native_theme::PartStated::FILL)
+                && tool.fill == native_theme::Paint::None,
+            "kde-breeze's toolbar button has no fill at rest (K268, K821)"
         );
         let w = crate::stroke_width(&body, "button.body(NONE).stroke.width")?;
         assert!(w > 0.0, "a border width of 0 would prove nothing");
@@ -2822,9 +2865,9 @@ mod tests {
 
     /// `list_item_selected` letters a selected row in
     /// `list.item_label(SELECTED).color` and carries nothing else: upstream
-    /// changes only a selected row's fill (`list/list_item.rs:260-267`), so
-    /// its text stays the `foreground` set before the refinement (`:207` →
-    /// `:211`), or [`list_item`]'s `list.item_label(NONE).color`, which the
+    /// changes only a selected row's fill (`list/list_item.rs:270-277`), so
+    /// its text stays the `foreground` set before the refinement (`:217` →
+    /// `:221`), or [`list_item`]'s `list.item_label(NONE).color`, which the
     /// platforms' selected text differs from.
     #[test]
     fn a_selected_list_row_is_lettered_in_the_platforms_selection_colour() -> Mapped<()> {
@@ -2870,13 +2913,11 @@ mod tests {
             assert_next_text(&out, &r, &label, &at);
             assert_eq!(
                 out.background,
-                Some(
-                    crate::fill(
-                        &r.link.container(WidgetState::NONE),
-                        "link.container(NONE).fill"
-                    )?
-                    .into()
-                ),
+                crate::fill_of(
+                    &r.link.container(WidgetState::NONE),
+                    "link.container(NONE).fill"
+                )?
+                .map(Into::into),
                 "{at}: fill"
             );
             let underlined = label.decoration.kind == DecorationKind::Underline;
@@ -2928,7 +2969,8 @@ mod tests {
     /// `menu.item(NONE).min_size[1]`, and no exact one,
     /// `menu.item(NONE).max_size[1]`: kde-breeze's 29 as a least height and no
     /// fixed one; with an exact 30 stated too, the fixed 30 and no least
-    /// height (a stated row height wins); adwaita's exact 32, no least height.
+    /// height (a stated row height wins); macos-tahoe's exact 24, no least
+    /// height; adwaita's least 32, no fixed one.
     #[test]
     fn menu_item_takes_the_least_row_height() -> Mapped<()> {
         use native_theme::{MenuRule, PartPatch};
@@ -2965,11 +3007,26 @@ mod tests {
             out.min_size.height, None,
             "row height 30 stated too: no least height"
         );
-        let r = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-        assert_eq!(item(&r).0, Some(32.), "adwaita states an exact 32");
+        // macos-rows.md MENUS-2.1.
+        let r = NtTheme::preset(Preset::MacosTahoe).resolve(&ThemeContext::light());
+        assert_eq!(item(&r).0, Some(24.), "macos-tahoe states an exact 24");
         let out = crate::geometry::menu_item(&r)?;
-        assert_eq!(out.size.height, len(32.), "adwaita: its stated row height");
-        assert_eq!(out.min_size.height, None, "adwaita: no least height");
+        assert_eq!(
+            out.size.height,
+            len(24.),
+            "macos-tahoe: its stated row height"
+        );
+        assert_eq!(out.min_size.height, None, "macos-tahoe: no least height");
+        // gnome-rows.md GN-83.1.
+        let r = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+        assert_eq!(
+            item(&r),
+            (None, Some(32.)),
+            "adwaita states a least height of 32 and no fixed one"
+        );
+        let out = crate::geometry::menu_item(&r)?;
+        assert_eq!(out.min_size.height, len(32.), "adwaita: least height");
+        assert_eq!(out.size.height, None, "adwaita: no fixed height");
         Ok(())
     }
 
@@ -3056,7 +3113,10 @@ mod tests {
                 abs(crate::radius(panel, "tooltip.panel.corners")?.max(0.0)),
                 "{at}"
             );
-            assert_next_text(&out, &r, &t.text, &at);
+            // macOS's dark tool tip states a font alone: its colour is the
+            // body's.
+            let text = r.typography.over_body(Some(&t.text));
+            assert_next_text(&out, &r, &text, &at);
             assert_eq!(
                 out.background,
                 Some(crate::fill(panel, "tooltip.panel.fill")?.into()),
@@ -3095,16 +3155,7 @@ mod tests {
                 abs(crate::radius(p, "popover.panel.corners")?.max(0.0)),
                 "{at}"
             );
-            assert_eq!(
-                out.border_widths.top,
-                abs(crate::stroke_width(p, "popover.panel.stroke.width")?),
-                "{at}"
-            );
-            assert_eq!(
-                out.border_color,
-                Some(crate::stroke_color(p, "popover.panel.stroke.color")?),
-                "{at}"
-            );
+            stated.line(&out, p, Some("popover.panel.stroke.color"), "popover");
 
             let sb = &r.status_bar;
             let out = crate::geometry::status_bar(&r)?;
@@ -3173,7 +3224,7 @@ mod tests {
     /// reaches the text *and* upstream's state colours still win afterwards:
     /// upstream either sets a token of its own on the very element the
     /// refinement lands on and re-applies its state colours after it, or sets
-    /// no colour on that element at all. Ten are checked here, over every
+    /// no colour on that element at all. Eleven are checked here, over every
     /// preset in both schemes; [`input`], [`text_area`] and
     /// `text_area_xsmall` in
     /// `a_field_draws_its_text_in_the_platforms_input_colour`.
@@ -3183,22 +3234,22 @@ mod tests {
     /// would otherwise paint, so leaving the colour out left the widget
     /// labelled with a colour the platform did not state.
     ///
-    /// The other seven -- `list_item`, `radio`, `select`, `title_bar`,
-    /// `dialog_title`, `accordion_title`, `toolbar` -- get no such check: the
-    /// colour is carried because nothing stands in its way -- upstream labels
-    /// the first three with `foreground` one refinement earlier and mutes the
-    /// disabled state on a child afterwards, an open accordion title and the
-    /// title bar with `foreground` and no disabled colour at all, and a
-    /// dialog's title and a toolbar with nothing at all
-    /// (`title_bar.rs:522-525`, `dialog/title.rs:39-46`,
+    /// The other eight -- `list_item`, `radio`, `select`, `combobox`,
+    /// `title_bar`, `dialog_title`, `accordion_title`, `toolbar` -- get no such
+    /// check: the colour is carried because nothing stands in its way --
+    /// upstream labels the first four with `foreground` one refinement
+    /// earlier and dims the disabled state by an opacity or on a child, an
+    /// open accordion title and the title bar with `foreground` and no
+    /// disabled colour at all, and a dialog's title and a toolbar with nothing
+    /// at all (`title_bar.rs:531-534`, `dialog/title.rs:39-46`,
     /// `toolbar.rs:243-257`) -- so where a theme states a colour of its own
     /// for one of them, the element is painted with it instead of silently
     /// keeping the window's.
     ///
-    /// `checkbox` and `combobox` do not carry it although upstream paints them
-    /// from `foreground` too: the route is blocked at the other end, which
-    /// `checkbox_and_combobox_carry_no_colour_because_upstream_leaves_no_route`
-    /// spells out.
+    /// `checkbox` does not carry it although upstream paints it from
+    /// `foreground` too: the route is blocked at the other end, which
+    /// `checkbox_carries_no_colour_because_upstream_leaves_no_route` spells
+    /// out.
     #[test]
     fn text_colour_is_the_platforms_wherever_upstream_would_override_it() -> Mapped<()> {
         let mut tooltip_differs = 0usize;
@@ -3212,7 +3263,12 @@ mod tests {
                 status,
                 "{at}: status bar text"
             );
-            let tip = ink(&r.tooltip.text, "tooltip.text.color")?;
+            // The body's colour where the theme states the tool tip's font
+            // alone, as macOS's dark one does.
+            let tip = ink(
+                &r.typography.over_body(Some(&r.tooltip.text)),
+                "tooltip.text.color",
+            )?;
             assert_eq!(
                 crate::geometry::tooltip(&r)?.text.color,
                 tip,
@@ -3226,11 +3282,11 @@ mod tests {
             );
 
             // The same mechanism, upstream's `foreground` one refinement
-            // earlier and its disabled colour on a child afterwards:
-            // `list/list_item.rs:207` -> `:211`, `radio.rs:229` -> `:240`
-            // (child muted at `:275-276`) and `select.rs:569` -> `:576`
-            // (through `input_style`, `input/input.rs:218`; the title child
-            // re-mutes at `select.rs:496-498`).
+            // earlier, its disabled look a colour on a child afterwards (the
+            // list row) or an opacity (gpui-component 1.2.0
+            // list/list_item.rs, `RenderOnce for ListItem`; radio.rs,
+            // `RenderOnce for Radio`; select.rs, `Render for SelectState`;
+            // combobox.rs, `render_trigger_container`).
             assert_eq!(
                 crate::geometry::list_item(&r)?.text.color,
                 ink(
@@ -3255,8 +3311,16 @@ mod tests {
                 )?,
                 "{at}: select text"
             );
+            assert_eq!(
+                crate::geometry::combobox(&r)?.text.color,
+                ink(
+                    &r.combo_box.label(WidgetState::NONE),
+                    "combo_box.label(NONE).color"
+                )?,
+                "{at}: combobox text"
+            );
             // Upstream labels the bar with `foreground` before it refines
-            // (`title_bar.rs:522-525`), so the route is open and the carried
+            // (`title_bar.rs:531-534`), so the route is open and the carried
             // colour displaces it.
             assert_eq!(
                 crate::geometry::title_bar(&r)?.text.color,
@@ -3285,16 +3349,11 @@ mod tests {
                 "{at}: toolbar text"
             );
 
-            // The two the route is blocked for; the guard below says why.
+            // The one the route is blocked for; the guard below says why.
             assert_eq!(
                 crate::geometry::checkbox(&r)?.text.color,
                 None,
                 "{at}: checkbox label text must stay upstream's"
-            );
-            assert_eq!(
-                crate::geometry::combobox(&r)?.text.color,
-                None,
-                "{at}: combobox text must stay upstream's"
             );
 
             // What upstream paints without the refinement: muted_foreground
@@ -3325,82 +3384,38 @@ mod tests {
         Ok(())
     }
 
-    /// The combinations whose preset states a combo box text colour of its own,
-    /// which gpui-component 0.9.1 gives no route for (Tier U): an iOS select's
-    /// text is systemBlue (WebKit html.css@31adf9d1:1099).
-    const STATED_COMBO_TEXT: [&str; 2] = ["Ios13/Light", "Ios13/Dark"];
-
-    /// `geometry::checkbox` and `geometry::combobox` carry no colour although
-    /// upstream paints both from `foreground`: the route is blocked past the
-    /// element the refinement lands on. A `Checkbox::label` sits in a wrapper
-    /// that sets `foreground` itself (`checkbox.rs:406-411`), so a carried
-    /// colour never reaches it; and both widgets apply their disabled colour
-    /// *before* the refinement (`checkbox.rs:316-320`, and
-    /// `input_style(disabled, ..)` at `input/input.rs:212-216` feeding
-    /// `combobox.rs:1037` -> `:1044`, whose selected-title branch `:617-623` sets
-    /// no colour to re-mute with), so a carried colour would displace it.
+    /// `geometry::checkbox` carries no colour although upstream paints it from
+    /// `foreground`: the route is blocked past the element the refinement
+    /// lands on. A `Checkbox::label` sits in a wrapper that sets `foreground`
+    /// itself (gpui-component 1.2.0 checkbox.rs, `RenderOnce for Checkbox`),
+    /// so a carried colour never reaches it.
     ///
-    /// The run therefore also guards the preconditions: every preset states
-    /// for both widgets exactly the colour upstream already paints there
-    /// (`colors.window.foreground` -> `foreground`), so the two builders lose
-    /// nothing today, except the combinations in [`STATED_COMBO_TEXT`].
+    /// The run therefore also guards the precondition: every preset states
+    /// for it exactly the colour upstream already paints there
+    /// (`colors.window.foreground` -> `foreground`), so the builder loses
+    /// nothing today.
     #[test]
-    fn checkbox_and_combobox_carry_no_colour_because_upstream_leaves_no_route() -> Mapped<()> {
+    fn checkbox_carries_no_colour_because_upstream_leaves_no_route() -> Mapped<()> {
         for (at, r) in unscaled() {
             let window = r.colors.window.foreground.map(crate::hsla);
             let checkbox_ink = crate::text_color(
                 &r.checkbox.label(WidgetState::NONE),
                 "checkbox.label(NONE).color",
             )?;
-            let combo_ink = crate::text_color(
-                &r.combo_box.label(WidgetState::NONE),
-                "combo_box.label(NONE).color",
-            )?;
             assert_eq!(
                 crate::geometry::checkbox(&r)?.text.color,
                 None,
                 "{at}: geometry::checkbox set a text colour; upstream's \
-                 label wrapper paints `foreground` itself \
-                 (checkbox.rs:406-411) so it cannot arrive, and the \
-                 disabled hook (checkbox.rs:316-320) would take it instead \
-                 of `muted_foreground`"
-            );
-            assert_eq!(
-                crate::geometry::combobox(&r)?.text.color,
-                None,
-                "{at}: geometry::combobox set a text colour; upstream \
-                 applies the disabled `muted_foreground` before this \
-                 refinement (input/input.rs:212-216 -> combobox.rs:1037 -> \
-                 :1044), so it would displace the disabled colour"
+                 label wrapper paints `foreground` itself, so it cannot \
+                 arrive"
             );
             assert_eq!(
                 Some(checkbox_ink),
                 window,
                 "{at}: this preset states a checkbox label text colour \
-                 that gpui-component gives no route for \
-                 (checkbox.rs:406-411) -- record it as a Tier U candidate; \
-                 do NOT carry it in the builder, it would displace the \
-                 disabled colour (checkbox.rs:316-320)"
+                 that gpui-component gives no route for -- record it as a \
+                 Tier U candidate"
             );
-            if STATED_COMBO_TEXT.contains(&at.as_str()) {
-                assert_ne!(
-                    Some(combo_ink),
-                    window,
-                    "{at}: declared in STATED_COMBO_TEXT but no longer \
-                     states a combo box text colour of its own -- remove \
-                     it from the list"
-                );
-            } else {
-                assert_eq!(
-                    Some(combo_ink),
-                    window,
-                    "{at}: this preset states a combo box text colour that \
-                     gpui-component gives no route for \
-                     (combobox.rs:1037 -> :1044) -- record it as a Tier U \
-                     candidate; do NOT carry it in the builder, it would \
-                     displace the disabled colour (input/input.rs:212-216)"
-                );
-            }
         }
         Ok(())
     }
@@ -3413,7 +3428,7 @@ mod tests {
             let d = &r.dialog;
             let panel = &d.panel;
             let out = crate::geometry::dialog(&r)?;
-            stated.padding(&out, crate::padding_of(panel), "dialog");
+            stated.padding(&out, d.content_padding(false, false), "dialog");
             assert_eq!(out.min_size.width, panel.min_size[0].and_then(len), "{at}");
             assert_eq!(out.min_size.height, panel.min_size[1].and_then(len), "{at}");
             assert_eq!(out.max_size.height, panel.max_size[1].and_then(len), "{at}");
@@ -3427,11 +3442,7 @@ mod tests {
                 Some(crate::fill(panel, "dialog.panel.fill")?.into()),
                 "{at}"
             );
-            assert_eq!(
-                out.border_color,
-                Some(crate::stroke_color(panel, "dialog.panel.stroke.color")?),
-                "{at}"
-            );
+            stated.line(&out, panel, Some("dialog.panel.stroke.color"), "dialog");
             let title = crate::geometry::dialog_title(&r)?;
             assert_eq!(
                 title.text.color,
@@ -3549,6 +3560,7 @@ mod tests {
         use native_theme::{PartStated, Stroke};
         let mut stated = Stated::default();
         let (mut stroked_card, mut rounded_card) = (0usize, 0usize);
+        let mut least_widths = 0usize;
         for (at, r, _) in cases() {
             let track = r.progress_bar.track(WidgetState::NONE);
             let out = crate::geometry::progress(&r)?;
@@ -3567,12 +3579,10 @@ mod tests {
             );
             assert_eq!(
                 out.min_size.width,
-                len(crate::stated(
-                    track.min_size[0],
-                    "progress_bar.track(NONE).min_size[0]"
-                )?),
-                "{at}"
+                track.min_size[0].and_then(len),
+                "{at}: the least width, none on macOS and windows-11"
             );
+            least_widths += usize::from(track.min_size[0].is_some());
 
             let c = r.card.container(WidgetState::NONE);
             let out = crate::geometry::group_box_content(&r)?;
@@ -3670,6 +3680,10 @@ mod tests {
             stroked_card > 0 && rounded_card > 0,
             "no preset states the card's stroke or corners"
         );
+        assert!(
+            least_widths > 0,
+            "no preset states a progress bar's least width"
+        );
         Ok(())
     }
 
@@ -3696,14 +3710,8 @@ mod tests {
                 Some(_) => [top, None, bottom, left],
                 None => [top, right, bottom, left],
             };
-            let min_width = len(crate::stated(
-                field.min_size[0],
-                "combo_box.field(NONE).min_size[0]",
-            )?);
-            let edge = abs(crate::stroke_width(
-                &field,
-                "combo_box.field(NONE).stroke.width",
-            )?);
+            // macOS's drop-down states no least width.
+            let min_width = field.min_size[0].and_then(len);
             let out = crate::geometry::select(&r)?;
             let label = cb.label(WidgetState::NONE);
             let least = least_height(&field, &label);
@@ -3717,10 +3725,10 @@ mod tests {
             );
             assert_next_text(&out, &r, &cb.label(WidgetState::NONE), &at);
             // The trigger's edge is `combo_box.field(NONE).stroke.width`, over
-            // upstream's `border_1` (`select.rs:565`, `combobox.rs:1033`).
-            assert_eq!(out.border_widths.top, edge, "{at}");
+            // upstream's `border_1` (`select.rs:674`, `combobox.rs:1090`).
+            stated.line(&out, &field, None, "select");
             let combobox = crate::geometry::combobox(&r)?;
-            assert_eq!(combobox.border_widths.top, edge, "{at}");
+            stated.line(&combobox, &field, None, "combobox");
             assert_eq!(combobox.min_size.width, min_width, "{at}");
             stated.height(&combobox, (&r, &label), least, s, "combobox");
             stated.padding(&combobox, p, "combobox");
@@ -3782,7 +3790,9 @@ mod tests {
                 "{at}"
             );
             let is = &r.icons.sizes;
-            let icon = |v: Option<f32>, home| crate::stated(v, home).map(|v| Size::Size(px(v)));
+            // Where the theme states no size, macOS' large, dialog and panel
+            // ones among them, gpui-component's own default.
+            let icon = |v: Option<f32>| v.map_or(Size::Medium, |v| Size::Size(px(v)));
             assert_eq!(
                 crate::geometry::icon_size_toolbar(&r)?,
                 Size::Size(px(r.toolbar.button_icon(WidgetState::NONE).size)),
@@ -3790,22 +3800,22 @@ mod tests {
             );
             assert_eq!(
                 crate::geometry::icon_size_small(&r)?,
-                icon(is.small, "icons.sizes.small")?,
+                icon(is.small),
                 "{at}"
             );
             assert_eq!(
                 crate::geometry::icon_size_large(&r)?,
-                icon(is.large, "icons.sizes.large")?,
+                icon(is.large),
                 "{at}"
             );
             assert_eq!(
                 crate::geometry::icon_size_dialog(&r)?,
-                icon(is.dialog, "icons.sizes.dialog")?,
+                icon(is.dialog),
                 "{at}"
             );
             assert_eq!(
                 crate::geometry::icon_size_panel(&r)?,
-                icon(is.panel, "icons.sizes.panel")?,
+                icon(is.panel),
                 "{at}"
             );
         }
@@ -3935,7 +3945,6 @@ mod tests {
         let button = button_from(&ButtonFrame {
             line_height: lh,
             line: font.line,
-            text_scale: 1.0,
             min_width: None,
             min_height: None,
             padding: [None; 4],
@@ -4008,6 +4017,8 @@ mod tests {
         partly(&mut r.popover.panel);
         partly(&mut r.status_bar.bar);
         partly(&mut r.dialog.panel);
+        // one padding round the whole dialog
+        r.dialog.header_padding = None;
         assert_partly(&crate::geometry::tooltip(&r)?, "tooltip");
         assert_partly(&crate::geometry::popover(&r)?, "popover");
         assert_partly(&crate::geometry::status_bar(&r)?, "status_bar");
@@ -4035,7 +4046,6 @@ mod tests {
                 button_from(&ButtonFrame {
                     line_height: lh,
                     line: font.line,
-                    text_scale: 1.0,
                     min_width: Some(1.0),
                     min_height: None,
                     padding: sides,
@@ -4166,15 +4176,19 @@ mod tests {
     /// `Size::XSmall`, 4 across and 0 down, as `geometry::text_area` did
     /// before it took `Size::Medium`'s again: material-3's 15 on each side
     /// pads the root by 15 down and 11 across, windows-11's 5, 6, 6 and 10 by
-    /// 5, 2, 6 and 6. macos-tahoe states none, so the root makes the
-    /// editor's up to `Size::Medium`'s 10 and 8, as `geometry::text_area`
+    /// 5, 2, 6 and 6, macos-tahoe's and macos-golden-gate's 5 at the sides
+    /// and none above and below by 1 at the sides. ios-13 states none, so the
+    /// root makes the editor's up to `Size::Medium`'s 10 and 8, as
+    /// `geometry::text_area`
     /// leaves it. Beside the padding it is `geometry::text_area`.
     #[test]
     fn the_xsmall_text_area_counts_from_the_xsmall_editor_padding() -> Mapped<()> {
         for (preset, root) in [
             (Preset::Material3, [15.0, 11.0, 15.0, 11.0]),
             (Preset::Windows11, [5.0, 2.0, 6.0, 6.0]),
-            (Preset::MacosTahoe, [8.0, 6.0, 8.0, 6.0]),
+            (Preset::MacosTahoe, [0.0, 1.0, 0.0, 1.0]),
+            (Preset::MacosGoldenGate, [0.0, 1.0, 0.0, 1.0]),
+            (Preset::Ios13, [8.0, 6.0, 8.0, 6.0]),
         ] {
             let r = NtTheme::preset(preset).resolve(&ThemeContext::light());
             let out = crate::geometry::text_area_xsmall(&r)?;
@@ -4311,7 +4325,7 @@ mod tests {
 
     /// At s <= 1 the stated height is exact; above 1 it is a floor and the
     /// height is laid out. The boundary is exactly 1. windows-11 states a
-    /// button height (kde-breeze leaves it to the toolkit).
+    /// drop-down's height.
     #[test]
     fn the_height_rule_switches_above_a_text_scale_of_one() -> Mapped<()> {
         for (s, laid_out) in [(0.5, false), (1.0, false), (1.01, true), (2.0, true)] {
@@ -4319,10 +4333,10 @@ mod tests {
                 .resolve(&ThemeContext::light().with_text_scale(s));
             assert_eq!(r.context.text_scale, s, "the resolved text scale");
             assert!(
-                r.button.body(WidgetState::NONE).min_size[1].is_some(),
-                "windows-11 no longer states a button height; pick another preset"
+                r.combo_box.field(WidgetState::NONE).min_size[1].is_some(),
+                "windows-11 no longer states a drop-down's height; pick another preset"
             );
-            let out = crate::geometry::button(&r)?;
+            let out = crate::geometry::select(&r)?;
             assert_eq!(
                 out.size.height == Some(Length::Auto),
                 laid_out,

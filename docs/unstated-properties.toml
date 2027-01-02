@@ -221,10 +221,15 @@ row = "measured/macos-rows.md MAC-61.15"
 reason = "a day has no ground, today's neither; the chosen one is read without the focus alone, and where the focus is there, or the day is refused, it is drawn as a list's row"
 
 [[reason]]
-presets = ["macos-*"]
+presets = ["macos-monterey", "macos-golden-gate"]
 properties = ["calendar.popup"]
 row = "macos.md E38"
 reason = "the overlay of a date field is off by default, and no capture shows its panel"
+
+[[open]]
+presets = ["macos-tahoe"]
+properties = ["calendar.popup"]
+question = "measured on 2027-01-02 in light, measured/macos-rows.md MAC-63.2: #ffffff with the popover's line and shadow, corners 5 to 5.5. The preset has to state it; dark did not open and is not read"
 
 [[reason]]
 presets = ["windows-11"]
@@ -404,13 +409,18 @@ reason = "a wheel event is one step whatever its size, which a number of steps a
 presets = ["macos-*"]
 properties = ["window.{tiled,fullscreen_title_bar}"]
 row = "macos.md E47"
-reason = "no capture shows a window zoomed, tiled or in full screen"
+reason = "no capture shows a window tiled or in full screen"
 
 [[reason]]
-presets = ["macos-*"]
+presets = ["macos-monterey", "macos-golden-gate"]
 properties = ["timings.drag_rule"]
 row = "macos.md E36"
 reason = "every trial moved along one axis: whether both add up was not read"
+
+[[open]]
+presets = ["macos-tahoe"]
+properties = ["timings.drag_rule"]
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-62.5: the larger axis counts, and a move of 4 starts the drag, where the rule starts one past the distance. The preset has to state both"
 
 [[reason]]
 presets = ["macos-*"]
@@ -621,7 +631,7 @@ properties = [
   "combo_box.{item_icon_room,list_enter_reaches_parent}",
   "dialog.{button_align,button_roles,button_row_stacks,header_footer_from_outer_edge,width_from_content}",
   "input.{password_mask,password_reveal_ms,text_box_height}",
-  "list.{drop_indicator,icon_room,item_check}",
+  "list.{icon_room,item_check}",
   "menu.{label_inset,scroller,scroller_arrow,width_columns}",
   "menu_bar.menu_offset",
   "segmented_control.{segment_at_least_square,wraps}",
@@ -632,6 +642,23 @@ properties = [
   "toolbar.{button_label_spaces,extension_arrow,extension_button,handle,layout,menu_arrow_room}",
   "window.{frame_borders,tools_area,tools_area_placement,window_icon_rule}",
 ]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "read for KDE alone: no row of this platform names it"
+
+[[reason]]
+presets = ["adwaita", "windows-11"]
+properties = ["list.drop_indicator"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "read for KDE alone: no row of this platform names it"
+
+[[open]]
+presets = ["macos-*"]
+properties = ["list.drop_indicator"]
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-63.35: between two rows a line 2 wide, #0064e1 in light and #0059d1 in dark, as long as the row's highlight; 27 in dark alone. The presets have to state it"
+
+[[reason]]
+presets = ["adwaita", "windows-11"]
+properties = ["combo_box.{arrow_inset,edit_arrow_inset,text_end_room}"]
 row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
 reason = "read for KDE alone: no row of this platform names it"
 
@@ -1611,10 +1638,15 @@ row = "macos.md 47"
 reason = "a table's frame is its scroll view's border, which the application chooses"
 
 [[reason]]
-presets = ["macos-*"]
+presets = ["macos-monterey", "macos-golden-gate"]
 properties = ["colors.tooltip.foreground"]
 row = "measured/macos-rows.md MAC-52.1"
 reason = "in dark the help tag's ink is lighter than controlTextColor at any coverage, so its colour is not known; light states it"
+
+[[open]]
+presets = ["macos-tahoe"]
+properties = ["colors.tooltip.foreground"]
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-62.1: #ffffffe5 in dark and #000000b2 in light, where the preset states #000000d8. The preset has to state both"
 
 [[reason]]
 presets = ["kde-breeze"]
@@ -1625,7 +1657,7 @@ reason = "a text of one line: nothing lies between two lines of it"
 [[open]]
 presets = ["windows-11"]
 properties = ["menu.item.fill.rest", "progress_bar.fill.min_size.width"]
-question = "the macOS presets state these since 0.8.4, as none or as a length: has Windows none either, or a length of its own?"
+question = "measured (windows.md E135, W-157), not stated yet: a menu item at rest has no fill, and a progress bar's fill no least length"
 
 [[open]]
 presets = ["macos-*"]
@@ -1686,8 +1718,28 @@ properties = [
 question = "how the mark or the ring is drawn. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
 
 [[open]]
-presets = ["macos-*"]
+presets = ["macos-monterey", "macos-golden-gate"]
+properties = ["tab.tab.focus"]
+question = "whether the ring lies round the chosen tab as on 26 (measured/macos-rows.md MAC-63.11): read on 26 alone. To measure: a tab view reached by Tab with Full Keyboard Access on"
+
+[[open]]
+presets = ["macos-tahoe"]
+properties = ["tab.tab.focus"]
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-63.11: the preset's ring round the chosen tab, by the keyboard alone. The preset has to state it"
+
+[[open]]
+presets = ["macos-monterey", "macos-golden-gate"]
 properties = ["timings.{menu_hover_close_ms,row_reveal_extra_ms,tooltip_linger_ms}"]
+question = "how long it waits, and on 27 a clicked row is not scrolled whole (measured/macos-rows.md MAC-63.36). Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
+
+[[open]]
+presets = ["macos-tahoe"]
+properties = ["timings.menu_hover_close_ms"]
+question = "measured on 2027-01-02, measured/macos-rows.md MAC-63.23: 0, as the submenu is gone at once. The preset has to state it"
+
+[[open]]
+presets = ["macos-tahoe"]
+properties = ["timings.{row_reveal_extra_ms,tooltip_linger_ms}"]
 question = "how long it waits. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
 
 [[reason]]

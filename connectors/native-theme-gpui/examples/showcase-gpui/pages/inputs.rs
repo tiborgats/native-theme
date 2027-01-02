@@ -6,13 +6,13 @@ use gpui::{
 use gpui_component::{IconName, h_flex, v_flex};
 
 use crate::app::Showcase;
-use crate::demo::{self, InputField, InputGroupStates, WaveformKind};
+use crate::demo::{self, InputField, InputGroupStates, WaveformKind, inputs_kit, questionnaire};
 use crate::pages::page_root;
 use crate::support::{metric, with_gap};
 use crate::{
     INPUTS_CHECKBOX_AUTOSAVE, INPUTS_CHECKBOX_NOTIFICATIONS, INPUTS_FIELD,
-    INPUTS_FIELD_HEIGHT_ONLY, INPUTS_LIST_INPUT, INPUTS_SELECT_HIGHLIGHT, INPUTS_SPELLING_INPUT,
-    INPUTS_TEXTAREA, INPUTS_TOKEN_LABEL, PROBE_RATING, probe,
+    INPUTS_FIELD_HEIGHT_ONLY, INPUTS_LIST_INPUT, INPUTS_SELECT_HIGHLIGHT, INPUTS_SPEECH_BUTTON,
+    INPUTS_SPELLING_INPUT, INPUTS_TEXTAREA, INPUTS_TOKEN_LABEL, PROBE_RATING, probe,
 };
 
 impl Showcase {
@@ -285,6 +285,17 @@ impl Showcase {
                         px(120.0),
                     )),
             )
+            .child(
+                demo::disabled_slider(
+                    ui,
+                    cx,
+                    "inputs-slider-disabled",
+                    "Disabled sample value",
+                    &self.disabled_slider_state,
+                    px(360.0),
+                )
+                .self_start(),
+            )
             .child(demo::heading(
                 ui,
                 cx,
@@ -389,7 +400,7 @@ impl Showcase {
                 ui,
                 cx,
                 "inputs-heading-speech-waveform",
-                "SpeechWaveform & SpeechIndicator",
+                "SpeechButton, SpeechWaveform & SpeechIndicator",
             ))
             .child(
                 with_gap(v_flex(), widget_gap)
@@ -403,6 +414,12 @@ impl Showcase {
                                 speech_label,
                                 "starts the synthetic input, or stops it",
                                 move |_, _, cx| speech_state.update(cx, |s, cx| s.toggle(cx)),
+                            ))
+                            .child(demo::speech_button(
+                                ui,
+                                cx,
+                                INPUTS_SPEECH_BUTTON,
+                                &self.speech_state,
                             ))
                             .child(demo::speech_waveform(
                                 ui,
@@ -513,6 +530,60 @@ impl Showcase {
             )
             .child(demo::heading(ui, cx, "inputs-heading-calendar", "Calendar"))
             .child(demo::calendar(ui, cx, "inputs-calendar", &self.calendar_state).self_start())
+            .children(self.kit_samples(ui, cx))
+            .child(demo::heading(
+                ui,
+                cx,
+                "inputs-heading-questionnaire",
+                "Questionnaire: one question at a time",
+            ))
+            .child(questionnaire::questionnaire(ui, cx, &self.questionnaire).self_start())
+    }
+
+    /// The Select and the Combobox whose rows are each as tall as their
+    /// text, and the DatePicker of another time zone, with their headings.
+    fn kit_samples(
+        &self,
+        ui: &gpui::Entity<crate::info::InfoRegistry>,
+        cx: &Context<Self>,
+    ) -> Vec<gpui::AnyElement> {
+        let samples = vec![
+            demo::heading(
+                ui,
+                cx,
+                "inputs-heading-tall-select",
+                "Select, variable_item_height(true): each row as tall as its text",
+            )
+            .into_any_element(),
+            inputs_kit::tall_select(ui, cx, &self.inputs_kit)
+                .self_start()
+                .into_any_element(),
+            demo::heading(
+                ui,
+                cx,
+                "inputs-heading-tall-combobox",
+                "Combobox, several choices, variable_item_height(true)",
+            )
+            .into_any_element(),
+            inputs_kit::tall_combobox(ui, cx, &self.inputs_kit)
+                .self_start()
+                .into_any_element(),
+        ];
+        #[cfg(feature = "widgets")]
+        let samples = samples
+            .into_iter()
+            .chain([
+                demo::heading(
+                    ui,
+                    cx,
+                    "inputs-heading-zoned-date-picker",
+                    "DatePicker, time_zone: today is that of UTC+14",
+                )
+                .into_any_element(),
+                inputs_kit::zoned_date_picker(ui, cx, &self.inputs_kit).into_any_element(),
+            ])
+            .collect();
+        samples
     }
 
     /// The connector's editable combo box and a disabled drop-down, with

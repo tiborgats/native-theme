@@ -4,7 +4,7 @@
 
 Cross-platform theme model for Rust GUI toolkits: semantic colour roles,
 typography, icons, layout metrics, timings, motion tokens, focus ring, caret,
-elevations, the shapes of the check marks and arrows, window chrome, and 33
+elevations, the shapes of the check marks and arrows, window chrome, and 34
 widgets queried by state, variant, size, surface, position, or orientation.
 
 [How it fits](#how-it-fits) · [Quick start](#quick-start) · [Core concepts](#core-concepts) · [Platform readers](#platform-readers) · [Common recipes](#common-recipes) · [Icon sets](#icon-sets) · [Feature flags](#feature-flags)
@@ -78,7 +78,8 @@ No feature flags are required to build bundled presets or palettes; enable
   scheme (light/dark), contrast level, motion preference, reduced transparency,
   whether the application blurs what lies behind its panels, bold text, button
   shapes, differentiate without colour, window activity, text scale, reading
-  direction, and the display's scale. Build one with
+  direction, the display's scale, and on Linux whether X11 or Wayland draws the
+  window. Build one with
   `ThemeContext::light()`, `::dark()`, and `.with_*` methods; a theme read
   from the OS carries the system's context via `Theme::context()`.
 - **`ResolvedTheme`** — returned by `theme.resolve(&ctx)` (or
@@ -114,8 +115,8 @@ No feature flags are required to build bundled presets or palettes; enable
   became these palettes; see the [CHANGELOG](../CHANGELOG.md).
 - **`ThemePatch`** — sparse overrides applied to every resolved theme, in
   either scheme, after the preset's builder: corner/spacing scales, font
-  families, colour roles, widget part rules (appended after the preset's own),
-  and custom tokens (`with_patch`, or `ThemePatch::from_toml` with feature
+  families, colour roles, layout metrics, timings, marks, the caret, the window,
+  widget part rules (appended after the preset's own), and custom tokens (`with_patch`, or `ThemePatch::from_toml` with feature
   `toml`).
 - **`Error`** — unified error type for all fallible calls, categorized by
   `kind()` into `Platform`, `Parse`, `Validation`, or `Io`.
@@ -129,9 +130,9 @@ value.
 | Platform | Feature | Reads | Preset |
 |---|---|---|---|
 | KDE Plasma | `kde` | `kdeglobals`, the colour scheme files, `kwinrc`'s window border size, `breezerc`'s animations and busy bars, `kcminputrc`'s pointer theme and size and fontconfig's hint style (plus portal accent when `portal` is enabled) | `kde-breeze` |
-| GNOME, Budgie | `portal` | XDG Desktop Portal settings and `gsettings` | `adwaita` |
+| GNOME, Budgie | `portal` | XDG Desktop Portal settings and `gsettings`: scheme, contrast, accent, fonts and how text is drawn, text scale, icon and pointer theme, title bar buttons, caret blink, double click and drag distance, scroll bars, animations | `adwaita` |
 | macOS 11+ | `macos` | `NSColor` (light & dark appearances), `NSFont`, scroller style, accessibility options, full keyboard access, font smoothing | `macos-monterey` (< 26; measured on 14 and 15), `macos-tahoe` (26), `macos-golden-gate` (27+) |
-| Windows | `windows` | `UISettings`, system metrics, the family of WinUI's text, caret blink time, two registry values | `windows-11` |
+| Windows | `windows` | `UISettings`, system metrics, the family of WinUI's text (its size is WinUI's 14 px, not the message font's), the caret's blink, two registry values (a submenu's delay, the accent on title bars) | `windows-11` |
 
 Colour overrides from an OS reader apply only to the `(Scheme, Contrast)` they
 were read for (KDE: the active scheme at normal contrast, and with Plasma's
@@ -223,6 +224,24 @@ fn main() -> native_theme::Result<()> {
 }
 ```
 
+### Set the size of the body text
+
+Under `windows-11` text is WinUI's 14 px, where Win32's own controls have 12. A UI
+font given as a system setting sets another size, which the body text and every
+label of that size follow; paddings and least heights stay the preset's:
+
+```rust,no_run
+use native_theme::{FontSize, OsFont, Theme};
+
+let theme = Theme::from_system_or_default();
+let mut settings = theme.system_overrides().cloned().unwrap_or_default();
+settings.ui_font.get_or_insert_with(OsFont::default).size = Some(FontSize::Px(12.0));
+let theme = theme.with_system_overrides(settings);
+```
+
+Do it again on each theme read from the system. The user's text scale still
+applies over the size given.
+
 ### Load a TOML theme file over live OS settings
 
 With the `toml` feature, a theme file declares a base preset (`"auto"` resolves
@@ -252,7 +271,8 @@ fn main() -> native_theme::Result<()> {
 ```
 
 `ThemePatch::from_toml` parses patch sections alone (`[metrics]`, `[typography]`,
-`[colors]`, `[widgets]`, `[custom_colors]`, `[custom_metrics]`), and
+`[colors]`, `[layout]`, `[timings]`, `[caret]`, `[window]`, `[marks]`, `[widgets]`,
+`[custom_colors]`, `[custom_metrics]`), and
 `Palette::from_toml` parses a 20-slot palette. Unknown keys, non-finite numbers,
 negative sizes, or opacity outside `0..=1` return `Error::InvalidTheme`.
 

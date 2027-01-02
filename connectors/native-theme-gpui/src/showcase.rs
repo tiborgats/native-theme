@@ -34,6 +34,46 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
     ),
     ("demo.rs", include_str!("../examples/showcase-gpui/demo.rs")),
     (
+        "demo/charts.rs",
+        include_str!("../examples/showcase-gpui/demo/charts.rs"),
+    ),
+    (
+        "demo/chat_kit.rs",
+        include_str!("../examples/showcase-gpui/demo/chat_kit.rs"),
+    ),
+    (
+        "demo/data_kit.rs",
+        include_str!("../examples/showcase-gpui/demo/data_kit.rs"),
+    ),
+    (
+        "demo/diff.rs",
+        include_str!("../examples/showcase-gpui/demo/diff.rs"),
+    ),
+    (
+        "demo/dock_kit.rs",
+        include_str!("../examples/showcase-gpui/demo/dock_kit.rs"),
+    ),
+    (
+        "demo/editor.rs",
+        include_str!("../examples/showcase-gpui/demo/editor.rs"),
+    ),
+    (
+        "demo/inputs_kit.rs",
+        include_str!("../examples/showcase-gpui/demo/inputs_kit.rs"),
+    ),
+    (
+        "demo/layout_kit.rs",
+        include_str!("../examples/showcase-gpui/demo/layout_kit.rs"),
+    ),
+    (
+        "demo/list_kit.rs",
+        include_str!("../examples/showcase-gpui/demo/list_kit.rs"),
+    ),
+    (
+        "demo/questionnaire.rs",
+        include_str!("../examples/showcase-gpui/demo/questionnaire.rs"),
+    ),
+    (
         "elements.rs",
         include_str!("../examples/showcase-gpui/elements.rs"),
     ),
@@ -51,12 +91,32 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
         include_str!("../examples/showcase-gpui/info/charts.rs"),
     ),
     (
+        "info/chat_kit.rs",
+        include_str!("../examples/showcase-gpui/info/chat_kit.rs"),
+    ),
+    (
         "info/chrome.rs",
         include_str!("../examples/showcase-gpui/info/chrome.rs"),
     ),
     (
+        "info/code.rs",
+        include_str!("../examples/showcase-gpui/info/code.rs"),
+    ),
+    (
         "info/data.rs",
         include_str!("../examples/showcase-gpui/info/data.rs"),
+    ),
+    (
+        "info/data_kit.rs",
+        include_str!("../examples/showcase-gpui/info/data_kit.rs"),
+    ),
+    (
+        "info/disabled.rs",
+        include_str!("../examples/showcase-gpui/info/disabled.rs"),
+    ),
+    (
+        "info/dock_kit.rs",
+        include_str!("../examples/showcase-gpui/info/dock_kit.rs"),
     ),
     (
         "info/feedback.rs",
@@ -71,8 +131,16 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
         include_str!("../examples/showcase-gpui/info/inputs.rs"),
     ),
     (
+        "info/inputs_kit.rs",
+        include_str!("../examples/showcase-gpui/info/inputs_kit.rs"),
+    ),
+    (
         "info/layout.rs",
         include_str!("../examples/showcase-gpui/info/layout.rs"),
+    ),
+    (
+        "info/layout_kit.rs",
+        include_str!("../examples/showcase-gpui/info/layout_kit.rs"),
     ),
     (
         "info/leaves.rs",
@@ -83,12 +151,20 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
         include_str!("../examples/showcase-gpui/info/leaves/tests.rs"),
     ),
     (
+        "info/list_kit.rs",
+        include_str!("../examples/showcase-gpui/info/list_kit.rs"),
+    ),
+    (
         "info/mod.rs",
         include_str!("../examples/showcase-gpui/info/mod.rs"),
     ),
     (
         "info/overlays.rs",
         include_str!("../examples/showcase-gpui/info/overlays.rs"),
+    ),
+    (
+        "info/questionnaire.rs",
+        include_str!("../examples/showcase-gpui/info/questionnaire.rs"),
     ),
     (
         "info/registry.rs",
@@ -171,23 +247,37 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
         "tests.rs",
         include_str!("../examples/showcase-gpui/tests.rs"),
     ),
+    (
+        "tests/icon_alpha.rs",
+        include_str!("../examples/showcase-gpui/tests/icon_alpha.rs"),
+    ),
+    (
+        "tests/kit_colours.rs",
+        include_str!("../examples/showcase-gpui/tests/kit_colours.rs"),
+    ),
+    (
+        "tests/kit_toggles.rs",
+        include_str!("../examples/showcase-gpui/tests/kit_toggles.rs"),
+    ),
 ];
 
-/// The showcase's own test module.
+/// Whether `file` is of the showcase's own test module.
 ///
 /// Everything in it is test code: it builds widgets and calls builders for
 /// reasons that have nothing to do with a demo, so the gates that measure
 /// what the showcase shows its reader leave it out. The gates that ask what
 /// the showcase does *at all* -- which builders it calls, which colours it
 /// paints -- read it too.
-const TEST_MODULE: &str = "tests.rs";
+fn in_test_module(file: &str) -> bool {
+    file == "tests.rs" || file.starts_with("tests/")
+}
 
 /// The showcase files that hold demos: every one but the test module.
 fn demo_files() -> impl Iterator<Item = (&'static str, &'static str)> {
     SHOWCASE_FILES
         .iter()
         .copied()
-        .filter(|(path, _)| *path != TEST_MODULE)
+        .filter(|(path, _)| !in_test_module(path))
 }
 
 /// The functions the 0.8.0 builders hand the theme's values to, which
@@ -954,7 +1044,7 @@ fn native_info_names_the_builder_it_applies() {
                     .map(move |open| (open, at))
             });
         for (open, at) in opens {
-            calls += usize::from(*file != TEST_MODULE);
+            calls += usize::from(!in_test_module(file));
             let args = call_args(raw, open).unwrap_or_default();
             let applied = args.get(at).map(|a| a.trim());
             let recorded = args.get(at + 1).map(|a| a.trim());
@@ -964,9 +1054,11 @@ fn native_info_names_the_builder_it_applies() {
             {
                 continue;
             }
+            // By its name, or called in a closure that hands it more than the
+            // theme.
             let builder = applied
                 .and_then(|a| a.rsplit_once("geometry::"))
-                .map(|(_, builder)| builder);
+                .map(|(_, builder)| builder.split_once('(').map_or(builder, |(name, _)| name));
             if builder.is_none() || builder != recorded.and_then(unquote) {
                 findings.push(format!(
                     "{file}:{}: applies {} but records {}",
@@ -1434,8 +1526,8 @@ fn is_public(code: &str, at: usize) -> bool {
 // Showcase spec §5.3 and §10.1. A widget the pointer can rest on and learn
 // nothing from is what per-instance Widget Info exists to end: each is built
 // by a `demo::` or `chrome::` helper that wraps it with `.info(`. Two rules
-// keep that so. Outside those two files no gpui-component widget is
-// constructed at all; and every public helper in them that constructs one
+// keep that so. Outside those two files and demo.rs's child modules no
+// gpui-component widget is constructed at all; and every public helper in them that constructs one
 // -- in its own body or in a private function of its file it calls, however
 // indirectly -- also calls `.info(` in one of those bodies. The inspector is the named exemption from the first
 // rule (showcase-app spec §4.4); the test module and the `info/` files, which build no
@@ -1460,8 +1552,18 @@ fn is_public(code: &str, at: usize) -> bool {
 // the upstream code that shows it. One shape is not read: a constructor
 // passed as a function item (`.map(Tag::new)`).
 
-/// The files whose helpers build the widgets and report them (showcase-app spec §5.3).
+/// The files whose helpers build the widgets and report them (showcase-app spec §5.3),
+/// beside those of [`HELPER_DIR`].
 const HELPER_FILES: &[&str] = &["demo.rs", "chrome.rs"];
+
+/// The directory of demo.rs's child modules, whose helpers build and report
+/// widgets as demo.rs's own do.
+const HELPER_DIR: &str = "demo/";
+
+/// Whether `file` holds helpers that build the widgets and report them.
+fn is_helper_file(file: &str) -> bool {
+    HELPER_FILES.contains(&file) || file.starts_with(HELPER_DIR)
+}
 
 /// The inspector, whose content is built without `.info()` so that the
 /// pointer can move into it without replacing what it shows (showcase-app spec §4.4): the
@@ -1488,9 +1590,9 @@ const NOT_WIDGET_CONSTRUCTORS: &[(&str, &str, &str)] = &[(
 /// Whether `file` is one the first rule of `every_widget_reports_itself`
 /// leaves out: a helper file, the inspector, the test module, or an info file.
 fn exempt_from_the_first_rule(file: &str) -> bool {
-    HELPER_FILES.contains(&file)
+    is_helper_file(file)
         || file == UNREPORTED_MODULE
-        || file == TEST_MODULE
+        || in_test_module(file)
         || file.starts_with(INFO_DIR)
 }
 
@@ -1799,7 +1901,7 @@ fn unreported_widgets(
         let code = blanked(raw);
         let starts = line_offsets(raw);
         let built = widget_constructions(&code, widgets);
-        if HELPER_FILES.contains(&file) {
+        if is_helper_file(file) {
             in_helpers += built.len();
             let items = fn_items(raw, &code);
             for item in items.iter().filter(|item| is_public(&code, item.at)) {
@@ -1851,7 +1953,8 @@ fn unreported_widgets(
 }
 
 /// Showcase-app spec §10.1: no gpui-component widget is built outside `demo.rs` and
-/// `chrome.rs`, and every public helper there that builds one reports it.
+/// `chrome.rs` ([`HELPER_FILES`]), and every public helper there that builds one
+/// reports it.
 #[test]
 fn every_widget_reports_itself() {
     let located = cited_source_dirs();
@@ -2364,8 +2467,8 @@ fn the_theme_token_readers_do_their_jobs() {
 //
 // A line and not a symbol, although `file.rs, Symbol` is the form the prose
 // notes use. `ButtonVariant::text_color` holds `Self::Link => link` and
-// `Self::Text => foreground.opacity(0.9)` two lines apart
-// (`button.rs:1164-1165`), so a symbol-scoped check finds `foreground` inside
+// `Self::Text => foreground.opacity(0.9)` on neighbouring lines
+// (`button.rs:1189-1190`), so a symbol-scoped check finds `foreground` inside
 // that function and passes Button (Link)'s claim of it. Only a line separates
 // variants that share a function. The cost is drift -- an insertion earlier
 // in a file moves every later line -- so a failure prints what the cited line
@@ -2594,18 +2697,15 @@ fn claim_literals<'a>(call: ClaimCall, args: &[&'a str]) -> Option<ClaimArgs<'a>
 /// The helpers a claim's value may be built with in place of naming its
 /// field, each for a reason:
 ///
-/// - `opaque(` (info/icons.rs): a recoloured icon's colour is the
+/// - `recoloured(` (info/icons.rs): a recoloured icon's colour is the
 ///   foreground the icons were recoloured with when their set was loaded
-///   (`Showcase::icon_cache_fg`), with the alpha dropped as the connector
-///   drops it; that copy is passed in, not read off the theme where it is used.
-/// - `.input_background(`: upstream's `Theme::input_background()`, which
-///   paints input in dark mode and background in light (theme/mod.rs:514-519);
-///   the one claim built with it (info/buttons.rs, `disabled_fill`) is the
-///   dark-mode arm and names input.
+///   (`Showcase::icon_cache_fg`); that copy is passed in, not read off the
+///   theme where it is used.
 ///
-/// The showcase's own `input_background(` and `ghost_hover(` need no entry:
-/// they return claims whose own values name their fields.
-const VALUE_HELPERS: &[&str] = &["opaque(", ".input_background("];
+/// The showcase's own `input_background(`, `disabled_input_background(` and
+/// `ghost_hover(` need no entry: they return claims whose own values name
+/// their fields.
+const VALUE_HELPERS: &[&str] = &["recoloured("];
 
 /// Whether a claim's `value` reads the `field` it names -- `t.<field>`,
 /// `t.colors.<field>`, `base.tokens.colors.<field>`, or the field through
@@ -3487,7 +3587,7 @@ fn every_colour_claim_is_read_at_the_line_it_cites() {
     let Ok(roots) = located else { return };
     let (claims, _) = showcase_claims();
     assert!(
-        claims.iter().any(|c| c.file != TEST_MODULE),
+        claims.iter().any(|c| !in_test_module(c.file)),
         "no colour claims found outside the test module, so this test would pass \
          vacuously for every claim the showcase shows"
     );
@@ -3758,7 +3858,7 @@ const THEME_MAP_INFO: &str = "info/theme_map.rs";
 /// Whether a claim or a note in `file` is one a widget's panel shows: not the
 /// test module's, and not a Theme Map swatch's.
 fn is_widget_panel(file: &str) -> bool {
-    file != TEST_MODULE && file != THEME_MAP_INFO
+    !in_test_module(file) && file != THEME_MAP_INFO
 }
 
 /// Spec section 5: the theme fields the cited files read that no widget's
@@ -4295,30 +4395,21 @@ fn the_prose_citation_readers_do_their_jobs() {
     .unwrap_or_default();
     assert!(base_lines > 0, "gpui-base has no src/button.rs");
     let past = base_lines + 1;
-    // gpui-component's last line, past gpui-base's file and this crate's
-    // two button.rs files, which gpui-component's longer one alone holds:
-    // the one file with the line is the citation's.
-    let last = std::fs::read_to_string(
-        roots
-            .iter()
-            .find(|(n, _)| n == "gpui-component")
-            .map(|(_, r)| r.join("button/button.rs"))
-            .unwrap_or_default(),
-    )
-    .map(|t| t.lines().count())
-    .unwrap_or_default();
-    let ours = ["src/widgets/button.rs", "src/widgets/tests/button.rs"]
+    // The last line of the longest button.rs, which the others, gpui-base's
+    // among them, do not hold: the one file with the line is the citation's.
+    let mut lengths: Vec<usize> = candidates("button.rs", &roots)
         .iter()
-        .map(|file| {
-            std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(file))
-                .map(|t| t.lines().count())
-                .unwrap_or_default()
-        })
-        .max()
-        .unwrap_or_default();
+        .filter_map(|file| std::fs::read_to_string(file).ok())
+        .map(|text| text.lines().count())
+        .collect();
+    lengths.sort_unstable_by(|a, b| b.cmp(a));
+    let (last, next) = match lengths.as_slice() {
+        [last, next, ..] => (*last, *next),
+        _ => (0, 0),
+    };
     assert!(
-        last > past && last > ours,
-        "gpui-component's button/button.rs is no longer the longest button.rs"
+        last > next && last > past,
+        "no button.rs is longer than the others: {lengths:?}"
     );
     assert_eq!(finding("button.rs", &[((last, last), None)]), None);
     assert!(
@@ -4391,7 +4482,7 @@ fn every_prose_citation_still_exists() {
     let (_, mut prose) = showcase_claims();
     let note_citations: usize = prose
         .iter()
-        .filter(|(file, _, _, _)| *file != TEST_MODULE)
+        .filter(|(file, _, _, _)| !in_test_module(file))
         .map(|(_, _, _, text)| prose_citations(text).len())
         .sum();
     // The geometry lines' texts, which a widget's info carries without a note
@@ -5403,7 +5494,7 @@ pub fn frame(r: &ResolvedTheme, t: &Theme) -> WidgetInfo {
     assert!(value_reads_field("t.popover", "popover"));
     assert!(value_reads_field("t.accent.opacity(0.5)", "accent"));
     assert!(value_reads_field("base.tokens.colors.border", "border"));
-    assert!(value_reads_field("opaque(fg)", "foreground"));
+    assert!(value_reads_field("recoloured(fg)", "foreground"));
     assert!(!value_reads_field("t.background", "popover"));
     assert!(!value_reads_field("t.popover_foreground", "popover"));
     assert!(!value_reads_field("red", "danger"));

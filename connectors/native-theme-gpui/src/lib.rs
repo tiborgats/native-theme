@@ -25,11 +25,12 @@
 //! switch between the two native palettes:
 //!
 //! ```rust,no_run
-//! use native_theme_gpui::apply;
 //! use native_theme_gpui::native_theme::{Preset, Scheme, Theme};
+//! use native_theme_gpui::{apply, display_backend};
 //!
 //! # fn f(cx: &mut gpui_kit::App) -> Result<(), Box<dyn std::error::Error>> {
-//! let os = Theme::from_system_or_default().context().clone();
+//! let mut os = Theme::from_system_or_default().context().clone();
+//! os.display_backend = display_backend(cx);
 //! let theme = Theme::preset(Preset::Adwaita);
 //! apply(&theme.resolve(&os.clone().with_scheme(Scheme::Light)), cx)?;
 //! apply(&theme.resolve(&os.with_scheme(Scheme::Dark)), cx)?; // dark is now current; both are stored
@@ -52,14 +53,21 @@
 #![deny(clippy::expect_used)]
 #![deny(clippy::disallowed_methods)]
 // GPUI through gpui-kit, which re-exports the core it is built on: official
-// GPUI, or GPUI Fast under `gpui-kit/gpui-fast` (gpui-kit `src/lib.rs:94, 101-103`).
+// GPUI, or GPUI Fast under `gpui-kit/gpui-fast` (gpui-kit `src/lib.rs:103-106`).
 extern crate gpui_kit as gpui;
 
+#[cfg(all(
+    any(target_os = "linux", target_os = "freebsd"),
+    feature = "system-fonts",
+    not(feature = "gpui-fast")
+))]
+mod bold_faces;
 pub(crate) mod colors;
 #[cfg(test)]
 mod compat;
 pub(crate) mod config;
 pub(crate) mod derive;
+mod display_backend;
 // The freedesktop icon-theme fixture the tests run in a child process.
 #[cfg(all(test, target_os = "linux", feature = "system-icons"))]
 use native_theme_test_fixtures as icon_fixture;
@@ -73,6 +81,7 @@ mod watch;
 #[cfg(feature = "widgets")]
 pub mod widgets;
 
+pub use display_backend::display_backend;
 pub use mapping::*;
 #[cfg(feature = "watch")]
 pub use watch::on_theme_change;
@@ -93,7 +102,7 @@ pub use native_theme::icons::{
 };
 #[cfg(feature = "watch")]
 pub use native_theme::watch::{ThemeChangeEvent, ThemeSubscription};
-pub use native_theme::{Color, Error, Result};
+pub use native_theme::{Color, DisplayBackend, Error, Result};
 
 #[cfg(target_os = "linux")]
 pub use native_theme::detect::LinuxDesktop;
@@ -138,8 +147,8 @@ pub(crate) struct ThemeScalars {
     /// 0.13.0 round a `Button`, `Checkbox`, `Radio`, `Switch` and `Toggle` only
     /// while the last input was the keyboard.
     pub(crate) focus_band: bool,
-    /// Whether the platform draws overlay scrollbars.
-    pub(crate) overlay_scrollbars: bool,
+    /// When gpui-base's own scrollbars show (`mapping::scrollbar_mode`).
+    pub(crate) scrollbar_mode: ScrollbarMode,
     /// The corner radius of a client-decorated window.
     pub(crate) window_radius: f32,
     /// The caret's blink, `None` where the theme states none
@@ -182,13 +191,8 @@ pub(crate) fn apply_scalars(theme: &mut GpuiTheme, s: &ThemeScalars) {
     // have no receiver.
     theme.focus_ring = s.focus_band;
 
-    // §8.3: Scrolling (overlay, auto-hide) when the platform draws overlay
-    // scrollbars, Always otherwise.
-    theme.scrollbar_mode = if s.overlay_scrollbars {
-        ScrollbarMode::Scrolling
-    } else {
-        ScrollbarMode::Always
-    };
+    // §8.3.
+    theme.scrollbar_mode = s.scrollbar_mode;
 
     // The corner radius of a client-decorated window, which gpui-component's
     // WindowBorder, Root and TitleBar round (gpui-component
@@ -298,16 +302,50 @@ pub(crate) fn ui_font_family(family: &std::sync::Arc<str>, macos: bool) -> Share
 /// The platform is asked once per family and the answer kept for the
 /// process, so a caller may ask every frame. The first ask for a family runs
 /// on the calling thread: one `fc-match` process, with a 2 s timeout.
+///
+/// On Windows, "Segoe UI Variable" (caselessly) becomes the name DirectWrite
+/// has its text design under, "Segoe UI Variable Text", where no family is
+/// substituted for it.
 #[must_use]
 pub fn font_family(family: &std::sync::Arc<str>) -> SharedString {
     let alias = ui_font_family(family, cfg!(target_os = "macos"));
     if alias.as_ref() != family.as_ref() {
         return alias;
     }
-    match substituted_family(family) {
+    let drawn = segoe_ui_variable(family, cfg!(target_os = "windows"));
+    let asked = match drawn {
+        Some(_) => SEGOE_UI_VARIABLE,
+        None => family.as_ref(),
+    };
+    match substituted_family(asked) {
         Some(substitute) => SharedString::from(substitute),
-        None => alias,
+        None => drawn.map_or(alias, SharedString::from),
     }
+}
+
+/// Windows 11's variable interface font, by the family its `name` table
+/// states, which WinUI and a font database such as fontdb know it by.
+const SEGOE_UI_VARIABLE: &str = "Segoe UI Variable";
+
+/// On Windows (`windows`), DirectWrite's name of the design `family` means
+/// where it means one of "Segoe UI Variable", caselessly: that name itself
+/// is the text design, and each design's own name is that design's.
+///
+/// gpui names a family to DirectWrite, which splits this one by its optical
+/// sizes into three families and has none under the whole name: asked for
+/// that, gpui draws the static Segoe UI (windows.md W-94). The platform is
+/// a parameter so the unit test runs on every platform.
+fn segoe_ui_variable(family: &str, windows: bool) -> Option<&'static str> {
+    const TEXT: &str = "Segoe UI Variable Text";
+    [
+        (SEGOE_UI_VARIABLE, TEXT),
+        (TEXT, TEXT),
+        ("Segoe UI Variable Small", "Segoe UI Variable Small"),
+        ("Segoe UI Variable Display", "Segoe UI Variable Display"),
+    ]
+    .into_iter()
+    .find(|(name, _)| windows && name.eq_ignore_ascii_case(family))
+    .map(|(_, design)| design)
 }
 
 /// [`font_family`]'s substitute for `family`, asked of the platform once.
@@ -731,7 +769,7 @@ pub(crate) fn apply_inner(
     };
     // The four settings are the application's, not theme data: upstream's own
     // switch (`Theme::change` -> `apply_config`, gpui-component
-    // src/theme/schema.rs:1082-1129) leaves them, and so does `apply`, but
+    // src/theme/schema.rs:1087-1136) leaves them, and so does `apply`, but
     // for the two durations of `motion` written below; the blink is the
     // theme's, or the application's where the theme states none.
     let installed = GpuiTheme::global_mut(cx);
@@ -781,13 +819,14 @@ pub(crate) fn apply_inner(
     {
         gpui_base::Root::register_plugin::<widgets::OverlayHost>(cx, widgets::OverlayHost::new);
         gpui_base::Root::register_plugin::<widgets::Tips>(cx, widgets::Tips::new);
+        widgets::hear_presses(cx);
     }
     // D37: paint now. A change from a timer, portal signal or menu action must
     // not wait for the next input event. The theme is written through
     // `Theme::global_mut` and `sync_base`, which refresh nothing -- upstream
     // leaves the refresh to such a caller (gpui-component
-    // src/theme/mod.rs:497-498), where its own `Theme::change` refreshes every
-    // window (`:365`) -- and `refresh_windows` schedules every window (gpui
+    // src/theme/mod.rs:530-531), where its own `Theme::change` refreshes every
+    // window (`:398`) -- and `refresh_windows` schedules every window (gpui
     // src/app.rs:1533).
     cx.refresh_windows();
 }
@@ -866,9 +905,9 @@ fn handles_hold_native_values(cx: &App) -> bool {
 /// `ThemeConfigColors` keeps them private (gpui-component
 /// `src/theme/schema.rs:660-694`), so the config `apply` installs for a variant
 /// cannot carry them; every `Theme::change` / `sync_system_appearance` resets
-/// them to `ThemeColor::dark()` / `light()` (`:708-716`, `:1102-1106`) and
-/// ends in `sync_base` (`theme/mod.rs:364`), whose `cx.set_global` of
-/// `gpui_base::Theme` (`:502-507`) is the one write of it; its notification
+/// them to `ThemeColor::dark()` / `light()` (`:708-716`, `:1103-1107`) and
+/// ends in `sync_base` (`theme/mod.rs:397`), whose `cx.set_global` of
+/// `gpui_base::Theme` (`:535-540`) is the one write of it; its notification
 /// reaches the base-theme observer. Writes only when a field differs; the
 /// styled theme has no upstream observer, so the write triggers no rebuild.
 /// After `apply` the connector is the sole writer of these 12 fields: it
@@ -1236,6 +1275,45 @@ mod tests {
             let family = std::sync::Arc::<str>::from(name);
             assert_eq!(ui_font_family(&family, true).as_ref(), name);
             assert_eq!(ui_font_family(&family, false).as_ref(), name);
+        }
+    }
+
+    /// On Windows, WinUI's name of its font becomes DirectWrite's name of the
+    /// text design, and a design's own name stays; elsewhere, and for every
+    /// other family, nothing is renamed. Without it gpui draws the static
+    /// Segoe UI on Windows 11 (windows.md W-94). The platform is a parameter,
+    /// so this runs everywhere.
+    #[test]
+    fn the_windows_variable_font_is_directwrites_name_only_on_windows() {
+        for (stated, drawn) in [
+            ("Segoe UI Variable", "Segoe UI Variable Text"),
+            ("segoe ui variable", "Segoe UI Variable Text"),
+            ("Segoe UI Variable Text", "Segoe UI Variable Text"),
+            ("Segoe UI Variable Small", "Segoe UI Variable Small"),
+            ("Segoe UI Variable Display", "Segoe UI Variable Display"),
+        ] {
+            assert_eq!(segoe_ui_variable(stated, true), Some(drawn), "{stated}");
+            assert_eq!(segoe_ui_variable(stated, false), None, "{stated}");
+        }
+        for stated in ["Segoe UI", "Segoe UI Variable Static", "Noto Sans"] {
+            assert_eq!(segoe_ui_variable(stated, true), None, "{stated}");
+        }
+    }
+
+    /// Where the system has "Segoe UI Variable" or names no other family for
+    /// it, `font_family` gives the design's name on Windows and the stated
+    /// one elsewhere; where the platform substitutes a family, as on Windows
+    /// 10, that one.
+    #[test]
+    fn segoe_ui_variable_is_renamed_after_the_platform_is_asked() {
+        let family = std::sync::Arc::<str>::from("Segoe UI Variable");
+        let drawn = font_family(&family);
+        match substituted_family(&family) {
+            Some(substitute) => assert_eq!(drawn.as_ref(), substitute),
+            None if cfg!(target_os = "windows") => {
+                assert_eq!(drawn.as_ref(), "Segoe UI Variable Text");
+            }
+            None => assert_eq!(drawn.as_ref(), "Segoe UI Variable"),
         }
     }
 

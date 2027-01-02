@@ -394,7 +394,7 @@ fn a_disabled_framed_thumb_fades_with_the_slider(cx: &mut TestAppContext) {
 /// kde-breeze's selected tab with its top side's line all round: kde-breeze
 /// states none at its bottom, a tab open to its page (K249), which a
 /// [`PartFrame`](crate::widgets::PartFrame) does not draw beside round
-/// corners yet, and the tab bar then fills the whole tab.
+/// corners yet (`an_open_tabs_fill_ends_under_its_line`).
 #[gpui::test]
 fn the_selected_tabs_fill_ends_under_its_line(cx: &mut TestAppContext) {
     use native_theme::{PartPatch, TabRule, ThemePatch};
@@ -434,6 +434,75 @@ fn the_selected_tabs_fill_ends_under_its_line(cx: &mut TestAppContext) {
         cx.simulate_mouse_move(point(px(500.), px(400.)), None, Modifiers::default());
         redraw(cx);
         ends_as_stated(cx, "two", &part, &format!("{:?}", ctx.scheme));
+    }
+}
+
+/// kde-breeze's selected tab as it is stated, open at its bottom (K249), its
+/// line at half its opacity: the fill ends at the pen's centre line on the
+/// three sides the line is on (K440), and reaches the tab's foot. Filled
+/// under the whole line, as before, the line would show the tab's fill
+/// through it out to the tab's edge.
+#[gpui::test]
+fn an_open_tabs_fill_ends_under_its_line(cx: &mut TestAppContext) {
+    use native_theme::{Paint, PartPatch, StrokeSide, TabRule, ThemePatch};
+    for ctx in contexts() {
+        let mut r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let Stroke::Complex(stated) = r.tab.tab(WidgetState::SELECTED).stroke else {
+            panic!("kde-breeze's selected tab is open at its bottom (K249)");
+        };
+        let Paint::Solid(colour) = stated.top.paint else {
+            panic!("kde-breeze's selected tab has a line of one colour");
+        };
+        let side = || StrokeSide {
+            width: stated.top.width,
+            paint: Paint::Solid(native_theme::Color { a: 0.5, ..colour }),
+        };
+        let open = Stroke::sides(
+            side(),
+            side(),
+            StrokeSide::default(),
+            side(),
+            StrokeAlign::Center,
+        );
+        r.apply_patch(
+            &ThemePatch::new().tab(
+                TabRule::new()
+                    .states(WidgetState::SELECTED)
+                    .tab(PartPatch::new().stroke(open)),
+            ),
+        );
+        let part = r.tab.tab(WidgetState::SELECTED);
+        let cx = window_with_preset_resolved(
+            cx,
+            &r,
+            Box::new(|_, _| {
+                TabBar::new("t")
+                    .child(Tab::new("One").debug_selector(|| "one".into()))
+                    .child(Tab::new("Two").debug_selector(|| "two".into()))
+                    .selected_index(1)
+                    .into_any_element()
+            }),
+        );
+        cx.simulate_mouse_move(point(px(500.), px(400.)), None, Modifiers::default());
+        redraw(cx);
+        let what = format!("{:?}", ctx.scheme);
+        ends_as_stated(cx, "two", &part, &what);
+        let tab = bounds(cx, "two");
+        let fill = fill_of(&part, "part").ok().flatten();
+        let feet: Vec<f32> = cx.update(|window, _| {
+            let b = tab.scale(window.scale_factor());
+            scene_quads(window)
+                .iter()
+                .filter(|q| q.background.as_solid() == fill && b.contains(&q.bounds.origin))
+                .map(|q| {
+                    q.bounds.origin.y.0 + q.bounds.size.height.0 - b.origin.y.0 - b.size.height.0
+                })
+                .collect()
+        });
+        assert!(
+            feet.iter().any(|foot| *foot >= 0.0),
+            "{what}: the fill does not reach the tab's foot: {feet:?}"
+        );
     }
 }
 

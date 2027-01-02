@@ -15,18 +15,26 @@ use gpui::{
 use gpui_base::input::{DiagnosticColors, InputEditorStyle, TextDecoration};
 use gpui_base::{LayoutDirection, Placement, TimeFieldState, TimeSegment};
 use gpui_component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
-use gpui_component::{ActiveTheme as _, Disableable as _, IconName, Sizable as _, Size};
-use native_theme::{IconStated, IconStyle, PartStyle, ResolvedTheme, WidgetState};
+use gpui_component::{ActiveTheme as _, Disableable as _, IconName, Sizable as _};
+use native_theme::{FocusIndicator, IconStated, IconStyle, PartStyle, ResolvedTheme, WidgetState};
 
 use super::NumberFieldState;
 use super::dim::Dim;
-use super::frame::{Fading, Tint};
+use super::frame::{Fading, Spot, Tint};
+use super::interaction::Toolkit;
+use super::ring_part::RingPart;
 use super::text_row::{Laid, TextRow, on_row};
 use super::{
     FocusRing, FrameParts, Mark, MenuBuilder, OwnTrigger, PartFrame, RingHomes, ThemeSource,
-    at_opacity, colour_at, focus_seen, focus_state,
+    at_opacity, caret, colour_at, focus_seen, focus_state,
 };
 use crate::icons::OwnColours;
+
+mod area_edge;
+mod press;
+mod step_box;
+
+use step_box::StepBox;
 
 /// A text field of gpui-component drawn by the installed theme: a single
 /// line ([`TextField::input`]), several ([`TextField::area`]), a number
@@ -55,7 +63,27 @@ use crate::icons::OwnColours;
 ///   `readonly`) where `caret.shown_in_read_only` is false (K803); where
 ///   `input.caret_typing` is `SolidUntilRelease`, a single-line field's
 ///   blink starts again, shown, at each key's press and release (K806).
-///   Elsewhere gpui-base's own.
+///   Where the theme states another width than gpui-base's 1 px
+///   (`caret.width`), a fade (`caret.fade_ms`), unequal times
+///   (`caret.blink_on_ms`, `caret.blink_off_ms`) or a blink that answers
+///   keys as GTK's do (`Unaffected`, `RestartsAtPress`), a caret of the
+///   field's own in gpui-base's place: as wide as stated, on whole device
+///   pixels, shown and hidden for the stated times, fading at the end of
+///   each, and shown for good `caret.blink_timeout_ms` after the last key,
+///   edit, movement or focus; its blink starts again at each of these. Where
+///   `input.caret_typing` (a text area's `text_area.caret_typing`) is
+///   `SolidUntilRelease`, it starts again at a key's release too; where it
+///   is `ShownAtPress`, at the focus alone, and a key shows the caret until
+///   the blink's next turn; where it is `Unaffected`, an arrow key starts it
+///   again, its next fade a whole cycle less one fade later, and every other
+///   key leaves it as it is, its end too; where it is `RestartsAtPress`,
+///   every key does what the arrow does. Under these two a press in the field
+///   leaves the blink's phase and counts its time-out anew, and after the
+///   blink's end a key or a press that moves the caret starts it again, in a
+///   text area a press at the caret's own place too. A text area with several
+///   carets keeps gpui-base's, and so does an application that set
+///   `Theme::cursor_blink` itself, but for the width. Elsewhere gpui-base's
+///   own.
 /// * **The text's row** in a single-line, a number and a time field: where
 ///   the theme states `input.text_box_height` and the text's
 ///   `centre_baseline`, the baseline they give, the placeholder's by its
@@ -63,6 +91,9 @@ use crate::icons::OwnColours;
 ///   `Input` too, one device pixel at most in a field of the platform's
 ///   height. The `Input` has to take `geometry::input`'s refinement, which
 ///   lays its text in the theme's font.
+/// * **A press beside the text:** in the frame's line or padding, puts the
+///   caret at the place in the text nearest to the pointer, and a drag from
+///   there selects from it, where component's field gives the focus alone.
 /// * **Selected text:** one decoration over the selection, in
 ///   `colors.text_selection.foreground`, beside the application's own
 ///   ([`TextField::decorations`]): the state holds one list. A masked field
@@ -76,7 +107,8 @@ use crate::icons::OwnColours;
 ///   twice their alpha, so exactly these are drawn. The `Input`'s prefix,
 ///   suffix and buttons are faded by component, by half in their own boxes.
 /// * **Text area:** at `Size::XSmall`, which pads the editor by 4 across
-///   and 0 down; `geometry::text_area_xsmall` adds the rest outside.
+///   and 0 down; `geometry::text_area_xsmall` adds the rest outside, and a
+///   side `text_area.field` states nearer than 4 is laid there.
 /// * **Number:** gpui-base's `NumberInput` with its step buttons in a column
 ///   at the trailing end (the left in a right-to-left layout,
 ///   `LayoutDirection::global`), the increment above, each lettered with
@@ -85,7 +117,12 @@ use crate::icons::OwnColours;
 ///   the column placed by `input.step_column` where stated. Without
 ///   `marks.arrow` or `input.step_arrow`'s size or stroke, component's
 ///   chevrons at their own size, at most a step tall where the theme states
-///   the step's height ([`TextField::step_arrow_unmapped`]). The value takes `geometry::input`'s
+///   the step's height ([`TextField::step_arrow_unmapped`]). Where
+///   `input.step_buttons` is `Row` the two stand beside each other,
+///   touching, the decrement before the increment in the reading direction,
+///   lettered with a minus and a plus, icons and no marks. Under each
+///   glyph is `input.step_button`'s box, its fill and its line, where the
+///   theme states them ([`TextField::step_button_unmapped`]). The value takes `geometry::input`'s
 ///   refinement, as a single-line field's caller hands it: `number` takes
 ///   no `Input` to refine.
 /// * **Time:** gpui-base's `TimeField`, with `geometry::input`'s refinement
@@ -106,9 +143,16 @@ struct Own {
     disabled: bool,
     #[cfg_attr(any(target_os = "macos", target_os = "windows"), allow(dead_code))]
     menu: Option<MenuRows>,
-    /// Whether the field is an editable combo box's, ringed by
-    /// `combo_box.edit_focus` where the theme states it ([`EDIT_RINGS`]).
-    edit_focus: bool,
+    /// The arrow beside an editable combo box's text, where the field is one,
+    /// ringed by `combo_box.edit_focus` where the theme states it
+    /// ([`EDIT_RINGS`]).
+    edit: Option<Beside>,
+    /// Whether a control of the connector's may lie in the padding at the
+    /// trailing end: a combo box's arrow, a number's steps, a text area's
+    /// scroll bar.
+    controls: bool,
+    /// Whether the text is invalid ([`TextField::invalid`]).
+    invalid: bool,
 }
 
 /// The homes of an editable combo box's ring, `combo_box.edit_focus`, in
@@ -120,6 +164,55 @@ const EDIT_RINGS: RingHomes = RingHomes {
     corners: "combo_box.edit_focus.corners",
     offset: "combo_box.edit_focus.offset",
 };
+
+/// The same of its arrow's ring, `combo_box.edit_arrow_focus`.
+const ARROW_RINGS: RingHomes = RingHomes {
+    kind: "combo_box.edit_arrow_focus.kind",
+    stroke: "combo_box.edit_arrow_focus.stroke.color",
+    inner_stroke: "combo_box.edit_arrow_focus.inner_stroke.color",
+    corners: "combo_box.edit_arrow_focus.corners",
+    offset: "combo_box.edit_arrow_focus.offset",
+};
+
+/// An editable combo box's arrow as the field it lies in draws it.
+#[derive(Default)]
+pub(super) struct Beside {
+    /// Where the theme rings the arrow alone
+    /// (`combo_box.edit_arrow_focus`), how wide its part of the field is, and
+    /// its ring in this frame; the text's ring then stands round the rest.
+    pub(super) apart: Option<(f32, Option<FocusRing>)>,
+    /// Whether the arrow has the focus.
+    pub(super) focused: bool,
+    /// Whether the list is open, while which neither of two rings is drawn.
+    pub(super) open: bool,
+    /// The box behind the arrow, `combo_box.edit_arrow_area`.
+    pub(super) area: Option<Spot>,
+}
+
+/// The ring `focus` states, whose fields have the `homes`, by `theme`'s
+/// rules, its control focused by a key where `by_key`.
+fn stated_ring(
+    theme: ThemeSource<'_>,
+    by_key: bool,
+    focus: &FocusIndicator,
+    homes: RingHomes,
+) -> Option<FocusRing> {
+    let part = |_: &ResolvedTheme, _: WidgetState| {
+        let mut part = PartStyle::default();
+        part.focus = Some(std::sync::Arc::new(focus.clone()));
+        part.stated |= native_theme::PartStated::FOCUS;
+        part
+    };
+    theme.ring(by_key, OwnTrigger::AnyFocus, part, homes)
+}
+
+/// The ring of an editable combo box's arrow, focused by a key where
+/// `by_key`; `None` where the theme states none that shows.
+pub(super) fn arrow_ring(theme: ThemeSource<'_>, by_key: bool) -> Option<FocusRing> {
+    let ThemeSource::Next(r) = theme;
+    let focus = r.combo_box.edit_arrow_focus.as_ref()?;
+    stated_ring(theme, by_key, focus, ARROW_RINGS)
+}
 
 /// What an application makes of a field's context menu rows
 /// ([`TextField::context_menu`]).
@@ -161,27 +254,49 @@ impl TextField {
     /// by its homes: `marks.arrow`, `input.step_arrow(NONE).size` and
     /// `input.step_arrow(NONE).stroke_width`, each where it is unstated,
     /// the steps then lettered with component's chevrons. Empty where the
-    /// arrows are the theme's mark.
+    /// arrows are the theme's mark. Steps the theme states beside each other
+    /// (`input.step_buttons` `Row`) are lettered with a plus and a minus,
+    /// which the theme has as icons and not as marks: their size alone.
     #[must_use]
     pub fn step_arrow_unmapped(r: &ResolvedTheme) -> Vec<crate::Unmapped> {
         let rest = r.input.step_arrow(WidgetState::NONE);
+        let row = step_box::is_row(r);
         let stroke = rest
             .stated
             .contains(IconStated::STROKE_WIDTH)
             .then_some(rest.stroke_width)
             .flatten();
         [
-            ("marks.arrow", r.marks.arrow.is_some()),
+            ("marks.arrow", row || r.marks.arrow.is_some()),
             (
                 "input.step_arrow(NONE).size",
                 rest.stated.contains(IconStated::SIZE),
             ),
-            ("input.step_arrow(NONE).stroke_width", stroke.is_some()),
+            (
+                "input.step_arrow(NONE).stroke_width",
+                row || stroke.is_some(),
+            ),
         ]
         .into_iter()
         .filter(|(_, stated)| !stated)
         .map(|(home, _)| crate::Unmapped(home))
         .collect()
+    }
+
+    /// `input.step_button` where `r` states the step buttons' box in a form
+    /// gpui cannot draw, in one of the field's states: the buttons are then
+    /// drawn as where the theme states none. `None` where the box is the
+    /// theme's or the theme states none.
+    #[must_use]
+    pub fn step_button_unmapped(r: &ResolvedTheme) -> Option<crate::Unmapped> {
+        let row = step_box::is_row(r);
+        [
+            WidgetState::NONE,
+            WidgetState::FOCUSED,
+            WidgetState::DISABLED,
+        ]
+        .into_iter()
+        .find_map(|state| Steps::boxed(r, state)?.drawable(row).err())
     }
 
     /// The number field of `state`, KDE's spin box: drawn as
@@ -243,10 +358,20 @@ impl TextField {
         self
     }
 
-    /// The field as an editable combo box's, ringed by `combo_box.edit_focus`
-    /// where the theme states it, else by `input.field`'s focus.
-    pub(crate) fn edit_focus(mut self) -> Self {
-        self.own.edit_focus = true;
+    /// The field as an editable combo box's with this `arrow`, ringed by
+    /// `combo_box.edit_focus` where the theme states it, else by
+    /// `input.field`'s focus.
+    pub(super) fn editing_beside(mut self, arrow: Beside) -> Self {
+        self.own.edit = Some(arrow);
+        self
+    }
+
+    /// Whether the text is invalid: the frame's line is then drawn in
+    /// gpui-component's `danger`, as its search panel draws the field of an
+    /// invalid regular expression (`input/search.rs`, `Render for
+    /// SearchPanel`).
+    pub(super) fn invalid(mut self, invalid: bool) -> Self {
+        self.own.invalid = invalid;
         self
     }
 
@@ -280,7 +405,7 @@ impl TextField {
 
 /// What the layer reads and sets of a field's state: gpui-component's
 /// single-line and multi-line states, which share gpui-base's engine.
-trait FieldState: 'static + Sized {
+trait FieldState: gpui::Focusable + Sized {
     fn is_off(&self) -> bool;
     fn is_read_only(&self) -> bool;
     /// Starts the caret's blink again, shown, where the field has the
@@ -288,6 +413,11 @@ trait FieldState: 'static + Sized {
     fn restart_blink(&mut self, window: &mut Window, cx: &mut Context<Self>);
     fn selection_focused(&self, window: &Window, cx: &App) -> bool;
     fn selected(&self) -> std::ops::Range<usize>;
+    /// What starts the caret's blink again; not whether the field is enabled
+    /// and its window active.
+    fn caret_seen(&self, window: &Window, cx: &App) -> caret::Seen;
+    /// Where gpui-base laid the caret in this frame, once it laid the field.
+    fn caret_box(&self) -> Option<caret::CaretBox>;
     /// Whether the field is empty, so that its placeholder is drawn.
     fn shows_placeholder(&self) -> bool;
     /// The placeholder the field draws itself ([`placeholder_apart`]).
@@ -330,6 +460,18 @@ impl FieldState for InputState {
     }
     fn selected(&self) -> std::ops::Range<usize> {
         self.selected_range()
+    }
+    fn caret_seen(&self, window: &Window, cx: &App) -> caret::Seen {
+        caret::Seen {
+            focused: self.focus_handle(cx).is_focused(window),
+            selected: self.selected_range(),
+            length: self.text().len(),
+            carets: self.selections().len(),
+        }
+    }
+    fn caret_box(&self) -> Option<caret::CaretBox> {
+        self.prepaint_caret_geometry()
+            .map(|caret| (caret.cursor_bounds(), caret.input_bounds()))
     }
     fn shows_placeholder(&self) -> bool {
         self.text().len() == 0
@@ -375,6 +517,18 @@ impl FieldState for TextareaState {
     fn selected(&self) -> std::ops::Range<usize> {
         self.selected_range()
     }
+    fn caret_seen(&self, window: &Window, cx: &App) -> caret::Seen {
+        caret::Seen {
+            focused: self.focus_handle(cx).is_focused(window),
+            selected: self.selected_range(),
+            length: self.text().len(),
+            carets: self.selections().len(),
+        }
+    }
+    fn caret_box(&self) -> Option<caret::CaretBox> {
+        self.prepaint_caret_geometry()
+            .map(|caret| (caret.cursor_bounds(), caret.input_bounds()))
+    }
     fn shows_placeholder(&self) -> bool {
         self.text().len() == 0
     }
@@ -404,30 +558,39 @@ fn doubled(colour: Hsla) -> Hsla {
     }
 }
 
-/// A disabled field's decorations, an application's and the selected text's,
-/// dimmed by `opacity`; their letters' colour at twice that, the one
-/// gpui-base halves. gpui lays a letters' colour below full alpha over the
-/// field's own (`TextStyle::highlight`), so where twice `opacity` is below
-/// it the text they cover fades out instead ([`dimming_fades`]); a colour
-/// the application gave translucent lies over the field's disabled one,
-/// which is dimmed already. `selected` is the selected text where its letters
-/// are not among them, in a colour of their own that takes no fade.
+/// An application's decorations, a disabled field's dimmed by `opacity`;
+/// their letters' colour at twice that, the one gpui-base halves. gpui lays
+/// a letters' colour below full alpha over the field's own
+/// (`TextStyle::highlight`), so where twice `opacity` is below it the text
+/// they cover fades out instead ([`dimming_fades`]); a colour the
+/// application gave translucent lies over the field's disabled one, which is
+/// dimmed already. `selected` is the selected text and the alpha its own
+/// letters, which lie over these, fade to.
 fn dimmed_decorations(
     mut decorations: Vec<TextDecoration>,
-    selected: Option<&std::ops::Range<usize>>,
-    opacity: f32,
+    selected: Option<(&std::ops::Range<usize>, f32)>,
+    opacity: Option<f32>,
 ) -> Vec<TextDecoration> {
-    let at = |colour: Hsla| colour.opacity(opacity);
-    let share = 2.0 * opacity;
-    let fades = if share < 1.0 {
-        dimming_fades(&decorations, selected, share)
+    // Twice it, as gpui-base halves a disabled field's letters.
+    let share = match opacity {
+        Some(opacity) => 2.0 * opacity,
+        None => 1.0,
+    };
+    let fading = share < 1.0 || selected.is_some_and(|(_, alpha)| alpha < 1.0);
+    let fades = if fading {
+        dimming_fades(&decorations, selected, share.min(1.0))
     } else {
         Vec::new()
     };
     for TextDecoration { style, .. } in &mut decorations {
-        if share < 1.0 {
+        if fading {
             style.fade_out = None;
-        } else if let Some(colour) = style.color.as_mut().filter(|colour| colour.a >= 1.0) {
+        }
+        let Some(opacity) = opacity else { continue };
+        let at = |colour: Hsla| colour.opacity(opacity);
+        if share >= 1.0
+            && let Some(colour) = style.color.as_mut().filter(|colour| colour.a >= 1.0)
+        {
             *colour = doubled(at(*colour));
         }
         style.background_color = style.background_color.map(at);
@@ -446,16 +609,17 @@ fn dimmed_decorations(
 /// where one of them letters it, on top of what the decorations fade it
 /// themselves, each stretch once: gpui joins the fades of two decorations
 /// over one text (`HighlightStyle::highlight`), which would dim it twice. The
-/// text `selected` covers fades only as the decorations do themselves.
+/// text `selected` covers fades to the alpha told with it instead, or only as
+/// the decorations do themselves where that is 1 or more.
 fn dimming_fades(
     decorations: &[TextDecoration],
-    selected: Option<&std::ops::Range<usize>>,
+    selected: Option<(&std::ops::Range<usize>, f32)>,
     share: f32,
 ) -> Vec<TextDecoration> {
     let mut ends: Vec<usize> = decorations
         .iter()
         .map(|decoration| &decoration.range)
-        .chain(selected)
+        .chain(selected.map(|(range, _)| range))
         .flat_map(|range| [range.start, range.end])
         .collect();
     ends.sort_unstable();
@@ -467,18 +631,25 @@ fn dimming_fades(
                 .iter()
                 .filter(|over| over.range.start <= start && over.range.end >= end)
                 .map(|over| over.style);
-            let chosen = selected.is_some_and(|range| range.start <= start && range.end >= end);
-            let lettered = !chosen
-                && over
-                    .clone()
-                    .any(|style| style.color.is_some_and(|colour| colour.a >= 1.0));
+            let chosen = selected
+                .filter(|(range, _)| range.start <= start && range.end >= end)
+                .map(|(_, alpha)| alpha);
+            let lettered = over
+                .clone()
+                .any(|style| style.color.is_some_and(|colour| colour.a >= 1.0));
             let own = over
                 .fold(HighlightStyle::default(), HighlightStyle::highlight)
                 .fade_out;
-            let faded = match (lettered, own) {
-                (true, Some(faded)) => 1.0 - (1.0 - faded) * share,
-                (true, None) => 1.0 - share,
-                (false, own) => own?,
+            // What is left of the text's colour, where anything but the
+            // decorations' own fades takes from it.
+            let left = match chosen {
+                Some(alpha) => Some(alpha).filter(|alpha| *alpha < 1.0),
+                None => Some(share).filter(|_| lettered),
+            };
+            let faded = match (left, own) {
+                (Some(left), Some(faded)) => 1.0 - (1.0 - faded) * left,
+                (Some(left), None) => 1.0 - left,
+                (None, own) => own?,
             };
             let style = HighlightStyle {
                 fade_out: Some(faded),
@@ -545,18 +716,28 @@ impl Kind {
     }
 
     /// The frame's looks at `state` and the fades between them; a disabled
-    /// field's stays at rest but where the theme states how fields behave
-    /// (`input.interaction`), as gpui-component's `Input` has no hovered
-    /// look.
-    fn looks(self, r: &ResolvedTheme, state: WidgetState) -> (FrameParts, Option<Fading>) {
-        let part = |s| self.drawn(r, s);
-        if state.contains(WidgetState::DISABLED) && r.input.interaction.is_none() {
+    /// field's stays at rest but where the theme states Qt's line edit
+    /// (`input.interaction` `QLineEdit`), as gpui-component's `Input` has no
+    /// hovered look. In each the line is in `line`, where given, in place of
+    /// its own.
+    fn looks(
+        self,
+        r: &ResolvedTheme,
+        state: WidgetState,
+        line: Option<Hsla>,
+    ) -> (FrameParts, Option<Fading>) {
+        let drawn = move |r: &ResolvedTheme, s: WidgetState| {
+            let part = self.drawn(r, s);
+            match line {
+                Some(colour) => super::frame::lined_in(part, colour),
+                None => part,
+            }
+        };
+        let part = |s| drawn(r, s);
+        if state.contains(WidgetState::DISABLED) && Toolkit::input(r) != Some(Toolkit::Qt) {
             return (FrameParts::inert(state, false, part), None);
         }
-        (
-            FrameParts::of(state, part),
-            Fading::of(r, state, move |r, s| self.drawn(r, s)),
-        )
+        (FrameParts::of(state, part), Fading::of(r, state, drawn))
     }
 
     /// `dim` for what stands on the field's fill at `state`, over the window's
@@ -606,8 +787,7 @@ impl Kind {
 /// The colours the layer letters a field at `state` with, a disabled
 /// field's [`doubled`]: the text's and the placeholder's, each `None` where
 /// the theme states none, the selected text's, the caret's and a misspelled
-/// word's wave's where stated, the selected text's and the wave's before
-/// `dim`.
+/// word's wave's where stated, the wave's before `dim`.
 struct Letters {
     /// What dims a disabled field's selection and its waves, which no theme
     /// states a disabled look of.
@@ -617,7 +797,6 @@ struct Letters {
     row: Option<TextRow>,
     text: Option<Hsla>,
     placeholder: Option<Hsla>,
-    selected: Hsla,
     /// The selected text's as `dim` leaves it on the selection's fill
     /// ([`Kind::on_selection`]).
     selected_drawn: Hsla,
@@ -646,10 +825,6 @@ impl Letters {
             row,
             text: kind.ink(r, state).map(shown),
             placeholder: crate::text_color_of(&placeholder).map(shown),
-            selected: match dim {
-                Some(_) => selected,
-                None => shown(selected),
-            },
             selected_drawn: shown(kind.on_selection(r, state).faded_at(state, selected)),
             caret: crate::hsla(r.colors.caret),
             spelling: r.colors.spelling_error.map(crate::hsla),
@@ -658,37 +833,28 @@ impl Letters {
     }
 
     /// `own`, the application's decorations, and the one that letters the
-    /// selected text, `selected`, over them.
+    /// selected text, `selected`, over them. At full alpha its colour takes
+    /// the place of any under it (gpui's `Hsla::blend`), so a translucent
+    /// one is given opaque, and the text it covers fades out to its alpha.
     fn decorations(
         &self,
-        mut own: Vec<TextDecoration>,
+        own: Vec<TextDecoration>,
         selected: Option<std::ops::Range<usize>>,
     ) -> Vec<TextDecoration> {
-        let lettered = |colour| {
-            move |range| {
-                let style = HighlightStyle {
-                    color: Some(colour),
-                    ..HighlightStyle::default()
-                };
-                TextDecoration::new(range, style)
-            }
-        };
-        match self.dim {
-            // At full alpha its colour takes the place of any under it.
-            Some(opacity) if self.selected_drawn.a >= 1.0 => {
-                let mut own = dimmed_decorations(own, selected.as_ref(), opacity);
-                own.extend(selected.map(lettered(self.selected_drawn)));
-                own
-            }
-            Some(opacity) => {
-                own.extend(selected.map(lettered(self.selected)));
-                dimmed_decorations(own, None, opacity)
-            }
-            None => {
-                own.extend(selected.map(lettered(self.selected)));
-                own
-            }
-        }
+        let alpha = self.selected_drawn.a;
+        let chosen = selected.as_ref().map(|range| (range, alpha));
+        let mut all = dimmed_decorations(own, chosen, self.dim);
+        all.extend(selected.map(|range| {
+            let style = HighlightStyle {
+                color: Some(Hsla {
+                    a: alpha.max(1.0),
+                    ..self.selected_drawn
+                }),
+                ..HighlightStyle::default()
+            };
+            TextDecoration::new(range, style)
+        }));
+        all
     }
 
     /// gpui-component's editor style (`Input::render`) with these colours
@@ -728,6 +894,13 @@ impl Letters {
 /// the column's place.
 struct Steps {
     mark: Option<(native_theme::MarkShape, f32, f32)>,
+    /// Whether the two stand beside each other, a plus and a minus in the
+    /// arrows' places.
+    row: bool,
+    /// The plus's and the minus's stated size.
+    sign: Option<f32>,
+    /// The buttons' boxes, where the theme states them.
+    face: Option<StepBox>,
     rest: Option<Hsla>,
     hovered: Option<Hsla>,
     pressed: Option<Hsla>,
@@ -746,9 +919,9 @@ struct Steps {
 }
 
 /// What component's step button is filled with (`input/number_input.rs`,
-/// `RenderOnce for NumberInput`): its `input`, which the field's line is, at
-/// [`STEP_HOVER`] under the pointer and [`STEP_ACTIVE`] pressed, its outer
-/// corner inside the field's.
+/// `RenderOnce for NumberInput`): its `input`, which the field's line of one
+/// colour is ([`crate::input_color`]), at [`STEP_HOVER`] under the pointer
+/// and [`STEP_ACTIVE`] pressed, its outer corner inside the field's.
 struct StepGround {
     line: Hsla,
     radius: Pixels,
@@ -765,12 +938,26 @@ impl StepGround {
         }
         let field = r.input.field(WidgetState::NONE);
         let radius = crate::radius_of(&field).filter(|radius| radius.is_finite());
-        let line = crate::stroke_width_of(&field).filter(|width| width.is_finite());
+        let line = line_width(&field).filter(|width| width.is_finite());
         Some(Self {
-            line: crate::stroke_color_of(&field)?,
+            line: crate::input_color(r)?,
             radius: px((radius? - line?).max(0.0)),
         })
     }
+}
+
+/// The width of the line of `field`, the widest side's where they differ
+/// (macos-monterey's in the dark, a colour a side); `None` where the theme
+/// states no line.
+fn line_width(field: &PartStyle) -> Option<f32> {
+    crate::stroke_width_of(field).or_else(|| {
+        let sides = crate::stroke_sides(field, "input.field").ok()??;
+        sides
+            .into_iter()
+            .flatten()
+            .map(|(_, width)| width)
+            .reduce(f32::max)
+    })
 }
 
 /// The colours of a step's arrow under `r` at rest, hovered and pressed. The
@@ -781,17 +968,32 @@ pub(super) fn step_inks(r: &ResolvedTheme) -> [Option<Hsla>; 3] {
     [steps.rest, steps.hovered, steps.pressed]
 }
 
+/// The colours of a step's arrow in a field at `state` under `r`, at rest and
+/// at its bound. The tests' read, as [`step_inks`].
+#[cfg(test)]
+pub(super) fn bound_inks(r: &ResolvedTheme, state: WidgetState) -> [Option<Hsla>; 2] {
+    let steps = Steps::of(r, state);
+    [steps.rest, steps.bound]
+}
+
 /// The most component's chevron is drawn at in a step button under `r`:
 /// the step's height, so no chevron overflows its step; a step half
 /// `input.step_column`'s height where stated, else half the field's stated
-/// height inside its line. `None` where `r` states neither: no limit.
+/// height inside its line. `None` where `r` states neither: no limit. Where
+/// the steps stand beside each other, the whole height, at most a step's
+/// width.
 fn chevron_side(r: &ResolvedTheme) -> Option<f32> {
     let field = r.input.field(WidgetState::NONE);
+    let row = step_box::is_row(r);
     match r.input.step_column {
+        Some([_, width, height]) if row => Some(height.min(width)),
         Some([_, _, height]) => Some(height / 2.0),
         None => field.min_size[1]
-            .zip(crate::stroke_width_of(&field))
-            .map(|(height, line)| (height - line - line).max(0.0) / 2.0),
+            .zip(line_width(&field))
+            .map(|(height, line)| {
+                let inside = (height - line - line).max(0.0);
+                if row { inside } else { inside / 2.0 }
+            }),
     }
 }
 
@@ -844,8 +1046,10 @@ impl Steps {
             true => Kind::Line.on_field(dim, r, at),
             false => dim,
         };
+        // A disabled field's opacity lies over its buttons' own fade.
+        let over = move |dim: Dim| if off { dim.over_fades() } else { dim };
         let arrow = move |r: &ResolvedTheme, state: WidgetState| {
-            let dim = stand(Kind::Line.dim(r), r, state);
+            let dim = over(stand(Kind::Line.dim(r), r, state));
             dim.icon_beside(state, |s| r.input.step_arrow(s), |s| r.input.text(s))
         };
         let colour = |extra: WidgetState| {
@@ -864,17 +1068,28 @@ impl Steps {
         };
         let rest = arrow(r, state);
         let own = if state.contains(WidgetState::DISABLED) {
-            kind.dim(r).own_colours(state, |s| r.input.step_arrow(s))
+            over(kind.dim(r)).own_colours(state, |s| r.input.step_arrow(s))
         } else {
             OwnColours::default()
         };
-        let mark = match (r.marks.arrow.clone(), step_arrow_size(&rest)) {
+        let row = step_box::is_row(r);
+        // The arrow is no sign of a row's buttons.
+        let arrow_mark = r.marks.arrow.clone().filter(|_| !row);
+        let mark = match (arrow_mark, step_arrow_size(&rest)) {
             (Some(mark), Some((size, stroke))) => Some((mark, size, stroke)),
             _ => None,
         };
         let marked = mark.is_some();
+        // One gpui cannot draw is named (`TextField::step_button_unmapped`).
+        let face = Self::boxed(r, state).filter(|face| face.drawable(row).is_ok());
         Self {
             mark,
+            row,
+            sign: Some(rest.size)
+                .filter(|size| *size > 0.0 && row && rest.stated.contains(IconStated::SIZE)),
+            // A box the theme states stands in the place of component's.
+            ground: StepGround::of(r).filter(|_| face.is_none()),
+            face,
             rest: colour(WidgetState::NONE),
             hovered: colour(WidgetState::HOVER),
             pressed: colour(WidgetState::PRESSED),
@@ -885,14 +1100,31 @@ impl Steps {
                 .filter(|_| marked && rest.stated.contains(IconStated::COLOR))
                 .map(Tint::disabled_by_text),
             own,
-            ground: StepGround::of(r),
         }
+    }
+
+    /// The buttons' boxes `r` states for a field at `state`, a disabled
+    /// field's opacity over their own fade, as over the arrows'.
+    fn boxed(r: &ResolvedTheme, state: WidgetState) -> Option<StepBox> {
+        let off = state.contains(WidgetState::DISABLED);
+        StepBox::of(r, state, |at| {
+            let dim = Kind::Line.dim(r);
+            let dim = if off {
+                Kind::Line.on_field(dim, r, at).over_fades()
+            } else {
+                dim
+            };
+            dim.part(at, |s| r.input.step_button(s))
+        })
     }
 
     /// The room the column takes from the value at the trailing end: its
     /// width and its distance from the field's edge where stated, else a
-    /// button's `w_8`, component's `min_w_8`.
+    /// button's `w_8`, component's `min_w_8`; a row's, [`step_box::room`].
     fn room(&self) -> gpui::Length {
+        if self.row {
+            return step_box::room(self.column);
+        }
         match self.column {
             Some([from_edge, width, _]) => px(from_edge + width).into(),
             None => gpui::rems(2.).into(),
@@ -905,20 +1137,25 @@ impl Steps {
     /// middle and the decrement below it, in the column's place and size
     /// where stated, else a step each half the box's height, `w_8` wide.
     /// Base lays its column of `controls_right` in a row it does not mirror
-    /// (`number_input.rs`, `RenderOnce for NumberInput`).
+    /// (`number_input.rs`, `RenderOnce for NumberInput`). Where the theme
+    /// states the two beside each other it is lettered with a plus or a
+    /// minus, as an icon of the application's set or component's own, and
+    /// placed as [`step_box::beside`] says.
     fn letter(&self, button: gpui_base::Button, to: Placement, rtl: bool) -> gpui_base::Button {
-        let glyph = match &self.mark {
-            Some((mark, size, stroke)) => Mark::in_text_colour(mark, px(*size), px(*stroke))
+        let name = match (self.row, to) {
+            (false, Placement::Top) => IconName::ChevronUp,
+            (false, _) => IconName::ChevronDown,
+            (true, Placement::Top) => IconName::Plus,
+            (true, _) => IconName::Minus,
+        };
+        let glyph = match (&self.mark, self.sign) {
+            (Some((mark, size, stroke)), _) => Mark::in_text_colour(mark, px(*size), px(*stroke))
                 .pointing(to)
                 .into_any_element(),
-            None => chevron(
-                match to {
-                    Placement::Top => IconName::ChevronUp,
-                    _ => IconName::ChevronDown,
-                },
-                self.chevron,
-                self.own,
-            ),
+            (None, Some(size)) => crate::icons::WidgetIcons::icon(name, px(size))
+                .own_colours(self.own)
+                .into_any_element(),
+            (None, None) => chevron(name, self.chevron, self.own),
         };
         // By its fades the arrow takes its own colour as it is painted, and
         // the button's tells it only whether it stands at its bound
@@ -971,6 +1208,10 @@ impl Steps {
                     })
             })
             .when_some(self.ground.as_ref(), |button, own| match (to, rtl) {
+                // The last of a row is at both of the field's end corners.
+                (Placement::Top, false) if self.row => button.rounded_r(own.radius),
+                (Placement::Top, true) if self.row => button.rounded_l(own.radius),
+                _ if self.row => button,
                 (Placement::Top, false) => button.rounded_tr(own.radius),
                 (Placement::Top, true) => button.rounded_tl(own.radius),
                 (_, false) => button.rounded_br(own.radius),
@@ -979,34 +1220,49 @@ impl Steps {
             .when_some(bound, |button, colour| {
                 button.styles(move |styles| styles.disabled(|style| style.text_color(colour)))
             })
-            .absolute()
-            .map(|button| match to {
-                Placement::Top => button.bottom(relative(0.5)),
-                _ => button.top(relative(0.5)),
+            .when(self.face.is_some(), |button| {
+                button.styles(|styles| styles.disabled(step_box::at_bound))
             })
-            .map(|button| match self.column {
-                Some([from_edge, width, height]) => {
-                    let button = button.w(px(width)).h(px(height / 2.0)).max_h(relative(0.5));
-                    if rtl {
-                        button.left(px(from_edge))
-                    } else {
-                        button.right(px(from_edge))
-                    }
-                }
-                None => {
-                    let button = match to {
-                        Placement::Top => button.top_0(),
-                        _ => button.bottom_0(),
-                    }
-                    .w_8();
-                    if rtl {
-                        button.left_0()
-                    } else {
-                        button.right_0()
-                    }
-                }
+            .map(|button| match self.row {
+                true => step_box::beside(button, to, rtl, self.column),
+                false => self.above(button, to, rtl),
             })
+            .children(
+                self.face
+                    .as_ref()
+                    .map(|face| face.of_button(to, rtl, self.row)),
+            )
             .child(glyph)
+    }
+
+    /// `button` in the column, above or below the other one.
+    fn above(&self, button: gpui_base::Button, to: Placement, rtl: bool) -> gpui_base::Button {
+        let button = match to {
+            Placement::Top => button.absolute().bottom(relative(0.5)),
+            _ => button.absolute().top(relative(0.5)),
+        };
+        match self.column {
+            Some([from_edge, width, height]) => {
+                let button = button.w(px(width)).h(px(height / 2.0)).max_h(relative(0.5));
+                if rtl {
+                    button.left(px(from_edge))
+                } else {
+                    button.right(px(from_edge))
+                }
+            }
+            None => {
+                let button = match to {
+                    Placement::Top => button.top_0(),
+                    _ => button.bottom_0(),
+                }
+                .w_8();
+                if rtl {
+                    button.left_0()
+                } else {
+                    button.right_0()
+                }
+            }
+        }
     }
 }
 
@@ -1072,6 +1328,14 @@ impl RenderOnce for TextField {
                 let rtl = LayoutDirection::global(cx).is_rtl();
                 let apart = states_font(input.style());
                 let side = own_side(&state, apart, cx);
+                let own = Own {
+                    controls: trailing.is_some(),
+                    ..own
+                };
+                let appkit = Toolkit::installed(cx, Toolkit::input) == Some(Toolkit::AppKit);
+                if appkit {
+                    super::keys::claim(cx);
+                }
                 layered(&state, Kind::Line, own, apart, window, cx, |letters| {
                     let mut input = input
                         .bg(gpui::transparent_black())
@@ -1087,6 +1351,11 @@ impl RenderOnce for TextField {
                     let input = on_row(input, &style, Laid::Editor, row);
                     let apart = letters.and_then(|l| l.apart.clone());
                     let input = with_placeholder_apart(input, &state, &style, apart);
+                    let input = if appkit {
+                        moving_as_macos(input)
+                    } else {
+                        input
+                    };
                     match trailing.filter(|_| letters.is_some()) {
                         Some(trailing) => div()
                             .flex()
@@ -1100,17 +1369,27 @@ impl RenderOnce for TextField {
                 })
             }
             Field::Area(state, area) => {
-                let area = (*area)
-                    .with_size(Size::XSmall)
+                let mut area = (*area)
+                    .with_size(area_edge::SIZE)
                     .bordered(false)
                     .disabled(disabled);
+                let nearer = ThemeSource::of(cx)
+                    .and_then(|ThemeSource::Next(r)| area_edge::Nearer::of(r, &mut area));
+                let own = Own {
+                    controls: true,
+                    ..own
+                };
                 layered(&state, Kind::Area, own, false, window, cx, |letters| {
-                    area.bg(gpui::transparent_black())
+                    let area = area
+                        .bg(gpui::transparent_black())
                         .border_color(gpui::transparent_black())
                         .when_some(letters.and_then(|l| l.text), |area, colour| {
                             area.text_color(colour)
-                        })
-                        .into_any_element()
+                        });
+                    match nearer.filter(|_| letters.is_some()) {
+                        Some(nearer) => nearer.lay(&state, area),
+                        None => area.into_any_element(),
+                    }
                 })
             }
             Field::Number(state, label) => number_field(&state, label, None, own, window, cx),
@@ -1154,7 +1433,7 @@ fn own_side(state: &Entity<InputState>, apart: bool, cx: &App) -> Option<gpui::T
 
 /// Whether the theme states a single-line field as Qt's line edit
 /// (`input.interaction` `QLineEdit`, kde-breeze's; K246, K264).
-fn line_edit(cx: &App) -> bool {
+pub(super) fn line_edit(cx: &App) -> bool {
     ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
         r.input.interaction == Some(native_theme::InputInteraction::QLineEdit)
     })
@@ -1253,6 +1532,26 @@ fn with_placeholder_apart(
         .into_any_element()
 }
 
+/// `input`, a text field of one line, with the keys macOS's moves its caret
+/// by where gpui-base's are other ones (macos-rows.md F2I-1.1, F2I-1.5): Home
+/// and End do nothing, Up and Down go to the text's start and end.
+fn moving_as_macos(input: AnyElement) -> AnyElement {
+    use gpui_component::input::{MoveDown, MoveToEnd, MoveToStart, MoveUp};
+    div()
+        .w_full()
+        .key_context(super::keys::MAC_FIELD)
+        .capture_action(|_: &MoveUp, window, cx| {
+            cx.stop_propagation();
+            window.dispatch_action(Box::new(MoveToStart), cx);
+        })
+        .capture_action(|_: &MoveDown, window, cx| {
+            cx.stop_propagation();
+            window.dispatch_action(Box::new(MoveToEnd), cx);
+        })
+        .child(input)
+        .into_any_element()
+}
+
 /// The number field over `state`, its steps and wheel taken by `spin`
 /// where given ([`TextField::number_field`]), else by gpui-base.
 fn number_field(
@@ -1293,7 +1592,23 @@ fn number_field(
     if spin.is_some() {
         super::keys::claim(cx);
     }
-    let spin_keys = line_edit(cx);
+    let own = Own {
+        controls: true,
+        ..own
+    };
+    // The step modifier's keys step under Qt's rules alone; Up, Down, Page Up
+    // and Page Down are the field's own under GNOME's and WinUI 3's, which
+    // count the steps of a held key or take the typed text first, and
+    // gpui-base's elsewhere. macOS's stepper was not measured.
+    let toolkit = Toolkit::installed(cx, Toolkit::input);
+    let qt = line_edit(cx);
+    let winui = toolkit == Some(Toolkit::WinUi);
+    let gtk = toolkit == Some(Toolkit::Gtk);
+    let spin_keys = match toolkit {
+        _ if qt => Some(super::keys::SPIN),
+        Some(Toolkit::Gtk | Toolkit::WinUi) => Some(super::keys::SPIN_STEPS),
+        _ => None,
+    };
     layered(state, Kind::Line, own, apart, window, cx, move |letters| {
         let mut input = Input::new(&field)
             .appearance(false)
@@ -1321,7 +1636,7 @@ fn number_field(
                 let count = NumberFieldState::steps_with(&window.modifiers(), cx);
                 spin.update(cx, |spin, cx| {
                     let up = action == gpui_base::StepAction::Increment;
-                    spin.step_by(up, count, window, cx);
+                    spin.step_asked(up, count, window, cx);
                 });
             }
         });
@@ -1351,6 +1666,7 @@ fn number_field(
                             up,
                             off,
                             at_end,
+                            gtk,
                             places: &places,
                         };
                         arrows.push(spin_arrow(&steps, arrow(true, high), rtl));
@@ -1383,15 +1699,34 @@ fn number_field(
                 .relative()
                 .size_full()
                 .when(!off, |field| keeps_before_deletions(field, &spin))
-                .when(!off && spin_keys, |field| {
-                    let (keys, ups, downs) = (spin.clone(), spin.clone(), spin.clone());
-                    field
-                        .key_context(super::keys::SPIN)
-                        .on_key_down(move |event: &gpui::KeyDownEvent, window, cx| {
+                .when_some(spin_keys.filter(|_| !off), |field, context| {
+                    let keys = spin.clone();
+                    field.key_context(context).on_key_down(
+                        move |event: &gpui::KeyDownEvent, window, cx| {
                             if keys.update(cx, |spin, cx| spin.key(event, window, cx)) {
                                 cx.stop_propagation();
                             }
+                        },
+                    )
+                })
+                // WinUI 3's Enter and Escape act as they are let go, and both
+                // are the field's (windows.md E64).
+                .when(!off && winui, |field| {
+                    use gpui_component::input::{Enter, Escape};
+                    let keys = spin.clone();
+                    field
+                        .capture_action(|_: &Enter, _, cx| cx.stop_propagation())
+                        .capture_action(|_: &Escape, _, cx| cx.stop_propagation())
+                        .on_key_up(move |event: &gpui::KeyUpEvent, window, cx| {
+                            let key = event.keystroke.key.as_str();
+                            if keys.update(cx, |spin, cx| spin.key_up(key, window, cx)) {
+                                cx.stop_propagation();
+                            }
                         })
+                })
+                .when(!off && qt, |field| {
+                    let (ups, downs) = (spin.clone(), spin.clone());
+                    field
                         .on_action(move |_: &super::keys::SpinLongUp, window, cx| {
                             ups.update(cx, |spin, cx| spin.long_step(true, window, cx));
                         })
@@ -1472,25 +1807,30 @@ impl ArrowPlaces {
 
 /// One arrow of a [`NumberFieldState`] `spin`: the up one or the down one
 /// (`up`), in a field that is disabled (`off`) or not, standing at its end
-/// of the range (`at_end`) or not, its place kept in `places`.
+/// of the range (`at_end`) or not, under GNOME's rules (`gtk`) or not, its
+/// place kept in `places`.
 struct Arrow<'a> {
     spin: &'a Entity<NumberFieldState>,
     up: bool,
     off: bool,
     at_end: bool,
+    gtk: bool,
     places: &'a Rc<ArrowPlaces>,
 }
 
 /// A [`NumberFieldState`]'s arrow, lettered and placed as [`Steps::letter`]
 /// does, drawn disabled where the field is or where it stands at its end
 /// of the range; a press steps and holds it ([`NumberFieldState::press`]),
-/// and at its end gives the field the focus alone (kde-more.md K243).
+/// GNOME's other buttons a page and to the range's end
+/// ([`NumberFieldState::to_end`]), and at its end gives the field the focus
+/// alone (kde-more.md K243).
 fn spin_arrow(steps: &Steps, arrow: Arrow<'_>, rtl: bool) -> gpui_base::Button {
     let Arrow {
         spin,
         up,
         off,
         at_end,
+        gtk,
         places,
     } = arrow;
     let (to, id) = if up {
@@ -1508,6 +1848,20 @@ fn spin_arrow(steps: &Steps, arrow: Arrow<'_>, rtl: bool) -> gpui_base::Button {
             arrow.on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
                 press.update(cx, |spin, cx| spin.press(up, window, cx));
             })
+        })
+        // GNOME's middle button steps a page at its press, the secondary goes
+        // to the range's end at its release (gnome-rows.md GN-89.28).
+        .when(gtk && !disabled, |arrow| {
+            let (page, end) = (spin.clone(), spin.clone());
+            arrow
+                .on_mouse_down(gpui::MouseButton::Middle, move |_, window, cx| {
+                    page.update(cx, |spin, cx| spin.long_step(up, window, cx));
+                })
+                .on_aux_click(move |event, window, cx| {
+                    if event.is_right_click() {
+                        end.update(cx, |spin, cx| spin.to_end(up, window, cx));
+                    }
+                })
         })
         // A disabled button stops the press in the bubble phase (gpui-base
         // `button.rs`, `RenderOnce for Button`): the focus is given before.
@@ -1557,14 +1911,17 @@ fn held_arrow(spin: Entity<NumberFieldState>, places: Rc<ArrowPlaces>) -> gpui::
 
 /// A box that hands the wheel turned over it to `spin`, in the capture
 /// phase of the wheel's dispatch, ahead of a scroll area round it, which
-/// moves in that phase (gpui-base `scroll_bounce.rs`), and keeps it there.
+/// moves in that phase (gpui-base `scroll_bounce.rs`), and keeps it there
+/// where the field took it ([`NumberFieldState::wheel`]).
 fn wheel_steps(spin: Entity<NumberFieldState>) -> gpui::Canvas<gpui::Hitbox> {
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
         move |_, hitbox, window, _| {
             window.on_mouse_event(move |event: &gpui::ScrollEvent, phase, window, cx| {
-                if phase == gpui::DispatchPhase::Capture && hitbox.should_handle_scroll(window) {
-                    spin.update(cx, |spin, cx| spin.wheel(event, window, cx));
+                if phase == gpui::DispatchPhase::Capture
+                    && hitbox.should_handle_scroll(window)
+                    && spin.update(cx, |spin, cx| spin.wheel(event, window, cx))
+                {
                     cx.stop_propagation();
                 }
             });
@@ -1678,7 +2035,7 @@ mod field_menu {
     };
 
     use super::super::menu::{Leaving, popup_at, vanishing_at};
-    use super::super::{Menu, MenuBuilder, MenuItem};
+    use super::super::{Menu, MenuBuilder, MenuItem, popup};
     use super::{InputMenuLabels, MenuRows};
 
     /// The rows component's field menu holds, in its order and enabled as
@@ -1773,13 +2130,16 @@ mod field_menu {
 
     /// The handler that opens the menu, kept in `open`, with the misspelled
     /// word `misspelling` reads where there is one, its rows as the
-    /// application's `own` leaves them.
+    /// application's `own` leaves them, at the press beside the text that
+    /// asked for it (`press`), else where gpui-base says.
     pub(super) fn handler(
         open: Entity<Open>,
         own: Option<MenuRows>,
+        press: super::press::MenuPress,
         misspelling: impl Fn(&App) -> Option<gpui_base::input::Misspelling> + 'static,
     ) -> Handler {
         Rc::new(move |_, capabilities, at, window, cx| {
+            let at = press.take().unwrap_or(at);
             let found = misspelling(cx);
             let labels = InputMenuLabels::global(cx);
             let fields = rows(MenuBuilder::new(), &labels, found.as_ref(), &capabilities);
@@ -1809,7 +2169,16 @@ mod field_menu {
     }
 
     /// The layers of the menus that vanish and of the open one.
-    pub(super) fn drawn(open: &Entity<Open>, cx: &App) -> Vec<gpui::AnyElement> {
+    pub(super) fn drawn(open: &Entity<Open>, cx: &mut App) -> Vec<gpui::AnyElement> {
+        if popup::leaving() {
+            open.update(cx, |open, cx| {
+                if let Some((menu, at, _)) = open.menu.take() {
+                    menu.update(cx, |menu, cx| menu.leave(cx));
+                    open.leaving.add(menu, at, cx);
+                }
+            });
+        }
+        let cx = &*cx;
         let open = open.read(cx);
         let mut layers = vanishing_at(&open.leaving, cx);
         if let Some((menu, at, _)) = &open.menu {
@@ -1824,7 +2193,7 @@ mod field_menu {
 /// before it. `build` is handed the colours to letter the field with, or
 /// `None` where it is drawn as component's own; where `apart`, the
 /// placeholder the field draws itself ([`placeholder_apart`]).
-fn layered<S: FieldState>(
+fn layered<S: press::Pressed>(
     state: &Entity<S>,
     kind: Kind,
     own: Own,
@@ -1833,34 +2202,55 @@ fn layered<S: FieldState>(
     cx: &mut App,
     build: impl FnOnce(Option<&Letters>) -> AnyElement,
 ) -> AnyElement {
-    let (disabled, edit) = (own.disabled, own.edit_focus);
+    let (disabled, edit, controls) = (own.disabled, own.edit, own.controls);
     let id = ElementId::from(("native-text-field", state.entity_id()));
     let read = state.read(cx);
     let off = disabled || read.is_off();
-    let focused = !off && read.selection_focused(window, cx);
+    // gpui-base fills the selection of a field that keeps the focus, a
+    // disabled one's too (`TextElement::layout_selections`).
+    let selecting = read.selection_focused(window, cx);
+    // One ring round the whole box is the arrow's too.
+    let on_arrow = (edit.as_ref()).is_some_and(|arrow| arrow.focused && arrow.apart.is_none());
+    let focused = !off && (selecting || on_arrow);
     // A masked field draws no decoration (gpui-base): its whole text takes
     // the selected text's colour while all of it is selected (*Open* 12).
-    let masked_all = focused && !read.selected().is_empty() && read.masked_all_selected();
+    let masked_all = selecting && !read.selected().is_empty() && read.masked_all_selected();
     let empty = read.shows_placeholder();
     let seen = focus_seen((id.clone(), "focus-visible"), focused, window, cx);
+    let fade = super::ring_fade::RingFade::of((id.clone(), "focus-ring"), window, cx);
+    let focus = state.focus_handle(cx);
+    super::mnemonic::offer_in_box((id.clone(), "mnemonic"), !off, &focus, window, cx);
+    let menu_press = window
+        .use_keyed_state((id.clone(), "menu-press"), cx, |_, _| {
+            press::MenuPress::default()
+        })
+        .read(cx)
+        .clone();
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let (menu_handler, menu) = {
         let open = window.use_keyed_state((id.clone(), "context-menu"), cx, |_, _| {
             field_menu::Open::default()
         });
         let read = state.downgrade();
-        let handler = field_menu::handler(open.clone(), own.menu, move |cx| {
+        let handler = field_menu::handler(open.clone(), own.menu, menu_press.clone(), move |cx| {
             read.upgrade().and_then(|s| s.read(cx).misspelling(cx))
         });
         (handler, field_menu::drawn(&open, cx))
     };
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     let menu: Vec<AnyElement> = Vec::new();
-    let typing = matches!(kind, Kind::Line)
-        && ThemeSource::of(cx)
-            .and_then(|t| t.look(|r| Ok(r.input.caret_typing)))
-            .flatten()
-            == Some(native_theme::CaretTyping::SolidUntilRelease);
+    let caret_typing = ThemeSource::of(cx)
+        .and_then(|t| {
+            t.look(|r| {
+                Ok(match kind {
+                    Kind::Line => r.input.caret_typing,
+                    Kind::Area => r.text_area.caret_typing,
+                })
+            })
+        })
+        .flatten();
+    let solid = caret_typing == Some(native_theme::CaretTyping::SolidUntilRelease);
+    let typing = matches!(kind, Kind::Line) && solid;
     if typing {
         typing_keeps_the_caret(state, &id, window, cx);
     }
@@ -1876,24 +2266,17 @@ fn layered<S: FieldState>(
     if !kind.frames(r) {
         return build(None);
     }
-    let (parts, fading) = kind.looks(r, at);
+    let wrong = own.invalid.then(|| cx.theme().danger);
+    let (parts, fading) = kind.looks(r, at, wrong);
     let Ok(frame) = PartFrame::answering((id.clone(), "field"), &parts, kind.home()) else {
         return build(None);
     };
     let frame = frame.fading(fading);
-    let edit_focus = r.combo_box.edit_focus.as_ref().filter(|_| edit);
-    let ring: Option<FocusRing> = seen.and_then(|by_key| match edit_focus {
-        Some(focus) => theme.ring(
-            by_key,
-            OwnTrigger::AnyFocus,
-            move |r, s| {
-                let mut part = kind.part(r, s);
-                part.focus = Some(std::sync::Arc::new(focus.clone()));
-                part.stated |= native_theme::PartStated::FOCUS;
-                part
-            },
-            EDIT_RINGS,
-        ),
+    let edit_focus = (r.combo_box.edit_focus.as_ref()).filter(|_| edit.is_some());
+    let hidden = (edit.as_ref()).is_some_and(|arrow| arrow.open && arrow.apart.is_some());
+    let shows = seen.filter(|_| !hidden);
+    let ring: Option<FocusRing> = shows.and_then(|by_key| match edit_focus {
+        Some(focus) => stated_ring(theme, by_key, focus, EDIT_RINGS),
         None => theme.ring(
             by_key,
             OwnTrigger::AnyFocus,
@@ -1901,14 +2284,22 @@ fn layered<S: FieldState>(
             kind.rings(),
         ),
     });
+    let ring = fade.drawn(ring, window, cx);
     let mut letters = Letters::of(r, kind, at, empty);
     if masked_all {
-        letters.text = Some(letters.selected);
+        letters.text = Some(letters.selected_drawn);
     }
     let mut style = letters.style(cx);
     // A focused read-only field draws no caret where the theme states so
     // (`caret.shown_in_read_only`, kde-more.md K803); gpui-base draws one.
-    if r.caret.shown_in_read_only == Some(false) && state.read(cx).is_read_only() {
+    let caretless = r.caret.shown_in_read_only == Some(false) && state.read(cx).is_read_only();
+    // The caret drawn here where gpui-base's cannot be the theme's; gpui-base
+    // draws several carets itself.
+    let mut seen = state.read(cx).caret_seen(window, cx);
+    seen.focused &= !off && window.is_window_active();
+    let look = caret::Look::of(r, caret_typing, cx).filter(|_| !caretless && seen.carets == 1);
+    let own_caret = look.map(|look| (look, seen, style.caret));
+    if caretless || own_caret.is_some() {
         style.caret = gpui::transparent_black();
     }
     // gpui-base draws its placeholder in the style's muted colour, halved
@@ -1923,10 +2314,60 @@ fn layered<S: FieldState>(
         style.muted_foreground = gpui::transparent_black();
         (placeholder, if off { colour.opacity(0.5) } else { colour })
     });
+    let room = (!off).then(|| {
+        let rest = kind.part(r, WidgetState::NONE);
+        let [_, right, _, left] = super::frame::padding_inside(&rest, [0.0; 4], kind.home());
+        match (controls, LayoutDirection::global(cx).is_rtl()) {
+            (false, _) => [left, right],
+            (true, false) => [left, 0.0],
+            (true, true) => [0.0, right],
+        }
+    });
     let decorations = own.decorations;
     let field = build(Some(&letters));
     let released = state.downgrade();
+    let (clock, caret) = match own_caret {
+        Some((look, seen, colour)) => {
+            let laid = state.clone();
+            let caret_box = move |cx: &App| laid.read(cx).caret_box();
+            let (clock, caret) = caret::own(look, &id, seen, colour, caret_box, window, cx);
+            (Some(clock.downgrade()), caret)
+        }
+        None => (None, None),
+    };
+    // A key's release starts a line's blink again, and that of a caret drawn
+    // here in a text area too.
+    let typing = typing || (solid && clock.is_some());
+    // A press anywhere in the frame, its padding too, puts the end of a blink
+    // it leaves alone off.
+    let area = matches!(kind, Kind::Area);
+    let pressed = clock.clone().filter(|_| caret::press_leaves(caret_typing));
+    let pressed = pressed.map(|clock| {
+        div()
+            .absolute()
+            .inset_0()
+            .capture_any_mouse_down(move |event, _, cx| {
+                if event.button == gpui::MouseButton::Left {
+                    caret::pressed(&clock, area, cx);
+                }
+            })
+    });
+    let restart = move |window: &mut Window, cx: &mut App| {
+        restart_blink(&released, window, cx);
+        if let Some(clock) = &clock {
+            caret::restart(clock, cx);
+        }
+    };
+    let anchor = window
+        .use_keyed_state((id.clone(), "press"), cx, |_, _| press::Anchor::default())
+        .read(cx)
+        .clone();
+    if off {
+        anchor.set(None);
+    }
+    let beside = room.map(|room| press::area(state, room, anchor, menu_press));
     let state = state.clone();
+    let (apart, area) = edit.map_or((None, None), |arrow| (arrow.apart, arrow.area));
     let editor = canvas(
         move |_, window, cx| {
             state.update(cx, |s, cx| {
@@ -1948,15 +2389,18 @@ fn layered<S: FieldState>(
     let framed = frame
         .relative()
         .flex()
+        .children(pressed)
+        .children(beside)
+        .children(area.map(Spot::over))
         .child(editor)
         .child(
             div()
                 .flex_1()
                 .min_w_0()
                 .when(typing, |field| {
-                    let (lifted, held) = (released.clone(), Rc::new(Cell::new(window.modifiers())));
+                    let (lifted, held) = (restart.clone(), Rc::new(Cell::new(window.modifiers())));
                     field
-                        .on_key_up(move |_, window, cx| restart_blink(&released, window, cx))
+                        .on_key_up(move |_, window, cx| restart(window, cx))
                         .on_modifiers_changed(move |event, window, cx| {
                             let before = held.replace(event.modifiers);
                             let let_go = [
@@ -1969,14 +2413,30 @@ fn layered<S: FieldState>(
                             .iter()
                             .any(|(was, is)| *was && !*is);
                             if let_go {
-                                restart_blink(&lifted, window, cx);
+                                lifted(window, cx);
                             }
                         })
                 })
                 .child(field),
         )
+        .children(caret)
         .children(menu);
-    ringed(framed, ring, window)
+    let Some((wide, arrows)) = apart else {
+        return ringed(framed, ring, window);
+    };
+    let right = !LayoutDirection::global(cx).is_rtl();
+    let rings = [(ring, true), (arrows, false)];
+    rings
+        .into_iter()
+        // The arrow's part lies at the end, the text's at the start.
+        .filter_map(|(ring, rest)| {
+            let right = right != rest;
+            Some((ring?, RingPart { right, wide, rest }))
+        })
+        .fold(framed, |framed, (ring, part)| {
+            ring.draw_part(framed, part, window)
+        })
+        .into_any_element()
 }
 
 /// `input.caret_typing` `SolidUntilRelease` (kde-more.md K806, K828, K954,
@@ -2024,6 +2484,7 @@ fn time_field(
     let id = ElementId::from(("native-time-field", state.entity_id()));
     let focused = !disabled && state.read(cx).focus_handle(cx).is_focused(window);
     let seen = focus_seen((id.clone(), "focus-visible"), focused, window, cx);
+    let fade = super::ring_fade::RingFade::of((id.clone(), "focus-ring"), window, cx);
     let upstream = |state| {
         gpui_component::time_field::TimeField::new(state)
             .disabled(disabled)
@@ -2038,7 +2499,7 @@ fn time_field(
     } else {
         seen.map_or(WidgetState::NONE, focus_state)
     };
-    let (parts, fading) = kind.looks(r, at);
+    let (parts, fading) = kind.looks(r, at, None);
     let frame = PartFrame::answering((id.clone(), "field"), &parts, kind.home())
         .ok()
         .map(|frame| frame.fading(fading));
@@ -2055,6 +2516,7 @@ fn time_field(
             kind.rings(),
         )
     });
+    let ring = fade.drawn(ring, window, cx);
     let selection = &r.colors.text_selection;
     let chosen = colour_at(crate::hsla(selection.background), kind.dim(r).at(at));
     let chosen_text = kind

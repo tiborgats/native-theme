@@ -168,9 +168,18 @@ fn qt_dialog() -> ResolvedTheme {
 /// A 1000 by 800 window under a `Root`, `which` in its page, under
 /// [`qt_dialog`].
 fn rooted(cx: &mut TestAppContext, which: Option<Which>) -> (VisualTestContext, Controls) {
+    rooted_under(cx, which, &qt_dialog())
+}
+
+/// [`rooted`] under `r`.
+fn rooted_under(
+    cx: &mut TestAppContext,
+    which: Option<Which>,
+    r: &ResolvedTheme,
+) -> (VisualTestContext, Controls) {
     let applied = cx.update(|cx| {
         gpui_component::init(cx);
-        crate::apply(&qt_dialog(), cx)
+        crate::apply(r, cx)
     });
     assert_eq!(applied, Ok(()), "the theme maps");
     let kept: Rc<RefCell<Option<Controls>>> = Rc::default();
@@ -231,6 +240,114 @@ fn a_closed_drop_down_in_a_list_hears_its_keys(cx: &mut TestAppContext) {
         controls.kept("escape");
         assert!(!controls.list_open(cx), "Escape closes");
     }
+}
+
+/// The keys that open GNOME's, macOS's and Windows' (gnome-rows.md GN-83.6,
+/// macos-rows.md F2I-5.1, windows.md E56) do so inside a list too.
+#[gpui::test]
+fn a_closed_drop_down_in_a_list_opens_by_its_toolkits_keys(base: &mut TestAppContext) {
+    use native_theme::ComboBoxInteraction::{GtkDropDown, NsPopUpButton, WinUiComboBox};
+    for (toolkit, keys) in [
+        (GtkDropDown, ["space", "enter"]),
+        (NsPopUpButton, ["space", "down"]),
+        (WinUiComboBox, ["space", "enter"]),
+    ] {
+        for key in keys {
+            let mut base = base.clone();
+            let mut r = kde();
+            r.combo_box.interaction = Some(toolkit);
+            let (mut cx, controls) = rooted_under(&mut base, Some(Which::List), &r);
+            let cx = &mut cx;
+            focus_list(cx, &controls);
+            press(cx, key);
+            controls.kept(key);
+            assert!(controls.list_open(cx), "{toolkit:?}: {key}");
+        }
+    }
+}
+
+/// Windows': the Escape that closed the list, held on, goes no further until
+/// its release, nor does that (windows.md E120), so that what the drop-down
+/// stands in does not close too; the next Escape is the outside's.
+#[gpui::test]
+fn windowss_held_escape_closes_the_list_alone(base: &mut TestAppContext) {
+    for which in [Which::List, Which::Editable] {
+        let mut base = base.clone();
+        let mut r = kde();
+        r.combo_box.interaction = Some(native_theme::ComboBoxInteraction::WinUiComboBox);
+        let (mut cx, controls) = rooted_under(&mut base, Some(which), &r);
+        let cx = &mut cx;
+        focus_list(cx, &controls);
+        press(cx, "f4");
+        assert!(controls.list_open(cx), "{which:?}");
+        for at in ["pressed", "held", "held on"] {
+            cx.simulate_keystrokes("escape");
+            settle(cx);
+            controls.kept(at);
+            assert!(!controls.list_open(cx), "{which:?}: {at}");
+        }
+        let keystroke = gpui::Keystroke::parse("escape").expect("a key");
+        cx.simulate_event(gpui::KeyUpEvent { keystroke });
+        settle(cx);
+        controls.kept("released");
+        if which == Which::List {
+            press(cx, "escape");
+            assert_eq!(*controls.outer.borrow(), ["Cancel"], "the next one");
+        }
+    }
+}
+
+/// The Escape that closed Windows' list, whose release goes elsewhere since
+/// the focus or the window left, holds the next one back no more
+/// (windows.md E120).
+#[gpui::test]
+fn windowss_held_escape_ends_as_the_focus_leaves(base: &mut TestAppContext) {
+    for leaves in ["the focus", "the window"] {
+        let mut base = base.clone();
+        let mut r = kde();
+        r.combo_box.interaction = Some(native_theme::ComboBoxInteraction::WinUiComboBox);
+        let (mut cx, controls) = rooted_under(&mut base, Some(Which::List), &r);
+        let cx = &mut cx;
+        activate(cx);
+        focus_list(cx, &controls);
+        press(cx, "f4");
+        cx.simulate_keystrokes("escape");
+        settle(cx);
+        controls.kept("escape");
+        assert!(!controls.list_open(cx), "{leaves}: closed");
+        if leaves == "the window" {
+            cx.deactivate_window();
+            settle(cx);
+            cx.update(|window, _| window.activate_window());
+            cx.run_until_parked();
+        } else {
+            cx.update(|window, cx| window.focus_next(cx));
+            settle(cx);
+        }
+        focus_list(cx, &controls);
+        press(cx, "escape");
+        assert_eq!(*controls.outer.borrow(), ["Cancel"], "{leaves}");
+    }
+}
+
+/// E104: Tab from Windows' open editable list closes it, takes the row moved
+/// to, which the text stands for, and goes on.
+#[gpui::test]
+fn windowss_tab_takes_the_editable_lists_row(base: &mut TestAppContext) {
+    let mut r = kde();
+    r.combo_box.interaction = Some(native_theme::ComboBoxInteraction::WinUiComboBox);
+    let (mut cx, controls) = rooted_under(base, Some(Which::Editable), &r);
+    let cx = &mut cx;
+    // An inactive window tells no focus that goes.
+    activate(cx);
+    focus_list(cx, &controls);
+    let inside = focused(cx);
+    for key in ["down", "down", "tab"] {
+        press(cx, key);
+    }
+    assert!(!controls.list_open(cx), "closed");
+    assert_eq!(controls.value(cx), Some("Cinnamon"), "the row moved to");
+    assert!(focused(cx) != inside, "the focus went on");
 }
 
 /// The keys a closed multiple choice does nothing with stay the list's.
