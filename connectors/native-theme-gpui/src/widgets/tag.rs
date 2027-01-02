@@ -14,7 +14,7 @@ use gpui_base::{LayoutDirection, LogicalStyledExt as _};
 use gpui_component::{IconName, Sizable as _, StyledExt as _};
 use native_theme::{PartStyle, ResolvedTheme, WidgetState};
 
-use super::button::{space_held_row, space_hold};
+use super::button::{Holder, held_row, no_press_focus, space_hold};
 use super::frame::padding_inside;
 use super::message::flat_tool;
 use super::{
@@ -103,8 +103,10 @@ impl Look {
                     pressed,
                 ]
             },
+            // A token may state its colour alone; its font is the body's.
             font: LabelFont::of(
-                &r.tag.label(WidgetState::NONE),
+                &r.typography
+                    .over_body(Some(&r.tag.label(WidgetState::NONE))),
                 r.typography.line_height_multiplier,
                 "tag.label",
             )?,
@@ -120,8 +122,10 @@ impl Look {
 /// hovered, as the theme's rules say.
 ///
 /// On gpui-base's `Button`: with an [`on_click`](Self::on_click) it is a Tab
-/// stop that a click, Enter and Space press; Space holds it down and acts
-/// at its release. With [`on_remove`](Self::on_remove) it ends in a flat
+/// stop that a click, Enter and Space press; where the theme states Qt's or
+/// WinUI's `button.interaction` Space holds it down and acts at its release,
+/// WinUI's Enter too. Where `button.takes_tab` is false it is no Tab stop,
+/// and under `NsButton` a press gives it no focus. With [`on_remove`](Self::on_remove) it ends in a flat
 /// button that takes it away, which presses nothing but itself,
 /// `tag.remove_gap` after the text's box (kde-breeze: 4, K756), the tag's
 /// end padding where the theme leaves it unstated. Its size is
@@ -256,6 +260,7 @@ impl RenderOnce for Tag {
         let pressable = self.on_click.is_some();
         let focused = pressable && focus.is_focused(window);
         let seen = focus_seen((self.id.clone(), "focus-visible"), focused, window, cx);
+        let fade = super::ring_fade::RingFade::of((self.id.clone(), "focus-ring"), window, cx);
         let (hold, held) = space_hold((self.id.clone(), "space"), focused, true, window, cx);
         let checked = if self.selected == Some(true) {
             WidgetState::CHECKED
@@ -285,6 +290,7 @@ impl RenderOnce for Tag {
                 RING,
             )
         });
+        let ring = fade.drawn(ring, window, cx);
         let Some(look) = look else {
             return self.fallback(theme, cx);
         };
@@ -363,10 +369,15 @@ impl RenderOnce for Tag {
             None => frame,
         };
         let id = self.id.clone();
-        let qt = super::button::qbutton(cx);
+        let holder = Holder::of(true, cx).filter(|_| pressable);
+        let by_tab = no_press_focus(cx);
         let base = gpui_base::Button::new(self.id)
             .track_focus(&focus)
             .focusable(pressable)
+            .tab_stop(pressable && super::interaction::takes_tab(cx))
+            .when(by_tab, |base| {
+                base.on_any_mouse_down(|_, window, _| window.prevent_default())
+            })
             .when(!pressable, |base| {
                 base.role(if removable { Role::Group } else { Role::Label })
             })
@@ -375,10 +386,9 @@ impl RenderOnce for Tag {
             .when_some(self.on_click, |base, f| {
                 base.on_click(move |event, window, cx| f(event, window, cx))
             });
-        let base = if qt {
-            space_held_row(base, &hold, &focus)
-        } else {
-            base
+        let base = match holder {
+            Some(holder) => held_row(base, holder, &hold, &focus),
+            None => base,
         };
         base.group(GROUP)
             .min_w_0()

@@ -27,45 +27,22 @@
 # piece of a parent widget, not a widget of its own, so the parent's own
 # section in the showcase is where it becomes visible.
 [gpui]
-AttachmentActions = "a composition slot of `Attachment` for action buttons (attachment.rs:1163)"
-AttachmentGroup = "the container `Attachment` values are grouped in, a scrollable row (attachment.rs:1238)"
-BubbleContent = "the visible surface inside a `Bubble` (bubble.rs:153)"
-BubbleGroup = "the container consecutive `Bubble` values from one sender are grouped in (bubble.rs:258)"
-BubbleReactions = "the reaction region positioned on a `Bubble` edge (bubble.rs:311)"
+BubbleContent = "the visible surface inside a `Bubble` (bubble.rs:156)"
 ButtonIcon = "`#[doc(hidden)]`; what `Button::icon` wraps its icon, spinner or progress in (button/button_icon.rs:5-7)"
 Caret = "the down chevron gpui-component's own `Select`, `Combobox`, `ColorPicker` and a `Button` with `dropdown_caret` build themselves, shown where they are (select.rs, `Caret`; button/button.rs, `RenderOnce for Button`; read in gpui-component 1.0.0)"
-CrossLine = "the crosshair of a chart tooltip, built only by the charts (plot/tooltip.rs:39, chart/line_chart.rs)"
+CrossLine = "the crosshair of a chart tooltip, built only by the charts (plot/tooltip.rs:40, chart/line_chart.rs)"
 DialogAction = "the click target inside a dialog footer; it renders a bare `div` around its children and dispatches `Confirm` (dialog/footer.rs:104-133)"
 DialogContent = "the content container of a `Dialog` (dialog/content.rs:9)"
 DialogHeader = "the header section of a `Dialog` (dialog/header.rs:8-17)"
-Dot = "the value dot of a chart tooltip, built only by the charts (plot/tooltip.rs:191, chart/line_chart.rs)"
+Dot = "the value dot of a chart tooltip, built only by the charts (plot/tooltip.rs:192,chart/line_chart.rs)"
 DropdownMenuPopover = "built only by `DropdownMenu::dropdown_menu`, never by a consumer (menu/dropdown_menu.rs:29, :36)"
-ListSeparatorItem = "a `List` row variant; it renders a `ListItem` (list/separator_item.rs:6, :37)"
-Loading = "the skeleton rows a `List` or a `Table` draws while its delegate reports loading; `list::loading` and `table::loading` are private modules, so no consumer can build one (list/loading.rs:6, list/mod.rs:5, list/delegate.rs:5, table/delegate.rs:11)"
-MessageAvatar = "the sender identity slot beside a `Message` (message.rs:254)"
-MessageFooter = "the footer slot of a `Message` (message.rs:445)"
-MessageGroup = "the container consecutive `Message` values from one sender are grouped in (message.rs:21)"
-MessageHeader = "the header slot of a `Message` (message.rs:308)"
-QuestionnaireChoiceDescription = "secondary text inside a `QuestionnaireChoice` card (questionnaire/components.rs:1025-1034), shown where its parent is"
-SearchableListItemElement = "the row `Select`, `Combobox` and `MultiCombobox` dropdowns render (searchable_list/item.rs:11-18)"
-SidebarFooter = "the footer of a `Sidebar` (sidebar/footer.rs:8-10)"
-SidebarHeader = "the header of a `Sidebar` (sidebar/header.rs:8-10)"
-SidebarToggleButton = "under SF Symbols and Segoe Fluent, which the connector's widget icons do not serve yet, it would mix icon themes: it draws gpui-component's own `PanelLeftClose`, `PanelLeftOpen`, `PanelRightClose` or `PanelRightOpen`, chosen as it renders with no setter (sidebar/mod.rs:358-369, :378; read in gpui-component 0.9.1), so under those two it would show gpui-component's Lucide beside the set's icons, as it would under a set the widget icons decline for lacking a glyph every window needs; under an SVG icon set the widget icons serve, it would show that set's. Shown once the widget icons serve those two sets (`docs/todo.md`, *gpui: the widgets' own icons under SF Symbols and Segoe Fluent*). The status bar's side-panel toggle is a Button whose `PanelLeft` comes from the chosen icon theme"
-SpeechButton = "under SF Symbols and Segoe Fluent, which the connector's widget icons do not serve yet, it would mix icon themes: it draws gpui-component's own `Mic` or `Square`, chosen as it renders with no setter (speech/button.rs:135, :137; read in gpui-component 0.9.1), so under those two it would show gpui-component's Lucide beside the set's icons, as it would under a set the widget icons decline for lacking a glyph every window needs; under an SVG icon set the widget icons serve, it would show that set's. Shown once the widget icons serve those two sets (`docs/todo.md`, *gpui: the widgets' own icons under SF Symbols and Segoe Fluent*); without a recognizer it renders an empty element (:98-99). The Inputs page drives its SpeechState from a Button of the showcase's own"
-TableCaption = "the caption below a `Table` (table/table.rs:610)"
-TableFooter = "the footer section of a `Table` (table/table.rs:283)"
-WindowBorder = "the window's own edge, drawn by gpui-component's `WindowState` root plugin and never constructed by the showcase, which is what the check counts as shown: `WindowState::decorate` wraps the window in `window_border()` (root.rs:734-742; read in gpui-component 0.9.1). A second, nested one would call `set_client_inset` again (window_border.rs:195), so the showcase builds none; the inspector's Theme tab states the facts of the one gpui-component draws"
+Loading = "the skeleton rows a `List` or a `Table` draws while its delegate reports loading; `list::loading` and `table::loading` are private modules, so no consumer can build one (list/loading.rs:6, list/mod.rs:5, list/delegate.rs:8, table/delegate.rs:11)"
+MessageAvatar = "the sender identity slot beside a `Message` (message.rs:264)"
+SearchableListItemElement = "the row `Select`, `Combobox` and `MultiCombobox` dropdowns render (searchable_list/item.rs:20)"
+WindowBorder = "the window's own edge, drawn by gpui-component's `WindowState` root plugin and never constructed by the showcase, which is what the check counts as shown: `WindowState::decorate` wraps the window in `window_border()` (root.rs:1083-1091). A second, nested one would call `set_client_inset` again (window_border.rs:236), so the showcase builds none; the inspector's Theme tab states the facts of the one gpui-component draws"
 
 # A widget whose state the toolkit only builds fallibly, which the showcase
 # cannot hold without a panic path (v0.6.0-rc1 gpui-kit 0.7 rationale K12).
-Questionnaire = "it and its parts take an `Entity<QuestionnaireState>`, whose only constructor returns `Result` (gpui-base questionnaire/state.rs:48-51) while gpui builds entities infallibly (gpui-pre app.rs:3343); no `Default` or unchecked constructor exists, and upstream's own tests unwrap it (questionnaire/components.rs:1482). Shown once upstream offers an infallible constructor (docs/todo.md)"
-QuestionnaireActions = "a part of `Questionnaire`, built from its state (questionnaire/components.rs:1248), excepted with it"
-QuestionnaireChoice = "a part of `Questionnaire`, built from its state (questionnaire/components.rs:700), excepted with it"
-QuestionnaireChoices = "a part of `Questionnaire`, built from its state (questionnaire/components.rs:616), excepted with it"
-QuestionnaireError = "a part of `Questionnaire`, built from its state (questionnaire/components.rs:1162), excepted with it"
-QuestionnaireInput = "a part of `Questionnaire`, built from its state (questionnaire/components.rs:1091), excepted with it"
-QuestionnaireItem = "a part of `Questionnaire`, built from its state (questionnaire/components.rs:536), excepted with it"
-QuestionnaireProgress = "a part of `Questionnaire`, built from its state (questionnaire/components.rs:377), excepted with it"
 
 # gpui-base widgets that gpui-component makes public (check_widget_coverage.py's
 # re-export rule): parts of a widget the showcase shows, and wrappers with no
@@ -420,13 +397,13 @@ keys = [
 ]
 
 [[parity.group]]
-reason = "gpui's text input draws its placeholder itself and reports no rectangle of it (gpui-base 1.1.0 src/input/base/element.rs, TextElement; src/input/base/state.rs, InputState::range_to_bounds covers the value only), so the dump has none; the placeholder is drawn"
+reason = "gpui's text input draws its placeholder itself and reports no rectangle of it (gpui-base 1.2.0 src/input/base/element.rs, TextElement; src/input/base/state.rs, InputState::range_to_bounds covers the value only), so the dump has none; the placeholder is drawn"
 keys = [
     "basic.text_inputs.placeholder.text.present",
 ]
 
 [[parity.group]]
-reason = "gpui's text input reports no rectangle of its placeholder (gpui-base 1.1.0 src/input/base/element.rs, TextElement), so there is none to compare. iced keeps adwaita's fractional line, 17.75 high and 8.13 down the field, and egui lays a line of 18, 8 down (epaint 0.38.1 src/text/text_layout.rs, galley_from_rows)"
+reason = "gpui's text input reports no rectangle of its placeholder (gpui-base 1.2.0 src/input/base/element.rs, TextElement), so there is none to compare. iced keeps adwaita's fractional line, 17.75 high and 8.13 down the field, and egui lays a line of 18, 8 down (epaint 0.38.1 src/text/text_layout.rs, galley_from_rows)"
 keys = [
     "adwaita:basic.text_inputs.placeholder.text.y",
     "adwaita:basic.text_inputs.placeholder.text.h",
@@ -451,14 +428,7 @@ keys = [
 ]
 
 [[parity.group]]
-reason = "native_theme_gpui::widgets::DropDown reports the rectangle of its field alone (on_part_bounds, Part::Frame), so the dump has none of its value and its arrow; both are drawn"
-keys = [
-    "basic.drop_down.trigger.text.present",
-    "basic.drop_down.trigger.arrow.present",
-]
-
-[[parity.group]]
-reason = "theme silence: material-3 states no width of the drop-down's arrow column (combo_box.arrow_area_width), so the arrow, 24 wide, stands at the end of the field's content. iced ends it the stated right padding, 11, inside the 1 px line, at 174. egui's button has one padding for both sides (egui 0.38.1 src/style/spacing.rs, Spacing::button_padding), the left one, 15, so its arrow stands at 170. gpui's drop-down draws its arrow and reports no rectangle of it"
+reason = "theme silence: material-3 states no width of the drop-down's arrow column (combo_box.arrow_area_width), so the arrow, 24 wide, stands at the end of the field's content. iced ends it the stated right padding, 11, inside the 1 px line, at 174. egui's button has one padding for both sides (egui 0.38.1 src/style/spacing.rs, Spacing::button_padding), the left one, 15, so its arrow stands at 170. gpui's place of it is recorded from 0.8.4 on (native_theme_gpui::widgets::DropDown::on_part_bounds) and is read at the next parity run"
 keys = [
     "material-3:basic.drop_down.trigger.arrow.x",
 ]
@@ -501,14 +471,7 @@ keys = [
 ]
 
 [[parity.group]]
-reason = "native_theme_gpui::widgets::ScrollBars, which draws the list's scroll bar in the gpui showcase, reports no rectangle of the bar or its thumb, so the dump has none; both are drawn"
-keys = [
-    "basic.list.scrollbar.present",
-    "basic.list.scrollbar.thumb.present",
-]
-
-[[parity.group]]
-reason = "gpui's scroll bar is drawn and reports no rectangle (native_theme_gpui::widgets::ScrollBars). In iced material-3's track runs the whole inside of the list's frame, 90.06, cut by its round corners. In egui it runs the whole inside too, and the widgets crate's list::List draws the frame's round corners over it. The lists differ in height (theme silence, see the rows' keys), so the tracks do, and the thumb is the track's share"
+reason = "gpui's bar and thumb are recorded from 0.8.4 on (native_theme_gpui::widgets::ScrollBars::on_part_bounds) and are read at the next parity run. In iced material-3's track runs the whole inside of the list's frame, 90.06, cut by its round corners. In egui it runs the whole inside too, and the widgets crate's list::List draws the frame's round corners over it. The lists differ in height (theme silence, see the rows' keys), so the tracks do, and the thumb is the track's share"
 keys = [
     "material-3:basic.list.scrollbar.y",
     "material-3:basic.list.scrollbar.h",

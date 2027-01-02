@@ -14,13 +14,16 @@ use gpui::{
 use gpui_base::{GlobalState, LayoutDirection, LogicalStyledExt as _, Placement};
 use gpui_component::sheet::Sheet as UpstreamSheet;
 use gpui_component::{ActiveTheme as _, WindowExt as _, window_paddings};
-use native_theme::{CornerRadius, PartStyle, ResolvedTheme, WidgetState};
+use native_theme::{
+    BlendMode, Color, CornerRadius, Paint, PaintLayer, PartStated, PartStyle, ResolvedTheme,
+    WidgetState,
+};
 
-use super::super::frame::Fade;
+use super::super::frame::{Fade, has_gradients};
 use super::super::{PartFrame, ThemeSource, scroll_area, shadows};
 use super::{
-    Act, KIT_CLOSE, OverlayHost, Shown, bar_strip, close_button, give_back, host, own_bar, padded,
-    panel_sides, upstream_takes, within,
+    Act, KIT_CLOSE, OverlayHost, Shown, bar_strip, close_button, give_back, host, line_bands,
+    own_bar, padded, padding_sides, upstream_takes, within,
 };
 use crate::Mapped;
 
@@ -37,8 +40,10 @@ const SLIDE_TIME: Duration = Duration::from_millis(150);
 /// What [`open_sheet`]'s closure is given and returns: a title and a body
 /// (its children).
 ///
-/// The theme draws it as `card.container`, its shadows with it, its corners
-/// on the window's edge square, over `colors.scrim`. Escape, its close button and a press outside close it.
+/// The theme draws it as `card.container`, its fill laid over
+/// `colors.window.background`, its shadows with it, its corners on the
+/// window's edge square, over `colors.scrim`. Escape, its close button and a
+/// press outside close it.
 #[derive(Default)]
 pub struct Sheet {
     title: Option<SharedString>,
@@ -140,12 +145,42 @@ impl OpenSheet {
     }
 }
 
-/// The sheet's part, where a [`PartFrame`] draws it.
+/// The home of the sheet's padding.
+const PADDING: &str = "card.container.padding";
+
+/// The sheet's part, where a [`PartFrame`] draws it: the card's over the
+/// window's background.
 fn part(r: &ResolvedTheme) -> Mapped<PartStyle> {
     let part = r.card.container(WidgetState::NONE);
     PartFrame::new(&part, "card.container")?;
-    panel_sides(&part, "card.container.padding")?;
-    Ok(part)
+    padding_sides(crate::padding_of(&part), PADDING)?;
+    Ok(match r.colors.window.background {
+        Some(window) => over_window(part, window),
+        None => part,
+    })
+}
+
+/// `part` with its fill laid over `window`, the window's background: a card
+/// lies on that, a sheet on the window's content, which a translucent fill,
+/// or none, would show. An opaque fill stays as it is. A theme whose window
+/// is itself translucent gives a sheet that is, as a popover and a dialog
+/// take the alpha their panels state.
+fn over_window(mut part: PartStyle, window: Color) -> PartStyle {
+    part.fill = match &part.fill {
+        Paint::Complex(paint) if has_gradients(&part) => {
+            let ground = PaintLayer::Solid {
+                color: window,
+                blend: BlendMode::Normal,
+            };
+            let layers: Vec<PaintLayer> = std::iter::once(ground)
+                .chain(paint.layers.iter().cloned())
+                .collect();
+            Paint::layers(layers)
+        }
+        fill => Paint::solid(fill.flatten_over(window)),
+    };
+    part.stated |= PartStated::FILL;
+    part
 }
 
 /// `part` with its corners on the window's `edge` square: a card's round ones
@@ -287,7 +322,8 @@ impl SheetLayer {
             });
             return None;
         };
-        let (padding, bands) = panel_sides(&part, "card.container.padding").ok()?;
+        let padding = padding_sides(crate::padding_of(&part), PADDING).ok()?;
+        let bands = line_bands(&part, PADDING);
         let sheet = (open.build)(Sheet::default(), window, cx);
         let name = sheet.title.clone();
         let on_close = sheet.on_close;
@@ -384,6 +420,7 @@ impl SheetLayer {
                     &open.body,
                     padded(div(), sides.map(|v| px(*v))).children(sheet.body),
                 )
+                .on_panel(crate::fill_color(&part))
                 .size_full(),
             ),
         );

@@ -1325,17 +1325,19 @@ fn assert_round_corners(cx: &mut VisualTestContext, place: Bounds<Pixels>, line:
 }
 
 /// K256's `list.rows_end_at_last_column`: left to right the place ends the
-/// rows at the last column under kde-breeze, which states it `true`, and
-/// under adwaita, which states nothing, the table takes the room, the
-/// columns ending before its right edge; right to left the box ends at the
-/// last column under both (limits.md).
+/// rows at the last column under kde-breeze and adwaita (gnome.md E58),
+/// which state it `true`, and under macos-tahoe, which states nothing, the
+/// table takes the room, the columns ending before its right edge; right to
+/// left the box ends at the last column under each (limits.md).
 #[gpui::test]
 fn the_rows_end_at_the_last_column_where_the_theme_says(base: &mut TestAppContext) {
     for (preset, rtl, ends) in [
         (Preset::KdeBreeze, false, true),
-        (Preset::Adwaita, false, false),
+        (Preset::Adwaita, false, true),
+        (Preset::MacosTahoe, false, false),
         (Preset::KdeBreeze, true, true),
         (Preset::Adwaita, true, true),
+        (Preset::MacosTahoe, true, true),
     ] {
         let room = Room {
             preset,
@@ -1844,11 +1846,12 @@ fn right_to_left_a_selected_row_stays_under_the_keys(cx: &mut TestAppContext) {
     a_selected_row_stays(cx, true);
 }
 
-/// K256: right to left Home in a table that selects columns and not rows,
-/// with nothing selected, goes to the application's first column, at the
-/// right.
+/// K256, K1182: right to left in a table that selects columns and not rows,
+/// with nothing selected, the focus makes the application's first column,
+/// at the right, current and selects nothing (K271 (1)); Home stays there,
+/// End selects the last column, at the left, and Home from it the first.
 #[gpui::test]
-fn right_to_left_home_with_nothing_selected_goes_to_the_first_column(cx: &mut TestAppContext) {
+fn right_to_left_home_and_end_select_the_columns_at_the_ends(cx: &mut TestAppContext) {
     let held = Held::default();
     let cx = mirror_window(cx, Room::placed(400.), held.clone());
     let state = state_of(&held);
@@ -1859,13 +1862,20 @@ fn right_to_left_home_with_nothing_selected_goes_to_the_first_column(cx: &mut Te
         })
     });
     focus_table(cx, &held);
-    cx.simulate_keystrokes("home");
-    redraw(cx);
-    assert_eq!(
-        current_column(cx, &held),
-        Some(0),
-        "right to left, nothing selected, Home: the column"
-    );
+    for (key, current, selected) in [("home", 0, None), ("end", 2, Some(2)), ("home", 0, Some(0))] {
+        cx.simulate_keystrokes(key);
+        redraw(cx);
+        assert_eq!(
+            mirrors_current(cx, &held),
+            Some((0, current)),
+            "{key}: the current cell"
+        );
+        assert_eq!(
+            current_column(cx, &held),
+            selected,
+            "{key}: the selected column"
+        );
+    }
 }
 
 /// The mirror's current cell, by the application's column.
@@ -2512,6 +2522,47 @@ fn right_to_left_a_column_pinned_at_the_start_stays_at_the_right(cx: &mut TestAp
         room_bounds.left(),
         "scrolled to the last column"
     );
+}
+
+/// K1218 at a cell of a pinned column: the Menu key's point is the centre of
+/// the cell where it stands, however far the other columns are scrolled, in
+/// both directions; the point reckoned as if the column scrolled with them
+/// lies off it at one end at least.
+#[gpui::test]
+fn the_menu_key_opens_on_a_pinned_column_where_it_stands(cx: &mut TestAppContext) {
+    for rtl in [false, true] {
+        let held = Held::default();
+        let room = Room {
+            fixed: true,
+            rtl,
+            ..Room::placed(250.)
+        };
+        let mut app = cx.clone();
+        let cx = mirror_window(&mut app, room, held.clone());
+        redraw(cx);
+        focus_table(cx, &held);
+        let state = state_of(&held);
+        for start in [true, false] {
+            cx.update(|_, cx| {
+                let scroll = &state.read(cx).horizontal_scroll_handle;
+                let x = if start {
+                    px(0.)
+                } else {
+                    -scroll.max_offset().x
+                };
+                scroll.set_offset(point(x, px(0.)));
+            });
+            redraw(cx);
+            redraw(cx);
+            let cell = head(cx, 0);
+            let menu = cx
+                .update(|window, cx| TableMirror::key_menu(state.read(cx), window, cx))
+                .expect("a place");
+            assert_eq!(menu.item, Some((0, 0)), "precondition");
+            let off = f32::from(menu.at.x - cell.center().x).abs();
+            assert!(off <= 1.5, "rtl {rtl}, at the start {start}: {off} off");
+        }
+    }
 }
 
 /// Right to left, a column the source pins at the start in a table whose
@@ -3374,6 +3425,17 @@ fn cells_window_under(
     rtl: bool,
     edit: impl FnOnce(&mut native_theme::ResolvedTheme),
 ) -> (&mut VisualTestContext, PartedState) {
+    cells_window_placed(cx, rtl, edit, Rc::new(std::cell::Cell::new(true)))
+}
+
+/// [`cells_window_under`], the table in its [`TablePlace`] while `placed`
+/// says so, else with no place round it.
+fn cells_window_placed(
+    cx: &mut TestAppContext,
+    rtl: bool,
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+    placed: Rc<std::cell::Cell<bool>>,
+) -> (&mut VisualTestContext, PartedState) {
     let direction = if rtl {
         gpui_base::LayoutDirection::Rtl
     } else {
@@ -3403,10 +3465,15 @@ fn cells_window_under(
             });
             *kept.borrow_mut() = Some(state.clone());
             let table = TableMirror::data_table(&state, cx);
+            let table = if placed.get() {
+                TablePlace::new(&state, &parts, table, cx).into_any_element()
+            } else {
+                table.into_any_element()
+            };
             div()
                 .w(px(400.))
                 .h(px(200.))
-                .child(TablePlace::new(&state, &parts, table, cx))
+                .child(table)
                 .into_any_element()
         }),
     );
@@ -3415,6 +3482,40 @@ fn cells_window_under(
     cx.run_until_parked();
     redraw(cx);
     (cx, state)
+}
+
+/// A table taken out of its [`TablePlace`] while it is drawn is component's
+/// own again: no cell is ringed as the current one, and its strip of row
+/// headers is the application's. Put back into one, its current cell is
+/// ringed again.
+#[gpui::test]
+fn a_table_taken_out_of_its_place_has_no_current_cell(cx: &mut TestAppContext) {
+    const RING: &str = "native-table-current";
+    let placed = Rc::new(std::cell::Cell::new(true));
+    let (cx, state) = cells_window_placed(cx, false, |_| {}, placed.clone());
+    cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx));
+    redraw(cx);
+    assert!(shown_selector(cx, RING), "in its place");
+    assert!(
+        !cx.update(|_, cx| state.read(cx).row_header),
+        "in its place"
+    );
+    placed.set(false);
+    // The window lets go of the place at the end of the first frame without
+    // it.
+    repaint(cx);
+    cx.run_until_parked();
+    repaint(cx);
+    assert!(!shown_selector(cx, RING), "out of it");
+    assert!(
+        cx.update(|_, cx| state.read(cx).row_header),
+        "component's strip as the application left it"
+    );
+    placed.set(true);
+    repaint(cx);
+    cx.run_until_parked();
+    repaint(cx);
+    assert!(shown_selector(cx, RING), "in a place again");
 }
 
 /// Whether an element tagged `selector` was laid out.
@@ -4302,9 +4403,9 @@ fn presses_pair_only_with_the_press_just_before(base: &mut TestAppContext) {
 /// press on row 3, then two left presses on row 5, the second a double
 /// click, told, which ends the wait (K553); after the first three of
 /// K549's presses a fourth on row 5, the one double click, told
-/// (KQ-29.14); a left press on row 3, then a right one on row 5, none,
+/// (K728); a left press on row 3, then a right one on row 5, none,
 /// row 5 shown whole 500 ms after the right press, its own wait
-/// (KQ-29.15).
+/// (K729).
 #[gpui::test]
 fn presses_pair_by_qts_two_levels_in_a_table(base: &mut TestAppContext) {
     use gpui::MouseButton::{Left, Middle, Right};
@@ -4394,12 +4495,12 @@ fn presses_pair_by_qts_two_levels_in_a_table(base: &mut TestAppContext) {
         cx,
         &[(four, Left), (five, Left), (five, Left), (five, Left)],
     );
-    assert_eq!(*doubles.borrow(), [5], "KQ-29.14: the fourth told");
+    assert_eq!(*doubles.borrow(), [5], "K728: the fourth told");
     let mut app = base.clone();
     let (cx, state, doubles, _) = open(&mut app, None, height);
     presses(cx, &[(three, Left), (mid, Right)]);
-    assert!(doubles.borrow().is_empty(), "KQ-29.15: none told");
-    shown_at(cx, &state, 500, "KQ-29.15: the right press's own wait");
+    assert!(doubles.borrow().is_empty(), "K729: none told");
+    shown_at(cx, &state, 500, "K729: the right press's own wait");
 }
 
 /// K362, K363: during the wait any key the table receives with the focus
@@ -5859,11 +5960,13 @@ fn a_press_beside_the_columns_gives_the_table_the_focus(base: &mut TestAppContex
     assert!(beside > Preset::ALL.len(), "precondition: rooms beside");
 }
 
-/// Where `list.interaction` is unstated the pointer lights what a click
+/// Where the theme states no Qt item view the pointer lights what a click
 /// selects: over a cell and past the last column the whole row, to the
-/// table's end, at rest and selected, in both directions, and in a table
-/// that selects cells the cell; a disabled row never. Where it is stated,
-/// the cell in either table, and nothing past the last.
+/// table's end, or the last column's where the theme ends the rows there
+/// (adwaita), at rest and selected, in both directions, and in a table
+/// that selects cells the cell; a disabled row never. Under Qt's item view
+/// (`list.interaction`, kde-more.md K217) the cell in either table, and
+/// nothing past the last.
 #[gpui::test]
 fn the_pointer_lights_what_a_click_selects_or_the_qt_views_cell(cx: &mut TestAppContext) {
     use native_theme::{ListKind, ListQuery, ListVariant, WidgetState};
@@ -5877,7 +5980,7 @@ fn the_pointer_lights_what_a_click_selects_or_the_qt_views_cell(cx: &mut TestApp
         ] {
             let r = preset_resolved(preset, &context);
             let what = format!("{preset:?} {:?}, right to left {rtl}", context.scheme);
-            let qt = r.list.interaction.is_some();
+            let qt = r.list.interaction == Some(native_theme::ListInteraction::QtItemView);
             let fill = |state| {
                 let query = ListQuery::new(state).variant(ListKind {
                     variant: ListVariant::Table,
@@ -5902,9 +6005,11 @@ fn the_pointer_lights_what_a_click_selects_or_the_qt_views_cell(cx: &mut TestApp
             cx.update(|window, _| window.activate_window());
             cx.run_until_parked();
             let columns: f32 = WIDTHS.iter().sum();
-            // Right to left the table's own box ends with its columns, the
-            // room past them no part of its rows.
-            let whole = if rtl { columns } else { WIDTH };
+            // Right to left, and where the theme has the rows end there, the
+            // table's own box ends with its columns, the room past them no
+            // part of its rows.
+            let ended = rtl || r.list.rows_end_at_last_column == Some(true);
+            let whole = if ended { columns } else { WIDTH };
             // The widest box of `colour` over the row of `cell`, the pointer
             // at `x` in it, but for what an opaque ground over the whole row
             // covers, component's own hover under a disabled one.
@@ -5940,6 +6045,8 @@ fn the_pointer_lights_what_a_click_selects_or_the_qt_views_cell(cx: &mut TestApp
             let place = bounds(cx, "native-table-place-box");
             let past = if rtl {
                 place.left() - px((WIDTH - columns) / 2.)
+            } else if ended {
+                place.right() + px((WIDTH - columns) / 2.)
             } else {
                 place.right() - px((WIDTH - columns) / 2.)
             };
@@ -5963,7 +6070,7 @@ fn the_pointer_lights_what_a_click_selects_or_the_qt_views_cell(cx: &mut TestApp
                 assert!(near(got, want), "{what}, cells {cells}: {got} for {want}");
                 if !qt {
                     let got = widest(cx, parted_cell(1, 1), past, lit);
-                    let want = if row && !rtl { whole } else { 0. };
+                    let want = if row && !ended { whole } else { 0. };
                     assert!(near(got, want), "{what}, cells {cells}, past: {got}");
                     let off = fill(WidgetState::DISABLED | WidgetState::HOVER);
                     for colour in [Some(lit), off].into_iter().flatten() {
@@ -5982,7 +6089,7 @@ fn the_pointer_lights_what_a_click_selects_or_the_qt_views_cell(cx: &mut TestApp
                 continue;
             }
             let row = whole_cell(cx, parted_cell(1, 1));
-            let at = if rtl { row.center().x } else { past };
+            let at = if ended { row.center().x } else { past };
             cx.simulate_click(point(at, row.center().y), Modifiers::none());
             redraw(cx);
             let selection = cx.update(|_, cx| state.read(cx).selection());
@@ -6747,7 +6854,7 @@ impl TableSource for Boxed {
     }
 }
 
-/// KQ-29.17: a click on a widget in a cell of KDE's view
+/// K731: a click on a widget in a cell of KDE's view
 /// (`setIndexWidget`) makes its cell current, selects its row and gives the
 /// widget the focus, which acts on it; the view itself sees no press. So a
 /// press on a cell's content chooses its cell as a press on the cell does,
@@ -6810,6 +6917,7 @@ fn a_click_on_a_cells_content_makes_its_cell_current(cx: &mut TestAppContext) {
     let table = cx.update(|_, cx| gpui::Focusable::focus_handle(state.read(cx), cx));
     // The check box is clicked on its text: past it, inside its row as wide
     // as the cell, it does not act (kde-more.md K1072).
+    let mut before: Option<gpui::FocusHandle> = None;
     for (name, row, on) in [
         ("boxed-keeps", 0, "boxed-keeps"),
         ("boxed-field", 1, "boxed-field"),
@@ -6831,18 +6939,17 @@ fn a_click_on_a_cells_content_makes_its_cell_current(cx: &mut TestAppContext) {
             focused.as_ref() != Some(&table),
             "{name}: the table took the content's focus"
         );
-        // The connector's check box takes no focus on a press, so the
-        // field keeps it, where KDE's box takes it (KQ-29.17; the limits
-        // row "A press on a check box gives it no focus", an error of
-        // 0.8.3); the button takes it.
+        // The check box and the button take the focus from the field
+        // (K731).
         match row {
-            1 | 2 => assert_eq!(focused, Some(field.clone()), "{name}: the field's focus"),
-            3 => assert!(
-                focused.is_some() && focused != Some(field.clone()),
-                "{name}: the button's focus"
+            1 => assert_eq!(focused, Some(field.clone()), "{name}: the field's focus"),
+            2 | 3 => assert!(
+                focused.is_some() && focused != Some(field.clone()) && focused != before,
+                "{name}: its own focus"
             ),
             _ => {}
         }
+        before = focused;
     }
     assert!(checked.get(), "the box was toggled");
     assert_eq!(clicks.get(), 1, "the button was clicked");

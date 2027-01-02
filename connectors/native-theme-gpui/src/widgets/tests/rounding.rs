@@ -534,8 +534,8 @@ pub(super) mod baselines {
     }
 
     /// The label's bounds a push button hands its observer are its text's,
-    /// centred in the even box, not the box: as wide as gpui lays the text
-    /// out and as high as its lines, once a frame.
+    /// centred in the even box up to a device pixel, not the box: as wide as
+    /// gpui lays the text out and as high as its lines, once a frame.
     #[gpui::test]
     fn a_push_buttons_label_part_is_its_text(base: &mut TestAppContext) {
         let r = breeze_at(9.0);
@@ -572,7 +572,10 @@ pub(super) mod baselines {
             "a line of 17 at 9 pt in an even box"
         );
         assert!(text.size.width <= boxed.size.width);
-        assert_eq!(text.center(), boxed.center(), "centred in the box");
+        let [x, y] = [text.center(), boxed.center()].map(|at| (f32::from(at.x), f32::from(at.y)));
+        assert_eq!(x.1, y.1, "centred in the box");
+        // Its pen is Qt's, on no device pixel, where the box is on one.
+        assert!((x.0 - y.0).abs() < 1.0, "centred in the box: {x:?}, {y:?}");
     }
 
     /// The even box is counted from the stated line, not from the line gpui
@@ -1394,54 +1397,7 @@ pub(super) mod baselines {
                     f32::from(tab.size.width),
                     advance,
                 ) * scale;
-                let whole = pen.floor();
-                let steps = ((pen - whole) * 4.0 - 0.5).ceil();
-                let variant = if steps >= 4.0 {
-                    0
-                } else {
-                    #[allow(
-                        clippy::cast_possible_truncation,
-                        clippy::cast_sign_loss,
-                        reason = "a step of 0 to 3"
-                    )]
-                    {
-                        steps as u8
-                    }
-                };
-                // Each glyph is asked once per scale and variant (both
-                // engines cache its raster), the window's first frame at 2
-                // included: every variant the label's first glyph took at
-                // this scale.
-                let mut variants: Vec<u8> = VARIANTS.with(|told| {
-                    told.borrow()
-                        .iter()
-                        .filter(|(glyph, at, _)| Some(*glyph) == first_glyph && *at == scale)
-                        .map(|(_, _, variant)| *variant)
-                        .collect()
-                });
-                variants.dedup();
-                assert_eq!(
-                    variants,
-                    [variant],
-                    "{label:?} at {scale}: Qt's pen at {pen} device px, its quarter step"
-                );
-                #[cfg(feature = "gpui-fast")]
-                {
-                    let expected = if steps >= 4.0 { whole + 1.0 } else { whole };
-                    let [left, right] = [tab.left(), tab.right()].map(|v| f32::from(v) * scale);
-                    let first = cx
-                        .update(|window, _| scene_read::scene_glyphs(window))
-                        .into_iter()
-                        .map(|(glyph, _)| glyph.origin.x.0)
-                        .filter(|x| (left..right).contains(x))
-                        .reduce(f32::min);
-                    assert_eq!(
-                        first,
-                        Some(expected),
-                        "{label:?} at {scale}: Qt's pen at {pen} device px, its pixel"
-                    );
-                }
-                if variant != 0 {
+                if starts_at(cx, tab, first_glyph, pen, scale, label) != 0 {
                     apart += 1;
                 }
             }
@@ -1450,6 +1406,194 @@ pub(super) mod baselines {
             apart > 0,
             "no case tells Qt's pen from the label box's left edge"
         );
+    }
+
+    /// Asserts that the label of `control`, its first glyph `first_glyph`,
+    /// starts at `pen`, in device pixels from the window's left edge at
+    /// `scale`, as both engines quantise it
+    /// ([`a_tabs_label_starts_at_qts_centred_pen`]), and gives the quarter
+    /// step; `what` names the case.
+    #[cfg(all(
+        feature = "system-fonts",
+        any(target_os = "linux", target_os = "freebsd")
+    ))]
+    fn starts_at(
+        cx: &mut gpui::VisualTestContext,
+        control: Bounds<Pixels>,
+        first_glyph: Option<GlyphId>,
+        pen: f32,
+        scale: f32,
+        what: &str,
+    ) -> u8 {
+        let whole = pen.floor();
+        let steps = ((pen - whole) * 4.0 - 0.5).ceil();
+        let variant = if steps >= 4.0 {
+            0
+        } else {
+            #[allow(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "a step of 0 to 3"
+            )]
+            {
+                steps as u8
+            }
+        };
+        // Each glyph is asked once per scale and variant (both engines cache
+        // its raster), the window's first frame at 2 included: every variant
+        // the label's first glyph took at this scale.
+        let mut variants: Vec<u8> = VARIANTS.with(|told| {
+            told.borrow()
+                .iter()
+                .filter(|(glyph, at, _)| Some(*glyph) == first_glyph && *at == scale)
+                .map(|(_, _, variant)| *variant)
+                .collect()
+        });
+        variants.dedup();
+        assert_eq!(
+            variants,
+            [variant],
+            "{what:?} at {scale}: Qt's pen at {pen} device px, its quarter step"
+        );
+        #[cfg(feature = "gpui-fast")]
+        {
+            let expected = if steps >= 4.0 { whole + 1.0 } else { whole };
+            let [left, right] = [control.left(), control.right()].map(|v| f32::from(v) * scale);
+            let first = cx
+                .update(|window, _| scene_read::scene_glyphs(window))
+                .into_iter()
+                .map(|(glyph, _)| glyph.origin.x.0)
+                .filter(|x| (left..right).contains(x))
+                .reduce(f32::min);
+            assert_eq!(
+                first,
+                Some(expected),
+                "{what:?} at {scale}: Qt's pen at {pen} device px, its pixel"
+            );
+        }
+        #[cfg(not(feature = "gpui-fast"))]
+        let _ = (cx, control);
+        variant
+    }
+
+    /// K325, K350: a kde-breeze push button's label alone, its label beside
+    /// an icon and a toolbar button's beside one start where KDE's Qt starts
+    /// them in the button's box, its margin in it, in buttons of K350's
+    /// widths 100 and, odd, 81, and the icon lies on the device pixel nearest
+    /// its place, for the texts and at the scales of
+    /// [`a_tabs_label_starts_at_qts_centred_pen`]; skipped as it. Laid by
+    /// gpui alone each label starts on a whole device pixel, its quarter step
+    /// 0, and the contents are centred on the device pixel, not on the
+    /// logical one: at least one case of each kind is checked to lie
+    /// elsewhere.
+    #[cfg(all(
+        feature = "system-fonts",
+        any(target_os = "linux", target_os = "freebsd")
+    ))]
+    #[gpui::test]
+    fn a_buttons_icon_and_label_start_at_qts_places(base: &mut TestAppContext) {
+        use crate::widgets::bounding::{self, tests::noto_sans};
+        use gpui::prelude::FluentBuilder as _;
+        if let Err(reason) = noto_sans() {
+            println!("Noto Sans figures skipped: {reason}");
+            return;
+        }
+        let r = breeze_at(10.0);
+        for (kind, toolbar, with_icon) in [
+            ("a push button's label", false, false),
+            ("a push button's icon and label", false, true),
+            ("a toolbar button's icon and label", true, true),
+        ] {
+            let (text, size) = if toolbar {
+                (
+                    r.toolbar.button_label(WidgetState::NONE),
+                    r.toolbar.button_icon(WidgetState::NONE).size,
+                )
+            } else {
+                let query = native_theme::ButtonQuery::default();
+                (r.button.label(query), r.button.icon(query).size)
+            };
+            let face = (&text.family, text.weight, text.style);
+            let mut apart = 0;
+            for label in ["H", "Ok", "Apply", "First"] {
+                let Some(advance) = bounding::advance(face, text.size_px, label) else {
+                    panic!("Noto Sans gives {label:?} no advance");
+                };
+                let first_glyph = label.chars().next().map(|c| GlyphId(u32::from(c)));
+                for width in [81.0, 100.0] {
+                    let mut app = TestAppContext::build_with_text_system(
+                        base.dispatcher.clone(),
+                        None,
+                        std::sync::Arc::new(NotoSansLines),
+                    );
+                    let shown = gpui::SharedString::from(label);
+                    VARIANTS.with(|told| told.borrow_mut().clear());
+                    let cx = window_with_preset_resolved(
+                        &mut app,
+                        &r,
+                        Box::new(move |_, _| {
+                            div()
+                                .flex()
+                                .items_start()
+                                .child(
+                                    Button::new("b")
+                                        .label(shown.clone())
+                                        .when(with_icon, |button| {
+                                            button.icon(gpui_component::IconName::Check)
+                                        })
+                                        .when(toolbar, Button::toolbar)
+                                        .flex_none()
+                                        .w(px(width)),
+                                )
+                                .into_any_element()
+                        }),
+                    );
+                    for scale in SCALES {
+                        cx.simulate_scale_factor_change(scale);
+                        redraw(cx);
+                        let what = format!("{kind}, {label:?}, {width} wide");
+                        let button = bounds(cx, "b");
+                        let (left, wide) = (f32::from(button.left()), f32::from(button.size.width));
+                        let pen = if with_icon {
+                            let Some(natural) =
+                                bounding::natural_width(face, text.size_px, label, scale)
+                            else {
+                                panic!("Noto Sans gives {label:?} no natural width");
+                            };
+                            #[allow(
+                                clippy::cast_possible_truncation,
+                                clippy::cast_sign_loss,
+                                reason = "a whole number of pixels"
+                            )]
+                            let natural = natural as u32;
+                            let gap = r.button.icon_text_gap;
+                            let (icon_x, pen) = if toolbar {
+                                native_theme::fonts::qt_tool_button_with_icon_x(
+                                    wide, size, gap, natural,
+                                )
+                            } else {
+                                native_theme::fonts::qt_push_button_with_icon_x(
+                                    wide, size, gap, natural, advance,
+                                )
+                            };
+                            let drawn = f32::from(bounds(cx, "b-icon").left()) * scale;
+                            let qt = ((left + icon_x) * scale + 0.5).floor();
+                            assert!(
+                                (drawn - qt).abs() < 0.01,
+                                "{what} at {scale}: the icon at {drawn} device px, Qt's {qt}"
+                            );
+                            left + pen
+                        } else {
+                            native_theme::fonts::qt_centred_pen_x(left, wide, advance)
+                        };
+                        if starts_at(cx, button, first_glyph, pen * scale, scale, &what) != 0 {
+                            apart += 1;
+                        }
+                    }
+                }
+            }
+            assert!(apart > 0, "{kind}: no case tells Qt's pen from gpui's");
+        }
     }
 
     #[gpui::test]

@@ -953,19 +953,24 @@ fn apply_accessibility_keeps_the_stored_next_variant(cx: &mut TestAppContext) {
     }
 }
 
-/// kde-breeze, adwaita and macos-monterey, light: a theme that states
-/// `timings.tooltip_show_ms`, a second that states another, and one that
-/// states none.
+/// kde-breeze, adwaita and macos-monterey, light, the last two without their
+/// tool tip's way from control to control, adwaita without the time it stays
+/// after the pointer has left and the last without its delay: a theme that
+/// states `timings.tooltip_show_ms`, a second that states another
+/// and nothing beside it, and one that states none.
 fn tooltip_delay_themes() -> [ResolvedTheme; 3] {
     let light = ThemeContext::light();
-    let (breeze, adwaita, monterey) = (
+    let (breeze, mut adwaita, mut monterey) = (
         resolved(Preset::KdeBreeze, &light),
         resolved(Preset::Adwaita, &light),
         resolved(Preset::MacosMonterey, &light),
     );
     assert_eq!(breeze.timings.tooltip_show_ms, Some(700), "precondition");
     assert_eq!(adwaita.timings.tooltip_show_ms, Some(500), "precondition");
-    assert_eq!(monterey.timings.tooltip_show_ms, None, "precondition");
+    adwaita.tooltip.glides = None;
+    adwaita.timings.tooltip_linger_ms = None;
+    monterey.timings.tooltip_show_ms = None;
+    monterey.tooltip.glides = None;
     [breeze, adwaita, monterey]
 }
 
@@ -985,7 +990,7 @@ fn breezes_tooltip() -> gpui_base::TooltipDefaults {
 
 /// GPUI Kit 0.7.3 spec §7.4: the theme's delay becomes the application-wide
 /// `TooltipDefaults` show delay; the grace period and the move transition,
-/// which Adwaita does not state, stay gpui-base's.
+/// which the theme here does not state, stay gpui-base's.
 #[gpui::test]
 fn a_stated_tooltip_delay_is_installed(cx: &mut TestAppContext) {
     let [_, adwaita, _] = tooltip_delay_themes();
@@ -1412,16 +1417,17 @@ fn apply_keeps_the_applications_own_settings(cx: &mut TestAppContext) {
     }
 }
 
-/// adwaita and macos-monterey, light: a theme that states a caret blink
-/// with a time-out, and one that states none.
+/// adwaita and macos-monterey, light, the second without its caret's blink:
+/// a theme that states a blink with a time-out, and one that states none.
 fn caret_blink_themes() -> [ResolvedTheme; 2] {
     let light = ThemeContext::light();
     let adwaita = resolved(Preset::Adwaita, &light);
-    let monterey = resolved(Preset::MacosMonterey, &light);
+    let mut monterey = resolved(Preset::MacosMonterey, &light);
+    monterey.caret.blink_on_ms = None;
+    monterey.caret.blink_off_ms = None;
     assert_eq!(adwaita.caret.blink_on_ms, Some(600), "precondition");
     assert_eq!(adwaita.caret.blink_off_ms, Some(600), "precondition");
     assert_eq!(adwaita.caret.blink_timeout_ms, Some(10000), "precondition");
-    assert_eq!(monterey.caret.blink_off_ms, None, "precondition");
     [adwaita, monterey]
 }
 
@@ -1592,7 +1598,7 @@ fn a_mode_switch_keeps_the_applied_variants_blink(cx: &mut TestAppContext) {
 /// mode shows upstream's built-in palette, not the earlier theme's. The
 /// unstored config is `ThemeConfig::default()`, a light one: a change to
 /// an unstored dark mode keeps the window light (gpui-component
-/// src/theme/schema.rs:1134), as the `apply` doc says.
+/// src/theme/schema.rs:1135), as the `apply` doc says.
 #[gpui::test]
 fn a_one_variant_apply_of_another_theme_drops_the_earlier_themes_other_mode(
     cx: &mut TestAppContext,

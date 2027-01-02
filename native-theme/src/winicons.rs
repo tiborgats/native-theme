@@ -23,6 +23,8 @@ use crate::IconData;
 #[cfg(target_os = "windows")]
 use std::mem;
 #[cfg(target_os = "windows")]
+use std::sync::{Mutex, PoisonError};
+#[cfg(target_os = "windows")]
 use windows::Win32::Graphics::Gdi::*;
 #[cfg(target_os = "windows")]
 use windows::Win32::UI::Shell::*;
@@ -482,9 +484,54 @@ fn em_ascent(tm_ascent: i32, tm_internal_leading: i32) -> Option<i32> {
     tm_ascent.checked_sub(tm_internal_leading)
 }
 
-/// Render a font glyph to RGBA pixels via GetGlyphOutlineW, on the
-/// `size × size` em box of the font created at `size` pixels em height
-/// ([`glyph_canvas`]).
+/// A code point no font has a glyph for: one of the noncharacters Unicode
+/// keeps from ever being assigned (U+FDD0 to U+FDEF,
+/// <https://www.unicode.org/faq/private_use.html>).
+const NONCHARACTER: u32 = 0xFDD0;
+
+/// What the font draws for a code point it lacks, its default glyph, at the
+/// size last asked for: a table's glyphs are loaded one after another at one
+/// size.
+struct DefaultGlyph(Option<(u32, Option<Vec<u8>>)>);
+
+impl DefaultGlyph {
+    /// Whether `canvas`, a glyph drawn at `size`, is the default glyph,
+    /// which `draw` draws at a size not asked for last; not where the font
+    /// draws nothing for a code point it lacks.
+    fn is(&mut self, canvas: &[u8], size: u32, draw: impl FnOnce(u32) -> Option<Vec<u8>>) -> bool {
+        let default = match self.0.take() {
+            Some((at, default)) if at == size => default,
+            _ => draw(NONCHARACTER),
+        };
+        let same = default.as_deref() == Some(canvas);
+        self.0 = Some((size, default));
+        same
+    }
+}
+
+/// Render a font glyph to RGBA pixels, white with the glyph's coverage as
+/// alpha or in `fg_color` where it is given ([`draw_glyph`]).
+///
+/// Returns None for a code point the font lacks, also where GetGlyphOutlineW
+/// gives its default glyph for one: Segoe MDL2 Assets has not every glyph of
+/// Segoe Fluent Icons.
+#[cfg(target_os = "windows")]
+fn load_glyph_icon(codepoint: u32, size: u32, fg_color: Option<[u8; 4]>) -> Option<IconData> {
+    static DEFAULT_GLYPH: Mutex<DefaultGlyph> = Mutex::new(DefaultGlyph(None));
+    let mut rgba = draw_glyph(codepoint, size)?;
+    let lacking = DEFAULT_GLYPH
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .is(&rgba, size, |absent| draw_glyph(absent, size));
+    if lacking {
+        return None;
+    }
+    crate::icons::tint_monochrome(&mut rgba, fg_color);
+    IconData::rgba(size, size, rgba)
+}
+
+/// Draw a font glyph via GetGlyphOutlineW, on the `size × size` em box of
+/// the font created at `size` pixels em height ([`glyph_canvas`]).
 ///
 /// Tries Segoe Fluent Icons first (Win11), then Segoe MDL2 Assets (Win10).
 /// Returns None if neither font is available (caller falls back to bundled)
@@ -492,9 +539,9 @@ fn em_ascent(tm_ascent: i32, tm_internal_leading: i32) -> Option<i32> {
 ///
 /// Uses GGO_GRAY8_BITMAP which produces a 65-level grayscale alpha mask
 /// (values 0-64), converted to RGBA with scaled alpha and a white
-/// foreground, or `fg_color` where it is given.
+/// foreground.
 #[cfg(target_os = "windows")]
-fn load_glyph_icon(codepoint: u32, size: u32, fg_color: Option<[u8; 4]>) -> Option<IconData> {
+fn draw_glyph(codepoint: u32, size: u32) -> Option<Vec<u8>> {
     if !crate::icons::raster_size_in_bound(size) {
         return None;
     }
@@ -522,10 +569,7 @@ fn load_glyph_icon(codepoint: u32, size: u32, fg_color: Option<[u8; 4]>) -> Opti
     });
     // SAFETY: `hdc` was created above and is not used after this.
     let _ = unsafe { DeleteDC(hdc) };
-
-    let mut rgba = rgba?;
-    crate::icons::tint_monochrome(&mut rgba, fg_color);
-    IconData::rgba(size, size, rgba)
+    rgba
 }
 
 /// Draw `codepoint` of `font` onto the `size × size` em box
@@ -905,6 +949,30 @@ mod tests {
         assert!(glyph_canvas(&[64; 16], wide, 0, 8).is_none());
     }
 
+    /// A glyph drawn as the font draws a code point it lacks is told from
+    /// one the font has, at each size by that size's drawing, drawn once for
+    /// the glyphs of one size; a font that draws nothing for one has no such
+    /// glyph. Without it a box stands for each glyph the font lacks.
+    #[test]
+    fn the_default_glyph_is_told_from_the_fonts_own() {
+        let drawn = std::cell::Cell::new(0);
+        let boxed = |codepoint: u32, size: u32| {
+            assert_eq!(codepoint, NONCHARACTER);
+            drawn.set(drawn.get() + 1);
+            Some(vec![u8::try_from(size).unwrap(); 4])
+        };
+        let mut default = DefaultGlyph(None);
+        assert!(default.is(&[16; 4], 16, |absent| boxed(absent, 16)));
+        assert!(!default.is(&[7; 4], 16, |absent| boxed(absent, 16)));
+        assert!(default.is(&[16; 4], 16, |absent| boxed(absent, 16)));
+        assert_eq!(drawn.get(), 1, "one drawing for a size");
+        assert!(default.is(&[32; 4], 32, |absent| boxed(absent, 32)));
+        assert!(!default.is(&[16; 4], 32, |absent| boxed(absent, 32)));
+        assert_eq!(drawn.get(), 2);
+        let mut none = DefaultGlyph(None);
+        assert!(!none.is(&[16; 4], 16, |_| None));
+    }
+
     #[test]
     fn glyph_codepoint_lookup() {
         assert_eq!(glyph_codepoint("ChromeClose"), Some(0xE8BB));
@@ -1079,6 +1147,14 @@ mod tests {
             result.is_some(),
             "hex codepoint 0xE8C8 should load Copy glyph"
         );
+    }
+
+    /// A code point no font has gives no icon, not the font's default glyph.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn load_by_name_a_code_point_the_font_lacks_gives_none() {
+        let result = load_windows_icon_by_name("0xFDD0", None, None);
+        assert!(result.is_none(), "{result:?}");
     }
 
     #[cfg(target_os = "windows")]

@@ -706,6 +706,12 @@ impl PressSeen {
         }
     }
 
+    /// How long ago it was pressed at `now`, of the clock
+    /// [`PressSeen::new`] was given.
+    pub(super) fn ago(self, now: std::time::Instant) -> std::time::Duration {
+        now.saturating_duration_since(self.at)
+    }
+
     /// Whether it pairs with the press before it ([`PressSeen::new`]): Qt's
     /// double-click press, which is a double click on the first press's
     /// item ([`PressSeen::doubled`]) and a first press on another.
@@ -1516,8 +1522,8 @@ mod tests {
     /// one row 200 ms apart; probe Q10, K537, left, right, left none;
     /// K541, (4, 4), (5, 0) and (0, 5) apart a double click, (0, 6) none;
     /// K542, 5.5 on either axis none (11 device pixels at scale 2), the
-    /// limit per axis; probe Q29, KQ-29.14, a fourth press pairing with the
-    /// third and another cell of the row 100 px away no pair, KQ-29.15, a
+    /// limit per axis; probe Q29, K728, a fourth press pairing with the
+    /// third and another cell of the row 100 px away no pair, K729, a
     /// left and a right press at one point none, two right or two middle
     /// presses on two rows a pair and no double click; K500, at the
     /// interval none; and a press on no item (a header, under the rows)
@@ -1590,7 +1596,7 @@ mod tests {
                 (300, 10., 97., Left, four),
             ]),
             [(false, false), (true, false), (false, false), (true, true)],
-            "KQ-29.14: the fourth press pairs with the third"
+            "K728: the fourth press pairs with the third"
         );
         assert_eq!(
             presses(&[
@@ -1598,20 +1604,20 @@ mod tests {
                 (100, 110., 102., Left, Some((4, 2)))
             ]),
             [(false, false), (false, false)],
-            "KQ-29.14: another cell of the row, 100 px away"
+            "K728: another cell of the row, 100 px away"
         );
         for (first, second) in [(Left, Right), (Right, Left)] {
             assert_eq!(
                 presses(&[(0, 10., 102., first, four), (100, 10., 102., second, four)]),
                 [(false, false), (false, false)],
-                "KQ-29.15: {first:?} then {second:?} at one point"
+                "K729: {first:?} then {second:?} at one point"
             );
         }
         for button in [Right, Middle] {
             assert_eq!(
                 presses(&[(0, 10., 94., button, three), (100, 10., 97., button, four)]),
                 [(false, false), (true, false)],
-                "KQ-29.15: {button:?} on two rows 3 px apart"
+                "K729: {button:?} on two rows 3 px apart"
             );
         }
         assert_eq!(

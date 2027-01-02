@@ -42,13 +42,15 @@ widgets = ["dep:jiff", "dep:unicode-bidi", "svg-rasterize"]
 material-icons = ["native-theme/material-icons"]
 lucide-icons = ["native-theme/lucide-icons"]
 system-icons = ["native-theme/system-icons"]
-svg-rasterize = ["native-theme/svg-rasterize"]
+svg-rasterize = ["native-theme/svg-rasterize", "image/png"]
 # `system-fonts`: a theme font family the system lacks is drawn in the family
 # the platform substitutes for it (`native_theme::fonts::substitute_family_cached`,
 # fontconfig on Linux), not in gpui's own fallback list; on Linux and
 # FreeBSD a drop-down sized to its rows measures them as KDE's Qt does
-# (K251), from the system's face.
-system-fonts = ["native-theme/system-fonts", "native-theme/text-width", "dep:harfrust"]
+# (K251), from the system's face, and official GPUI is given the bold faces of
+# an interface family the system has as a variable font file
+# (src/bold_faces.rs).
+system-fonts = ["native-theme/system-fonts", "native-theme/text-width", "dep:harfrust", "dep:ttf-parser"]
 # `gpui-pre`: the default engine, official GPUI 0.3.0 (the feature keeps the
 # name gpui-kit gives it). Turn the default features off and enable `gpui-fast`
 # to build without it; with both on, GPUI Fast is the engine (gpui-kit 1.2.0
@@ -122,10 +124,13 @@ gpui-fast-scheduler = { version = "=0.1.25", optional = true, default-features =
 # background. Pinned to the version both GPUI engines resolve (gpui 0.3.0
 # and gpui-fast 0.1.25 each ask for `image` 0.25.1 and up, which resolves
 # to 0.25.10), because the connector's `image` and GPUI's have to be the same
-# for the `Frame` type to match; no default features, since the connector
-# encodes and decodes nothing itself.
+# for the `Frame` type to match; no default features: the one format the
+# connector writes is the PNG of a symbol's or a glyph's pixels inside an SVG
+# (`icons::mask_svg`), for which `svg-rasterize` turns on `png`.
 image = { version = "0.25.10", default-features = false }
-native-theme = { workspace = true }
+# `text-search`: the letters typed in a drop-down under WinUI 3's rules find a
+# row as `ComboBox`'s do (`native_theme::win_ui_search_key`).
+native-theme = { workspace = true, features = ["text-search"] }
 # The date field's `civil::Date`, which neither gpui-base nor gpui-component
 # re-exports: the version both 1.2.0s require, with their own features, so the
 # lock holds one copy.
@@ -151,6 +156,10 @@ serde_json = "1.0.151"
 # in the system's face of its family: the version both engines' cosmic-text
 # 0.19 shapes with, so the lock holds no other copy for it.
 harfrust = { version = "0.5.2", optional = true }
+# The outlines of a variable font file at one weight (src/bold_faces.rs): the
+# version and features native-theme reads a face's tables with, so the lock
+# holds one copy.
+ttf-parser = { version = "0.25", optional = true, default-features = false, features = ["std", "variable-fonts"] }
 
 [dev-dependencies]
 # The freedesktop icon-theme fixture the tests run in a child process
@@ -188,6 +197,10 @@ image = { version = "0.25.10", default-features = false, features = ["png"] }
 # gpui-component does not re-export; the version gpui-base and gpui-component
 # 1.2.0 require, so the lock holds one copy.
 lsp-types = "0.97.0"
+# The README's title bar example, compiled as a doctest: gpui gives a window's
+# handle in this crate's types and does not re-export it. The version gpui
+# requires, already in Cargo.lock.
+raw-window-handle = "0.6.2"
 
 [[example]]
 name = "showcase-gpui"

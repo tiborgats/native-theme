@@ -1,45 +1,65 @@
 //! The Typography page.
 
 use gpui::{Context, IntoElement, ParentElement, Styled, Window, prelude::*, px};
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 
 use crate::app::Showcase;
-use crate::demo::{self, DecorationKind, HeadingLevel, LabelKind, TextSize, WeightKind};
+use crate::demo::{self, DecorationKind, LabelKind, TextSize, TypeRole, WeightKind};
 use crate::pages::page_root;
-use crate::support::{MARKDOWN_SAMPLE, metric, with_gap};
+use crate::support::{MARKDOWN_HTML_SAMPLE, MARKDOWN_SAMPLE, h_row, metric, with_gap};
 use crate::{
-    TYPOGRAPHY_H1, TYPOGRAPHY_H2, TYPOGRAPHY_KBD_LABEL, TYPOGRAPHY_LABEL_PLAIN,
-    TYPOGRAPHY_LABEL_SECONDARY,
+    TYPOGRAPHY_KBD_LABEL, TYPOGRAPHY_LABEL_PLAIN, TYPOGRAPHY_LABEL_SECONDARY,
+    TYPOGRAPHY_LABEL_SELECTABLE, TYPOGRAPHY_ROLE_SECTION, TYPOGRAPHY_ROLE_TITLE,
 };
 
 /// The Labels above the masked one, as `(id, kind, text)`.
-const LABELS: [(&str, LabelKind, &str); 2] = [
+const LABELS: [(&str, LabelKind, &str); 3] = [
     (TYPOGRAPHY_LABEL_PLAIN, LabelKind::Plain, "Regular label"),
     (
         TYPOGRAPHY_LABEL_SECONDARY,
         LabelKind::Secondary("(secondary text)"),
         "Label with secondary",
     ),
+    (
+        TYPOGRAPHY_LABEL_SELECTABLE,
+        LabelKind::Selectable,
+        "Selectable label: drag across it to select its text",
+    ),
 ];
 
-/// The Links, as `(id, text, target)`.
-const LINKS: [(&str, &str, &str); 2] = [
+/// The Links, as `(id, text, target, disabled)`.
+const LINKS: [(&str, &str, &str, bool); 3] = [
     (
         "typography-link-docs",
         "Visit Documentation",
         "https://github.com",
+        false,
     ),
-    ("typography-link-other", "Another Link", "https://gpui.rs"),
+    (
+        "typography-link-other",
+        "Another Link",
+        "https://gpui.rs",
+        false,
+    ),
+    (
+        "typography-link-disabled",
+        "Disabled Link",
+        "https://gpui.rs",
+        true,
+    ),
 ];
 
-/// The heading ladder, as `(id, level, text)`.
-const HEADINGS: [(&str, HeadingLevel, &str); 6] = [
-    (TYPOGRAPHY_H1, HeadingLevel::H1, "H1 — Page Title"),
-    (TYPOGRAPHY_H2, HeadingLevel::H2, "H2 — Section"),
-    ("typography-h3", HeadingLevel::H3, "H3 — Subsection"),
-    ("typography-h4", HeadingLevel::H4, "H4 — Group"),
-    ("typography-h5", HeadingLevel::H5, "H5 — Detail"),
-    ("typography-h6", HeadingLevel::H6, "H6 — Fine Print"),
+/// The platform's text roles, as `(id, role, text)`: the four the egui
+/// showcase's Text page shows, in its order and words.
+const TEXT_ROLES: [(&str, TypeRole, &str); 4] = [
+    ("typography-role-caption", TypeRole::Caption, "Caption"),
+    (
+        TYPOGRAPHY_ROLE_SECTION,
+        TypeRole::SectionHeading,
+        "Section heading",
+    ),
+    (TYPOGRAPHY_ROLE_TITLE, TypeRole::DialogTitle, "Dialog title"),
+    ("typography-role-display", TypeRole::Display, "Display"),
 ];
 
 /// The weights, as `(id, weight)`.
@@ -98,7 +118,7 @@ const DECORATIONS: [(&str, DecorationKind, &str); 4] = [
 ///
 /// `secondary` is resolved with gpui's runtime OS (`demo::kbd`), and
 /// `Kbd::format` draws the keystroke by the compile target (gpui-component
-/// kbd.rs:107-236); the two agree on every native target.
+/// kbd.rs:152-161); the two agree on every native target.
 pub(crate) const KBDS: [(&str, &str); 4] = [
     ("typography-kbd-copy", "secondary-c"),
     ("typography-kbd-paste", "secondary-v"),
@@ -125,7 +145,7 @@ impl Showcase {
         // theme's `layout.widget_gap` apart, as the Basic page's typography
         // lines are.
         let column = || with_gap(v_flex(), widget_gap);
-        let row = || with_gap(h_flex(), widget_gap);
+        let row = || with_gap(h_row(cx), widget_gap);
         page_root(cx)
             .flex_1()
             .child(demo::heading(ui, cx, "typography-heading-label", "Label"))
@@ -139,31 +159,41 @@ impl Showcase {
                     .child(
                         row()
                             .items_center()
-                            .child(demo::label(
-                                ui,
-                                cx,
-                                "typography-label-masked-caption",
-                                "Masked label:",
-                            ))
-                            .child(demo::gallery_label(
-                                ui,
-                                cx,
-                                "typography-label-masked",
-                                LabelKind::Masked,
-                                "secret123",
-                            )),
+                            .child(
+                                demo::label(
+                                    ui,
+                                    cx,
+                                    "typography-label-masked-caption",
+                                    "Masked label:",
+                                )
+                                .self_start(),
+                            )
+                            .child(
+                                demo::gallery_label(
+                                    ui,
+                                    cx,
+                                    "typography-label-masked",
+                                    LabelKind::Masked,
+                                    "secret123",
+                                )
+                                .self_start(),
+                            ),
                     ),
             )
             .child(demo::heading(ui, cx, "typography-heading-link", "Link"))
-            .child(row().children(LINKS.map(|(id, text, href)| demo::link(ui, cx, id, text, href))))
+            .child(
+                row().children(LINKS.map(|(id, text, href, disabled)| {
+                    demo::link(ui, cx, id, text, href, disabled)
+                })),
+            )
             .child(demo::heading(
                 ui,
                 cx,
-                "typography-heading-headings",
-                "Headings (H1–H6)",
+                "typography-heading-roles",
+                "Text roles (the theme's typography)",
             ))
             .child(column().children(
-                HEADINGS.map(|(id, level, text)| demo::heading_level(ui, cx, id, level, text)),
+                TEXT_ROLES.map(|(id, role, text)| demo::type_line(ui, cx, id, role, text)),
             ))
             .child(demo::heading(
                 ui,
@@ -244,6 +274,24 @@ impl Showcase {
                 &self.editor_state,
                 px(240.0),
             ))
+            .child(row().flex_wrap().children(demo::editor::feature_buttons(
+                ui,
+                cx,
+                &self.editor_state,
+            )))
+            .child(demo::heading(
+                ui,
+                cx,
+                "typography-heading-diagnosed",
+                "Code editor, an unnecessary and a deprecated part (DiagnosticTag)",
+            ))
+            .child(demo::diagnosed_editor(
+                ui,
+                cx,
+                "typography-diagnosed",
+                &self.diagnosed_state,
+                px(120.0),
+            ))
             .child(demo::heading(
                 ui,
                 cx,
@@ -257,6 +305,19 @@ impl Showcase {
                 MARKDOWN_SAMPLE,
                 window.rem_size(),
             ))
+            .child(demo::heading(
+                ui,
+                cx,
+                "typography-heading-markdown-html",
+                "Markdown with HTML tags",
+            ))
+            .child(demo::markdown(
+                ui,
+                cx,
+                "typography-markdown-html",
+                MARKDOWN_HTML_SAMPLE,
+                window.rem_size(),
+            ))
             .child(demo::heading(ui, cx, "typography-heading-diff", "Diff"))
             .child(demo::diff(
                 ui,
@@ -264,6 +325,19 @@ impl Showcase {
                 "typography-diff",
                 &self.diff_state,
                 px(240.0),
+            ))
+            .child(demo::heading(
+                ui,
+                cx,
+                "typography-heading-diff-split",
+                "Diff (side by side, annotated)",
+            ))
+            .child(demo::diff::split_diff(
+                ui,
+                cx,
+                "typography-diff-split",
+                &self.split_diff_state,
+                px(320.0),
             ))
     }
 }

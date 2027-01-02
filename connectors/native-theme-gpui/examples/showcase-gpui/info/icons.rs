@@ -12,11 +12,11 @@ use super::{WidgetInfo, claim, px_text};
 use crate::demo::{ANIMATED_ICON_SIZE, AnimatedKind, ICON_CELL_SIZE, IconDrawn, IconSizeContext};
 use crate::support::ChromeIcon;
 
-/// `c` as the colour an SVG recoloured with it is painted in: the connector
-/// drops its alpha before native-theme's colouriser, which would keep it
-/// (native-theme-gpui icons.rs, `to_image_source` and `to_rgba`).
-fn opaque(c: Hsla) -> Hsla {
-    Hsla { a: 1., ..c }
+/// `c` as the colour an SVG recoloured with it is painted in: `c` itself, its
+/// red, green and blue written into the SVG and its alpha laid over the whole
+/// drawing (native-theme-gpui icons.rs, `to_image_source` and `to_rgba`).
+fn recoloured(c: Hsla) -> Hsla {
+    c
 }
 
 /// The name under an icon: a Label, text_xs.
@@ -46,16 +46,16 @@ fn drawn(info: WidgetInfo, t: &Theme, set: &str, drawn: IconDrawn, fg: Hsla) -> 
                 "color",
                 "the inherited text colour unless text_color() sets one (icon.rs, Icon::into_svg)",
             )
-            .not_themeable("SVG shapes", "107 in gpui_component::IconName, a compatibility subset: gpui_kit_assets::IconName carries the whole Lucide catalogue (icon.rs, component_icon_names)")
+            .not_themeable("SVG shapes", "108 in gpui_component::IconName, a compatibility subset: gpui_kit_assets::IconName carries the whole Lucide catalogue (icon.rs, component_icon_names)")
             .instance(
                 "size",
                 "Medium: size_4, a rem (icon.rs, Icon::into_svg)",
             ),
         IconDrawn::Bundled => info
-            .color(claim("icon", "foreground", opaque(fg), "showcase"))
+            .color(claim("icon", "foreground", recoloured(fg), "showcase"))
             .not_themeable(
                 "icon pixels",
-                "the set's own SVG, bundled with native-theme, recoloured by the showcase with foreground, opaque: the connector writes the colour over the SVG's currentColor or black with native-theme's colouriser (native-theme/icons.rs, colorize_monochrome_svg)",
+                "the set's own SVG, bundled with native-theme, recoloured by the showcase with foreground: the connector writes the colour over the SVG's currentColor or black, and lays its alpha over the whole drawing, with native-theme's colouriser (native-theme/icons.rs, colorize_monochrome_svg)",
             )
             .instance(
                 "size",
@@ -126,7 +126,7 @@ pub fn widget_icon_row(t: &Theme) -> WidgetInfo {
             "a mask's colour",
             "foreground",
             t.foreground,
-            "gpui-component/root.rs:1003",
+            "gpui-component/root.rs:1070",
         ))
         .config(
             "set",
@@ -186,17 +186,8 @@ pub fn role_icon(
 }
 
 /// A cell of the gpui-component Icons grid: the icon `set` gives gpui-component's
-/// IconName `name`, found by the connector's table, or, where `by_role` (SF
-/// Symbols and Segoe Fluent), by `role` where one maps to it.
-pub fn gpui_icon(
-    t: &Theme,
-    name: &str,
-    role: Option<&str>,
-    by_role: bool,
-    set: &str,
-    icon: IconDrawn,
-    fg: Hsla,
-) -> WidgetInfo {
+/// IconName `name`, found by the connector's table.
+pub fn gpui_icon(t: &Theme, name: &str, set: &str, icon: IconDrawn, fg: Hsla) -> WidgetInfo {
     let info = WidgetInfo::new("IconName").variant(name);
     let info = drawn(name_label(info, t), t, set, icon, fg)
         .not_themeable(
@@ -206,22 +197,14 @@ pub fn gpui_icon(
         .not_themeable("cell spacing", cell_spacing(t))
         .not_themeable("grid gap", grid_gap(t))
         .instance("icon theme", set.to_string());
-    match (icon, role) {
-        (IconDrawn::Builtin, _) => info.instance(
+    match icon {
+        IconDrawn::Builtin => info.instance(
             "lookup",
             "none: gpui-component draws its own icon for the name, from the application's assets (icon.rs, Icon::into_svg)",
         ),
-        (_, Some(role)) if by_role => info.instance(
-            "lookup",
-            format!("by IconRole::{role}, the role the showcase maps the name to (showcase-gpui/support.rs, role_for_gpui_icon): the connector has no table from a name to an SF Symbol or a Segoe glyph"),
-        ),
-        (_, None) if by_role => info.instance(
-            "lookup",
-            "none: SF Symbols and Segoe Fluent are known by role only, and no role maps to this name",
-        ),
         _ => info.instance(
             "lookup",
-            "by name: the set's name for it in the connector's table (native-theme-gpui/icons.rs, load_gpui_icon), in a freedesktop theme each of the icon's names in turn, in that theme only (native-theme-gpui/icons.rs, freedesktop_name_candidates), at the page's size, and any icon the set has; the chrome and the samples draw a name that has a role by the role first",
+            "by name: the set's name for it in the connector's table (native-theme-gpui/icons.rs, load_gpui_icon), in a freedesktop theme each of the icon's names in turn, in that theme only (native-theme-gpui/icons.rs, freedesktop_name_candidates), at the page's size, and any icon the set has; the chrome and the samples draw a name that has a role by the role first, but under SF Symbols and Segoe Fluent",
         ),
     }
 }
@@ -242,10 +225,10 @@ pub fn animated_icon(
         AnimatedKind::Frames { count, duration_ms } => {
             let info = info.variant(format!("{set}, frames"));
             let info = if bundled {
-                info.color(claim("frames", "foreground", opaque(fg), "showcase"))
+                info.color(claim("frames", "foreground", recoloured(fg), "showcase"))
                     .not_themeable(
                         "frame pixels",
-                        "the set's own spinner icon, bundled with native-theme and turned a step further in each frame, recoloured by the showcase with foreground, opaque: the connector writes the colour over the SVG's currentColor or black with native-theme's colouriser (native-theme/icons.rs, colorize_monochrome_svg)",
+                        "the set's own spinner icon, bundled with native-theme and turned a step further in each frame, recoloured by the showcase with foreground: the connector writes the colour over the SVG's currentColor or black, and lays its alpha over the whole drawing, with native-theme's colouriser (native-theme/icons.rs, colorize_monochrome_svg)",
                     )
             } else {
                 info.not_themeable(
@@ -348,6 +331,7 @@ impl FactsPlatform {
         match preset {
             "macos-monterey" => Some(Self::MacOs),
             "macos-tahoe" => Some(Self::MacOs),
+            "macos-golden-gate" => Some(Self::MacOs),
             "windows-11" => Some(Self::Windows),
             "kde-breeze" => Some(Self::Kde),
             "adwaita" => Some(Self::Gnome),
@@ -419,7 +403,7 @@ pub fn icon_size(
                 "size",
                 match size {
                     Some(size) => format!("{}px, {field}{unsourced}", px_text(size)),
-                    None => format!("upstream's own, the inherited text size: no native theme is installed, or it states no {field}, so no builder applies (icon.rs, Icon::into_svg)"),
+                    None => format!("upstream's own default, Size::Medium, size_4, as the theme states no {field}; the inherited text size where no native theme is installed, so no builder applies (icon.rs, Icon::into_svg)"),
                 },
             ),
         // An image keeps its own colours (`chrome_icon_note`), and is drawn
@@ -428,7 +412,7 @@ pub fn icon_size(
             "size",
             match size {
                 Some(size) => format!("{}px, {field}{unsourced}", px_text(size)),
-                None => format!("the inherited text size, as an Icon given no size is drawn (icon.rs, Icon::into_svg): no native theme is installed, or it states no {field}, so no builder applies"),
+                None => format!("the side of an Icon of upstream's own default, Size::Medium, size_4, as the theme states no {field}; the inherited text size, as an Icon given no size is drawn, where no native theme is installed, so no builder applies (icon.rs, Icon::into_svg)"),
             },
         ),
         ChromeIcon::Missing(_) | ChromeIcon::Unlisted(_) => info.instance(

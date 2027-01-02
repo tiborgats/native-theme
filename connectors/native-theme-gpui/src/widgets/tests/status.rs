@@ -318,7 +318,7 @@ fn the_group_box_styles_follow_what_is_stated() {
     assert!(styles.is_ok_and(|s| {
         s.content == s.content_untitled && s.title.margin == StyleRefinement::default().margin
     }));
-    let bare = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let bare = preset_resolved(Preset::Ios13, &ThemeContext::light());
     let none = StyleRefinement::default();
     let styles = crate::geometry::group_box(&bare);
     assert!(styles.is_ok_and(|s| {
@@ -326,6 +326,66 @@ fn the_group_box_styles_follow_what_is_stated() {
             .iter()
             .all(|s| **s == none)
     }));
+}
+
+/// A title whose colour alone is stated (macOS', measured/macos-rows.md
+/// MAC-60.23) takes that colour, and its font stays gpui-component's;
+/// without the mend the whole group box is refused at
+/// `group_box.title(NONE)`.
+#[test]
+fn a_group_box_title_of_a_colour_alone_keeps_the_components_font() {
+    use native_theme::TextStated;
+    for preset in [
+        Preset::MacosMonterey,
+        Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
+    ] {
+        for ctx in schemes() {
+            let r = preset_resolved(preset, &ctx);
+            let title = r.group_box.title(WidgetState::NONE);
+            let size = title.stated.contains(TextStated::SIZE_PX);
+            assert!(
+                (TextStated::COLOR | TextStated::SIZE_PX).contains(title.stated),
+                "{preset:?}: the title states more than its colour and size"
+            );
+            let styles = crate::geometry::group_box(&r);
+            assert!(styles.is_ok(), "{preset:?}: {:?}", styles.as_ref().err());
+            let Ok(styles) = styles else { continue };
+            let text = styles.title.text;
+            assert_eq!(text.color, Some(crate::hsla(title.color)), "{preset:?}");
+            assert_eq!(
+                (text.font_family, text.font_size, text.font_weight),
+                (None, size.then(|| px(title.size_px).into()), None),
+                "{preset:?}"
+            );
+        }
+    }
+}
+
+/// macOS 15's and 26's titles stand on the frame, which begins right under
+/// the title's line, or 2 inside it, from `title_padding.left` on
+/// (macos-rows.md MAC-CTL-13.1, 13.2); the content keeps the container's
+/// padding of 5. Read as a title inside, the frame goes round it.
+#[gpui::test]
+fn a_title_above_stands_on_its_frame(cx: &mut TestAppContext) {
+    for preset in [Preset::MacosMonterey, Preset::MacosTahoe] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let around = r.group_box.title_padding.expect("a stated padding");
+        let container = r.group_box.container(WidgetState::NONE);
+        let line = crate::stroke_width_of(&container).unwrap_or_default();
+        let cx = window_with_preset_resolved(cx, &r, group_box(&r, true));
+        let (whole, title) = (bounds(cx, "box"), bounds(cx, "title"));
+        let content = bounds(cx, "content");
+        assert_eq!(title.top(), whole.top(), "{preset:?}");
+        assert_eq!(title.left() - whole.left(), px(around.left), "{preset:?}");
+        let top = title.bottom() + px(around.bottom);
+        let frame = Bounds::from_corners(gpui::point(whole.left(), top), whole.bottom_right());
+        let gap = f32::from(content.top() - frame.top());
+        let want = line + container.padding.top;
+        assert!((gap - want).abs() <= 0.5, "{preset:?}: {gap}, not {want}");
+        let drawn = quads_on(cx, frame);
+        assert!(!drawn.is_empty(), "{preset:?}: the frame under the title");
+    }
 }
 
 /// `Tag`'s and a status `Tag`'s styles are the theme's parts', and nothing
@@ -375,12 +435,12 @@ fn component_tags_take_the_themes_tag_and_badge(cx: &mut TestAppContext) {
     check_body(cx, plain, &tag, 1.0, "tag");
     let badge = as_one_quad(r.badge.container(StatusKind::Warning));
     check_body(cx, status, &badge, 1.0, "status");
-    let bare = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let bare = preset_resolved(Preset::Ios13, &ThemeContext::light());
     let none = gpui::StyleRefinement::default();
     for style in [
         crate::geometry::tag(&bare),
         crate::geometry::status_tag(&bare, StatusKind::Error),
-        crate::geometry::sidebar(&bare),
+        crate::geometry::sidebar(&bare, px(1000.)),
     ] {
         assert_eq!(style, Ok(none.clone()));
     }
@@ -1077,9 +1137,12 @@ fn sidebar(selected: Option<usize>, chosen: &Chosen) -> Build {
                     selected.set(Some(ix));
                 })
         };
+        // The button's shadow, where the theme casts one, falls short of
+        // the items beside it.
         div()
             .size(px(380.))
             .flex()
+            .gap(px(8.))
             .child(
                 Sidebar::new("side")
                     .item(item(0, "Alpha").icon(gpui_component::IconName::Info))
@@ -1143,6 +1206,31 @@ fn a_sidebar_row_has_k167s_geometry(cx: &mut TestAppContext) {
         );
         let next = bounds(cx, ITEMS[0]);
         assert_eq!(row.top(), next.bottom(), "no gap between the items");
+    }
+}
+
+/// An item whose content is lower than the least height the theme states
+/// for it is that high, its margins round it: 42 under adwaita (GN-50), 36
+/// with 2 above and below under windows-11 (W-23); one whose content is
+/// higher is as high as that.
+#[gpui::test]
+fn a_sidebar_item_is_as_high_as_the_theme_states_at_least(cx: &mut TestAppContext) {
+    for (preset, high) in [(Preset::Adwaita, 42.), (Preset::Windows11, 40.)] {
+        let mut r = preset_resolved(preset, &ThemeContext::light());
+        for line in [None, Some(5.)] {
+            if let Some(line) = line {
+                r.typography.line_height_multiplier = line;
+            }
+            let mut app = cx.clone();
+            let cx =
+                window_with_preset_resolved(&mut app, &r, sidebar(Some(1), &Chosen::default()));
+            away(cx);
+            let row = bounds(cx, ITEMS[1]).size.height;
+            match line {
+                None => assert_eq!(row, px(high), "{preset:?}"),
+                Some(_) => assert!(row > px(high), "{preset:?}: {row} with a taller text"),
+            }
+        }
     }
 }
 
@@ -1245,8 +1333,8 @@ fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop(cx: &mut TestAppContext) 
     assert_eq!(chosen.borrow().len(), 3, "the focus is past the sidebar");
 }
 
-/// Under every preset but kde-breeze, and under it with `sidebar.interaction`
-/// unstated, the focused sidebar answers gpui-component's keys
+/// Under every preset with `sidebar.interaction` unstated, the focused
+/// sidebar answers gpui-component's keys
 /// (`sidebar/menu.rs`, `navigate_menu`): Up, Down, Home and End move the
 /// current item, stopping at the ends, and choose nothing, a held key too;
 /// Enter and Space choose it, the chosen one again, and go no further; Left,
@@ -1256,11 +1344,6 @@ fn without_kpageview_a_sidebar_answers_gpui_components_keys(base: &mut TestAppCo
     for &preset in Preset::ALL {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let mut r = preset_resolved(preset, &ctx);
-            assert_eq!(
-                r.sidebar.interaction.is_some(),
-                preset == Preset::KdeBreeze,
-                "precondition: {preset:?}"
-            );
             r.sidebar.interaction = None;
             let what = format!("{preset:?} {:?}", ctx.scheme);
             let mut app = TestAppContext::build(base.dispatcher.clone(), None);
@@ -1416,10 +1499,24 @@ fn a_sidebars_scroll_bar_stands_at_the_panels_edge(base: &mut TestAppContext) {
                     true => (left, px(0.)),
                     false => (px(0.), right),
                 };
-                let edge = if rtl {
-                    bar.left() - side.left() - left
+                // The painted groove stands in the middle of the bar's room
+                // where the theme states it narrower (adwaita: 8 of the 11 at
+                // rest).
+                let vertical = native_theme::StyleQuery::new(if disabled {
+                    WidgetState::DISABLED
                 } else {
-                    side.right() - right - bar.right()
+                    WidgetState::NONE
+                })
+                .orientation(native_theme::Orientation::Vertical);
+                let room = r.scrollbar.track(vertical).min_size[0];
+                let beside = match (room, r.scrollbar.track_painted_width) {
+                    (Some(room), Some(painted)) if painted < room => px((room - painted) / 2.),
+                    _ => px(0.),
+                };
+                let edge = if rtl {
+                    bar.left() - side.left() - left - beside
+                } else {
+                    side.right() - right - bar.right() - beside
                 };
                 if f32::from(edge).abs() > 0.6 {
                     faults.push(format!("{what}: the bar {edge} inside the edge"));
@@ -2060,7 +2157,7 @@ fn the_sidebar_is_300_wide_and_folds_as_before(cx: &mut TestAppContext) {
     use gpui_component::sidebar::{Sidebar as Upstream, SidebarMenu, SidebarMenuItem};
     for (ctx, colour) in schemes().into_iter().zip([0xc6c8c9ff, 0x4c4e51ff]) {
         let r = kde(&ctx);
-        let style = crate::geometry::sidebar(&r);
+        let style = crate::geometry::sidebar(&r, px(1000.));
         assert!(style.is_ok());
         let cx = window_with_preset_resolved(
             cx,
@@ -2111,11 +2208,11 @@ fn the_sidebar_is_300_wide_and_folds_as_before(cx: &mut TestAppContext) {
     }
 }
 
-/// Adwaita states none of the five but the sidebar's panel, whose items it
-/// leaves open: each widget is gpui-component's, with its handlers.
+/// material-3 states none of the message, the tag, the badge and the
+/// breadcrumb: each widget is gpui-component's, with its handlers.
 #[gpui::test]
-fn under_adwaita_each_is_as_component_draws_it(cx: &mut TestAppContext) {
-    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+fn under_material_3_each_is_as_component_draws_it(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Material3, &ThemeContext::light());
     let pressed = Rc::new(Cell::new(0));
     let count = pressed.clone();
     let cx = window_with_preset_resolved(
@@ -2267,7 +2364,21 @@ fn every_presets_sidebar_items_are_the_themes(cx: &mut TestAppContext) {
             // The press gives the sidebar the focus.
             cx.simulate_mouse_down(at, gpui::MouseButton::Left, Modifiers::default());
             settle(cx);
-            check(cx, 1, WidgetState::HOVER | WidgetState::PRESSED);
+            // macOS 15 and 26 draw it chosen at the press, 27 after the click
+            // (macos-rows.md MAC-57.22).
+            let at_press = r.sidebar.interaction
+                == Some(native_theme::SidebarInteraction::NsOutlineView)
+                && r.sidebar.selects_at_press != Some(false);
+            let held = WidgetState::HOVER | WidgetState::PRESSED;
+            check(
+                cx,
+                1,
+                if at_press {
+                    held | WidgetState::SELECTED
+                } else {
+                    held
+                },
+            );
             cx.simulate_mouse_up(at, gpui::MouseButton::Left, Modifiers::default());
             assert_eq!(*chosen.borrow(), [1], "{what}");
             let after = bounds(cx, "after").center();
@@ -2329,16 +2440,17 @@ fn without_a_drawable_panel_the_sidebar_is_components(cx: &mut TestAppContext) {
     settle(cx);
     assert!(cx.debug_bounds("side").is_none(), "none of ours is drawn");
     let button = cx.update(|_, cx| cx.theme().sidebar);
-    let width = cx.update(|window, _| {
+    let (width, window_width) = cx.update(|window, _| {
         let scale = window.scale_factor();
-        scene_read::scene_quads(window)
+        let width = scene_read::scene_quads(window)
             .iter()
             .find(|q| q.background.as_solid().is_some_and(|c| same(c, button)))
-            .map(|q| px(q.bounds.size.width.0 / scale))
+            .map(|q| px(q.bounds.size.width.0 / scale));
+        (width, f32::from(window.viewport_size().width))
     });
     let want = match r.sidebar.width {
-        Some(native_theme::SidebarWidth::Fixed(width)) => px(width),
-        _ => SIDEBAR_WIDTH,
+        Some(width) => px(width.in_window(window_width)),
+        None => SIDEBAR_WIDTH,
     };
     assert_eq!(width, Some(want));
     // Its first item lies under its 12 px inset.
@@ -2802,6 +2914,103 @@ fn a_messages_icon_stands_as_the_themes_centring_puts_it(base: &mut TestAppConte
     assert!(off.is_empty(), "{off:#?}");
 }
 
+/// windows.md E140: a message under windows-11 draws two pictures, the icon of
+/// its kind in `message.icon`'s size and one colour and the kind's symbol in
+/// `message.symbol`'s, the symbol in the icon's place; under kde-breeze the
+/// icon alone, in its own colours. Empty boxes stand in for the drawings,
+/// which Windows alone has. With the symbol not laid, or in the icon's or the
+/// text's colour, what was asked for differs.
+#[gpui::test]
+fn a_message_draws_its_icon_and_its_symbol(base: &mut TestAppContext) {
+    use crate::icons::OwnColours;
+    use crate::widgets::named_icon::{Named, StandIn, SymbolOf};
+    use native_theme::icons::IconRole;
+    let windows = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    let breeze = kde(&ThemeContext::light());
+    for (kind, name) in KINDS {
+        let role = IconRole::for_message(kind);
+        for (r, two) in [(&windows, true), (&breeze, false)] {
+            let mut base = base.clone();
+            base.update(|cx| cx.set_global(StandIn::default()));
+            let cx = window_with_preset_resolved(
+                &mut base,
+                r,
+                Box::new(move |_, _| Message::new("m", kind, "Text").into_any_element()),
+            );
+            cx.update(|_, cx| cx.set_global(StandIn::default()));
+            repaint(cx);
+            let (icon, symbol) = (r.message.icon(kind), r.message.symbol(kind));
+            let mut want = vec![(
+                Named::Role(role),
+                px(icon.size),
+                OwnColours::of(&icon),
+                two.then_some(icon.color),
+            )];
+            if two {
+                assert_ne!(symbol.color, icon.color, "{name}: precondition");
+                want.push((
+                    Named::Symbol(SymbolOf(kind)),
+                    px(symbol.size),
+                    OwnColours::of(&symbol),
+                    Some(symbol.color),
+                ));
+            }
+            let asked = cx.update(|_, cx| cx.global::<StandIn>().0.clone());
+            // Each frame drawn asks for the same.
+            assert!(
+                !asked.is_empty() && asked.chunks(want.len()).all(|frame| frame == want),
+                "{name}, of two pictures {two}: {asked:?}, not {want:?}"
+            );
+            if two {
+                let place = bounds(cx, "native-message-icon");
+                let laid = bounds(cx, "native-icon-message-symbol");
+                assert_eq!(laid.center(), place.center(), "{name}");
+            }
+        }
+    }
+}
+
+/// windows.md E140: on a message's icon lies the symbol the set names for its
+/// kind, its middle on the icon's, and KDE's set names none. Without the
+/// second picture there is nothing to lay.
+#[gpui::test]
+fn a_messages_symbol_lies_on_its_icon(cx: &mut TestAppContext) {
+    use crate::widgets::message::laid_on;
+    use crate::widgets::named_icon::{SymbolOf, one_colour};
+    use native_theme::icons::{IconProvider as _, IconSet, message_symbol_name};
+    for (kind, _) in KINDS {
+        let symbol = SymbolOf(kind);
+        let fluent = symbol.icon_name(IconSet::SegoeFluent);
+        assert!(fluent.is_some(), "{kind:?}");
+        assert_eq!(fluent, message_symbol_name(kind, IconSet::SegoeFluent));
+        assert_eq!(symbol.icon_name(IconSet::Freedesktop), None, "{kind:?}");
+    }
+    let windows = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    let style = windows.message.symbol(StatusKind::Error);
+    assert_eq!(one_colour(&style), Some(style.color));
+    let breeze = kde(&ThemeContext::light()).message.icon(StatusKind::Error);
+    assert_eq!(one_colour(&breeze), None, "KDE's own colours");
+
+    let part = |name: &'static str, side: f32| {
+        div()
+            .size(px(side))
+            .debug_selector(move || name.into())
+            .into_any_element()
+    };
+    let cx = window_with_preset_resolved(
+        cx,
+        &windows,
+        Box::new(move |_, _| {
+            let icon = laid_on(part("disc", 16.), Some(part("symbol", 10.)));
+            div().flex().child(icon).into_any_element()
+        }),
+    );
+    redraw(cx);
+    let [disc, symbol] = ["disc", "symbol"].map(|name| bounds(cx, name));
+    assert_eq!(symbol.size, gpui::size(px(10.), px(10.)));
+    assert_eq!(symbol.center(), disc.center());
+}
+
 /// A message's text wraps beside its icon, at text scale 2 and right to
 /// left too, and the box grows with it.
 #[gpui::test]
@@ -2981,7 +3190,8 @@ fn the_window_icon_lies_in_the_title_bars_direction(cx: &mut TestAppContext) {
 /// leftmost, at the bar's left edge, the bar mirrored whole (K987). Close
 /// calls the bar's `on_close_window`; a right press on it closes nothing and
 /// opens no window menu (the test window's `show_window_menu` panics).
-/// Under adwaita, which states no layout, and in a window the system
+/// Under adwaita the close button stands alone (gnome-rows.md GN-1, GN-19).
+/// Under material-3, which states no layout, and in a window the system
 /// decorates, the bar is gpui-component's with its own controls.
 #[cfg(target_os = "linux")]
 #[gpui::test]
@@ -2996,10 +3206,12 @@ fn the_caption_buttons_follow_the_layout_in_the_title_bars_direction(cx: &mut Te
             Some(true),
         ),
         (Preset::KdeBreeze, ThemeContext::light(), false, None),
-        (Preset::Adwaita, ThemeContext::light(), true, None),
+        (Preset::Adwaita, ThemeContext::light(), true, Some(false)),
+        (Preset::Material3, ThemeContext::light(), true, None),
     ];
     for (preset, context, client, rtl) in cases {
         let r = preset_resolved(preset, &context);
+        let close_alone = preset == Preset::Adwaita;
         let closed = Rc::new(Cell::new(0));
         let count = closed.clone();
         let laid = r.clone();
@@ -3041,7 +3253,7 @@ fn the_caption_buttons_follow_the_layout_in_the_title_bars_direction(cx: &mut Te
                 .count();
             assert_eq!(
                 drawn,
-                usize::from(client),
+                usize::from(client && (!close_alone || label == "Close")),
                 "{preset:?} {context:?}: {label}: {nodes:?}"
             );
         }
@@ -3052,6 +3264,16 @@ fn the_caption_buttons_follow_the_layout_in_the_title_bars_direction(cx: &mut Te
             );
             continue;
         };
+        if close_alone {
+            let drawn = [
+                "native-caption-minimize",
+                "native-caption-maximize",
+                "native-caption-close",
+            ]
+            .map(|name| cx.debug_bounds(name).is_some());
+            assert_eq!(drawn, [false, false, true], "{preset:?}");
+            continue;
+        }
         let bar = bounds(cx, "title-bar");
         let [min, max, close] = [
             "native-caption-minimize",
@@ -3156,9 +3378,10 @@ fn the_caption_keeps_the_supported_buttons_and_restores_a_maximised_window() {
 /// and its size at rest; it refuses, at the part's or the icon's home, a
 /// property it does not draw, a most size other than the least, a fill of
 /// layers, a length that is no finite 0 or more, and an icon size under the
-/// pointer other than the resting one, a transition that is not at once and
-/// corners other than a pill. `caption_unmapped` is empty under kde-breeze
-/// (a layout and its looks, K1124 to K1128) and adwaita (none).
+/// pointer other than the resting one, a transition that is not at once
+/// where the fill is no pill and corners other than a pill.
+/// `caption_unmapped` is empty under kde-breeze (a layout and its looks,
+/// K1124 to K1128) and adwaita (the close button's, GN-19, GN-84.9).
 #[test]
 fn a_caption_buttons_look_takes_its_values_and_refuses_what_it_does_not_draw() {
     use crate::widgets::caption_bar::ButtonLook;
@@ -3239,7 +3462,10 @@ fn a_caption_buttons_look_takes_its_values_and_refuses_what_it_does_not_draw() {
             p.corners.radius = native_theme::CornerRadius::Pill;
             p.corners.curve = native_theme::CornerCurve::Continuous;
         }),
-        ("a stroke", |p| p.stated |= PartStated::STROKE),
+        ("a stroke", |p| {
+            p.stated |= PartStated::STROKE;
+            p.stroke = native_theme::Stroke::uniform(1., BLACK);
+        }),
         ("a transition of 100 ms", |p| {
             p.stated |= PartStated::TRANSITION;
             p.transition = Some(native_theme::Transition {
@@ -3471,6 +3697,83 @@ fn kde_breezes_close_button_lights_kwins_circle(cx: &mut TestAppContext) {
     cx.simulate_mouse_up(off, left, Modifiers::default());
     settle(cx);
     assert_eq!(lit(cx), [], "released off the button");
+}
+
+/// GN-19, GN-84.9: in a window that draws its own decoration, adwaita's close
+/// button is a circle 24 across in a box of 34, which is centred in the bar
+/// of 46: #00000614 at rest, #0000061f under the pointer, on its way there
+/// over the stated 200 ms, and #0000063d pressed.
+#[cfg(target_os = "linux")]
+#[gpui::test]
+fn adwaitas_close_button_fades_its_circle(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let laid = r.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            let mut bar = crate::widgets::TitleBar::new();
+            if let Ok(style) = crate::geometry::title_bar(&laid) {
+                *bar.style() = style;
+            }
+            div()
+                .debug_selector(|| "bar".into())
+                .w(px(640.))
+                .child(bar.child(div().child("Title")))
+                .into_any_element()
+        }),
+    );
+    let handle = cx.update(|window, _| window.window_handle());
+    let tiling = gpui::Tiling::default();
+    cx.simulate_window_decorations_change(handle, gpui::Decorations::Client { tiling });
+    cx.update(|window, _| window.refresh());
+    settle(cx);
+    let (bar, close) = (bounds(cx, "bar"), bounds(cx, "native-caption-close"));
+    assert_eq!(close.size, gpui::size(px(24.), px(24.)));
+    assert_eq!(bar.right() - close.right(), px(5.));
+    // The bar's own transparent foot line may take 1 of the height.
+    let above = f32::from(close.top() - bar.top());
+    assert!((above - 11.).abs() <= 0.5, "{above} from the bar's top");
+    let circle = |cx: &mut VisualTestContext| -> Vec<gpui::Hsla> {
+        quads_on(cx, close)
+            .iter()
+            .filter(|q| (q.corner_radii.top_left.0 - q.bounds.size.width.0 / 2.).abs() < 1.)
+            .filter_map(|q| q.background.as_solid())
+            .filter(|c| c.a > 0.)
+            .collect()
+    };
+    let is = |drawn: &[gpui::Hsla], alpha: u8| {
+        let want = crate::hsla(native_theme::Color::from_srgb8(0, 0, 6, alpha));
+        drawn.len() == 1 && drawn.iter().all(|c| same(*c, want))
+    };
+    let rest = circle(cx);
+    assert!(is(&rest, 0x14), "at rest: {rest:?}");
+    cx.simulate_mouse_move(close.center(), None, Modifiers::default());
+    redraw(cx);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(50));
+    cx.update(|window, cx| window.simulate_next_frame(cx));
+    redraw(cx);
+    let going = circle(cx);
+    let between = f32::from(0x14_u8) / 255.0..f32::from(0x1f_u8) / 255.0;
+    assert!(
+        going.len() == 1
+            && going
+                .iter()
+                .all(|c| between.contains(&c.a) && !is(&going, 0x14)),
+        "on its way: {going:?}"
+    );
+    settle(cx);
+    let hovered = circle(cx);
+    assert!(is(&hovered, 0x1f), "hovered: {hovered:?}");
+    cx.simulate_mouse_down(
+        close.center(),
+        gpui::MouseButton::Left,
+        Modifiers::default(),
+    );
+    settle(cx);
+    let pressed = circle(cx);
+    assert!(is(&pressed, 0x3d), "pressed: {pressed:?}");
 }
 
 /// Review 35's M1 (K1125, core 79's Q60): in an inactive window the bar
@@ -3882,6 +4185,7 @@ fn kwins_lit_circle_takes_the_boxs_shorter_side(cx: &mut TestAppContext) {
         pill: [false, true, true],
         pill_share: crate::widgets::caption_bar::KWIN_LIT_CIRCLE,
         kwin: true,
+        faded: None,
         icon_size: None,
         icon_color: [None; 3],
     };
@@ -3942,6 +4246,7 @@ fn a_caption_button_draws_its_size_margin_and_fill(cx: &mut TestAppContext) {
         pill: [false; 3],
         pill_share: 1.0,
         kwin: false,
+        faded: None,
         icon_size: None,
         icon_color: [None; 3],
     };

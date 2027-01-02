@@ -178,17 +178,73 @@ fn no_line_under_kde_breeze(cx: &mut TestAppContext) {
     assert!(lines.is_empty(), "lines painted: {lines:?}");
 }
 
+/// windows.md E141, E26: the open content's box has the fill of
+/// `expander.content`, from the title row's foot to the frame's line, rounded
+/// below as the frame inside its line, and its text lies 16 in on every side.
+/// Without the reader the frame's own fill shows there.
+#[gpui::test]
+fn an_open_items_content_has_its_own_box(cx: &mut TestAppContext) {
+    use super::scene_read::scene_quads;
+    use native_theme::{Color, Edges, ExpanderRule, Paint, PartPatch, ThemePatch};
+    let mut r = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    let fill = Color::new(0.1, 0.6, 0.3, 1.0);
+    let content = PartPatch::new()
+        .fill(Paint::Solid(fill))
+        .padding(Edges::all(16.0));
+    r.apply_patch(&ThemePatch::new().expander(ExpanderRule::new().content(content)));
+    let radius = crate::radius_of(&r.expander.container(WidgetState::NONE));
+    let laid: Laid = Rc::default();
+    let toggled = Rc::default();
+    let cx = window_with_preset_resolved(cx, &r, two_items(&laid, &toggled));
+    cx.simulate_scale_factor_change(1.0);
+    redraw(cx);
+    let item = laid_at(&laid, Part::ExpanderItem(0));
+    let header = laid_at(&laid, Part::ExpanderHeader(0));
+    let body = bounds(cx, "expander-body-0");
+    let drawn = cx.update(|window, _| {
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.background.as_solid() == Some(crate::hsla(fill)))
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(drawn.len(), 1, "one box, the open item's: {drawn:?}");
+    let quad = &drawn[0];
+    let of = |v: Pixels| f32::from(v);
+    let near = |a: f32, b: f32, what: &str| {
+        assert!((a - b).abs() <= 0.5, "{what}: {a}, not {b}");
+    };
+    near(quad.bounds.top().0, of(header.bottom()), "its top");
+    near(quad.bounds.left().0, of(item.left()) + 1.0, "its left");
+    near(quad.bounds.right().0, of(item.right()) - 1.0, "its right");
+    near(quad.bounds.bottom().0, of(item.bottom()) - 1.0, "its foot");
+    assert_eq!(quad.corner_radii.top_left.0, 0.0, "square above");
+    let inner = radius.map(|radius| radius - 1.0);
+    assert_eq!(Some(quad.corner_radii.bottom_left.0), inner, "round below");
+    near(
+        of(body.left()),
+        quad.bounds.left().0 + 16.0,
+        "the text's left",
+    );
+    near(of(body.top()), quad.bounds.top().0 + 16.0, "the text's top");
+    near(
+        quad.bounds.bottom().0,
+        of(body.bottom()) + 16.0,
+        "under the text",
+    );
+}
+
 /// An item's content lies inside its frame's line, as a part's content lies
-/// inside its stroke. Under adwaita each item has its own frame, its outline
+/// inside its stroke. Under windows-11 each item has its own frame, its line
 /// 1 px inside it, and its title row lies 1 px in from every edge of it;
-/// under material-3 the items share one in gpui-component's line, 1 px, and
-/// the row lies as far in from the frame's edges alone. kde-breeze, which
-/// draws no frame, lays the rows over the whole items.
+/// under material-3 the items share one of a 1 px line, and the row lies as
+/// far in from the frame's edges alone. adwaita, whose frames have no line,
+/// and kde-breeze, which draws no frame, lay the rows over the whole items.
 #[gpui::test]
 fn a_frames_content_lies_inside_its_line(cx: &mut TestAppContext) {
     for (preset, line, between) in [
-        (Preset::Adwaita, 1.0, 1.0),
+        (Preset::Windows11, 1.0, 1.0),
         (Preset::Material3, 1.0, 0.0),
+        (Preset::Adwaita, 0.0, 0.0),
         (Preset::KdeBreeze, 0.0, 0.0),
     ] {
         let r = preset_resolved(preset, &ThemeContext::light());
@@ -228,12 +284,12 @@ fn a_frames_content_lies_inside_its_line(cx: &mut TestAppContext) {
 }
 
 /// Items in one frame are parted by the frame's own line: at a scale where
-/// it is narrower than a device pixel (the macOS presets' 0.5) the line
-/// between them is as faint as the line round them.
+/// it is narrower than a device pixel (ios-13's 0.5) the line between them
+/// is as faint as the line round them.
 #[gpui::test]
 fn the_line_between_items_is_the_frames(cx: &mut TestAppContext) {
     use super::scene_read::scene_quads;
-    for preset in [Preset::MacosTahoe, Preset::Material3] {
+    for preset in [Preset::Ios13, Preset::Material3] {
         let r = preset_resolved(preset, &ThemeContext::light());
         let laid: Laid = Rc::default();
         let toggled = Rc::default();
@@ -262,18 +318,19 @@ fn the_line_between_items_is_the_frames(cx: &mut TestAppContext) {
     }
 }
 
-/// The items' fill lies inside the frame's line as it is drawn: the macOS
-/// presets' 0.5 is one device pixel at scale 1, which no fill covers.
+/// The items' fill lies inside the frame's line as it is drawn: ios-13's
+/// 0.5 is one device pixel at scale 1, which no fill covers.
 #[gpui::test]
 fn an_items_fill_does_not_cover_a_line_of_half_a_pixel(cx: &mut TestAppContext) {
     use super::scene_read::scene_quads;
-    for preset in [Preset::MacosTahoe, Preset::MacosMonterey] {
-        let r = preset_resolved(preset, &ThemeContext::light());
+    for context in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = preset_resolved(Preset::Ios13, &context);
+        let scheme = context.scheme;
         let container = r.expander.container(WidgetState::NONE);
         assert_eq!(
             crate::stroke_width_of(&container),
             Some(0.5),
-            "precondition: {preset:?}"
+            "precondition: {scheme:?}"
         );
         let laid: Laid = Rc::default();
         let toggled = Rc::default();
@@ -291,11 +348,11 @@ fn an_items_fill_does_not_cover_a_line_of_half_a_pixel(cx: &mut TestAppContext) 
                 .filter(|fill| fill.intersects(&item))
                 .collect()
         });
-        assert!(!fills.is_empty(), "{preset:?}: no item is filled");
+        assert!(!fills.is_empty(), "{scheme:?}: no item is filled");
         for fill in fills {
-            assert_eq!((fill.left() - item.left()).0, 1.0, "{preset:?}");
-            assert_eq!((item.right() - fill.right()).0, 1.0, "{preset:?}");
-            assert_eq!((fill.top() - item.top()).0, 1.0, "{preset:?}");
+            assert_eq!((fill.left() - item.left()).0, 1.0, "{scheme:?}");
+            assert_eq!((item.right() - fill.right()).0, 1.0, "{scheme:?}");
+            assert_eq!((fill.top() - item.top()).0, 1.0, "{scheme:?}");
         }
     }
 }
@@ -489,7 +546,7 @@ fn tab_then_space_or_enter_turns_the_focused_item(cx: &mut TestAppContext) {
 }
 
 /// A closed item's content is out of the Tab order, an open one's in it
-/// between its title row and the next: probe Q63, KQ-63.7, read a collapsed
+/// between its title row and the next: probe Q63, K1177, read a collapsed
 /// KCollapsibleGroupBox taking its children out of the Tab order, which a
 /// closed `AccordionPanel` does by laying nothing out (gpui-base
 /// `accordion.rs`, `RenderOnce for AccordionPanel`, unless `keep_mounted`).

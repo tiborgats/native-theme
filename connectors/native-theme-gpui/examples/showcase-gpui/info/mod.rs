@@ -13,14 +13,23 @@ use crate::support::{refined, value};
 
 pub mod buttons;
 pub mod charts;
+pub mod chat_kit;
 pub mod chrome;
+pub mod code;
 pub mod data;
+pub mod data_kit;
+pub mod disabled;
+pub mod dock_kit;
 pub mod feedback;
 pub mod icons;
 pub mod inputs;
+pub mod inputs_kit;
 pub mod layout;
+pub mod layout_kit;
 pub mod leaves;
+pub mod list_kit;
 pub mod overlays;
+pub mod questionnaire;
 pub mod registry;
 pub mod text;
 pub mod theme_map;
@@ -424,7 +433,7 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "section_gap",
-        "layout.section_gap, the space between major content sections; none where the platform specifies none (platform-facts §2.20)",
+        "layout.section_gap, the space between major content sections; where the platform specifies none (platform-facts §2.20) a line of the body's text, the showcase's own (native_theme_showcase_support::section_gap)",
     ),
     (
         "scrollbar_gutter",
@@ -432,11 +441,15 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "group_box_content",
-        "the padding sides card.container(NONE) states, its corner radius and its stroke where it states them, and card.container(NONE).fill -- refined last, so the radius, the edge and the fill drawn are the card's, not upstream's radius or the Fill variant's group_box token (group_box.rs, GroupBox); where the theme states no corners or no stroke, the refinement sets none, and the GroupBox keeps upstream's",
+        "the padding sides card.container(NONE) states, its corner radius and its stroke where it states them, and card.container(NONE).fill -- refined last, so the radius, the edge and the fill drawn are the card's, not upstream's radius or the Fill variant's group_box token (gpui-component/group_box.rs, GroupBox); where the theme states no corners or no stroke, the refinement sets none, and the GroupBox keeps upstream's",
     ),
     (
         "group_box",
         "a frame round the title and the content of a Normal GroupBox, which draws nothing of its own (gpui-component/group_box.rs, RenderOnce for GroupBox): group_box.container(NONE)'s fill, line, corners and shadows on the box; group_box.title(NONE)'s family, size, weight and style, its line and its colour on the title, aligned as group_box.title_align says, group_box.title_padding from the line and from the content; the container's padding round the content, its top side the title's where there is a title. What the theme leaves unstated stays the GroupBox's",
+    ),
+    (
+        "calendar",
+        "calendar.container's fill, line, corners, shadows and padding sides, each where stated: the Calendar refines the caller's style last (gpui-component/time/calendar.rs, RenderOnce for Calendar); what it leaves unstated stays upstream's",
     ),
     (
         "tag",
@@ -448,7 +461,7 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "sidebar",
-        "sidebar.width as the Sidebar's expanded width, in logical pixels; where the theme states none, the refinement sets none, and the Sidebar keeps upstream's DEFAULT_WIDTH (gpui-component/sidebar/mod.rs, RenderOnce for Sidebar)",
+        "sidebar.width as the Sidebar's expanded width, in logical pixels: a fixed width, or the stated part of the window's width within its bounds; where the theme states none, the refinement sets none, and the Sidebar keeps upstream's DEFAULT_WIDTH (gpui-component/sidebar/mod.rs, RenderOnce for Sidebar)",
     ),
     (
         "accordion_title",
@@ -456,11 +469,15 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "accordion",
-        "expander.container(NONE).stroke.color on the Accordion's card and on each item's line under it, over the border token upstream draws both in first (gpui-component/accordion.rs, RenderOnce for Accordion and AccordionItem::render), and a width of 0 where the stroke is stated as none. A stated visible width is not set: the one refinement lands on the Accordion, edged on every side, and on each AccordionItem, edged only at the bottom and not the last (gpui-component/accordion.rs:116-122, :415-419), so a width on every side would frame each item, and upstream's border_1 and border_b_1 stand (native-theme-gpui mapping/builders.rs, accordion; the crate README, Limits)",
+        "expander.container(NONE).stroke.color on the Accordion's card and on each item's line under it, over the border token upstream draws both in first (gpui-component/accordion.rs, RenderOnce for Accordion and AccordionItem::render), and a width of 0 where the stroke is stated as none. A stated visible width is not set: the one refinement lands on the Accordion, edged on every side, and on each AccordionItem, edged only at the bottom and not the last (gpui-component/accordion.rs:116-122, :439-443), so a width on every side would frame each item, and upstream's border_1 and border_b_1 stand (native-theme-gpui mapping/builders.rs, accordion; the crate README, Limits)",
     ),
     (
         "accordion_hover",
         "expander.header(HOVER).fill as an item's title row fill under the pointer, through AccordionItem::hover, where a rule states it for HOVER; nothing where none does, so the row stays at rest (gpui-component/accordion.rs, AccordionItem::hover)",
+    ),
+    (
+        "accordion_content",
+        "expander.content(NONE)'s fill under an open item's content, over the accordion token the whole item is filled with, and its stated padding sides over upstream's, through AccordionItem::content_style; nothing where the theme states neither (gpui-component/accordion.rs, AccordionItem::content_style)",
     ),
     (
         "title_bar",
@@ -468,7 +485,7 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "title_bar_inactive",
-        "window.title_bar(normal).fill of the theme resolved for an inactive window, drawn as upstream's gradient is from title_bar and the background, window.frame(normal).fill here, over native_theme_gpui::geometry::title_bar of that theme, for a TitleBar while Window::is_window_active is false: TitleBar reads no window activation, painting every bar alike (title_bar.rs, default_title_bar_background and RenderOnce for TitleBar). Under window.window_icon_rule KWinDecoration that fill flat, as geometry::title_bar of that theme fills the bar already, as KWin's Breeze decoration fills it (kde-more.md K1037); where that theme states none, gpui-component's own gradient, from the installed title_bar and background tokens, set outright so that no fill geometry::title_bar of the active theme gave the bar stands in. Also that theme's window.title(normal).color, the installed foreground where it states none, and the line along the bar's foot, title_bar_border's (title_bar.rs, border_b_1), in that theme's window.frame(normal).stroke.color, gpui-component's own window_border where it states none",
+        "window.title_bar(normal).fill of the theme resolved for an inactive window, drawn as upstream's gradient is from title_bar and the background, window.frame(normal).fill here, over native_theme_gpui::geometry::title_bar of that theme, for a TitleBar while Window::is_window_active is false: TitleBar reads no window activation, painting every bar alike (title_bar.rs, default_title_bar_background and RenderOnce for TitleBar). Under window.window_icon_rule KWinDecoration that fill flat, as geometry::title_bar of that theme fills the bar already, as KWin's Breeze decoration fills it (kde-more.md K1037); where that theme states none, gpui-component's own gradient, from the installed title_bar and background tokens, set outright so that no fill geometry::title_bar of the active theme gave the bar stands in. Also that theme's window.title(normal).color, the installed foreground where it states none, and the line along the bar's foot, title_bar_border's (title_bar.rs, border_b_1), that theme's window.title_bar(normal)'s own bottom line, clear where it states none there, else, where the bar states no stroke, its window.frame(normal).stroke.color, gpui-component's own window_border where it states neither",
     ),
     (
         "editor",
@@ -492,7 +509,11 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "input_token",
-        "an unselected InputToken chip's paint through Styled (gpui-component/input/token.rs, InputToken::render, which refines the caller's style last): tag.container(NONE)'s fill, line and corners and tag.label(NONE)'s colour, each where stated, over upstream's muted, border, radius and foreground; a selected chip keeps upstream's selection",
+        "an unselected InputToken chip's paint through Styled (gpui-component/input/token.rs, InputToken::render, which refines the caller's style last): tag.container(NONE)'s fill, line and corners and tag.label(NONE)'s colour, each where stated, over upstream's muted, border, radius and foreground",
+    ),
+    (
+        "input_token_selected",
+        "a selected InputToken chip's text through Styled: colors.text_selection.foreground, over upstream's foreground; the chip keeps upstream's selection fill and edge (gpui-component/input/token.rs, InputToken::render)",
     ),
     (
         "link",
@@ -511,8 +532,16 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
         "button.label(NONE)'s family, size, weight and style, and typography.line_height_multiplier as the line height, on the Toggle: upstream sets text_sm on a Size::Medium Toggle before the caller's refinement, so this size wins (button/toggle.rs, Toggle::render); the text alone -- a Toggle is Ghost by default, a flat button, and the model states no flat-button frame, so upstream's own stands",
     ),
     (
+        "toggle_checked",
+        "button.body(CHECKED).fill and button.label(CHECKED).color on a checked Toggle, as geometry::button_checked sets them on a selected Button, over upstream's accent and accent_foreground: a Toggle lays the refinement over its checked and its disabled style (button/toggle.rs, RenderOnce for Toggle); of a disabled one button.body(DISABLED|CHECKED).fill and button.label(DISABLED|CHECKED).color, each faded once by button.disabled_opacity where the theme states it as enabled or at rest. What the theme states for neither keeps upstream's. Its line's colour shows on an outlined Toggle alone; a Ghost one draws no line",
+    ),
+    (
+        "toggle_segment_checked",
+        "segmented_control.segment(SELECTED).fill and segmented_control.label(SELECTED).color on the checked Toggle of a segmented, outlined ToggleGroup, over upstream's accent and accent_foreground: a Toggle lays the refinement over its checked and its disabled style (button/toggle.rs, RenderOnce for Toggle); of a disabled one those of segmented_control.segment(DISABLED|SELECTED), each faded once by segmented_control.disabled_opacity where the theme states it as enabled or at rest. Where the theme states that segment a line and segmented_control.track none, the line too, which reaches over the edge of the toggle before it, upstream giving each but the first none there; elsewhere the group's own edges",
+    ),
+    (
         "button_disabled",
-        "button.body(DISABLED).fill and button.label(DISABLED).color on a disabled Button, faded by button.disabled_opacity, the label with an opaque fill as one, over upstream's own disabled literals -- input_background() or the variant's token faded, and muted_foreground at 0.5 -- which its disabled style replays the refinement over (button/button.rs, ButtonVariant::disabled and RenderOnce for Button); its border colour button.body(DISABLED).stroke.color where a rule states it for the disabled state, else none, and the rest border of native_theme_gpui::geometry::button stands",
+        "button.body(DISABLED).fill and button.label(DISABLED).color on a disabled Button, faded by button.disabled_opacity, the label with an opaque fill as one, over upstream's own disabled look -- the variant's own fill and text at rest at 0.5, a literal -- which its disabled style replays the refinement over (button/button.rs, ButtonVariant::disabled and RenderOnce for Button); its border colour button.body(DISABLED).stroke.color where a rule states it for the disabled state, else none, and the rest border of native_theme_gpui::geometry::button stands",
     ),
     (
         "button_checked",
@@ -545,7 +574,7 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "toolbar_button_disabled",
-        "toolbar.button(DISABLED).fill as the fill and toolbar.button(DISABLED).corners as the radius, each where a rule states it for the disabled state, on a disabled toolbar Button built on native_theme_gpui::variants::toolbar_button, after toolbar_button_rest: the Button replays both refinements over its disabled style (button/button.rs, RenderOnce for Button), so the rest capsule stands where no rule states the disabled one, and gpui-component's own disabled fill, the variant's colour at 15 % (button/button.rs, ButtonVariant::disabled), where neither is stated; toolbar.button_label(DISABLED).color as the text colour where a rule states it for the disabled state, which an untinted Icon takes too (src/icon.rs, into_svg), else none, and a disabled Button is lettered in its own muted_foreground at half alpha",
+        "toolbar.button(DISABLED).fill as the fill and toolbar.button(DISABLED).corners as the radius, each where a rule states it for the disabled state, on a disabled toolbar Button built on native_theme_gpui::variants::toolbar_button, after toolbar_button_rest: the Button replays both refinements over its disabled style (button/button.rs, RenderOnce for Button), so the rest capsule stands where no rule states the disabled one, and gpui-component's own disabled fill, the variant's fill at rest at 50 % (button/button.rs, ButtonVariant::disabled), where neither is stated; toolbar.button_label(DISABLED).color as the text colour where a rule states it for the disabled state, which an untinted Icon takes too (src/icon.rs, into_svg), else none, and a disabled Button is lettered in the variant's own foreground at 50 %",
     ),
     ("icon_size_small", "icons.sizes.small"),
     ("icon_size_dialog", "icons.sizes.dialog"),
@@ -567,7 +596,7 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "dialog",
-        "the padding sides dialog.panel states (an unstated side keeps upstream's 16px; upstream also spaces the sections by max(top, 8px) and a DialogContent by the bottom padding), dialog.panel.min_size[0] as the least width, which the width upstream sets after the refinement keeps, min_size[1], max_size[1], its corner radius, and dialog.panel.fill and dialog.panel.stroke.color at dialog.panel.stroke.width over the window's background and border upstream paints the surface with first, and dialog.panel's shadows where stated in place of upstream's dialog_shadow; the max_size[1] does not reach upstream's Dialog, which sets its own max_h after the refinement (dialog/dialog.rs, RenderOnce for Dialog)",
+        "the padding sides dialog.panel states, its upper and lower one at least dialog.header_padding's upper and dialog.footer_padding's lower one where the theme states both, upstream having one padding round the whole dialog (an unstated side keeps upstream's 16px; upstream also spaces the sections by max(top, 8px) and a DialogContent by the bottom padding), dialog.panel.min_size[0] as the least width, which the width upstream sets after the refinement keeps, min_size[1], max_size[1], its corner radius, and dialog.panel.fill and dialog.panel.stroke.color at dialog.panel.stroke.width over the window's background and border upstream paints the surface with first, and dialog.panel's shadows where stated in place of upstream's dialog_shadow; the max_size[1] does not reach upstream's Dialog, which sets its own max_h after the refinement (dialog/dialog.rs, RenderOnce for Dialog)",
     ),
     (
         "dialog_entrance",
@@ -633,8 +662,12 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
         "list.header(NONE).min_size[1], the height of a table's header row, which DataTable::header_row_height takes (table/data_table.rs, DataTable::header_row_height); where the theme states none, nothing is set and the header keeps the body rows' height (table/state.rs, header_row_height); above a text scale of 1 at least list.item_label(NONE)'s scaled line box at typography.line_height_multiplier, upstream's own cell padding and the header row's 1px bottom border (table/state.rs, border_b_1): a Size::Size header cell sets no text size and inherits the container's, which geometry::table gives list.item_label(NONE) (sizing.rs, table_cell_size)",
     ),
     (
+        "data_table_bordered",
+        "whether list.container(NONE).stroke states a line, which DataTable::bordered takes: where it states none the DataTable draws none, its corners and its header's square (table/data_table.rs, DataTable::bordered; table/state.rs, header_corner_radius); where it states one the line and the corners are gpui-component's, which no caller changes",
+    ),
+    (
         "input",
-        "input.field(NONE).min_size[1], or the line, the vertical padding and the stroke the theme states where they come to more, by the control-height rule (the text's stated line as the line height, else typography.line_height_multiplier; that height at a text scale of 1 or less, a minimum with an automatic height above 1; upstream's height where the theme states none), the padding sides input.field(NONE) states -- which reach the field, because upstream pads it before the refinement (input/input.rs, Input::render: input_px then refine_style) --, its corner radius and stroke width, and input.text(NONE)'s font including its colour -- the root sets foreground before the refinement and the editor paints the field's text in the root's, so foreground without it (gpui-component/input/input.rs:969, text_color; gpui-base/input/base/element.rs, prepaint)",
+        "input.field(NONE).min_size[1], or the line, the vertical padding and the stroke the theme states where they come to more, by the control-height rule (the text's stated line as the line height, else typography.line_height_multiplier; that height at a text scale of 1 or less, a minimum with an automatic height above 1; upstream's height where the theme states none), the padding sides input.field(NONE) states -- which reach the field, because upstream pads it before the refinement (input/input.rs, Input::render: input_px then refine_style) --, its corner radius and stroke width, and input.text(NONE)'s font including its colour -- the root sets foreground before the refinement and the editor paints the field's text in the root's, so foreground without it (gpui-component/input/input.rs:991, text_color; gpui-base/input/base/element.rs, prepaint)",
     ),
     (
         "input_height",
@@ -642,7 +675,7 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "input_fill",
-        "input.field(NONE).fill, or for a disabled field input.field(DISABLED).fill (the fill at rest where no rule states one for the state) and input.text(DISABLED).color, which the editor halves the alpha of as it does any disabled field's text (gpui-base/input/base/element.rs, prepaint), faded by input.disabled_opacity, the text with an opaque fill as one, over upstream's fill -- Theme::input_background, the window's background in a light theme, and input mixed with transparent when disabled (input/input.rs, input_style and Input::render: bg then refine_style) -- which no ThemeColor field can make the platform's",
+        "input.field(NONE).fill, or for a disabled field input.field(DISABLED).fill (the fill at rest where no rule states one for the state) and input.text(DISABLED).color, which the editor halves the alpha of as it does any disabled field's text (gpui-base/input/base/element.rs, prepaint), faded by input.disabled_opacity, the text with an opaque fill as one, over upstream's fill -- Theme::input_background, the window's background in a light theme and input mixed with transparent in a dark one, at 0.5 when disabled (input/input.rs, Input::render: bg then refine_style) -- which no ThemeColor field can make the platform's",
     ),
     (
         "input_group_button",
@@ -688,7 +721,7 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
 pub fn native_info<W: Styled>(
     w: W,
     cx: &App,
-    build: fn(&native_theme::ResolvedTheme) -> Mapped<StyleRefinement>,
+    build: impl FnOnce(&native_theme::ResolvedTheme) -> Mapped<StyleRefinement>,
     name: &'static str,
     info: &mut WidgetInfo,
 ) -> W {
@@ -703,7 +736,7 @@ pub fn native_info<W: Styled>(
 /// `apply` ran, naming no builder.
 pub fn native_value<T>(
     cx: &App,
-    build: fn(&native_theme::ResolvedTheme) -> Mapped<T>,
+    build: impl FnOnce(&native_theme::ResolvedTheme) -> Mapped<T>,
     name: &'static str,
     info: &mut WidgetInfo,
 ) -> Option<T> {
@@ -716,7 +749,7 @@ pub fn native_value<T>(
 /// ([`Built::record`]).
 pub fn built<T>(
     cx: &App,
-    build: fn(&native_theme::ResolvedTheme) -> Mapped<T>,
+    build: impl FnOnce(&native_theme::ResolvedTheme) -> Mapped<T>,
     name: &'static str,
 ) -> Built<T> {
     Built {
@@ -777,7 +810,7 @@ impl<T> Built<T> {
 pub fn own_icons(icons: &str) -> String {
     let essential = native_theme_gpui::icons::ESSENTIAL_ICONS.len();
     format!(
-        "{icons}: drawn by gpui-component inside the widget, each by its asset path, which it first hands to the application's icon resolver (gpui-component/icon.rs, resolve_icon_path). The showcase installs the connector's widget icons there (native-theme-gpui/icons/widget.rs, WidgetIcons): under an icon set of SVGs that has the {essential} glyphs nearly every window needs, these are the chosen set's icons, looked up by name (a freedesktop theme's at 16 px) and drawn in one colour, and one the set lacks is not drawn; under gpui-component's built-in Lucide, under a set that lacks one of the {essential}, and under SF Symbols or Segoe Fluent, they are gpui-component's own, and so is the filled star under Lucide. The Icons page reports which holds"
+        "{icons}: drawn by gpui-component inside the widget, each by its asset path, which it first hands to the application's icon resolver (gpui-component/icon.rs, resolve_icon_path). The showcase installs the connector's widget icons there (native-theme-gpui/icons/widget.rs, WidgetIcons): under an icon set that has the {essential} glyphs nearly every window needs, these are the chosen set's icons, looked up by name (a system's for 16 px, its Inbox for 48) and drawn in one colour, and one the set lacks is not drawn; under gpui-component's built-in Lucide and under a set that lacks one of the {essential} they are gpui-component's own, and so is the filled star under Lucide. The Icons page reports which holds"
     )
 }
 
@@ -794,7 +827,7 @@ pub fn own_icons(icons: &str) -> String {
 /// `FocusIndicator`: `PartStyle.focus`), that it is not mapped:
 /// gpui-component draws its own ring round the widget, from `ThemeColor`
 /// ring, the global ring's colour, and takes no ring of a part's
-/// (gpui-component/styled.rs:188-193, focus_ring_style; :263-323,
+/// (gpui-component/styled.rs:313-318, focus_ring_style; :388-448,
 /// focus_style), so the part's own is drawn nowhere (0.8.0 spec §10, rule 0).
 /// Where `keyboard_only`, the widget is one of gpui-component's that draw
 /// their ring only while the last input was the keyboard (a `Button`,
@@ -817,7 +850,7 @@ pub fn own_ring_not_drawn(
         part,
         home,
         &format!(
-            "which gpui cannot hand to gpui-component: the widget draws its own ring, ThemeColor ring 3px wide at alpha 0.5, the global ring's colour (gpui-component/styled.rs:188-193, focus_ring_style; :263-323, focus_style){when}"
+            "which gpui cannot hand to gpui-component: the widget draws its own ring, ThemeColor ring 3px wide at alpha 0.5, the global ring's colour (gpui-component/styled.rs:313-318, focus_ring_style; :395-455, focus_style){when}"
         ),
     )
 }
@@ -865,6 +898,19 @@ pub fn stated(color: native_theme::Color) -> Hsla {
 pub fn px_text(v: f32) -> String {
     let s = format!("{v:.2}");
     s.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// What a line's text adds where its sides are drawn in `colours` of their
+/// own, top, right, bottom, left (a look's `border_colors`); nothing where
+/// one colour is every side's.
+#[cfg(feature = "widgets")]
+pub fn side_colours_text(colours: Option<[Hsla; 4]>) -> String {
+    match colours.map(|sides| sides.map(as_rgba)) {
+        Some([top, right, bottom, left]) => format!(
+            ", each side in its own colour: {top} at the top, {right} at the right, {bottom} at the bottom, {left} at the left"
+        ),
+        None => String::new(),
+    }
 }
 
 /// An icon's colour where a rule states it for the queried state, as

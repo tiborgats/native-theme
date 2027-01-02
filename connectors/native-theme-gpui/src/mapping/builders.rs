@@ -13,7 +13,7 @@ use gpui_component::Size;
 use gpui_component::dialog::DialogEntrance;
 use native_theme::{
     ButtonQuery, DecorationKind, DialogEntranceStyle, DialogPlacement, IconStated, IconStyle,
-    PartStated, PartStyle, ResolvedTheme, SidebarWidth, Stroke, TextStated, TextStyle, WidgetState,
+    PartStated, PartStyle, ResolvedTheme, Stroke, TextStated, TextStyle, WidgetState,
 };
 
 use super::{
@@ -43,7 +43,6 @@ pub(crate) fn button(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(geometry::button_from(&geometry::ButtonFrame {
         line_height: line_height(r),
         line: stated_line(&label),
-        text_scale: r.context.text_scale,
         min_width: body.min_size[0],
         min_height: least_height(&body, &label),
         padding: padding_of(&body),
@@ -171,7 +170,11 @@ pub(crate) fn list(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let container = r.list.container(WidgetState::NONE);
     Ok(geometry::list_from(
         line_of(&container, "list.container(NONE).stroke.color"),
-        radius(&container, "list.container(NONE).corners")?,
+        if container.stated.contains(PartStated::CORNERS) {
+            Some(radius(&container, "list.container(NONE).corners")?)
+        } else {
+            None
+        },
         fill(&container, "list.container(NONE).fill")?,
     ))
 }
@@ -250,8 +253,10 @@ pub(crate) fn tooltip(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
         background: fill(panel, "tooltip.panel.fill")?,
         border: line_of(panel, "tooltip.panel.stroke.color"),
     });
+    // A theme may state the font without its colour; the colour is the body's.
+    let text = r.typography.over_body(Some(&t.text));
     Ok(geometry::with_shadows(
-        geometry::coloured_text(frame, &font(&t.text, "tooltip.text")?, line_height(r)),
+        geometry::coloured_text(frame, &font(&text, "tooltip.text")?, line_height(r)),
         shadows_of(panel),
         Some(hsla(r.colors.shadow)),
     ))
@@ -401,9 +406,8 @@ pub(crate) fn input_height(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// option, where a rule states it for `DISABLED` (module doc of `next`), else
 /// unset, so the fill at rest stands in as on the 0.7.2 path. A disabled
 /// field fades by `input.disabled_opacity`, an opaque fill and the text on it
-/// as one ([`faded_field`]); the text is halved by gpui-base on top of that,
-/// as every disabled field's is (gpui-base `input/base/element.rs`,
-/// `TextElement::prepaint`).
+/// as one ([`faded_field`]), its line too ([`disabled_field_line`]); gpui-base
+/// halves the text again (`input/base/element.rs`, `TextElement::prepaint`).
 pub(crate) fn input_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefinement> {
     let i = &r.input;
     let field = geometry::FieldFill {
@@ -412,10 +416,10 @@ pub(crate) fn input_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefin
             &i.field(WidgetState::DISABLED),
             "input.field(DISABLED).fill",
         )?,
+        disabled_line: disabled_field_line(r),
         disabled_text: text_color(&i.text(WidgetState::DISABLED), "input.text(DISABLED).color")?,
         disabled_opacity: stated(i.disabled_opacity, "input.disabled_opacity")?,
     };
-
     Ok(geometry::field_fill(&faded_field(r, field), disabled))
 }
 
@@ -453,7 +457,7 @@ pub(crate) fn select(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 pub(crate) fn combobox(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(geometry::combobox_from(
         &combo_frame(r)?,
-        &uncoloured_font(
+        &font(
             &r.combo_box.label(WidgetState::NONE),
             "combo_box.label(NONE)",
         )?,
@@ -464,7 +468,7 @@ pub(crate) fn combobox(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 
 /// [`super::geometry::combo_box_fill`]: `combo_box.disabled_background` as
 /// [`input_fill`] reads the input's, an opaque fill and the text on it
-/// faded as one too.
+/// faded as one too; upstream's line stands, faded by that opacity alone.
 pub(crate) fn combo_box_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefinement> {
     let c = &r.combo_box;
     let field = geometry::FieldFill {
@@ -473,6 +477,7 @@ pub(crate) fn combo_box_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleR
             &c.field(WidgetState::DISABLED),
             "combo_box.field(DISABLED).fill",
         )?,
+        disabled_line: None,
         disabled_text: text_color(
             &c.label(WidgetState::DISABLED),
             "combo_box.label(DISABLED).color",
@@ -517,11 +522,12 @@ pub(crate) fn popover(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`super::geometry::dialog`]: `dialog.panel` where stated, its edge on every side.
+/// [`super::geometry::dialog`]: `dialog.panel` where stated, its edge on every side, and one
+/// padding round the whole, that of content with neither header nor footer.
 pub(crate) fn dialog(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let panel = &r.dialog.panel;
     let frame = geometry::DialogFrame {
-        padding: padding_of(panel),
+        padding: r.dialog.content_padding(false, false),
         min_width: panel.min_size[0],
         min_height: panel.min_size[1],
         max_height: panel.max_size[1],
@@ -843,6 +849,15 @@ pub(crate) fn accordion_hover(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     )?))
 }
 
+/// [`super::geometry::accordion_content`].
+pub(crate) fn accordion_content(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    let content = r.expander.content(WidgetState::NONE);
+    Ok(geometry::accordion_content_from(
+        crate::fill_of(&content, "expander.content(NONE).fill")?,
+        crate::padding_of(&content),
+    ))
+}
+
 /// [`super::geometry::spinner_size`].
 pub(crate) fn spinner_size(r: &ResolvedTheme) -> Mapped<Size> {
     Ok(geometry::spinner_size_from(r.spinner.diameter))
@@ -864,7 +879,7 @@ pub(crate) fn link(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(geometry::link_from(
         &uncoloured_font(&label, "link.label(NONE)")?,
         line_height(r),
-        fill(&l.container(WidgetState::NONE), "link.container(NONE).fill")?,
+        fill_of(&l.container(WidgetState::NONE), "link.container(NONE).fill")?,
         underlined,
     ))
 }
@@ -905,9 +920,9 @@ pub(crate) fn hover_label(r: &ResolvedTheme) -> Mapped<Option<Hsla>> {
 /// the default body's stroke (`button.default_button_border_color`, else
 /// `button.border.color`, 0.7.2's fallback); `None` where neither is one
 /// line gpui's border of one colour draws, and the variant takes its own
-/// colour, the theme's `transparent` (gpui-component 1.0.0
+/// colour, the theme's `transparent` (gpui-component 1.2.0
 /// `src/button/button.rs`, `ButtonCustomVariant::new`), which is
-/// `Hsla::transparent_black()` (`src/theme/mod.rs:806`).
+/// `Hsla::transparent_black()` (`src/theme/mod.rs:843`).
 fn default_hover_frame(hovered: &PartStyle, default: &PartStyle) -> Option<Hsla> {
     state_stroke_color(hovered, "button.body(HOVER).stroke.color")
         .or_else(|| line_of(default, "button.body(DEFAULT).stroke.color").map(|(_, color)| color))
@@ -1305,6 +1320,12 @@ pub(crate) fn input_token(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(style)
 }
 
+/// [`super::geometry::input_token_selected`].
+pub(crate) fn input_token_selected(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    let text = hsla(r.colors.text_selection.foreground);
+    Ok(StyleRefinement::default().text_color(text))
+}
+
 /// [`super::geometry::dialog_placement`]: `Some(true)` for
 /// `DialogPlacement::Centered`, `None` where the theme states no place.
 pub(crate) fn dialog_placement(r: &ResolvedTheme) -> Mapped<Option<bool>> {
@@ -1356,24 +1377,47 @@ fn lettered(
 
 /// [`super::geometry::group_box`].
 pub(crate) fn group_box(r: &ResolvedTheme) -> Mapped<super::geometry::GroupBoxStyles> {
-    use super::geometry::GroupBoxStyles;
-    use native_theme::{Direction, TitleAlign};
     let g = &r.group_box;
-    let container = g.container(WidgetState::NONE);
-    let title = g.title(WidgetState::NONE);
-    let padding = padding_of(&container);
-    let root = boxed(
-        StyleRefinement::default(),
-        &container,
-        "group_box.container(NONE).fill",
-        "group_box.container(NONE).stroke.color",
-    )?;
-    let lettering = lettered(
+    group_box_of(
         r,
-        StyleRefinement::default(),
-        &title,
-        "group_box.title(NONE)",
-    )?;
+        &g.container(WidgetState::NONE),
+        &g.title(WidgetState::NONE),
+        [
+            "group_box.container(NONE).fill",
+            "group_box.container(NONE).stroke.color",
+            "group_box.title(NONE)",
+        ],
+    )
+}
+
+/// [`super::geometry::group_box`] of the frame `container` and the title
+/// `title`, `homes` the frame's fill's, its line's and the title's, which is
+/// lettered in what the theme states of it.
+pub(crate) fn group_box_of(
+    r: &ResolvedTheme,
+    container: &PartStyle,
+    title: &TextStyle,
+    homes: [&'static str; 3],
+) -> Mapped<super::geometry::GroupBoxStyles> {
+    use super::geometry::GroupBoxStyles;
+    use native_theme::{Direction, TitleAlign, TitlePlacement};
+    let g = &r.group_box;
+    let [fill, line, letters] = homes;
+    let padding = padding_of(container);
+    let root = boxed(StyleRefinement::default(), container, fill, line)?;
+    // A title whose font was not read (macOS', measured/macos-rows.md
+    // MAC-60.23: its colour alone) keeps gpui-component's in what the theme
+    // leaves unstated.
+    let whole = TextStated::FAMILY
+        | TextStated::SIZE_PX
+        | TextStated::WEIGHT
+        | TextStated::STYLE
+        | TextStated::COLOR;
+    let lettering = if title.stated.contains(whole) {
+        lettered(r, StyleRefinement::default(), title, letters)?
+    } else {
+        text_refined(StyleRefinement::default(), title, text_color_of(title))
+    };
     let rtl = r.context.direction == Direction::Rtl;
     let lettering = match g.title_align {
         None => lettering,
@@ -1385,6 +1429,26 @@ pub(crate) fn group_box(r: &ResolvedTheme) -> Mapped<super::geometry::GroupBoxSt
         Some(_) => return Err(Unmapped("group_box.title_align")),
     };
     let content_untitled = geometry::padding(StyleRefinement::default(), padding);
+    match g.title_placement {
+        None | Some(TitlePlacement::Inside) => {}
+        // The frame is the content's, and begins under the title.
+        Some(TitlePlacement::Above) => {
+            let content = geometry::padding(root, padding);
+            return Ok(GroupBoxStyles {
+                root: StyleRefinement::default().gap(px(0.0)),
+                title: match g.title_padding {
+                    Some(around) => lettering
+                        .mr(px(around.right))
+                        .mb(px(around.bottom))
+                        .ml(px(around.left)),
+                    None => lettering,
+                },
+                content_untitled: content.clone(),
+                content,
+            });
+        }
+        Some(_) => return Err(Unmapped("group_box.title_placement")),
+    }
     let Some(around) = g.title_padding else {
         return Ok(GroupBoxStyles {
             // The box's own space round its title stands for what the theme
@@ -1419,7 +1483,17 @@ pub(crate) fn tag(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
         "tag.container(NONE).fill",
         "tag.container(NONE).stroke.color",
     )?;
-    lettered(r, style, &r.tag.label(WidgetState::NONE), "tag.label(NONE)")
+    let label = r.tag.label(WidgetState::NONE);
+    if label.stated.is_empty() {
+        return Ok(style);
+    }
+    // A token may state its colour alone; its font is the body's.
+    lettered(
+        r,
+        style,
+        &r.typography.over_body(Some(&label)),
+        "tag.label(NONE)",
+    )
 }
 
 /// [`super::geometry::status_tag`].
@@ -1428,12 +1502,16 @@ pub(crate) fn status_tag(
     kind: native_theme::StatusKind,
 ) -> Mapped<StyleRefinement> {
     let container = r.badge.container(kind);
-    let style = boxed(
+    let mut style = boxed(
         geometry::padding(StyleRefinement::default(), padding_of(&container)),
         &container,
         "badge.container.fill",
         "badge.container.stroke.color",
     )?;
+    let [least_width, least_height] = container.min_size.map(|side| side.map(|v| px(v).into()));
+    style.min_size.width = least_width;
+    style.min_size.height = least_height;
+    style.max_size.height = container.max_size[1].map(|most| px(most).into());
     let label = r.badge.label(kind);
     if label.stated.is_empty() {
         return Ok(style);
@@ -1448,10 +1526,10 @@ pub(crate) fn status_tag(
 }
 
 /// [`super::geometry::sidebar`].
-pub(crate) fn sidebar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+pub(crate) fn sidebar(r: &ResolvedTheme, window_width: Pixels) -> Mapped<StyleRefinement> {
     Ok(match r.sidebar.width {
-        Some(SidebarWidth::Fixed(width)) => StyleRefinement::default().w(px(width)),
-        _ => StyleRefinement::default(),
+        Some(width) => StyleRefinement::default().w(px(width.in_window(window_width.into()))),
+        None => StyleRefinement::default(),
     })
 }
 
@@ -1641,8 +1719,10 @@ fn window_fill(r: &ResolvedTheme) -> Mapped<Hsla> {
 /// the theme leaves unstated (core's `OsColors::kde_title_bar_unread`,
 /// `kde_title_text_unread`), each of which gpui-component's own stands in
 /// for: the bar's fill (`ThemeColor::title_bar`, under KWin's decoration
-/// too, [`kwin_flat`]), the title's colour ([`title_text`]) and the
-/// window's frame line (`title_bar_border` and `window_border`, which a
+/// too, [`kwin_flat`]), the title's colour ([`title_text`]), the bar's own
+/// bottom line where it is stated in gradients alone
+/// ([`super::title_bar_foot`]), and the window's frame line
+/// (`window_border`, and `title_bar_border` where the bar states no line; a
 /// line [`super::drawn_line`] cannot read leaves gpui-component's too).
 pub(crate) fn title_bar_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
     let normal = normal_window();
@@ -1652,18 +1732,21 @@ pub(crate) fn title_bar_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
     let title = text_color_of(&r.window.title(normal))
         .is_none()
         .then_some(Unmapped("window.title(normal).color"));
-    let frame = super::drawn_line(&r.window.frame(normal))
+    let outline = r.window.frame(normal);
+    let foot = super::title_bar_foot(&bar, &outline).err();
+    let frame = super::drawn_line(&outline)
         .is_none()
         .then_some(Unmapped("window.frame(normal).stroke.color"));
-    [fill, title, frame].into_iter().flatten().collect()
+    [fill, title, foot, frame].into_iter().flatten().collect()
 }
 
 /// [`super::geometry::title_bar_inactive_unmapped`]: the homes of the title
 /// bar of `inactive`, the theme resolved for an inactive window, that it
 /// leaves unstated, each of which gpui-component's own stands in for on an
 /// inactive window's bar, never the active window's value: the bar's fill,
-/// the title's colour and the frame line along the bar's foot
-/// ([`inactive_halves`]), at the inactive keys.
+/// the title's colour and the line along the bar's foot
+/// ([`inactive_halves`]), the bar's own where it states one and the frame's
+/// else, at the inactive keys.
 pub(crate) fn title_bar_inactive_unmapped(inactive: &ResolvedTheme) -> Vec<Unmapped> {
     let normal = normal_window();
     let bar = inactive.window.title_bar(normal);
@@ -1672,10 +1755,12 @@ pub(crate) fn title_bar_inactive_unmapped(inactive: &ResolvedTheme) -> Vec<Unmap
     let title = text_color_of(&inactive.window.title(normal))
         .is_none()
         .then_some(Unmapped("window.title(normal).color, inactive"));
-    let frame = super::drawn_line(&inactive.window.frame(normal))
-        .is_none()
-        .then_some(Unmapped("window.frame(normal).stroke.color, inactive"));
-    [fill, title, frame].into_iter().flatten().collect()
+    let foot = match super::title_bar_foot(&bar, &inactive.window.frame(normal)) {
+        Ok(Some(_)) => None,
+        Ok(None) => Some(Unmapped("window.frame(normal).stroke.color, inactive")),
+        Err(_) => Some(Unmapped("window.title_bar(normal).stroke.color, inactive")),
+    };
+    [fill, title, foot].into_iter().flatten().collect()
 }
 
 /// gpui-component's own fill of a title bar under `r`, the theme the
@@ -1701,8 +1786,8 @@ fn components_title_bar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// [`title_bar_inactive`] draws: the title's colour, `window.title(normal)`'s,
 /// as [`title_text`] gives it; and the line along the bar's foot, which
 /// gpui-component draws in `title_bar_border` (`title_bar.rs`, `border_b_1`),
-/// in `inactive`'s frame line as [`super::drawn_line`] reads it, else in
-/// gpui-component's own `window_border`, as [`super::widget_colors`] leaves
+/// as [`super::title_bar_foot`] reads it from `inactive`, else in
+/// gpui-component's own `window_border`, as [`super::theme_color`] leaves
 /// the installed token, no colour standing in. For an unstated title colour,
 /// gpui-component's own, the `foreground` the connector installs from `r`'s
 /// `colors.window.foreground` (`title_bar.rs`, `text_color`), so that a
@@ -1718,8 +1803,13 @@ fn inactive_halves(
     inactive: &ResolvedTheme,
 ) -> Mapped<StyleRefinement> {
     let normal = normal_window();
-    let line = super::drawn_line(&inactive.window.frame(normal))
-        .map_or(super::upstream_colors(inactive).window_border, |(_, c)| c);
+    let line = super::title_bar_foot(
+        &inactive.window.title_bar(normal),
+        &inactive.window.frame(normal),
+    )
+    .ok()
+    .flatten()
+    .unwrap_or_else(|| super::upstream_colors(inactive).window_border);
     let bar = bar.border_color(line);
     let text = match text_color_of(&inactive.window.title(normal)) {
         Some(color) => color,
@@ -1763,6 +1853,38 @@ fn faded_field(r: &ResolvedTheme, field: geometry::FieldFill) -> geometry::Field
     }
 }
 
+/// [`super::geometry::calendar`].
+pub(crate) fn calendar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    let container = &r.calendar.container;
+    boxed(
+        geometry::padding(StyleRefinement::default(), padding_of(container)),
+        container,
+        "calendar.container.fill",
+        "calendar.container.stroke.color",
+    )
+}
+
+/// A disabled text field's line: `input.field(DISABLED).stroke.color`, the
+/// one at rest where no rule states it for `DISABLED`, or the `input` token's
+/// `colors.window.border` where gpui cannot draw it. Upstream's own is halved
+/// already, and `input.disabled_opacity` would fade it again.
+fn disabled_field_line(r: &ResolvedTheme) -> Option<Hsla> {
+    line_of(
+        &r.input.field(WidgetState::DISABLED),
+        "input.field(DISABLED).stroke.color",
+    )
+    .map(|(_, line)| line)
+    .or_else(|| r.colors.window.border.map(hsla))
+}
+
+/// [`super::geometry::data_table_bordered`]: a stroke gpui has no one line
+/// for is a line too.
+pub(crate) fn data_table_bordered(r: &ResolvedTheme) -> Mapped<bool> {
+    let container = r.list.container(WidgetState::NONE);
+    Ok(container.stated.contains(PartStated::STROKE)
+        && stroke_width_of(&container).is_none_or(|width| width > 0.0))
+}
+
 #[cfg(test)]
 mod tests {
     use gpui::{AbsoluteLength, TestAppContext};
@@ -1797,6 +1919,84 @@ mod tests {
             default_hover_frame(&stroked(red, PartStated::STROKE), &default),
             Some(hsla(red))
         );
+        Ok(())
+    }
+
+    /// The line along a title bar's foot is the bar's own bottom line where
+    /// it states a stroke, none where that side draws none, and the window's
+    /// frame line where it states no stroke. No preset states a line there,
+    /// so the parts are made here; without the bar's stroke read, each row
+    /// gives the frame's colour.
+    #[test]
+    fn a_title_bars_foot_line_is_its_bottom_side() -> Mapped<()> {
+        use native_theme::{Paint, StrokeAlign, StrokeSide};
+        let red = Color::rgb(1.0, 0.0, 0.0);
+        let blue = Color::rgb(0.0, 0.0, 1.0);
+        let none = || StrokeSide {
+            width: 0.0,
+            paint: Paint::None,
+        };
+        let line = || StrokeSide {
+            width: 1.0,
+            paint: Paint::Solid(red),
+        };
+        let bar = |stroke: Stroke| {
+            let mut part = stroked(red, PartStated::default());
+            part.stroke = stroke;
+            part
+        };
+        let frame = stroked(blue, PartStated::default());
+        let foot = Stroke::sides(none(), none(), line(), none(), StrokeAlign::Inside);
+        let top = Stroke::sides(line(), none(), none(), none(), StrokeAlign::Inside);
+        let clear = Some(hsla(Color::TRANSPARENT));
+        for (stroke, want) in [
+            (Stroke::uniform(1.0, red), Some(hsla(red))),
+            (foot, Some(hsla(red))),
+            (top, clear),
+            (Stroke::None, clear),
+        ] {
+            let bar = bar(stroke);
+            assert_eq!(
+                crate::mapping::title_bar_foot(&bar, &frame)?,
+                want,
+                "{:?}",
+                bar.stroke
+            );
+        }
+        let silent = PartStyle::default();
+        assert_eq!(
+            crate::mapping::title_bar_foot(&silent, &frame)?,
+            Some(hsla(blue)),
+            "a bar that states no stroke"
+        );
+        assert_eq!(crate::mapping::title_bar_foot(&silent, &silent)?, None);
+        Ok(())
+    }
+
+    /// A calendar's box on a page has the stated fill, line, corners and the
+    /// one padding side `calendar.container` states, and nothing of a theme
+    /// that states none, so the Calendar keeps its own.
+    #[test]
+    fn a_calendars_box_has_what_the_theme_states_of_it() -> Mapped<()> {
+        let mut r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+        r.calendar.container = PartStyle::default();
+        assert_eq!(calendar(&r)?, StyleRefinement::default());
+        let red = Color::rgb(1.0, 0.0, 0.0);
+        let blue = Color::rgb(0.0, 0.0, 1.0);
+        let mut part = stroked(blue, PartStated::default());
+        part.fill = native_theme::Paint::Solid(red);
+        part.corners = native_theme::Corners::uniform(5.0);
+        part.padding.left = 7.0;
+        part.stated =
+            PartStated::FILL | PartStated::STROKE | PartStated::CORNERS | PartStated::PADDING_LEFT;
+        r.calendar.container = part;
+        let want = StyleRefinement::default()
+            .bg(hsla(red))
+            .border_1()
+            .border_color(hsla(blue))
+            .rounded(px(5.0))
+            .pl(px(7.0));
+        assert_eq!(calendar(&r)?, want);
         Ok(())
     }
 
@@ -2073,16 +2273,39 @@ mod tests {
         Ok(())
     }
 
-    /// kde-breeze places its dialog in the middle of the window (K65);
-    /// adwaita states no place, and component's tenth-down stays.
+    /// kde-breeze places its dialog in the middle of the window (K65), adwaita
+    /// too (gnome-rows.md GN-14); material-3 states no place, and component's
+    /// tenth-down stays.
     #[test]
-    fn dialog_placement_is_centred_under_kde_and_none_unstated() -> Mapped<()> {
+    fn dialog_placement_is_centred_where_stated_and_none_unstated() -> Mapped<()> {
         let at = |preset| {
             let r = Theme::preset(preset).resolve(&ThemeContext::light());
             dialog_placement(&r)
         };
         assert_eq!(at(Preset::KdeBreeze)?, Some(true));
-        assert_eq!(at(Preset::Adwaita)?, None);
+        assert_eq!(at(Preset::Adwaita)?, Some(true));
+        assert_eq!(at(Preset::Material3)?, None);
+        Ok(())
+    }
+
+    /// A list stands in no line of its own under adwaita and windows-11,
+    /// which state none, and under macOS, which states no stroke; under
+    /// kde-breeze, material-3 and ios-13 it stands in one.
+    #[test]
+    fn a_data_table_has_a_line_where_the_list_states_one() -> Mapped<()> {
+        for (preset, lined) in [
+            (Preset::KdeBreeze, true),
+            (Preset::Material3, true),
+            (Preset::Ios13, true),
+            (Preset::Adwaita, false),
+            (Preset::Windows11, false),
+            (Preset::MacosMonterey, false),
+            (Preset::MacosTahoe, false),
+            (Preset::MacosGoldenGate, false),
+        ] {
+            let r = Theme::preset(preset).resolve(&ThemeContext::light());
+            assert_eq!(data_table_bordered(&r)?, lined, "{preset:?}");
+        }
         Ok(())
     }
 
@@ -2101,19 +2324,22 @@ mod tests {
     }
 
     /// `geometry::button` lays `button.body(NONE).margin` round the frame,
-    /// 1 a side under kde-breeze (K180, K262), and sets no side where a
-    /// preset states none, so a margin the caller gave stands; the same for
+    /// 1 a side under kde-breeze (K180, K262) and 0 under adwaita (GN-38,
+    /// GN-91.17), and sets no side where a preset states none, as
+    /// material-3, so a margin the caller gave stands; the same for
     /// `geometry::select`'s and `geometry::combobox`'s
-    /// `combo_box.field(NONE).margin` (K250, K254).
+    /// `combo_box.field(NONE).margin` (K250, K254; GN-91.11).
     #[test]
     fn the_button_keeps_its_stated_margin_round_its_frame() -> Mapped<()> {
         type Builder = fn(&ResolvedTheme) -> Mapped<StyleRefinement>;
-        let one = StyleRefinement::default()
-            .mt(px(1.))
-            .mr(px(1.))
-            .mb(px(1.))
-            .ml(px(1.))
-            .margin;
+        let sides = |v: f32| {
+            StyleRefinement::default()
+                .mt(px(v))
+                .mr(px(v))
+                .mb(px(v))
+                .ml(px(v))
+                .margin
+        };
         let builders: [(&str, Builder); 3] = [
             ("button", button),
             ("select", select),
@@ -2124,9 +2350,10 @@ mod tests {
                 let r = Theme::preset(preset).resolve(&ThemeContext::light());
                 Ok(builder(&r)?.margin)
             };
-            assert_eq!(margin(Preset::KdeBreeze)?, one, "{name}");
+            assert_eq!(margin(Preset::KdeBreeze)?, sides(1.), "{name}");
+            assert_eq!(margin(Preset::Adwaita)?, sides(0.), "{name}");
             assert_eq!(
-                margin(Preset::Adwaita)?,
+                margin(Preset::Material3)?,
                 StyleRefinement::default().margin,
                 "{name}"
             );

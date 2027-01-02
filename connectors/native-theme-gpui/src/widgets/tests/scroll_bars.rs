@@ -157,13 +157,89 @@ fn the_handle_is_its_full_share() {
     );
 }
 
-/// Painted, on a 21 px track (kde-breeze) and a 12 px one (adwaita): the
-/// handle is the track's length times the view over the content, on adwaita,
-/// which states no corners of it, drawn 2 px shorter at each end, as far as
-/// it lies from the track's sides, as gpui-base's.
+/// `ScrollBars::on_part_bounds` hands over the vertical bar's groove and its
+/// handle, each once a frame, where they are painted, while the bar shows,
+/// and nothing of a bar that hides; the horizontal bar hands over none.
+/// Without it nothing is handed over.
+#[gpui::test]
+fn the_bars_hand_over_their_vertical_groove_and_handle(cx: &mut TestAppContext) {
+    use gpui::StatefulInteractiveElement as _;
+    type Seen = Rc<RefCell<Vec<(Part, Bounds<Pixels>)>>>;
+    for (mode, shown) in [
+        (gpui_base::ScrollbarMode::Always, true),
+        (gpui_base::ScrollbarMode::Scrolling, false),
+    ] {
+        let seen = Seen::default();
+        let (kept, handle) = (seen.clone(), ScrollHandle::new());
+        cx.update(|cx| cx.set_reduce_motion(true));
+        let cx = window_with_resolved(
+            cx,
+            Preset::KdeBreeze,
+            ThemeContext::light(),
+            |_| {},
+            Box::new(move |_, _| {
+                let kept = kept.clone();
+                let observer: PartBounds =
+                    Rc::new(move |part, bounds, _, _| kept.borrow_mut().push((part, bounds)));
+                let content = div()
+                    .id("scrolled")
+                    .size_full()
+                    .overflow_scroll()
+                    .track_scroll(&handle)
+                    .child(div().flex_none().w(px(CONTENT)).h(px(CONTENT)));
+                div()
+                    .w(px(SIDE))
+                    .h(px(SIDE))
+                    .child(
+                        ScrollBars::new("bars", content)
+                            .vertical(&handle)
+                            .horizontal(&handle)
+                            .mode(mode)
+                            .on_part_bounds(observer),
+                    )
+                    .into_any_element()
+            }),
+        );
+        settle(cx);
+        seen.borrow_mut().clear();
+        repaint(cx);
+        let parts = seen.borrow().clone();
+        if !shown {
+            assert!(parts.is_empty(), "{mode:?}: a bar that hides: {parts:?}");
+            continue;
+        }
+        let (groove, handle) = (
+            bounds(cx, "native-scroll-bar-vertical-track"),
+            bounds(cx, "native-scroll-bar-vertical-thumb"),
+        );
+        assert!(
+            cx.debug_bounds("native-scroll-bar-horizontal-thumb")
+                .is_some(),
+            "the horizontal bar shows too"
+        );
+        assert_eq!(
+            parts,
+            [(Part::Track, groove), (Part::Thumb, handle)],
+            "{mode:?}"
+        );
+    }
+}
+
+/// Painted, on a 21 px track (kde-breeze), one of 11 whose ground is painted
+/// 8 wide (adwaita, `scrollbar.track_painted_width`) and one of 12
+/// (material-3): the handle is its run's length times the view over the
+/// content. The run is the view's less the 3 that kde-breeze's arrows take at
+/// each end of the track (K300) and the 9 that adwaita's track ends inside
+/// the view (gnome-rows.md GN-92.30). On material-3, which states no corners
+/// of it, the handle is drawn 4 px shorter at each end, as far as it lies
+/// from the track's sides, as gpui-base's.
 #[gpui::test]
 fn the_painted_handle_is_its_full_share(cx: &mut TestAppContext) {
-    for (preset, ends) in [(Preset::KdeBreeze, 0.), (Preset::Adwaita, 2.)] {
+    for (preset, [outside, kept, ends]) in [
+        (Preset::KdeBreeze, [0., 3., 0.]),
+        (Preset::Adwaita, [9., 0., 0.]),
+        (Preset::Material3, [0., 0., 4.]),
+    ] {
         let r = preset_resolved(preset, &ThemeContext::light());
         let groove = r
             .scrollbar
@@ -177,22 +253,23 @@ fn the_painted_handle_is_its_full_share(cx: &mut TestAppContext) {
         let thumb = bounds(cx, "native-scroll-bar-vertical-thumb");
         assert_eq!(
             Some(f32::from(track.size.width)),
-            groove,
+            r.scrollbar.track_painted_width.or(groove),
             "{preset:?}: the track's width"
         );
         assert_eq!(
-            track.size.height,
-            px(SIDE),
-            "{preset:?}: the track's length"
+            [track.top(), track.size.height],
+            [px(outside), px(SIDE - outside * 2.)],
+            "{preset:?}: the track's start and length"
         );
+        let run = SIDE - (outside + kept) * 2.;
         assert_eq!(
             thumb.size.height,
-            px(SIDE * SIDE / CONTENT - ends * 2.),
+            px(run * SIDE / CONTENT - ends * 2.),
             "{preset:?}: the handle's length"
         );
         assert_eq!(
             thumb.top(),
-            track.top() + px(ends),
+            track.top() + px(kept + ends),
             "{preset:?}: the handle at the start"
         );
     }
@@ -667,25 +744,41 @@ fn the_handle_answers_hover_within_pressed_and_focus(cx: &mut TestAppContext) {
 }
 
 /// A press on the track moves the handle's middle to the press and holds
-/// it: a move then drags it, and it is drawn pressed until the release.
+/// it, whether the theme states how the bar answers or not: a move then
+/// drags it, and it is drawn pressed until the release.
 #[gpui::test]
-fn a_press_on_the_track_then_a_move_drags_the_handle(cx: &mut TestAppContext) {
+fn a_press_on_the_track_then_a_move_drags_the_handle(base: &mut TestAppContext) {
+    for stated in [true, false] {
+        track_pressed(&mut base.clone(), stated);
+    }
+}
+
+/// [`a_press_on_the_track_then_a_move_drags_the_handle`], with kde-breeze's
+/// `scrollbar.interaction` where `stated`, else with none.
+fn track_pressed(cx: &mut TestAppContext, stated: bool) {
     let (cx, handle) = area_window(
         cx,
         Preset::KdeBreeze,
         ThemeContext::light(),
-        five_fills,
+        |r| {
+            five_fills(r);
+            if !stated {
+                r.scrollbar.interaction = None;
+            }
+        },
         CONTENT,
         false,
     );
     let track = bounds(cx, "native-scroll-bar-vertical-track");
     let extent = CONTENT - SIDE;
-    let length = SIDE * SIDE / CONTENT;
-    let travel = SIDE - length;
+    // The handle runs inside the 3 each arrow takes (K300).
+    let run = SIDE - 6.;
+    let length = run * SIDE / CONTENT;
+    let travel = run - length;
     let at = point(track.center().x, px(150.));
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
     settle(cx);
-    let expected = |middle: f32| extent * ((middle - length / 2.) / travel);
+    let expected = |middle: f32| extent * ((middle - 3. - length / 2.) / travel);
     assert_eq!(handle.offset().y, px(-expected(150.)), "the jump");
     let colour = fill_over(cx, "native-scroll-bar-vertical-thumb");
     assert!(colour.is_some_and(|c| same(c, CYAN)), "held: {colour:?}");

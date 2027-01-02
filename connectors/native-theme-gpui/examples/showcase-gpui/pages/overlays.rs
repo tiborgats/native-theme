@@ -1,14 +1,14 @@
 //! The Overlays page.
 
 use gpui::{Context, IntoElement, ParentElement, Styled, Window, prelude::*};
-use gpui_component::{IconName, Placement, WindowExt, h_flex};
+use gpui_component::{IconName, Placement, WindowExt};
 #[cfg(feature = "widgets")]
 use native_theme_gpui::widgets;
 
 use crate::app::Showcase;
 use crate::demo::{self, Overlay, SheetSide};
 use crate::pages::page_root;
-use crate::support::{metric, with_gap};
+use crate::support::{NativeStyled as _, h_row, metric, with_gap};
 use crate::{
     OVERLAYS_DIALOG_TRIGGER, OVERLAYS_SHEET_BOTTOM, OVERLAYS_SHEET_BOTTOM_TITLE,
     OVERLAYS_SHEET_RIGHT, OVERLAYS_SHEET_RIGHT_TITLE, PROBE_ALERT_DIALOG, probe,
@@ -175,7 +175,7 @@ impl Showcase {
             // Dialog
             .child(demo::heading(ui, cx, "overlays-heading-dialog", "Dialog"))
             .child({
-                let row = with_gap(h_flex(), widget_gap).child(demo::overlay_button(
+                let row = with_gap(h_row(cx), widget_gap).child(demo::overlay_button(
                     ui,
                     cx,
                     OVERLAYS_DIALOG_TRIGGER,
@@ -193,7 +193,7 @@ impl Showcase {
                     Overlay::Dialog,
                     open_role_dialog,
                 ));
-                row.self_start()
+                row.self_start_dir(cx)
             })
             // AlertDialog
             .child(demo::heading(
@@ -217,7 +217,7 @@ impl Showcase {
                         open_alert_dialog,
                     ),
                 )
-                .self_start(),
+                .self_start_dir(cx),
             )
             // Sheet
             .child(demo::heading(
@@ -227,7 +227,7 @@ impl Showcase {
                 "Sheet (slide-in panel)",
             ))
             .child(
-                with_gap(h_flex(), widget_gap)
+                with_gap(h_row(cx), widget_gap)
                     .child(demo::overlay_button(
                         ui,
                         cx,
@@ -247,7 +247,7 @@ impl Showcase {
             )
             // Popover
             .child(demo::heading(ui, cx, "overlays-heading-popover", "Popover"))
-            .child(demo::popover(ui, cx, "overlays-popover", widget_gap).self_start())
+            .child(demo::popover(ui, cx, "overlays-popover", widget_gap).self_start_dir(cx))
             // HoverCard
             .child(demo::heading(
                 ui,
@@ -255,7 +255,7 @@ impl Showcase {
                 "overlays-heading-hover-card",
                 "HoverCard (hover the trigger, no click)",
             ))
-            .child(demo::hover_card(ui, cx, "overlays-hover-card", widget_gap).self_start())
+            .child(demo::hover_card(ui, cx, "overlays-hover-card", widget_gap).self_start_dir(cx))
             // ContextMenu
             .child(demo::heading(
                 ui,
@@ -273,7 +273,7 @@ impl Showcase {
             ))
             .child(
                 demo::dropdown_menu(ui, cx, "overlays-dropdown-menu", "Click for Menu")
-                    .self_start(),
+                    .self_start_dir(cx),
             )
             // A menu of more rows than the window holds.
             .child(demo::heading(
@@ -285,7 +285,7 @@ impl Showcase {
                     demo::LONG_MENU_ROWS
                 ),
             ))
-            .child(demo::long_menu(ui, cx, "overlays-long-menu", "Long menu").self_start())
+            .child(demo::long_menu(ui, cx, "overlays-long-menu", "Long menu").self_start_dir(cx))
             // The menu rows an application draws itself.
             .child(demo::heading(
                 ui,
@@ -293,7 +293,7 @@ impl Showcase {
                 "overlays-heading-menu-rows",
                 "Menu rows (drawn by the application)",
             ))
-            .child(menu_rows)
+            .child(menu_rows.narrow_dir(cx))
             .map(|page| self.part_frames_section(page, cx))
     }
 

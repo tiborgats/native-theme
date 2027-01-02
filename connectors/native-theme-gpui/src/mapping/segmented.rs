@@ -102,7 +102,8 @@ pub struct SegmentedLook {
     /// `TabVariant::hovered`).
     pub hover_text: Option<Hsla>,
     /// `segmented_control.separator(NONE).fill` as [`crate::fill_of`] reads
-    /// it, the line before each segment after the first; where it is
+    /// it, the line between two resting segments (`widgets::SegmentedControl`
+    /// draws each in the states of its two neighbours); where it is
     /// unstated or `Unmapped` (0.8.0 spec §10, rule 4), no line, as
     /// gpui-component's segmented `TabBar` draws none between its segments.
     pub separator: Mapped<Option<Hsla>>,
@@ -275,7 +276,7 @@ impl SegmentedLook {
         ]
     }
 
-    /// The line between segments, its colour and width; none where the
+    /// The line between resting segments, its colour and width; none where the
     /// theme states no `separator(NONE).fill` gpui can paint.
     #[must_use]
     pub fn separator_line(&self) -> Option<(Hsla, f32)> {

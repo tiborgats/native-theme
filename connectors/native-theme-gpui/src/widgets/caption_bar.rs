@@ -12,16 +12,25 @@ use gpui::{
 };
 use gpui_component::{ActiveTheme as _, Icon, IconName, Sizable as _, TITLE_BAR_HEIGHT};
 use native_theme::{
-    CaptionButtonKind, Direction, IconStated, IconStyle, Paint, PartStated, PartStyle, WidgetState,
+    CaptionButtonKind, Direction, IconStated, IconStyle, Paint, PartStated, PartStyle, Stroke,
+    WidgetState,
 };
 
-use super::ThemeSource;
+use super::{FrameParts, PartFrame, ThemeSource};
 use crate::{Mapped, Unmapped};
 
-/// gpui-component's title bar's left padding on Linux, where the
-/// application states none (title_bar.rs, `TITLE_BAR_LEFT_PADDING`): the
-/// buttons at the bar's left end stand after it.
+mod faded;
+mod title;
+
+use faded::Faded;
+
+/// gpui-component's title bar's left padding, where the application states
+/// none (title_bar.rs, `TITLE_BAR_LEFT_PADDING`): the buttons at the bar's
+/// left end stand after it, and on macOS the system's lie over it.
+#[cfg(not(target_os = "macos"))]
 const OWN_LEFT_PADDING: Pixels = px(12.);
+#[cfg(target_os = "macos")]
+const OWN_LEFT_PADDING: Pixels = px(80.);
 
 /// The names assistive technology reads for the caption buttons, which
 /// have only an icon. English, as gpui-component's own `en` labels
@@ -72,7 +81,8 @@ impl CaptionLabels {
 /// state states apart from the resting one is refused
 /// ([`ButtonLook::from_states`]): gpui-component's `Icon` is drawn at one
 /// size. gpui draws each state's look in the frame it begins, so a stated
-/// change at once (no fades, or a transition of 0 ms) is drawn as stated.
+/// change at once (no fades, or a transition of 0 ms) is drawn as stated; a
+/// fill that changes over a transition is a [`PartFrame`]'s (`faded`).
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct ButtonLook {
     pub(super) size: [[Option<Pixels>; 2]; 3],
@@ -91,6 +101,10 @@ pub(super) struct ButtonLook {
     /// rest, no fill and the resting glyph, as core states the glyph's lit
     /// colour only beside a fill.
     pub(super) kwin: bool,
+    /// The part at rest, under the pointer and pressed, where its pill fill
+    /// changes over a `transition` (adwaita: 200 ms), drawn on the whole box
+    /// in place of `fill`'s; `None` where it changes at once.
+    pub(super) faded: Option<Box<FrameParts>>,
     pub(super) icon_size: Option<Pixels>,
     pub(super) icon_color: [Option<Hsla>; 3],
 }
@@ -132,7 +146,8 @@ impl ButtonLook {
     ///
     /// # Errors
     ///
-    /// As [`from_states`](Self::from_states).
+    /// As [`from_states`](Self::from_states), and at the part's home where
+    /// KWin's circle would change over a transition.
     pub(super) fn of(r: &native_theme::ResolvedTheme, kind: CaptionButtonKind) -> Mapped<Self> {
         let look = Self::from_states(
             |state| r.window.caption_button(kind, state),
@@ -141,6 +156,9 @@ impl ButtonLook {
         )?;
         Ok(
             if r.window.window_icon_rule == Some(native_theme::WindowIconRule::KWinDecoration) {
+                if look.faded.is_some() {
+                    return Err(Unmapped(homes(kind).0));
+                }
                 Self {
                     pill_share: KWIN_LIT_CIRCLE,
                     kwin: true,
@@ -159,9 +177,10 @@ impl ButtonLook {
     ///
     /// [`Unmapped`] at the part's or the icon's home where it states a
     /// property the button does not draw (any but the least size, the
-    /// margin, a solid fill, pill corners, the icon's size and colour, and
-    /// a change at once: no fades, or a transition of 0 ms where no fades
-    /// are stated), corners other than a circular pill, a most size other
+    /// margin, a solid fill, no line, pill corners, the icon's size and
+    /// colour, a change at once: no fades, or a transition of 0 ms where no
+    /// fades are stated, and a transition of a fill stated in a pill in
+    /// every state), corners other than a circular pill, a most size other
     /// than its least, a fill of layers, a size that is not finite and 0 or
     /// more, or an icon size under the pointer or pressed other than the
     /// resting one.
@@ -171,6 +190,7 @@ impl ButtonLook {
         (part_home, icon_home): (&'static str, &'static str),
     ) -> Mapped<Self> {
         let drawn = PartStated::FILL
+            | PartStated::STROKE
             | PartStated::MARGIN_TOP
             | PartStated::MARGIN_RIGHT
             | PartStated::MARGIN_BOTTOM
@@ -202,6 +222,25 @@ impl ButtonLook {
                 Err(Unmapped(home))
             }
         };
+        let [rest, hovered, pressed] = POINTER.map(&part);
+        let parts = FrameParts {
+            rest,
+            hovered,
+            pressed,
+        };
+        let all = [&parts.rest, &parts.hovered, &parts.pressed];
+        let over_time = all.iter().any(|part| !at_once(part))
+            && all.iter().all(|part| {
+                part.stated_fades().is_none()
+                    && part.stated.contains(PartStated::FILL)
+                    && pill(part) == Some(true)
+            });
+        let faded = if over_time {
+            PartFrame::answering("native-caption-lit", &parts, part_home)?;
+            Some(Box::new(parts))
+        } else {
+            None
+        };
         let resting_icon = icon(WidgetState::NONE);
         let icon_size = if resting_icon.stated.contains(IconStated::SIZE) {
             Some(length(resting_icon.size, icon_home)?)
@@ -215,6 +254,7 @@ impl ButtonLook {
             pill: [false; 3],
             pill_share: 1.0,
             kwin: false,
+            faded,
             icon_size,
             icon_color: [None; 3],
         };
@@ -222,7 +262,8 @@ impl ButtonLook {
             let part = part(state);
             let icon = icon(state);
             let undrawn = !part.stated.difference(drawn).is_empty()
-                || !at_once(&part)
+                || (part.stated.contains(PartStated::STROKE) && part.stroke != Stroke::None)
+                || (!at_once(&part) && look.faded.is_none())
                 || pill(&part) == Some(false)
                 || (part.max_size[0].is_some() && part.max_size[0] != part.min_size[0])
                 || (part.max_size[1].is_some() && part.max_size[1] != part.min_size[1]);
@@ -289,7 +330,8 @@ impl ButtonLook {
 /// restore both where it names one), a property the button does not draw
 /// (`ButtonLook::from_states`). Where one is named the bar draws
 /// gpui-component's own controls in place of the theme's. Empty where `r`
-/// states no layout, and under every preset.
+/// states no layout; of the presets that state one, the macOS ones state a
+/// line, which no button here draws.
 #[must_use]
 pub fn caption_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
     let Some(layout) = r.window.caption_layout.as_ref() else {
@@ -319,6 +361,20 @@ pub fn caption_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
     .filter(|kind| named(*kind))
     .filter_map(|kind| ButtonLook::of(r, kind).err())
     .collect()
+}
+
+/// The line `r` states round a window tiled at an edge (`window.tiled.line`,
+/// `window.tiled.line_inset`), which nothing draws in a window that draws its
+/// own frame: gpui-component's `Root` draws that frame, and its line is one
+/// of 1 px just inside the edge at each side that is not tiled, in
+/// `Theme::window_border`, one colour for every window and every state of it
+/// (`window_border.rs`, `WindowBorder`), where the connector's `to_theme`
+/// puts the normal frame's. `None` where the theme states none: the tiled
+/// frame's line is then the normal one's.
+#[must_use]
+pub fn tiled_line_unmapped(r: &native_theme::ResolvedTheme) -> Option<Unmapped> {
+    let tiled = r.window.tiled.as_ref()?;
+    tiled.line.as_ref().map(|_| Unmapped("window.tiled.line"))
 }
 
 /// The caption buttons a theme lays out: each end's in its list's order
@@ -393,7 +449,8 @@ type OnClose = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// layout is the application's child, [`window_icon`](crate::icons::window_icon).
 /// The children stand between the two ends, spaced as gpui-component's bar
 /// spaces them (`justify_between`): one group at the start and one at the
-/// end, so the icon and the title are given as one child.
+/// end, so the icon and the title are given as one child. A title given
+/// with [`title`](Self::title) stands where `window.title_align` says.
 ///
 /// Each button's size, margin and fill at rest, under the pointer and
 /// pressed are `window.caption_button(kind, state)`'s, its icon's colour
@@ -408,14 +465,20 @@ type OnClose = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// `Small`). A pill fill is drawn as a circle of 0.9 of the box's shorter
 /// side, centred, where the theme states `KWinDecoration` (kde-breeze: the
 /// hover and press fills and the glyph in the bar's fill while lit, at
-/// once, kde-more.md K1124 to K1128), else on the whole box; the restore
+/// once, kde-more.md K1124 to K1128), else on the whole box, and where the
+/// theme states a transition of it, it goes over it (adwaita: 200 ms,
+/// gnome-rows.md GN-84.9); the restore
 /// glyph stands in a maximised window (K1129). While the window is
 /// inactive the looks are those of the theme given to
 /// [`inactive`](Self::inactive), where one is (K1125: kde-breeze's close
 /// hovered #da4453 there). Under an invalid title text the system's colours
 /// state ([`system_colors`](Self::system_colors)) the glyphs KWin leaves
 /// out are left out. A translucent fill or glyph is laid over the bar's
-/// fill, as KWin lays it.
+/// fill, as KWin lays it. Where the theme states
+/// `window.inactive_content_opacity`, the children, and not the title given
+/// with [`title`](Self::title), are drawn at it while the window is
+/// inactive, each laid out as in an active one; gpui has no opacity of a
+/// group, so where two parts of a child overlap the lower one shows through.
 ///
 /// In a full-screen window nothing of the bar is drawn, its children
 /// included, and it takes no room where the theme states
@@ -433,6 +496,8 @@ pub struct TitleBar {
     labels: CaptionLabels,
     inactive: Option<Rc<native_theme::ResolvedTheme>>,
     title_text_invalid: [bool; 2],
+    /// The title and how many children were given before it.
+    title: Option<(usize, AnyElement)>,
 }
 
 impl Default for TitleBar {
@@ -452,6 +517,7 @@ impl TitleBar {
             labels: CaptionLabels::default(),
             inactive: None,
             title_text_invalid: [false; 2],
+            title: None,
         }
     }
 
@@ -491,6 +557,20 @@ impl TitleBar {
         f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_close_window = Some(Rc::new(f));
+        self
+    }
+
+    /// The window's title, where the theme places it
+    /// (`window.title_align`): at the leading end, after the caption buttons
+    /// there and the children given before this call; in the middle of the
+    /// bar; or at the trailing end, before the buttons there. The children
+    /// given after this call stand at the trailing end. Between
+    /// gpui-component's own controls, which no padding of the bar tells, the
+    /// middle is that of the room they leave. Under a theme that states no
+    /// place it is a child among the others, as `child` gives it.
+    #[must_use]
+    pub fn title(mut self, title: impl IntoElement) -> Self {
+        self.title = Some((self.children.len(), title.into_any_element()));
         self
     }
 
@@ -548,8 +628,66 @@ impl RenderOnce for TitleBar {
         if let Some(close) = self.on_close_window.clone() {
             bar = bar.on_close_window(move |event, window, cx| close(event, window, cx));
         }
+        // Where the title stands and its bar's direction, as the theme states
+        // them; elsewhere it is one of the children.
+        let place = ThemeSource::of(cx)
+            .and_then(|t| {
+                t.look(|r| {
+                    let rtl = r.context.title_bar_direction() == Direction::Rtl;
+                    Ok(r.window.title_align.map(|place| (place, rtl)))
+                })
+            })
+            .flatten();
+        // The application's own content fades while the window is inactive.
+        let dim = ThemeSource::of(cx)
+            .filter(|_| !active)
+            .and_then(|t| {
+                t.look(|r| {
+                    let r = inactive.as_deref().unwrap_or(r);
+                    Ok(r.window.inactive_content_opacity)
+                })
+            })
+            .flatten()
+            .filter(|opacity| opacity.is_finite());
+        let mut children = self.children;
+        if let Some(dim) = dim {
+            let faded = |child| Faded::new(child, dim.clamp(0.0, 1.0)).into_any_element();
+            children = children.into_iter().map(faded).collect();
+        }
+        let titled = match (self.title, place) {
+            (Some((at, title)), Some((place, rtl))) => {
+                let after = children.split_off(at.min(children.len()));
+                let before = std::mem::take(&mut children);
+                let titled = title::Titled {
+                    before,
+                    title,
+                    after,
+                    place,
+                };
+                Some((titled, rtl))
+            }
+            (Some((at, title)), None) => {
+                children.insert(at.min(children.len()), title);
+                None
+            }
+            (None, _) => None,
+        };
         let Some(caption) = caption else {
-            return bar.children(self.children).into_any_element();
+            let Some((titled, rtl)) = titled else {
+                return bar.children(children).into_any_element();
+            };
+            // Component pads the start edge, on Linux and macOS the left one.
+            let padded = !rtl || cfg!(any(target_os = "linux", target_os = "macos"));
+            let edges = title::Edges {
+                inset: if padded {
+                    left_inset(&mut bar, window)
+                } else {
+                    Pixels::ZERO
+                },
+                left: None,
+                right: None,
+            };
+            return bar.child(titled.row(rtl, edges)).into_any_element();
         };
         let radii = gpui_component::window_corner_radii(window, cx);
         let rtl = caption.direction == Direction::Rtl;
@@ -568,10 +706,7 @@ impl RenderOnce for TitleBar {
         if rtl && !left.is_empty() {
             bar = bar.pl(px(0.));
         }
-        let left_inset = match bar.style().padding.left {
-            Some(DefiniteLength::Absolute(length)) => length.to_pixels(window.rem_size()),
-            _ => OWN_LEFT_PADDING,
-        };
+        let left_inset = left_inset(&mut bar, window);
         let left_count = left.len();
         let right_count = right.len();
         let buttons = |kinds: Vec<(CaptionButtonKind, ButtonLook)>,
@@ -609,12 +744,14 @@ impl RenderOnce for TitleBar {
             },
             ..Corners::default()
         };
-        // A button whose top margin the theme states stands that far below
-        // the bar's top (kde-more.md K1109), not centred in the bar.
+        // A button whose top margin alone the theme states stands that far
+        // below the bar's top (kde-more.md K1109); one of a margin above and
+        // below is centred in the bar with them (gnome-rows.md GN-19: a box
+        // of 34 at 6 in a bar of 46).
         let from_top = left
             .iter()
             .chain(right.iter())
-            .any(|(_, look)| look.margin[0][0].is_some());
+            .any(|(_, look)| matches!(look.margin[0], [Some(_), _, None, _]));
         let left = buttons(left, &left_corner, cx);
         let right = buttons(right, &right_corner, cx);
         let end = |id: &'static str, buttons: Vec<Stateful<gpui::Div>>| {
@@ -634,10 +771,18 @@ impl RenderOnce for TitleBar {
                 .h_full()
                 .children(buttons)
         };
-        bar.window_controls(false)
-            .when(left_count > 0, |bar| {
-                bar.child(end("native-caption-left", left))
-            })
+        let left = (left_count > 0).then(|| end("native-caption-left", left));
+        let right = (right_count > 0).then(|| end("native-caption-right", right));
+        let bar = bar.window_controls(false);
+        if let Some((titled, _)) = titled {
+            let edges = title::Edges {
+                inset: left_inset,
+                left: left.map(IntoElement::into_any_element),
+                right: right.map(IntoElement::into_any_element),
+            };
+            return bar.child(titled.row(rtl, edges)).into_any_element();
+        }
+        bar.children(left)
             .child(
                 div()
                     .flex()
@@ -646,12 +791,19 @@ impl RenderOnce for TitleBar {
                     .h_full()
                     .items_center()
                     .justify_between()
-                    .children(self.children),
+                    .children(children),
             )
-            .when(right_count > 0, |bar| {
-                bar.child(end("native-caption-right", right))
-            })
+            .children(right)
             .into_any_element()
+    }
+}
+
+/// How far gpui-component's title bar `bar` stands off its left edge: the
+/// padding the application states, else component's own.
+fn left_inset(bar: &mut gpui_component::TitleBar, window: &Window) -> Pixels {
+    match bar.style().padding.left {
+        Some(DefiniteLength::Absolute(length)) => length.to_pixels(window.rem_size()),
+        _ => OWN_LEFT_PADDING,
     }
 }
 
@@ -813,21 +965,29 @@ pub(super) fn caption_button(
                 .size_full(),
             )
     };
+    // A pill whose fill changes over a transition is one frame of the three
+    // states, which mixes their colours.
+    let faded = look.faded.as_deref().and_then(|parts| {
+        let frame = PartFrame::answering("native-caption-lit", parts, homes(kind).0).ok()?;
+        let layer = div().absolute().top_0().left_0().size_full();
+        Some(layer.child(frame.size_full()))
+    });
+    let at_once = faded.is_none();
     // Hidden by its opacity, not its visibility: a hidden element registers
     // no listener, the press its `group_active` needs among them, which a
     // div registers only with a hitbox, which a `group_hover` gives it.
-    let rest_lit = rest_fill.filter(|_| rest_pill).map(|fill| {
+    let rest_lit = rest_fill.filter(|_| rest_pill && at_once).map(|fill| {
         layer(fill, "native-caption-lit-rest")
             .group_hover(id, |style| style.opacity(0.))
             .group_active(id, |style| style.opacity(0.))
     });
-    let hover_lit = hover_pill.then(|| {
+    let hover_lit = (hover_pill && at_once).then(|| {
         layer(hover.0, "native-caption-lit-hover")
             .opacity(0.)
             .group_hover(id, |style| style.opacity(1.))
             .group_active(id, |style| style.opacity(0.))
     });
-    let pressed_lit = pressed_pill.then(|| {
+    let pressed_lit = (pressed_pill && at_once).then(|| {
         layer(pressed.0, "native-caption-lit-pressed")
             .opacity(0.)
             .group_hover(id, |style| style.opacity(0.))
@@ -863,6 +1023,7 @@ pub(super) fn caption_button(
                 .bg(if pressed_pill { clear } else { pressed.0 })
                 .text_color(pressed.1)
         })
+        .children(faded)
         .children(rest_lit)
         .children(hover_lit)
         .children(pressed_lit)

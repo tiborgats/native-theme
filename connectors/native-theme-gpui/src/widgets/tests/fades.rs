@@ -103,7 +103,7 @@ pub(super) fn filled(cx: &mut VisualTestContext, b: Bounds<Pixels>, colour: Hsla
 /// callbacks waited for it.
 pub(super) fn pass(cx: &mut VisualTestContext, ms: u64) -> usize {
     cx.executor().advance_clock(Duration::from_millis(ms));
-    let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+    let asked = next_frame(cx);
     cx.run_until_parked();
     redraw(cx);
     asked
@@ -443,15 +443,15 @@ fn a_sliders_thumb_answers_the_pointer_over_its_whole_box(cx: &mut TestAppContex
     assert!(lined(cx, b, rest), "at rest again");
 }
 
-/// Kde-breeze states no corners for a slider's thumb, which is then the
-/// circle gpui-component draws, at rest, in a fade, held and disabled: the
-/// fill and the line of both thumbs of a range. Its shade takes the radii
-/// of the same look (`Look::paint`).
+/// Kde-breeze states a slider's thumb round, 9 of its 18 (K1015), at rest,
+/// in a fade, held and disabled: the fill and the line of both thumbs of a
+/// range. Its shade takes the radii of the same look (`Look::paint`).
 #[gpui::test]
 fn a_fading_thumb_is_round(cx: &mut TestAppContext) {
     let r = told_apart();
-    let stated = r.slider.thumb(WidgetState::NONE).stated;
-    assert!(!stated.contains(native_theme::PartStated::CORNERS));
+    let stated = r.slider.thumb(WidgetState::NONE);
+    assert!(stated.stated.contains(native_theme::PartStated::CORNERS));
+    assert_eq!(stated.corners, native_theme::Corners::uniform(9.0));
     let state = cx.new(|_| SliderState::new().default_value(20.0..80.0));
     let disabled = Rc::new(Cell::new(false));
     let (shown, told) = (state.clone(), disabled.clone());
@@ -568,12 +568,13 @@ fn a_held_thumb_stays_hovered(cx: &mut TestAppContext) {
     assert!(lined(cx, b, half), "half way: {:?}", quads_within(cx, b));
 }
 
-/// Without `slider.interaction` a held thumb is gpui-component's, which has
-/// no pressed look and keeps its hover ring while held: kde-breeze's look,
-/// its pressed thumb filled cyan, with the rule taken away draws a held
-/// thumb, over it and off it, at HOVER; under `QSlider`, at PRESSED (K921).
+/// A held thumb is drawn as the theme states it pressed, over it and off it,
+/// whatever `slider.interaction` says (D9): kde-breeze's look, its pressed
+/// thumb filled cyan, under `QSlider` (K921) and with the rule taken away,
+/// where it was drawn at HOVER, as gpui-component's own thumb, which has no
+/// pressed look.
 #[gpui::test]
-fn without_qslider_a_held_thumb_is_drawn_hovered(cx: &mut TestAppContext) {
+fn a_held_thumb_is_drawn_pressed_under_every_interaction(cx: &mut TestAppContext) {
     use native_theme::{Paint, PartPatch, SliderRule, ThemePatch};
     let cyan = native_theme::Color::new(0.0, 1.0, 1.0, 1.0);
     for qt in [false, true] {
@@ -590,13 +591,13 @@ fn without_qslider_a_held_thumb_is_drawn_hovered(cx: &mut TestAppContext) {
     }
 }
 
-/// Holds the thumb of a slider under `r`, over it and then off it, and
-/// checks it is drawn at PRESSED where `pressed`, else at HOVER.
-fn held_thumb(cx: &mut TestAppContext, r: &ResolvedTheme, pressed: bool) {
+/// Holds the thumb of a slider under `r`, `QSlider`'s where `qt`, over it
+/// and then off it, and checks it is drawn at PRESSED.
+fn held_thumb(cx: &mut TestAppContext, r: &ResolvedTheme, qt: bool) {
     let hovered = r.slider.thumb(WidgetState::HOVER);
     let held = r.slider.thumb(WidgetState::HOVER | WidgetState::PRESSED);
     assert_ne!(fill(&hovered), fill(&held), "precondition");
-    let want = if pressed { fill(&held) } else { fill(&hovered) };
+    let want = fill(&held);
     let state = cx.new(|_| SliderState::new().default_value(50.));
     let shown = state.clone();
     let cx = window_with_preset_resolved(
@@ -614,11 +615,11 @@ fn held_thumb(cx: &mut TestAppContext, r: &ResolvedTheme, pressed: bool) {
     onto(cx, b);
     press(cx, b);
     pass(cx, 200);
-    assert!(filled(cx, b, want), "pressed {pressed}: held over it");
+    assert!(filled(cx, b, want), "QSlider {qt}: held over it");
     let away = point(b.center().x, px(300.));
     cx.simulate_mouse_move(away, MouseButton::Left, Modifiers::default());
     pass(cx, 200);
-    assert!(filled(cx, b, want), "pressed {pressed}: held off it");
+    assert!(filled(cx, b, want), "QSlider {qt}: held off it");
     release(cx, away);
 }
 
@@ -778,13 +779,12 @@ fn a_pressed_bar_focuses_its_view_and_stays_hovered(cx: &mut TestAppContext) {
     );
 }
 
-/// Without `scrollbar.interaction` (adwaita) a press on the bar is
-/// gpui-base's: on the track it moves the handle's middle there and holds
-/// nothing, so a move after it drags nothing, and it focuses nothing. Under
-/// `QScrollBar` (kde-breeze) it gives the view the focus and the jumped
-/// handle follows the pointer until the release (K212, K345, K923).
+/// A press on the track moves the handle's middle there and holds it, so
+/// that it follows the pointer until the release (K345, K923), and gives the
+/// view the focus under `QScrollBar` alone (kde-breeze, K212): without
+/// `scrollbar.interaction` (adwaita) it focuses nothing, as gpui-base's.
 #[gpui::test]
-fn a_track_press_holds_and_focuses_only_under_qscrollbar(cx: &mut TestAppContext) {
+fn a_track_press_holds_the_handle_and_focuses_only_under_qscrollbar(cx: &mut TestAppContext) {
     for (preset, qt) in [(Preset::Adwaita, false), (Preset::KdeBreeze, true)] {
         let r = preset_resolved(preset, &ThemeContext::light());
         assert_eq!(
@@ -810,9 +810,32 @@ fn a_track_press_holds_and_focuses_only_under_qscrollbar(cx: &mut TestAppContext
         cx.simulate_mouse_move(below, MouseButton::Left, Modifiers::default());
         redraw(cx);
         let moved = bounds(cx, THUMB).top() != jumped.top();
-        assert_eq!(moved, qt, "{preset:?}: the handle followed the pointer");
+        assert!(moved, "{preset:?}: the handle followed the pointer");
         release(cx, below);
     }
+}
+
+/// The trough of adwaita's floating bar comes with the pointer on the bar
+/// and goes with it over the 200 ms its track states. Without the track's
+/// fade it was there, and gone, at once.
+#[gpui::test]
+fn a_floating_bars_trough_fades_with_the_pointer(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert!(r.scrollbar.overlay_mode, "precondition");
+    let pointed = WidgetState::HOVER_WITHIN | WidgetState::HOVER | WidgetState::UNFOCUSED_VIEW;
+    let trough = fill(&r.scrollbar.track(pointed));
+    let (cx, _) = bar(cx, &r);
+    let strip = Bounds::new(point(px(76.), px(0.)), gpui::size(px(24.), px(100.)));
+    assert!(!filled(cx, strip, trough), "at rest");
+    cx.simulate_mouse_move(point(px(97.), px(90.)), None, Modifiers::default());
+    redraw(cx);
+    pass(cx, 100);
+    assert!(!filled(cx, strip, trough), "on its way");
+    pass(cx, 200);
+    assert!(filled(cx, strip, trough), "on the bar");
+    off(cx);
+    pass(cx, 300);
+    assert!(!filled(cx, strip, trough), "off the bar");
 }
 
 /// K200: a header's section fades in and out, each pass from its end, and
@@ -1386,6 +1409,103 @@ fn a_views_frame_fades_by_the_hover_and_the_focus(cx: &mut TestAppContext) {
     cx.update(|window, _| window.refresh());
     redraw(cx);
     assert!(lined(cx, b, at(WidgetState::DISABLED)), "disabled, at once");
+}
+
+/// windows.md E132: a push button and a segment whose fades name the fill
+/// alone, one for the pointer and one for `DISABLED`, mix their fill on the
+/// way and change their line at once. Without its fades drawn a segment's
+/// fill, and a disabled button's, were at their end in the first frame.
+#[gpui::test]
+fn a_stated_fill_fades_and_the_line_changes_at_once(cx: &mut TestAppContext) {
+    use crate::widgets::{Segment, SegmentedControl};
+    use native_theme::{
+        ButtonRule, FadeDrawn, FlagFade, Paint, PartPatch, PartStated, SegmentedControlRule,
+        Stroke, ThemePatch, Timing, Transition,
+    };
+    let fade = |flag| {
+        let transition = Transition {
+            duration_ms: 100,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        };
+        let (none, both) = (WidgetState::NONE, FadeDrawn::Both);
+        FlagFade::new(flag, none, PartStated::FILL, both, transition).layered()
+    };
+    let fades = [fade(WidgetState::HOVER), fade(WidgetState::DISABLED)];
+    let [plain, over, gone] = [[0.8, 0.8, 0.8], [0.8, 0.2, 0.2], [0.2, 0.2, 0.8]]
+        .map(|[r, g, b]| Color::new(r, g, b, 1.0));
+    let [line, line_over] = [0.0, 0.4].map(|g| Color::new(0.0, g, 0.0, 1.0));
+    let look = |fill, line| {
+        let part = PartPatch::new().fill(Paint::Solid(fill));
+        part.stroke(Stroke::uniform(1.0, line))
+    };
+    let states = [
+        (
+            WidgetState::NONE,
+            look(plain, line).fades(Some(fades.into())),
+        ),
+        (WidgetState::HOVER, look(over, line_over)),
+        (WidgetState::DISABLED, look(gone, line)),
+    ];
+    let mut r = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    for (state, look) in states {
+        let segment = SegmentedControlRule::new()
+            .states(state)
+            .segment(look.clone());
+        let button = ButtonRule::new().states(state).body(look);
+        r.apply_patch(&ThemePatch::new().button(button).segmented_control(segment));
+    }
+    // No outline of the track's, which would be the segments' alone.
+    r.apply_patch(&ThemePatch::new().segmented_control(
+        SegmentedControlRule::new().track(PartPatch::new().stroke(Stroke::None)),
+    ));
+    let disabled = Rc::new(Cell::new(false));
+    let told = disabled.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            let segments = ["One", "Two"].into_iter().enumerate().map(|(ix, label)| {
+                Segment::new(label)
+                    .disabled(told.get())
+                    .debug_selector(move || format!("seg-{ix}"))
+            });
+            div()
+                .flex()
+                .flex_col()
+                .child(Button::new("b").label("B").disabled(told.get()))
+                .child(SegmentedControl::new("seg").segments(segments))
+                .into_any_element()
+        }),
+    );
+    off(cx);
+    pass(cx, 300);
+    let [plain, over, gone, line_over] = [plain, over, gone, line_over].map(crate::hsla);
+    for name in ["b", "seg-1"] {
+        disabled.set(false);
+        cx.update(|window, _| window.refresh());
+        off(cx);
+        pass(cx, 300);
+        let b = bounds(cx, name);
+        assert!(filled(cx, b, plain), "{name}: at rest");
+        onto(cx, b);
+        assert!(filled(cx, b, plain), "{name}: the fill, the first frame");
+        assert!(lined(cx, b, line_over), "{name}: the line, at once");
+        pass(cx, 50);
+        assert!(filled(cx, b, mixed(plain, over, 0.5)), "{name}: half way");
+        pass(cx, 100);
+        assert!(filled(cx, b, over), "{name}: hovered");
+        off(cx);
+        pass(cx, 300);
+        disabled.set(true);
+        cx.update(|window, _| window.refresh());
+        redraw(cx);
+        assert!(filled(cx, b, plain), "{name}: disabled, the first frame");
+        pass(cx, 50);
+        assert!(filled(cx, b, mixed(plain, gone, 0.5)), "{name}: half off");
+        pass(cx, 100);
+        assert!(filled(cx, b, gone), "{name}: disabled");
+    }
 }
 
 /// Every fade the presets state is drawn; one that nothing can draw, or

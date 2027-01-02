@@ -19,7 +19,9 @@ use gpui::{KeyDownEvent, MouseButton, anchored, deferred};
 
 #[cfg(not(feature = "widgets"))]
 use crate::support::demo_border_width;
-use gpui_base::{ResizeHandleContext, ResizeHandleRenderer};
+use gpui_base::{
+    LayoutDirection, LogicalStyledExt as _, ResizeHandleContext, ResizeHandleRenderer,
+};
 use gpui_component::{
     ActiveTheme, ChildElement, Collapsible, Disableable as _, Icon, IconName, IndexPath,
     ResizablePanelGroup, ResizableState, Selectable, Side, Sizable, Size, StyledExt as _, TitleBar,
@@ -27,8 +29,8 @@ use gpui_component::{
     accordion::Accordion,
     alert::Alert,
     attachment::{
-        Attachment, AttachmentContent, AttachmentDescription, AttachmentMedia, AttachmentStatus,
-        AttachmentTitle,
+        Attachment, AttachmentActions, AttachmentContent, AttachmentDescription, AttachmentMedia,
+        AttachmentStatus, AttachmentTitle,
     },
     avatar::{Avatar, AvatarGroup},
     badge::Badge,
@@ -36,7 +38,7 @@ use gpui_component::{
     bubble::{Bubble, BubbleVariant},
     button::{
         Button, ButtonCustomVariant, ButtonGroup, ButtonVariant, ButtonVariants, DropdownButton,
-        Toggle, ToggleGroup,
+        Toggle, ToggleGroup, ToggleVariants as _,
     },
     calendar::{Calendar, CalendarState},
     carousel::{
@@ -64,7 +66,6 @@ use gpui_component::{
     form::{Field, Form},
     grid_layout::{GridItem, GridLayoutState, grid_layout},
     group_box::{GroupBox, GroupBoxVariant, GroupBoxVariants as _},
-    h_flex,
     hover_card::HoverCard,
     input::{
         Editor, EditorState, InlayHintProvider, Input, InputGroup, InputGroupAddon,
@@ -83,7 +84,6 @@ use gpui_component::{
     message_scroller::{MessageScroller, MessageScrollerState},
     pagination::Pagination,
     plot::shape::SankeyLink,
-    popover::Popover,
     progress::{Progress, ProgressCircle},
     radio::{Radio, RadioGroup},
     rating::Rating,
@@ -96,16 +96,21 @@ use gpui_component::{
     },
     sheet::Sheet,
     shimmer::ShimmerText,
-    sidebar::{Sidebar, SidebarItem, SidebarMenuItem},
+    sidebar::{
+        Sidebar, SidebarFooter, SidebarHeader, SidebarItem, SidebarMenuItem, SidebarToggleButton,
+    },
     skeleton::Skeleton,
     slider::{Slider, SliderState},
-    speech::{SpeechIndicator, SpeechState, SpeechWaveform},
+    speech::{SpeechButton, SpeechIndicator, SpeechState, SpeechWaveform},
     spinner::Spinner,
     status_bar::StatusBar,
     stepper::{Stepper, StepperItem},
     switch::Switch,
     tab::{Tab, TabBar},
-    table::{DataTable, Table, TableBody, TableCell, TableHead, TableHeader, TableRow},
+    table::{
+        DataTable, Table, TableBody, TableCaption, TableCell, TableDelegate, TableFooter,
+        TableHead, TableHeader, TableRow, TableState,
+    },
     tag::{Tag, TagVariant},
     text::{TextView, TextViewStyle},
     time_field::{TimeField, TimeFieldState},
@@ -118,9 +123,10 @@ use gpui_component::{
 use gpui_component::{
     ThemeStyled as _,
     dialog::{DialogClose, DialogFooter},
-    h_resizable,
+    h_flex, h_resizable,
     menu::ContextMenuExt as _,
     notification::Notification,
+    popover::Popover,
 };
 use lsp_types::{InlayHint, InlayHintKind, InlayHintLabel};
 use native_theme::WidgetState;
@@ -138,14 +144,12 @@ use crate::elements;
 use crate::elements::ListedExt as _;
 use crate::info::buttons::GhostChecked;
 use crate::info::{self, InfoExt, InfoRegistry, WidgetInfo, as_rgba, native_info};
-#[cfg(not(feature = "widgets"))]
-use crate::support::drawn_fill;
 use crate::support::{
     CAROUSEL_SLIDES, ChatMessage, ChromeIcon, DIFF_DECORATED_LINE, DIFF_DECORATED_PATH,
-    DIFF_SPAN_LINE, DIFF_SPAN_RANGE, GRID_LAYOUT_ITEMS, NativeStyled as _, STEPPER_STEPS,
-    SampleIcon, SampleListDelegate, SampleTableState, contrast_held, drawn_state_fill, geometry,
-    ghost_variant, inactive, metric, refined, requested_preferences, resolved, toolbar_variant,
-    value, with_gap, with_padding,
+    DIFF_SPAN_LINE, DIFF_SPAN_RANGE, GRID_LAYOUT_ITEMS, NativeStyled as _, RasterIcon,
+    STEPPER_STEPS, SampleIcon, SampleListDelegate, SampleTableState, contrast_held, drawn_fill,
+    drawn_state_fill, geometry, ghost_variant, h_row, inactive, metric, refined,
+    requested_preferences, resolved, toolbar_variant, value, with_gap, with_padding,
 };
 use crate::{
     CHROME_APP_MENU_BAR, CHROME_SIDE_PANEL, CHROME_SIDE_PANEL_CONTENT, CHROME_SIDE_PANEL_SCROLL,
@@ -153,17 +157,28 @@ use crate::{
     INPUTS_GROUP_COPY, LAYOUT_SETTINGS_REVEAL, LAYOUT_SETTINGS_WORD_WRAP, OVERLAY_ABOUT_LINK,
     OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT, OVERLAY_ABOUT_TITLE, OVERLAY_PALETTE,
     OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, PREF_HIGH_CONTRAST, PREF_REDUCE_MOTION,
-    PREF_REDUCE_TRANSPARENCY, PROBE_CAROUSEL_LAST, PROBE_SETTINGS_ROW, Page, STATUS_ENVIRONMENT,
-    STATUS_HOVERED, STATUS_MIDDLE, TREE_DEMO, probe,
+    PREF_REDUCE_TRANSPARENCY, PREF_RIGHT_TO_LEFT, PROBE_CAROUSEL_LAST, PROBE_SETTINGS_ROW, Page,
+    STATUS_ENVIRONMENT, STATUS_HOVERED, STATUS_MIDDLE, TREE_DEMO, probe,
 };
 
+pub(crate) mod charts;
+pub(crate) mod chat_kit;
+pub(crate) mod data_kit;
+pub(crate) mod diff;
+pub(crate) mod dock_kit;
+pub(crate) mod editor;
+pub(crate) mod inputs_kit;
+pub(crate) mod layout_kit;
+pub(crate) mod list_kit;
+pub(crate) mod questionnaire;
+
 /// The `Icon` `drawn` is: gpui-component's `icon` where the built-in set is
-/// chosen, the chosen set's SVG otherwise, and `None` where that set has
-/// none, or pixels alone, which an `Icon` cannot draw (icon.rs,
-/// `IconSource`), or an SVG in several colours, which it would draw as a
-/// mask of one colour: for a widget that takes an `Icon` and nothing else
-/// (`ChromeIcon::svg_only`). An SVG is drawn as every `Icon` is, as a mask in
-/// the colour its widget gives it (gpui window.rs, `Window::paint_svg`).
+/// chosen, the chosen set's as an SVG otherwise, and `None` where that set
+/// has none, or one in colours of its own, which an `Icon` would draw as a
+/// mask of one colour (icon.rs, `IconSource`): for a widget that takes an
+/// `Icon` and nothing else (`ChromeIcon::svg_only`). An SVG is drawn as
+/// every `Icon` is, as a mask in the colour its widget gives it (gpui
+/// window.rs, `Window::paint_svg`).
 /// A part: the helper that places it reports.
 fn chrome_icon(drawn: &ChromeIcon, icon: &IconName) -> Option<Icon> {
     match drawn {
@@ -174,12 +189,11 @@ fn chrome_icon(drawn: &ChromeIcon, icon: &IconName) -> Option<Icon> {
 }
 
 /// What `drawn` is drawn as where its widget takes any element: the `Icon`
-/// [`chrome_icon`] gives, or the chosen set's pixels, or its SVG in several
-/// colours, as an image, as the Icons page draws them; `None` where the set
-/// has none.
+/// [`chrome_icon`] gives, or the chosen set's in colours of its own, as an
+/// image, as the Icons page draws it; `None` where the set has none.
 fn chrome_glyph(drawn: &ChromeIcon, icon: &IconName) -> Option<Glyph> {
     match drawn {
-        ChromeIcon::Raster(name, raster) => Some(Glyph::Raster(name, raster.0.clone(), None)),
+        ChromeIcon::Raster(name, raster) => Some(Glyph::Raster(name, raster.clone(), None)),
         other => chrome_icon(other, icon).map(Glyph::svg),
     }
 }
@@ -191,17 +205,15 @@ pub(crate) fn raster_selector(name: &str) -> String {
 }
 
 /// An icon of the chosen set as a widget that takes any element draws it:
-/// an SVG as an `Icon`, or pixels, or an SVG in several colours, as an
-/// image (`gpui::img`). An image takes no text colour: a system set's
-/// pixels are in the colour its loader drew them in (`app::icon_tint`), an
-/// SVG in several colours in its own, and a bundled set has no pixels.
+/// one a mask carries as an `Icon`, one in colours of its own as an
+/// image (`gpui::img`), which takes no text colour.
 #[derive(Clone, IntoElement)]
 pub(crate) enum Glyph {
     Svg(Box<Icon>),
-    /// The icon's name, its decoded image, and the size it is drawn at;
+    /// The icon's name, its image, and the size it is drawn at;
     /// `None` draws it at the text size, as an `Icon` given no size is drawn
     /// (icon.rs, `Icon::into_svg`).
-    Raster(&'static str, ImageSource, Option<Size>),
+    Raster(&'static str, RasterIcon, Option<Size>),
 }
 
 impl Glyph {
@@ -214,7 +226,7 @@ impl Glyph {
     fn with_size(self, size: Size) -> Self {
         match self {
             Self::Svg(icon) => Self::svg(icon.with_size(size)),
-            Self::Raster(name, source, _) => Self::Raster(name, source, Some(size)),
+            Self::Raster(name, raster, _) => Self::Raster(name, raster, Some(size)),
         }
     }
 
@@ -228,26 +240,23 @@ impl Glyph {
 }
 
 impl RenderOnce for Glyph {
-    fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         match self {
             Self::Svg(icon) => icon.into_any_element(),
             // Square, at the side an `Icon` of the same `Size` takes
             // (icon.rs, `Icon::into_svg`: `size_3`, `size_3p5`, `size_4`,
             // `size_6`, or the text size where it has none).
-            Self::Raster(name, source, size) => {
-                let side: Length = match size {
-                    Some(Size::Size(side)) => side.into(),
-                    Some(Size::XSmall) => rems(0.75).into(),
-                    Some(Size::Small) => rems(0.875).into(),
-                    Some(Size::Medium) => rems(1.).into(),
-                    Some(Size::Large) => rems(1.5).into(),
-                    None => window
-                        .text_style()
-                        .font_size
-                        .to_pixels(window.rem_size())
-                        .into(),
+            Self::Raster(name, raster, size) => {
+                let rem = window.rem_size();
+                let side = match size {
+                    Some(Size::Size(side)) => side,
+                    Some(Size::XSmall) => rems(0.75).to_pixels(rem),
+                    Some(Size::Small) => rems(0.875).to_pixels(rem),
+                    Some(Size::Medium) => rems(1.).to_pixels(rem),
+                    Some(Size::Large) => rems(1.5).to_pixels(rem),
+                    None => window.text_style().font_size.to_pixels(rem),
                 };
-                gpui::img(source)
+                gpui::img(raster.at(side, window, cx))
                     .flex_shrink_0()
                     .size(side)
                     .debug_selector(move || raster_selector(name))
@@ -260,7 +269,7 @@ impl RenderOnce for Glyph {
 impl SampleIcon {
     /// The `Icon` a page sample draws where its widget takes an `Icon`
     /// alone, as `chrome_icon` gives it: `None` where the chosen icon theme
-    /// has none, or pixels alone (`SampleIcon::svg_only`). A part: the
+    /// has none a mask carries (`SampleIcon::svg_only`). A part: the
     /// sample that shows it reports.
     fn icon(&self) -> Option<Icon> {
         chrome_icon(&self.drawn, &self.icon)
@@ -342,7 +351,6 @@ fn glyph_at(glyph: Glyph, size: Option<Size>) -> Glyph {
 /// The side of the box a theme-drawn Button lays its icon in for an icon at
 /// `size` ([`glyph_at`]), so that the box is the icon's: `None` for a size
 /// upstream names (`Size::Medium`, ...), whose box stays the Button's own.
-#[cfg(feature = "widgets")]
 fn size_px(size: Option<Size>) -> Option<Pixels> {
     match size {
         Some(Size::Size(side)) => Some(side),
@@ -361,7 +369,7 @@ fn window_icon_lead(
     match resolved(cx).map(|r| (r, native_theme_gpui::icons::window_icon(r, icon))) {
         Some((r, Ok(Some(lead)))) => {
             let line = format!(
-                "laid out in the title bar's direction, {:?}: ThemeContext::title_bar_direction, the context's decoration_direction where set, else its direction; the showcase lays itself out left to right (app.rs, context) and leaves decoration_direction None, so its title bars are laid out left to right (kde-more.md K972)",
+                "laid out in the title bar's direction, {:?}: ThemeContext::title_bar_direction, the context's decoration_direction where set, else its direction; the showcase's context takes the direction the showcase is laid out in (app.rs, context) and leaves decoration_direction None, so its title bars follow the layout (kde-more.md K972)",
                 r.context.title_bar_direction()
             );
             let gap = match metric(cx, native_theme_gpui::geometry::widget_gap) {
@@ -443,7 +451,7 @@ pub(crate) fn title_bar(
     let label: SharedString = label.into();
     let inactive_theme = (!active).then(|| inactive(cx)).flatten();
     // After `native_theme_gpui::geometry::title_bar` of the theme resolved for an
-    // inactive window: upstream's gradient (title_bar.rs:518-525) drawn from that
+    // inactive window: upstream's gradient (title_bar.rs:527-530) drawn from that
     // theme's fill, flat under KWin's decoration, upstream's where the theme states
     // no fill (0.8.0 spec §10, rule 0); that theme's title colour and foot line too.
     let inactive = resolved(cx)
@@ -487,11 +495,15 @@ pub(crate) fn title_bar(
         // Linux only: upstream drops the handler on every other platform
         // (title_bar.rs:115-124). On Windows the OS acts on the X itself; macOS
         // draws its own controls.
-        .on_close_window(|_, window, cx| window.dispatch_action(Box::new(Quit), cx))
-        .child(icon_and_title(cx, lead, label))
-        .when(holds_menus, |bar| {
-            bar.child(app_menus(ui, cx, info::MenuHost::TitleBar, menus))
-        });
+        .on_close_window(|_, window, cx| window.dispatch_action(Box::new(Quit), cx));
+    let title = icon_and_title(cx, lead, label);
+    #[cfg(feature = "widgets")]
+    let bar = bar.title(title);
+    #[cfg(not(feature = "widgets"))]
+    let bar = bar.child(title);
+    let bar = bar.when(holds_menus, |bar| {
+        bar.child(app_menus(ui, cx, info::MenuHost::TitleBar, menus))
+    });
     bar.info(ui, "chrome-title-bar", bar_info)
 }
 
@@ -518,16 +530,16 @@ type WindowTitleBar = widgets::TitleBar;
 type WindowTitleBar = TitleBar;
 
 /// Whether the installed theme lays the title bar out from right to left
-/// (`ThemeContext::title_bar_direction`); the showcase's context is always
-/// left to right (`app.rs`, `context`).
+/// (`ThemeContext::title_bar_direction`): in a direction the decoration
+/// states of its own, else in the layout's ([`set_layout_direction`]).
 fn title_bar_rtl(cx: &App) -> bool {
     resolved(cx).is_some_and(|r| r.context.title_bar_direction() == native_theme::Direction::Rtl)
 }
 
 /// A menu title's side and top/bottom padding where neither
 /// `menu_bar.item(NONE)` nor `menu.item(NONE)` states the side's padding: upstream's for a title of its `AppMenuBar`, a Small
-/// compact Button (button/button.rs:754-757, `px_1p5`) given `py_0p5`
-/// (menu/app_menu_bar.rs:279).
+/// compact Button (button/button.rs:777-780, `px_1p5`) given `py_0p5`
+/// (menu/app_menu_bar.rs:535).
 #[cfg(not(feature = "widgets"))]
 const MENU_TITLE_PADDING_X: Rems = rems(0.375);
 #[cfg(not(feature = "widgets"))]
@@ -546,8 +558,8 @@ pub(crate) const MENU_ROW_PADDING_X: Rems = rems(0.5);
 pub(crate) const MENU_ROW_HEIGHT: Rems = rems(1.625);
 
 /// What upstream's `PopupMenu` leaves round and between its rows, and
-/// between a row's label and its shortcut (menu/popup_menu.rs:1789-1791,
-/// `p_1`, `gap_y_0p5`, `min_w(rems(8.))`; :1531, `gap_3`); the model states
+/// between a row's label and its shortcut (menu/popup_menu.rs:2045-2047,
+/// `p_1`, `gap_y_0p5`, `min_w(rems(8.))`; :1762, `gap_3`); the model states
 /// none of them.
 #[cfg(not(feature = "widgets"))]
 const MENU_POPUP_PADDING: Rems = rems(0.25);
@@ -558,9 +570,10 @@ const MENU_POPUP_MIN_WIDTH: Rems = rems(8.);
 #[cfg(not(feature = "widgets"))]
 const MENU_SHORTCUT_GAP: Rems = rems(0.75);
 
-/// A menu separator's thickness without a native theme: upstream's
-/// `PopupMenu` separator (menu/popup_menu.rs:1442, `border_b(px(2.))`).
-/// With one, it is `separator.thickness`.
+/// A menu separator's thickness without a native theme: the height of
+/// upstream's `PopupMenu` separator row (menu/popup_menu.rs:1664-1672,
+/// `h(px(2.))`, with a 1px line along its bottom). With one, it is
+/// `separator.thickness`.
 #[cfg(not(feature = "widgets"))]
 const MENU_SEPARATOR: Pixels = px(2.);
 
@@ -696,8 +709,9 @@ pub(crate) struct MenuLook {
     /// can take, the rows and titles then in upstream's `text_sm`
     /// (menu/popup_menu.rs, `PopupMenu::render_item`).
     item: Option<StyleRefinement>,
-    /// `menu.item_label(NONE).color`, a title's text; `None` where unstated:
-    /// the title keeps the text it sits in.
+    /// `menu_bar.item_label(NONE).color`, a title's text, else
+    /// `menu.item_label(NONE).color`; `None` where neither is stated: the
+    /// title keeps the text it sits in.
     title_text: Option<Hsla>,
     /// The rows' look: their text, hover, press, outlines and corners, the
     /// popup's fill and frame.
@@ -770,7 +784,8 @@ impl MenuLook {
                 .unwrap_or(rows.hover_text);
         let padding = native_theme_gpui::padding_of(&parts.rest);
         let [panel_top, _, panel_bottom, _] = native_theme_gpui::padding_of(&parts.panel);
-        let title_text = native_theme_gpui::text_color_of(&parts.label);
+        let title_text = native_theme_gpui::text_color_of(&bar.item_label(WidgetState::NONE))
+            .or_else(|| native_theme_gpui::text_color_of(&parts.label));
         Self {
             item: native_theme_gpui::geometry::menu_item(r).ok(),
             title_text,
@@ -798,6 +813,17 @@ impl MenuLook {
                 .then_some(MENU_POPUP_ROW_GAP),
             popup_shadow: menu_popup_shadow(&parts.popover, info::stated(r.colors.shadow)).ok(),
             rows,
+        }
+    }
+
+    /// The look with a resting title lettered as in an inactive window,
+    /// `r` the theme resolved for one (`support::inactive`): no menu is open
+    /// and nothing answers the pointer there but by the active look.
+    fn in_inactive_window(self, r: &native_theme::ResolvedTheme) -> Self {
+        Self {
+            title_text: native_theme_gpui::text_color_of(&r.menu_bar.item_label(WidgetState::NONE))
+                .or(self.title_text),
+            ..self
         }
     }
 
@@ -852,10 +878,12 @@ impl MenuLook {
     /// ([`padded`], over the stated sides the builder set already), an
     /// unstated top or bottom by nothing. Where the builder has no font gpui
     /// can take, the row is upstream's `text_sm` and, unless a top or bottom
-    /// padding is stated, `MENU_ROW_HEIGHT` tall.
+    /// padding is stated, `MENU_ROW_HEIGHT` tall. Its sides follow the
+    /// theme's direction already ([`padded`]); its children run left to
+    /// right, which the menu turns with the layout direction.
     pub(crate) fn row(&self, lit: bool) -> Div {
         // The shortcut is the plain text of a Kbd without its appearance
-        // (kbd.rs:275-278), which takes the row's font and line box.
+        // (kbd.rs:251-253), which takes the row's font and line box.
         let row = match &self.item {
             Some(item) => h_flex().refine_style(item),
             None => h_flex().text_sm(),
@@ -884,7 +912,10 @@ impl MenuLook {
 /// `native_theme_gpui::padding_of` reads it (top, right, bottom, left, each `None` where
 /// unstated), and on a side it leaves unstated by `x` (left and right) or
 /// `y` (top and bottom), where given: a side neither states is left as it
-/// is.
+/// is. Physical sides, set as they are in either layout direction: a
+/// resolved theme's follow its context's direction already
+/// (`native_theme::ThemeContext::direction`), which is the layout's
+/// (`app.rs`, `try_install`).
 fn padded<E: Styled, L: Into<DefiniteLength> + Copy>(
     el: E,
     sides: [Option<f32>; 4],
@@ -1236,7 +1267,13 @@ impl MenuBar {
             .get(open)
             .map(|(_, rows)| rows.as_slice())
             .unwrap_or(&[]);
-        match event.keystroke.key.as_str() {
+        // Right to left the next menu stands to the left.
+        let key = match event.keystroke.key.as_str() {
+            "left" if LayoutDirection::global(cx).is_rtl() => "right",
+            "right" if LayoutDirection::global(cx).is_rtl() => "left",
+            key => key,
+        };
+        match key {
             "escape" => self.close(window, cx),
             "left" => {
                 if let Some(ix) = open
@@ -1350,8 +1387,8 @@ impl MenuBar {
                             });
                         let dispatched = action.boxed_clone();
                         let row = match look {
-                            Some(look) => look.row(lit),
-                            None => h_flex()
+                            Some(look) => look.row(lit).flex_row_dir(cx),
+                            None => h_row(cx)
                                 .px(MENU_ROW_PADDING_X)
                                 .h(MENU_ROW_HEIGHT)
                                 .text_sm()
@@ -1466,6 +1503,10 @@ const MENU_TITLES: [&str; 4] = [
 impl Render for MenuBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = resolved(cx).map(|r| MenuLook::of(r, cx.theme()));
+        let look = match crate::support::inactive(cx).filter(|_| !window.is_window_active()) {
+            Some(r) => look.map(|look| look.in_inactive_window(r)),
+            None => look,
+        };
         let open = self.open;
         let menus = app_menu_rows();
         let mut popup = open.and_then(|ix| menus.get(ix)).map(|(_, rows)| {
@@ -1473,7 +1514,16 @@ impl Render for MenuBar {
                 .into_any_element()
         });
         let ui = self.ui.clone();
-        h_flex()
+        #[cfg(feature = "gpui-fast")]
+        let beyond = gpui_base::popups_beyond_window(cx);
+        // A popup hangs from the edge its title's text starts at.
+        let rtl = LayoutDirection::global(cx).is_rtl();
+        let corner = if rtl {
+            gpui::Anchor::TopRight
+        } else {
+            gpui::Anchor::TopLeft
+        };
+        h_row(cx)
             .id("app-menus")
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key))
@@ -1508,17 +1558,26 @@ impl Render for MenuBar {
                             this.open(ix, window, cx);
                         }
                     }))
-                    // Placed as upstream's `AppMenu` popup on the default
-                    // engine; with GPUI Fast upstream's extends beyond the
-                    // window while popups_beyond_window is on, its default
-                    // (gpui-base/beyond_window.rs), and this one stays in it.
+                    // Placed as upstream's `AppMenu` popup: with GPUI Fast it
+                    // extends beyond the window while popups_beyond_window is
+                    // on, its default (gpui-base/beyond_window.rs). The press
+                    // that closes it is heard in the layer (`Self::popup`).
                     .when_some(selected.then(|| popup.take()).flatten(), |menu, popup| {
-                        menu.child(deferred(
+                        let layer = deferred(
                             anchored()
-                                .anchor(gpui::Anchor::TopLeft)
+                                .anchor(corner)
                                 .snap_to_window_with_margin(MENU_POPUP_WINDOW_MARGIN)
                                 .child(popup),
-                        ))
+                        );
+                        #[cfg(feature = "gpui-fast")]
+                        let layer = if beyond { layer.beyond_window() } else { layer };
+                        if rtl {
+                            // Under the title's right edge, where the block
+                            // would lay it at the left.
+                            menu.child(div().absolute().bottom_0().right_0().size_0().child(layer))
+                        } else {
+                            menu.child(layer)
+                        }
                     })
             }))
     }
@@ -1526,11 +1585,8 @@ impl Render for MenuBar {
 
 /// How near the window's edge a menu's popup may come: upstream's
 /// `AppMenu` popup's (menu/app_menu_bar.rs, `AppMenu::render`,
-/// `snap_to_window_with_margin(px(8.))`). On the default engine the popup is
-/// placed as upstream's; with GPUI Fast upstream's extends beyond the window
-/// while gpui-base's `popups_beyond_window` is on, its default
-/// (gpui-component/menu/app_menu_bar.rs, `AppMenu::render`;
-/// gpui-base/beyond_window.rs), and the showcase's stays in it.
+/// `snap_to_window_with_margin(px(8.))`); beyond the window, with GPUI Fast,
+/// the edge of the screen's area.
 #[cfg(not(feature = "widgets"))]
 const MENU_POPUP_WINDOW_MARGIN: Pixels = px(8.);
 
@@ -1608,7 +1664,8 @@ pub(crate) fn menu_bar(
         Some(stated) => px(stated),
         None => borrowed,
     };
-    let row = h_flex().pl(side(left)).pr(side(right)).child(app_menus(
+    // Physical sides, as the theme states the bar's (`padded`).
+    let row = h_row(cx).pl(side(left)).pr(side(right)).child(app_menus(
         ui,
         cx,
         info::MenuHost::Row,
@@ -1628,6 +1685,7 @@ pub(crate) fn menu_bar(
         let [top, right, bottom, left] =
             sides.map(|side| side.map_or(px(0.), |(_, width)| px(width)));
         let frame = part.and_then(|part| widgets::PartFrame::new(&part, HOME).ok());
+        // The stroke's sides, as `PartFrame` draws them: physical ones.
         div()
             .relative()
             .pt(top)
@@ -1637,9 +1695,11 @@ pub(crate) fn menu_bar(
             .children(frame.map(|frame| frame.absolute().top_0().left_0().size_full()))
             .child(row)
     };
+    // Of the theme for the window as it is, active or not, as the tools area's.
     #[cfg(not(feature = "widgets"))]
     let row = row.when_some(
-        resolved.and_then(|r| drawn_fill(&r.menu_bar.bar(WidgetState::NONE))),
+        crate::chrome::tools_theme(active, cx)
+            .and_then(|r| drawn_fill(&r.menu_bar.bar(WidgetState::NONE))),
         |row, fill| row.bg(fill),
     );
     row.info(ui, "chrome-menu-bar", row_info)
@@ -1691,17 +1751,26 @@ pub(crate) fn title_bar_sample(
 /// §3.1). The row is the showcase's own element, with no toolkit default to
 /// fall back on, so this is the showcase's own choice, not a platform's
 /// value, and the row's info says so.
-pub(crate) const TOOLBAR_PADDING: Pixels = px(8.);
+pub(crate) const TOOLBAR_PADDING: Pixels = px(native_theme_showcase_support::TOOLBAR_PADDING);
 
 /// The gap between the toolbar row's items where the theme leaves it
 /// unstated twice over: neither `toolbar.item_gap` nor `layout.widget_gap`
 /// states it. The row is the showcase's own element, with no toolkit default
 /// to fall back on, so this is the showcase's own choice, not a platform's
 /// value, and the row's info says so.
-pub(crate) const TOOLBAR_GAP: Pixels = px(4.);
+pub(crate) const TOOLBAR_GAP: Pixels = px(native_theme_showcase_support::TOOLBAR_GAP);
 
-/// The window's toolbar (showcase-app spec §2.3): the application's own row, refined by
-/// `native_theme_gpui::geometry::toolbar`, holding `items`.
+/// The element id of the window's toolbar.
+const TOOLBAR_ROW: &str = "chrome-toolbar-row";
+
+/// The name a screen reader says for the window's toolbar.
+pub(crate) const TOOLBAR_NAME: &str = "Main toolbar";
+
+/// The window's toolbar (showcase-app spec §2.3): gpui-base's `Toolbar`, which draws
+/// nothing of its own, refined by
+/// `native_theme_gpui::geometry::toolbar`, holding `items`. It is a toolbar
+/// to a screen reader, and the arrow keys, Home and End move the focus
+/// between its items (gpui-base toolbar.rs, `Toolbar`).
 ///
 /// A side `toolbar.bar(NONE)` leaves unstated is padded with
 /// `container_margin`, the installed layout's `layout.container_margin`, and
@@ -1756,7 +1825,10 @@ pub(crate) fn toolbar(
             format!("not drawn: the theme states no {home}, and nothing stands in"),
         );
     }
-    let row = h_flex()
+    let row = gpui_base::Toolbar::new(TOOLBAR_ROW)
+        .aria_label(TOOLBAR_NAME)
+        .flex_row_dir(cx)
+        .items_center()
         .p(container_margin.unwrap_or(TOOLBAR_PADDING))
         .gap(widget_gap.unwrap_or(TOOLBAR_GAP));
     let row = native_info(
@@ -1857,7 +1929,7 @@ pub(crate) fn status_bar(
     // and the bar's info carries the whole text. With no left region the
     // middle one starts at the bar's left padding, where the left one did.
     .child(
-        with_gap(h_flex(), item_gap.or(widget_gap))
+        with_gap(h_row(cx), item_gap.or(widget_gap))
             .min_w_0()
             .items_center()
             .child(div().flex_shrink_0().child(toggle))
@@ -2092,8 +2164,8 @@ pub(crate) struct ToolbarButton<'a> {
 ///
 /// The icon is the Button's child, not its `icon`: `Button::icon` resizes
 /// whatever it is given to a size derived from the Button's own
-/// (button/button.rs:695-698, 868-873), and the size an `Icon` is given last
-/// wins over its style (icon.rs:229-235).
+/// (button/button.rs:712-715, 891-896), and the size an `Icon` is given last
+/// wins over its style (icon.rs:257-264).
 pub(crate) fn toolbar_button(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -2292,7 +2364,8 @@ pub(crate) fn component_toolbar(
 ) -> Stateful<Div> {
     let item_gap = value(cx, |r| r.toolbar.item_gap).flatten();
     let group = |id: &'static str, label: &'static str, items: Vec<ToolItem>| {
-        let group = ToolbarGroup::new(id).label(label);
+        // Upstream mirrors the Toolbar's row, not a group's.
+        let group = ToolbarGroup::new(id).label(label).flex_row_dir(cx);
         #[cfg(feature = "widgets")]
         let group = group.self_stretch();
         let group = match item_gap {
@@ -2472,8 +2545,8 @@ pub(crate) struct PanelToggle<'a> {
 /// `button.label(CHECKED; variant=Flat).color` where a rule states each for
 /// the state, since upstream fills a selected custom variant with its
 /// `active` colour and letters it in its `foreground` (gpui-component 0.10.0
-/// `button/button.rs:1332-1360`, `selected`). Where none does, each stays the
-/// ghost's, gpui-component's own selected ghost's (`secondary_active`,
+/// `button/button.rs:1332-1360`, `selected`). Where none does, each is
+/// gpui-component's own selected ghost's (`secondary_active`,
 /// `secondary_foreground`), as `native_theme_gpui::geometry::toolbar_button_checked` takes
 /// it for the checked tool button, never another state's stated value. With
 /// it, the two colours it took, which the toggle's info claims.
@@ -2492,10 +2565,7 @@ fn ghost_checked_variant(
         Some(fill) => variant.active(fill),
         None => variant,
     };
-    let variant = match text {
-        Some(color) => variant.foreground(color),
-        None => variant,
-    };
+    let variant = variant.foreground(text.unwrap_or(cx.theme().secondary_foreground));
     Ok((variant, GhostChecked::Checked { fill, text }))
 }
 
@@ -2771,7 +2841,7 @@ fn sidebar_label(
         .unwrap_or_else(|| div().text_sm().child(text));
     text_div
         .info(ui, id, info::sidebar_label(cx.theme(), native))
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -2888,8 +2958,10 @@ pub(crate) struct SidebarSample {
     pub id: &'static str,
     /// Whether it is collapsed to its icon rail.
     pub collapsed: bool,
-    /// The text its header reads.
+    /// The text its `SidebarHeader` reads.
     pub header: &'static str,
+    /// The text its `SidebarFooter` reads, in the rail its first letter.
+    pub footer: &'static str,
     /// Its items, as `(id, label, icon, drawn)`: `drawn` is `icon` as the
     /// chosen icon theme gives it. The first is active.
     pub items: [(&'static str, &'static str, IconName, ChromeIcon); 3],
@@ -2898,10 +2970,13 @@ pub(crate) struct SidebarSample {
     /// Its height, which a Sidebar needs, its items being a list that takes
     /// the height it is given (sidebar/mod.rs, `RenderOnce for Sidebar`).
     pub height: Rems,
+    /// The window's width, its own shadow left out, which a theme's width may be a part of.
+    pub window_width: Pixels,
 }
 
-/// A `Sidebar` sample (showcase-layout S5): its header above its items, collapsed to
-/// its icon rail where the sample says so. Its width expanded is
+/// A `Sidebar` sample (showcase-layout S5): its items between its header and its
+/// footer, collapsed to its icon rail where the sample says so; the texts of the
+/// two are tagged `{id}-header` and `{id}-footer`. Its width expanded is
 /// `geometry::sidebar`'s, where the theme states one, else upstream's
 /// default, and collapsed upstream's fixed rail (sidebar/mod.rs,
 /// `DEFAULT_WIDTH` and `COLLAPSED_WIDTH`).
@@ -2910,9 +2985,11 @@ pub(crate) fn sidebar(ui: &Entity<InfoRegistry>, cx: &App, sample: SidebarSample
         id,
         collapsed,
         header,
+        footer,
         items,
         set,
         height,
+        window_width,
     } = sample;
     let items = items
         .into_iter()
@@ -2931,20 +3008,67 @@ pub(crate) fn sidebar(ui: &Entity<InfoRegistry>, cx: &App, sample: SidebarSample
     // Plain text, not a Label: `Label::render` sets `foreground` on its own
     // element (label.rs:244), which would hide the sidebar_foreground the
     // Sidebar gives its content.
-    let mut sidebar_info = info::layout::sidebar(cx.theme(), collapsed, header);
+    let mut sidebar_info = info::layout::sidebar(cx.theme(), collapsed, header, footer);
+    let end = |text: &'static str| div().min_w_0().truncate().child(text);
+    let shown_footer = if collapsed {
+        footer.get(..1).unwrap_or(footer)
+    } else {
+        footer
+    };
     native_info(
         Sidebar::new(id)
             .collapsed(collapsed)
-            .header(div().min_w_0().truncate().child(header))
+            // In the rail the header is without its own side padding, which
+            // would leave its text a third of the width; a SidebarFooter's
+            // cannot be taken away, so there it reads an initial.
+            .header(
+                SidebarHeader::new()
+                    .when(collapsed, |slot| slot.px_0())
+                    .child(end(header).debug_selector(move || format!("{id}-header"))),
+            )
+            // The footer lays its children from the left either way
+            // (sidebar/footer.rs, `SidebarFooter::new`), so the text's row
+            // is the showcase's own.
+            .footer(
+                SidebarFooter::new().child(
+                    h_row(cx)
+                        .w_full()
+                        .min_w_0()
+                        .child(end(shown_footer).debug_selector(move || format!("{id}-footer"))),
+                ),
+            )
             .children(items),
         cx,
-        native_theme_gpui::geometry::sidebar,
+        |r| native_theme_gpui::geometry::sidebar(r, window_width),
         "sidebar",
         &mut sidebar_info,
     )
     .info(ui, id, sidebar_info)
     .h(height)
     .debug_selector(move || id.into())
+}
+
+/// The `SidebarToggleButton` that collapses a [`sidebar`] sample to its icon
+/// rail and expands it again, showing `collapsed`. Upstream's own: it builds
+/// its small ghost Button and its icon itself, so no geometry builder
+/// reaches it.
+pub(crate) fn sidebar_toggle(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    collapsed: bool,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    SidebarToggleButton::new()
+        .collapsed(collapsed)
+        .accessibility_label(if collapsed {
+            "Expand the sidebar"
+        } else {
+            "Collapse the sidebar"
+        })
+        .on_click(on_click)
+        .info(ui, id, info::layout::sidebar_toggle(cx.theme(), collapsed))
+        .debug_selector(move || id.into())
 }
 
 /// What a choice in [`native_sidebar`] runs, given the item's index.
@@ -3001,6 +3125,7 @@ pub(crate) fn native_sidebar(
         )
         .w(size.width)
         .h(size.height)
+        .narrow_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -3009,6 +3134,241 @@ pub(crate) fn native_sidebar(
 /// the sidebar's and the scroll area's content, so their bars show.
 #[cfg(feature = "widgets")]
 const DISABLED_BOX: [f32; 2] = [240.0, 110.0];
+
+/// The width and the height of each of the Data page's views that select
+/// under a selection mode (`selection_tables`): room for five rows and the
+/// header, or six list rows; the showcase's own.
+#[cfg(feature = "widgets")]
+const SELECTION_BOX: [f32; 2] = [240.0, 220.0];
+
+/// The Data page's views that select as a Qt item view under a selection
+/// mode, where the theme states Qt's item views (`list.interaction`
+/// `QtItemView`): a table selecting several rows, one selecting columns, one
+/// selecting nothing, and a list and a tree selecting several rows
+/// (kde-more.md K1172, K1173, K1182 to K1184, K1258 to K1279); under
+/// another theme each is gpui-component's, selecting one row, one column or
+/// nothing.
+#[cfg(feature = "widgets")]
+pub(crate) fn selection_tables(
+    ui: &Entity<InfoRegistry>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Vec<Stateful<Div>> {
+    use gpui_component::tree::TreeItem;
+    use info::data::selection_sample;
+    use widgets::{SelectionMode, SelectionUnit};
+
+    let [width, height] = SELECTION_BOX.map(px);
+    let boxed = |element: AnyElement, id: &'static str, about: WidgetInfo| {
+        div()
+            .flex()
+            .flex_col()
+            .h(height)
+            .child(element)
+            .info(ui, id, about)
+            .w(width)
+            .debug_selector(move || id.into())
+    };
+    let tables = "native_theme_gpui::widgets::TablePlace and TableMirror, the mirror keeping the selection (TableSource::selection_mode)";
+    let rows = selection_table(
+        ("data-modes-rows-state", "data-modes-rows-view"),
+        (SelectionMode::Extended, SelectionUnit::Rows),
+        window,
+        cx,
+    );
+    let columns = selection_table(
+        ("data-modes-columns-state", "data-modes-columns-view"),
+        (SelectionMode::Extended, SelectionUnit::Columns),
+        window,
+        cx,
+    );
+    let nothing = selection_table(
+        ("data-modes-none-state", "data-modes-none-view"),
+        (SelectionMode::NoSelection, SelectionUnit::Rows),
+        window,
+        cx,
+    );
+    let list = window.use_keyed_state("data-modes-list-state", cx, |window, cx| {
+        ListState::new(crate::support::SelectListDelegate::new(), window, cx)
+    });
+    let list_focus = list.focus_handle(cx);
+    let list_slot = list.read(cx).delegate().slot().clone();
+    let list = selection_rows(
+        "data-modes-list-view",
+        &list_focus,
+        &list_slot,
+        widgets::SelectingList::new(&list, List::new(&list).scrollbar_visible(false)),
+        cx,
+    );
+    let tree = window.use_keyed_state("data-modes-tree-state", cx, |_, cx| {
+        TreeState::new(cx).items(vec![
+            TreeItem::new("src", "src")
+                .expanded(true)
+                .child(TreeItem::new("lib", "lib.rs"))
+                .child(TreeItem::new("main", "main.rs")),
+            TreeItem::new("cargo", "Cargo.toml"),
+            TreeItem::new("readme", "README.md"),
+        ])
+    });
+    let tree_rows = window.use_keyed_state("data-modes-tree-rows", cx, |_, _| {
+        widgets::TreeSelection::new(SelectionMode::Extended)
+    });
+    let tree_slot = window
+        .use_keyed_state("data-modes-tree-menu", cx, |_, _| {
+            widgets::KeyMenuSlot::new()
+        })
+        .read(cx)
+        .clone();
+    let tree_focus = tree.focus_handle(cx);
+    let opened = tree_slot.clone();
+    let tree = selection_rows(
+        "data-modes-tree-view",
+        &tree_focus,
+        &tree_slot,
+        widgets::SelectingTree::new(&tree, &tree_rows, |ix, entry, _, _| {
+            widgets::ListRow::new(("data-modes-tree-row", ix)).child(entry.item().label.clone())
+        })
+        .menu_key(move |menu, window, cx| opened.open(menu, window, cx)),
+        cx,
+    );
+    vec![
+        boxed(
+            rows,
+            "data-modes-rows",
+            selection_sample(
+                "DataTable",
+                "several rows (ExtendedSelection)",
+                tables,
+                "a click selects a row alone, Control and a click turn it over, Shift and a click select the range from the anchor; the arrows select alone, with Shift the range, with Control move the current row alone; Space adds it, Control and Space turn it over; Ctrl+A selects every row; the Menu key opens the context menu at the current cell's centre, with none current at the table's middle (kde-more.md K1173, K1185, K1218 to K1223, K1258 to K1263); with a row selected every column's section drawn selected (K248)",
+            ),
+        ),
+        boxed(
+            columns,
+            "data-modes-columns",
+            selection_sample(
+                "DataTable",
+                "columns (ExtendedSelection, SelectColumns)",
+                tables,
+                "a click on a cell or a column's section selects its column, with Shift the columns from the anchor, with Control turns it over; the keys as in the table selecting rows, by columns; a selected column's section drawn selected (kde-more.md K1182, K1183, K1258, K1264)",
+            ),
+        ),
+        boxed(
+            nothing,
+            "data-modes-none",
+            selection_sample(
+                "DataTable",
+                "nothing (NoSelection)",
+                tables,
+                "presses, the keys and the sections move the current cell, which stays ringed, and select nothing (kde-more.md K1184)",
+            ),
+        ),
+        boxed(
+            list,
+            "data-modes-list",
+            selection_sample(
+                "List",
+                "several rows (ExtendedSelection)",
+                "gpui_component::list::List through native_theme_gpui::widgets::SelectingList, its delegate keeping a RowSelection (SelectingListDelegate), its rows SelectRow over ListRow",
+                "as the table selecting several rows; each selected row inset by its own margin (kde-more.md K1172, K1173, K1218 to K1223, K1258 to K1279)",
+            ),
+        ),
+        boxed(
+            tree,
+            "data-modes-tree",
+            selection_sample(
+                "Tree",
+                "several rows (ExtendedSelection)",
+                "gpui_component::tree::Tree through native_theme_gpui::widgets::SelectingTree, a TreeSelection keeping its rows by their items, each row a ListRow that lays the theme's indentation, arrow and branch lines (tree)",
+                "as the list selecting several rows; src's arrow, where the theme states when (tree.toggles_at_press), else a plain click anywhere on it, Enter, Left and Right open and close it, the selection following its items, its rows sliding as tree.rows_transition states (kde-more.md K1172, K1173, K1218 to K1223, K1258 to K1279, K1304 to K1309)",
+            ),
+        ),
+    ]
+}
+
+/// `rows`, the list or the tree of [`selection_tables`], in its frame named
+/// `view_id`, `focus` its focus, inside a context menu that the Menu key
+/// opens through `slot` at the current row and a right click at the pointer.
+#[cfg(feature = "widgets")]
+fn selection_rows(
+    view_id: &'static str,
+    focus: &gpui::FocusHandle,
+    slot: &widgets::KeyMenuSlot,
+    rows: impl IntoElement,
+    cx: &App,
+) -> AnyElement {
+    let ground = crate::support::page_ground(cx);
+    let frame = widgets::ViewFrame::new(view_id)
+        .of_view(focus)
+        .when(ground.is_none(), widgets::ViewFrame::rows_cut)
+        .when_some(ground, widgets::ViewFrame::ground)
+        .size_full()
+        .child(div().flex_1().min_h_0().w_full().child(rows));
+    selection_menu(view_id, slot, frame)
+}
+
+/// `frame`, one of [`selection_tables`]' views named `view_id`, inside a
+/// context menu that the view's Menu key opens through `slot` at the
+/// current item (kde-more.md K1185, K1218 to K1223) and a right click at
+/// the pointer.
+#[cfg(feature = "widgets")]
+fn selection_menu(
+    view_id: &'static str,
+    slot: &widgets::KeyMenuSlot,
+    frame: impl IntoElement,
+) -> AnyElement {
+    let [width, height] = SELECTION_BOX.map(px);
+    div()
+        .w(width)
+        .h(height)
+        .flex()
+        .flex_col()
+        .child(frame)
+        .native_context_menu(sample_rows)
+        .id(SharedString::from(format!("{view_id}-menu")))
+        .key_menu(slot)
+        .into_any_element()
+}
+
+/// One of [`selection_tables`]' tables, its state kept at `keys.0` and its
+/// frame named `keys.1`, selecting as `mode` says.
+#[cfg(feature = "widgets")]
+fn selection_table(
+    (state_key, view_id): (&'static str, &'static str),
+    mode: (widgets::SelectionMode, widgets::SelectionUnit),
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    use crate::support::ModeTableDelegate;
+    use gpui_component::FocusableExt as _;
+    let columns = mode.1 == widgets::SelectionUnit::Columns;
+    let none = mode.0 == widgets::SelectionMode::NoSelection;
+    let table = window.use_keyed_state(state_key, cx, |window, cx| {
+        widgets::TableMirror::state(ModeTableDelegate::new(mode, cx), window, cx)
+            .row_selectable(!columns && !none)
+            .col_selectable(columns)
+    });
+    let focus = table.focus_handle(cx);
+    let slot = table.read(cx).delegate().source().slot().clone();
+    let data = widgets::TableMirror::data_table(&table, cx)
+        .focus_ring(false)
+        .stripe(crate::support::data_table_stripes(cx))
+        .scrollbar_visible(false, false);
+    let parts = widgets::TableParts::of(cx, crate::support::data_table_size(cx));
+    let place = widgets::TablePlace::new(&table, &parts, data, cx);
+    let ground = crate::support::page_ground(cx);
+    let frame = widgets::ViewFrame::new(view_id)
+        .of_view(&focus)
+        .when_some(ground, widgets::ViewFrame::ground)
+        .size_full()
+        .child(
+            div()
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .child(widgets::TableLayer::new(place)),
+        );
+    selection_menu(view_id, &slot, frame)
+}
 
 /// The connector's views and bars disabled, each whole: a sidebar, a list, a
 /// table, a scroll area, a tab bar and an expander. A wheel over the
@@ -3246,9 +3606,9 @@ impl SidebarItem for SampleItem {
 /// Platform-facts §2.1.8 names macOS's small size the sidebar's, and states
 /// 16px for Windows, KDE and GNOME. The panel size would not fit: KDE states
 /// 48px for its `Panel` group (platform-facts §2.1.8), which fits neither an
-/// expanded item's `h_7` row (sidebar/menu.rs:828) nor the 48px rail
+/// expanded item's `h_7` row (sidebar/menu.rs:1001) nor the 48px rail
 /// (sidebar/mod.rs:35). `SidebarMenuItem` keeps the icon it is given
-/// (sidebar/menu.rs:820). The size goes on the Icon's style, which upstream
+/// (sidebar/menu.rs:993). The size goes on the Icon's style, which upstream
 /// lays out as it would the same size given through `with_size`
 /// (icon.rs:254-265), so a test can read it off the Icon this returns.
 ///
@@ -3282,11 +3642,11 @@ pub(crate) enum TabBarKind {
 /// the index of the tab clicked.
 ///
 /// Upstream's Underline bar pads neither itself nor its tabs (tab/tab.rs:
-/// 127-128, tab/tab_bar.rs:436-445), leaving the inset to its container, so
+/// 140-142, tab/tab_bar.rs:691-701), leaving the inset to its container, so
 /// the bar takes `container_margin`, the installed layout's
 /// `geometry::container_margin`, on its left and right, as the side panel's
 /// settings and the inspector's content do. Its bottom rule is drawn by an
-/// absolute child at the bar's full size (tab_bar.rs:744-751), so it still
+/// absolute child at the bar's full size (tab/tab_bar.rs:1102-1107), so it still
 /// runs from edge to edge. Where the layout states no margin, upstream's
 /// none stands.
 #[allow(clippy::too_many_arguments)]
@@ -3402,6 +3762,25 @@ fn native_tabs(tabs: &[(&'static str, &'static str)]) -> Vec<widgets::Tab> {
 #[cfg(feature = "widgets")]
 fn native_tab_strip(id: &'static str) -> widgets::TabBar {
     widgets::TabBar::new(id)
+}
+
+/// `page`, the page a [`tab_bar`] of `labels` with its tab `selected` chosen
+/// and `on_click` stands over, for the keys its theme gives a page of tabs
+/// (`widgets::TabPage`).
+#[cfg(feature = "widgets")]
+pub(crate) fn tab_page(
+    id: &'static str,
+    labels: impl IntoIterator<Item = &'static str>,
+    selected: usize,
+    on_click: impl Fn(&usize, &mut Window, &mut App) + 'static,
+    page: impl IntoElement,
+) -> widgets::TabPage {
+    // Only the keys read this bar; `native_tab_bar` draws its own.
+    let bar = native_tab_strip(id)
+        .children(labels.into_iter().map(widgets::Tab::new))
+        .selected_index(selected)
+        .on_click(on_click);
+    widgets::TabPage::of(id, &bar).child(page)
 }
 
 /// [`tab_bar`] under the 0.8.0 theme `r`: a [`native_tab_strip`] standing
@@ -3699,11 +4078,21 @@ pub(crate) const FOLDER_SEPARATOR_HEIGHT: Rems = rems(1.);
 /// private (tab/tab.rs).
 pub(crate) const FOLDER_TAB_GAP: Rems = rems(0.25);
 
+/// The fill given to a Folder bar whose own, `tab_bar`, is the selected tab's
+/// `tab_active` (kde-breeze's, both the window's): upstream's Folder draws
+/// nothing behind an unselected tab, so the bar takes those tabs' fill,
+/// `tab`, and the selected one shows on it. `None` keeps the bar's own: where
+/// the two differ, and where `tab` is no opaque fill of another colour.
+pub(crate) fn folder_bar_fill(t: &gpui_component::theme::Theme) -> Option<Hsla> {
+    (t.tab_bar == t.tab_active && t.tab != t.tab_active && t.tab.a >= 1.0).then_some(t.tab)
+}
+
 /// A `TabBar` of upstream's `TabVariant::Folder` over `labels`, `selected`
 /// the one shown and `disabled` the one that takes no click, above a panel
 /// filled with `tab_active`, the colour the selected tab's shape is painted
 /// in (tab/tab.rs, `folder_tab_shape`), so the tab joins it as the variant
-/// is meant to sit; a click hands `on_click` the index of the tab clicked.
+/// is meant to sit, the bar filled so that the tab shows on it
+/// ([`folder_bar_fill`]); a click hands `on_click` the index of the tab clicked.
 /// Each tab is tagged `{id}-tab-{ix}` for the tests.
 ///
 /// What the installed 0.8.0 theme states reaches it per call: each label a
@@ -3739,13 +4128,14 @@ pub(crate) fn folder_tab_row(
             div().debug_selector(move || format!("{id}-bar")).child(
                 TabBar::new(id)
                     .folder()
+                    .when_some(folder_bar_fill(cx.theme()), |bar, fill| bar.bg(fill))
                     .children(tabs)
                     .selected_index(selected)
                     .on_click(on_click),
             ),
         )
         .child(
-            h_flex()
+            h_row(cx)
                 .h(FOLDER_PANEL_HEIGHT)
                 .justify_center()
                 .bg(cx.theme().tab_active)
@@ -3765,7 +4155,7 @@ pub(crate) use native_theme_gpui::{
 /// A tab's side padding in upstream's Tab-variant `TabBar`, the padding
 /// `widgets::TabBar` gives a side `tab.tab(NONE).padding` leaves unstated:
 /// 0.75 rem at the theme's font size at the default Size
-/// (tab/tab.rs:118-124, `TabVariant::inner_paddings`).
+/// (tab/tab.rs:130-137, `TabVariant::inner_paddings`).
 pub(crate) const TAB_PADDING: Rems = rems(0.75);
 
 /// The width [`segmented`] lays its control over `labels` out at under `r`,
@@ -3778,7 +4168,7 @@ pub(crate) const TAB_PADDING: Rems = rems(0.75);
 /// padding ([`SEGMENT_PADDING`] on a side left unstated) and its own line at
 /// rest, at least as wide as high where the theme says so
 /// ([`SegmentedLook::least_width`]), the `separator_width` line before each segment after the first
-/// where one is drawn, `segment_gap` between neighbours, and the frame's
+/// where one is drawn and no gap is stated, `segment_gap` between neighbours, and the frame's
 /// line width and the track's padding at both ends
 /// ([`SegmentedLook::drawn_track_padding`]), each padding snapped to the
 /// window's device pixel as gpui lays it out. The Basic page's column count
@@ -3845,8 +4235,14 @@ pub(crate) fn segmented_width(
                 .map_or(content, |least| content.max(snapped(least)))
         })
         .sum();
-    // No line between segments and no frame, as upstream's, take no room.
-    let line: f32 = look.separator_line().iter().map(|(_, width)| width).sum();
+    // No line between segments and no frame, as upstream's, take no room, nor
+    // does a line in the middle of a stated gap, 0 included.
+    let line: f32 = look
+        .separator_line()
+        .iter()
+        .filter(|_| look.gap.is_none())
+        .map(|(_, width)| width)
+        .sum();
     let neighbours = count.saturating_sub(1) as f32;
     let lines = neighbours * line;
     // `segment_gap` between neighbours, a negative one their overlap.
@@ -4028,7 +4424,8 @@ pub(crate) fn splitter_reserve(cx: &App) -> Option<Pixels> {
 /// taffy.rs never sets it), so taffy's clamp of an absolute box's min size
 /// to its padding (compute/oof.rs:515-516) does not bite: 9px over 8. The
 /// target is the handle's child, so a press on it is still the handle's
-/// and starts its drag.
+/// and starts its drag. Its sides are physical: gpui-base lays the handle,
+/// and the connector its line, alike in either layout direction.
 fn splitter_handle(
     ui: &Entity<InfoRegistry>,
     id: &'static str,
@@ -4080,6 +4477,17 @@ fn splitter_handle(
     )
 }
 
+/// The room the side panel keeps clear for the splitter in `direction`: as
+/// the first panel the line's ([`splitter_reserve`]), as the second the
+/// handle's own box ([`HANDLE_SIZE`]).
+pub(crate) fn side_panel_strip(cx: &App, direction: LayoutDirection) -> Pixels {
+    if direction.is_rtl() {
+        HANDLE_SIZE
+    } else {
+        splitter_reserve(cx).unwrap_or_default()
+    }
+}
+
 /// The window's body, one resizable group (showcase-layout S1): the side
 /// panel, `side_panel` with the width its content takes, and `content`. A
 /// hidden side panel, `None`, leaves the group, the content taking its room.
@@ -4089,6 +4497,10 @@ fn splitter_handle(
 /// under the pointer all over the window, the inspector included, and would
 /// take the place of what the inspector shows as the pointer moves to it
 /// (showcase-app spec §4.4).
+///
+/// Right to left the side panel is the second of the two, at the right: the
+/// group lays its panels from the left in either layout direction
+/// (gpui-base resizable/mod.rs, `RenderOnce for ResizablePanelGroup`).
 pub(crate) fn window_body(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -4097,41 +4509,56 @@ pub(crate) fn window_body(
     content: AnyElement,
 ) -> ResizablePanelGroup {
     // The splitter's line is painted back from the boundary over the strip
-    // the side panel keeps clear for it, and the content starts after the
-    // pixel of it that lies over the content panel's leading edge, where the
+    // the first panel keeps clear for it, and the second's content starts
+    // after the pixel of it that lies over that panel's left edge, where the
     // handle is (gpui-base resizable/panel.rs, `ResizablePanel::render`).
     let reserve = splitter_reserve(cx);
-    let after_line = side_panel.is_some();
+    let rtl = LayoutDirection::global(cx).is_rtl();
+    let split = side_panel.is_some();
+    let first = |panel: AnyElement| {
+        div()
+            .size_full()
+            .when_some(reserve.filter(|_| split), |first, reserve| {
+                first.pr(reserve)
+            })
+            .child(panel)
+    };
+    let second = |panel: AnyElement| {
+        div()
+            .size_full()
+            .when(split, |second| second.pl(HANDLE_SIZE))
+            .child(panel)
+    };
     let side_panel = side_panel.map(|(width, panel)| {
         // As wide as its content and the strip, so the content keeps its
         // width whatever the line's; fixed, so a window resize goes to the
         // content panel, as the iced and egui showcases' do (gpui-base
         // resizable/panel.rs, `ResizablePanel::fixed`).
+        let strip = side_panel_strip(cx, LayoutDirection::global(cx));
         resizable_panel()
-            .size(px(width.as_f32() + reserve.unwrap_or_default().as_f32()))
+            .size(px(width.as_f32() + strip.as_f32()))
             .fixed()
             .flex_none()
-            .child(
-                div()
-                    .size_full()
-                    .when_some(reserve, |side, reserve| side.pr(reserve))
-                    .child(panel),
-            )
+            .child(if rtl { second(panel) } else { first(panel) })
     });
-    let content = resizable_panel().child(
-        div()
-            .size_full()
-            .when(after_line, |panel| panel.pl(HANDLE_SIZE))
-            .child(content),
-    );
+    let content = resizable_panel().child(if rtl { first(content) } else { second(content) });
+    let panels: Vec<_> = if rtl {
+        [content].into_iter().chain(side_panel).collect()
+    } else {
+        side_panel.into_iter().chain([content]).collect()
+    };
     h_resizable("body")
         .with_state(state)
         .with_handle_appearance(splitter_handle(
             ui,
             crate::CHROME_HANDLE,
-            "side panel | content",
+            if rtl {
+                "content | side panel"
+            } else {
+                "side panel | content"
+            },
         ))
-        .children(side_panel.into_iter().chain([content]))
+        .children(panels)
 }
 
 // ---------------------------------------------------------------------------
@@ -4580,64 +5007,145 @@ fn preference_item(
 ) -> SettingItem {
     let ui = ui.clone();
     let field = SettingField::render(move |options, _window, cx| {
-        let checked = requested_preferences(cx).is_some_and(|p| pref.get(&p));
-        let selector = pref.selector();
         let clicked = ui.clone();
-        #[cfg(feature = "widgets")]
-        if let Some(r) = resolved(cx) {
-            let switch_info = with_contrast_held(
-                info::inputs::native_switch(r, pref.field(), checked, options.is_disabled()),
-                pref,
-                cx,
-            );
-            return widgets::Switch::new(selector)
-                .checked(checked)
-                .disabled(options.is_disabled())
-                .on_change(move |on: &bool, _window, cx| {
-                    change_preferences(&clicked, cx, |overrides| pref.set(overrides, *on));
-                })
-                .info(&ui, selector, switch_info)
-                .debug_selector(move || selector.into());
-        }
-        let resolved = resolved(cx);
-        let checked_background =
-            resolved.and_then(|r| native_theme_gpui::variants::switch_color(r).ok());
-        Switch::new(selector)
-            .checked(checked)
-            .disabled(options.is_disabled())
-            .with_size(options.size())
-            .when_some(checked_background, |switch, color| switch.color(color))
-            .on_click(move |on: &bool, _window, cx| {
-                change_preferences(&clicked, cx, |overrides| pref.set(overrides, *on));
-            })
-            .info(
-                &ui,
-                selector,
-                with_contrast_held(
-                    info::preference_switch(
-                        cx.theme(),
-                        pref.field(),
-                        checked,
-                        options.is_disabled(),
-                        resolved,
-                    ),
-                    pref,
-                    cx,
-                ),
-            )
-            .debug_selector(move || selector.into())
+        sheet_switch(
+            &ui,
+            cx,
+            SheetSwitch {
+                selector: pref.selector(),
+                field: pref.field(),
+                checked: requested_preferences(cx).is_some_and(|p| pref.get(&p)),
+                disabled: options.is_disabled(),
+                size: options.size(),
+            },
+            |info| with_contrast_held(info, pref, cx),
+            move |on, cx| change_preferences(&clicked, cx, |overrides| pref.set(overrides, on)),
+        )
     });
     SettingItem::new(title, field)
         .description(description)
         .disabled(disabled)
 }
 
+/// A switch of the Preferences sheet: its id and debug selector, the name of
+/// what it sets, which its info says, and how it is shown.
+struct SheetSwitch {
+    selector: &'static str,
+    field: &'static str,
+    checked: bool,
+    disabled: bool,
+    size: Size,
+}
+
+/// The Switch `switch` describes, its info completed by `note`; a click
+/// hands `on_change` what it was turned to.
+fn sheet_switch(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    switch: SheetSwitch,
+    note: impl FnOnce(WidgetInfo) -> WidgetInfo,
+    on_change: impl Fn(bool, &mut App) + 'static,
+) -> Stateful<Div> {
+    let SheetSwitch {
+        selector,
+        field,
+        checked,
+        disabled,
+        size,
+    } = switch;
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx) {
+        let switch_info = note(info::inputs::native_switch(r, field, checked, disabled));
+        return widgets::Switch::new(selector)
+            .checked(checked)
+            .disabled(disabled)
+            .on_change(move |on: &bool, _window, cx| on_change(*on, cx))
+            .info(ui, selector, switch_info)
+            .debug_selector(move || selector.into());
+    }
+    let native = resolved(cx);
+    let checked_background = native.and_then(|r| native_theme_gpui::variants::switch_color(r).ok());
+    Switch::new(selector)
+        .checked(checked)
+        .disabled(disabled)
+        .with_size(size)
+        .when_some(checked_background, |switch, color| switch.color(color))
+        .on_click(move |on: &bool, _window, cx| on_change(*on, cx))
+        .info(
+            ui,
+            selector,
+            note(info::preference_switch(
+                cx.theme(),
+                field,
+                checked,
+                disabled,
+                native,
+            )),
+        )
+        .debug_selector(move || selector.into())
+}
+
+/// Lay the application out in `direction`: gpui-base's global, which its
+/// widgets, gpui-component's and the connector's read and the showcase's own
+/// rows follow (`support::h_row`), and, where a native theme is installed,
+/// that theme resolved for it: the showcase installs it again
+/// (`Showcase::new` observes the preferences), its context taking the
+/// direction from the global. Tell `ui`, as [`change_preferences`] does.
+pub(crate) fn set_layout_direction(
+    ui: &Entity<InfoRegistry>,
+    cx: &mut App,
+    direction: LayoutDirection,
+) {
+    direction.set_global(cx);
+    if cx.native_theme().is_some() {
+        let overrides = PreferenceOverrides::of(cx);
+        cx.set_global(overrides);
+    }
+    ui.update(cx, |r, _| r.screen_changed());
+}
+
+/// The Preferences sheet's row that turns the layout direction
+/// ([`set_layout_direction`]), its switch on while the application is laid
+/// out from right to left. It works without a native theme too: the toolkit
+/// mirrors by itself.
+fn direction_item(ui: &Entity<InfoRegistry>) -> SettingItem {
+    let ui = ui.clone();
+    let field = SettingField::render(move |options, _window, cx| {
+        let clicked = ui.clone();
+        sheet_switch(
+            &ui,
+            cx,
+            SheetSwitch {
+                selector: PREF_RIGHT_TO_LEFT,
+                field: "direction",
+                checked: LayoutDirection::global(cx).is_rtl(),
+                disabled: options.is_disabled(),
+                size: options.size(),
+            },
+            |info| info.instance("direction", info::LAYOUT_DIRECTION),
+            move |on, cx| {
+                let direction = if on {
+                    LayoutDirection::Rtl
+                } else {
+                    LayoutDirection::Ltr
+                };
+                set_layout_direction(&clicked, cx, direction);
+            },
+        )
+    });
+    SettingItem::new("Right to left", field).description(
+        "direction: the showcase is laid out from right to left, and the theme resolved for it",
+    )
+}
+
 /// The Preferences sheet (showcase-app spec §2.8): `sheet`, `width` wide, holding a
-/// Settings page with the four accessibility preferences. A change is
+/// Settings page with the four accessibility preferences and, in a group of
+/// its own, the layout direction ([`direction_item`]). A change is
 /// recorded (`change_preferences`), and the showcase's `_preferences`
 /// observer installs the theme again, resolved for the context it makes
 /// (`Showcase::install`, through `native_theme_gpui::apply`). Without
-/// a native theme there is nothing to re-install, and the rows are disabled.
+/// a native theme there is nothing to re-install, and the preferences' rows
+/// are disabled.
 ///
 /// The Sheet reports itself on its title, the one part of it the showcase
 /// builds; the Settings below report theirs.
@@ -4710,7 +5218,13 @@ pub(crate) fn preferences(
             )
             .resettable(false)
             .default_open(true)
-            .group(group),
+            .group(group)
+            .group(
+                SettingGroup::new()
+                    .title("Layout")
+                    .native(cx, native_theme_gpui::geometry::scrollbar_gutter)
+                    .item(direction_item(ui)),
+            ),
     );
     sheet
         .title(div().child("Preferences").info(
@@ -4787,7 +5301,7 @@ pub(crate) fn heading(
         .info(ui, id, info::text::heading(cx.theme(), role))
         // As wide as its text, not its column: the space beside a heading
         // is not the heading.
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -4860,7 +5374,7 @@ pub(crate) fn caption(
         .text_sm()
         .text_color(cx.theme().muted_foreground)
         .info(ui, id, info::text::caption(cx.theme()))
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -4876,7 +5390,7 @@ pub(crate) fn label(
     Label::new(text)
         .text_sm()
         .info(ui, id.clone(), info::text::label(cx.theme()))
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.to_string())
 }
 
@@ -4896,7 +5410,7 @@ pub(crate) fn printed_label(
             id,
             info::text::label(cx.theme()).instance("text", text.to_string()),
         )
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -4975,7 +5489,8 @@ impl ButtonKind {
     /// `button`, of this kind and refined by its box, at rest: a Ghost
     /// refined by `native_theme_gpui::geometry::ghost_button_rest`, which hides the
     /// variant's outline at rest and lays it out inside the box, `info`
-    /// given its line; any other kind as it is. Not for a selected Button:
+    /// given its line; a Link and a Text button without the edge
+    /// `geometry::button` gives every kind; any other as it is. Not for a selected Button:
     /// upstream replays the refinement over the selected style, whose fill
     /// its transparent one would hide.
     pub(crate) fn at_rest(self, button: Button, cx: &App, info: &mut WidgetInfo) -> Button {
@@ -4987,6 +5502,10 @@ impl ButtonKind {
                 "ghost_button_rest",
                 info,
             ),
+            // A button of its text alone has no edge in any state:
+            // `geometry::button`'s is a push button's, which upstream's hover
+            // and press styles then make transparent.
+            Self::Link | Self::Text => button.border_color(cx.theme().transparent),
             _ => button,
         }
     }
@@ -5077,7 +5596,7 @@ pub(crate) fn component_button(
 /// indicator. gpui-component's, where it has no icon of its own, is given
 /// `spinner`, of the chosen icon theme, as its loading icon: since
 /// gpui-component 0.10.0 a loading Button without an icon shows its spinner
-/// where an icon would sit (button/button.rs:843-852). Where the chosen icon
+/// where an icon would sit (button/button.rs:866-874). Where the chosen icon
 /// theme has none, it is given none, as a loading Button with an icon is
 /// given none, and the spinner turns its own default; so it is where the
 /// widget icons serve the chosen set's Loader, which that default then is
@@ -5146,7 +5665,7 @@ pub(crate) fn spinner_note(icon: &SampleIcon, default: SpinnerDefault) -> String
             "the widget icons' Loader of {set}: the Button is given no icon to turn, so the Spinner turns its own default, gpui-component's Loader (gpui-component/spinner.rs, Spinner::new), which the connector's widget icons serve from {set} (native-theme-gpui/icons/widget.rs, WidgetIcons)"
         ),
         SpinnerDefault::Upstream => format!(
-            "gpui-component's own Loader, the Spinner's default (gpui-component/spinner.rs, Spinner::new): {set} holds no SVG of one colour for it, so the Button is given no icon to turn, and a loading Button given none turns the Spinner's own (button/button.rs:843-852, loading_icon)"
+            "gpui-component's own Loader, the Spinner's default (gpui-component/spinner.rs, Spinner::new): {set} holds no SVG of one colour for it, so the Button is given no icon to turn, and a loading Button given none turns the Spinner's own (button/button.rs:866-874, loading_icon)"
         ),
     }
 }
@@ -5331,8 +5850,8 @@ fn button_turning_as(
     );
     let button = kind.at_rest(button, cx, &mut button_info);
     // The platform's disabled pair, which upstream's disabled style replays
-    // the caller's refinement over (button/button.rs:909-915); a Button that
-    // is not disabled must not take it, since it lands at rest too (:828).
+    // the caller's refinement over (button/button.rs:932-940); a Button that
+    // is not disabled must not take it, since it lands at rest too (:851).
     let theme = button_theme(cx);
     let disabled_pair = theme
         .filter(|_| state == ButtonState::Disabled)
@@ -5444,7 +5963,7 @@ fn theme_drawn_button_info(
 
 /// A Default Button at `size`, left without `geometry::button`: this row
 /// shows upstream's own size scale, which the refinement would overrule
-/// (button/button.rs:751-766, then :828).
+/// (button/button.rs:774-789, then :851).
 pub(crate) fn sized_button(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -5517,8 +6036,9 @@ pub(crate) fn dropdown_button(
 /// A `Toggle` showing `icon`, of the chosen icon theme, `checked` or not,
 /// named by its tooltip, `icon_name`; a click hands `on_click` the state it
 /// asks for. Where the icon theme has no such icon the Toggle shows
-/// `icon_name` as its label instead. `id` is its info's id and its debug
-/// selector.
+/// `icon_name` as its label instead. It is refined by `geometry::toggle`, a
+/// checked one by `geometry::toggle_checked` after it. `id` is its info's id
+/// and its debug selector.
 pub(crate) fn toggle(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -5536,6 +6056,7 @@ pub(crate) fn toggle(
         icon.note("the Toggle shows the icon's name as its label instead"),
         icon_name,
         checked,
+        resolved(cx),
     );
     let toggle = match icon.icon() {
         Some(drawn) => Toggle::new(id).icon(drawn).tooltip(icon_name),
@@ -5550,7 +6071,17 @@ pub(crate) fn toggle(
     if style.is_some() {
         toggle_info = info::buttons::styled_toggle(toggle_info);
     }
-    refined(toggle, style.as_ref())
+    let on = if checked {
+        info::native_value(
+            cx,
+            |r| native_theme_gpui::geometry::toggle_checked(r, false),
+            "toggle_checked",
+            &mut toggle_info,
+        )
+    } else {
+        None
+    };
+    refined(refined(toggle, style.as_ref()), on.as_ref())
         .checked(checked)
         .on_click(on_click)
         .info(ui, id, toggle_info)
@@ -5582,6 +6113,61 @@ pub(crate) fn toggle_group(
                 .iter()
                 .map(|&label| refined(Toggle::new(label).label(label), style.as_ref())),
         )
+        .info(ui, id, group_info)
+        .debug_selector(move || id.into())
+}
+
+/// A segmented `ToggleGroup` of outlined Toggles reading `labels`, each
+/// refined by `geometry::toggle`, at most one checked: the one at `checked`,
+/// by `geometry::toggle_segment_checked` after it; the last is disabled. A
+/// click hands `on_click` the checks it asks for.
+pub(crate) fn segmented_toggle_group(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    labels: &[&'static str],
+    checked: Option<usize>,
+    on_click: impl Fn(&Vec<bool>, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let mut group_info =
+        info::buttons::segmented_toggle_group(cx.theme(), labels, checked, resolved(cx));
+    let style = info::native_value(
+        cx,
+        native_theme_gpui::geometry::toggle,
+        "toggle",
+        &mut group_info,
+    );
+    if style.is_some() {
+        group_info = info::buttons::styled_toggle(group_info);
+    }
+    let last = labels.len().saturating_sub(1);
+    let on = checked.and_then(|ix| {
+        let state = if ix == last {
+            WidgetState::DISABLED
+        } else {
+            WidgetState::NONE
+        };
+        let at = native_theme::StyleQuery::new(state)
+            .position(native_theme_gpui::segment_position(ix, labels.len()));
+        info::native_value(
+            cx,
+            |r| native_theme_gpui::geometry::toggle_segment_checked(r, at),
+            "toggle_segment_checked",
+            &mut group_info,
+        )
+    });
+    ToggleGroup::new(id)
+        .outline()
+        .segmented()
+        .single()
+        .children(labels.iter().enumerate().map(|(ix, &label)| {
+            let toggle = refined(Toggle::new(label).label(label), style.as_ref());
+            let on = on.as_ref().filter(|_| Some(ix) == checked);
+            refined(toggle, on)
+                .checked(Some(ix) == checked)
+                .disabled(ix == last)
+        }))
+        .on_click(on_click)
         .info(ui, id, group_info)
         .debug_selector(move || id.into())
 }
@@ -5660,9 +6246,13 @@ pub(crate) fn token_label(
     id: &'static str,
     label: &'static str,
 ) -> Stateful<Div> {
-    InputToken::label(label)
-        .selected(true)
-        .info(ui, id, info::inputs::token_label(cx.theme(), label))
+    let token = InputToken::label(label).selected(true);
+    let (token, native) = match geometry(cx, native_theme_gpui::geometry::input_token_selected) {
+        Some(Ok(style)) => (token.refine_style(&style), resolved(cx)),
+        _ => (token, None),
+    };
+    token
+        .info(ui, id, info::inputs::token_label(cx.theme(), native, label))
         .debug_selector(move || id.into())
 }
 
@@ -5737,7 +6327,7 @@ pub(crate) fn spelling_input(
 /// the rows of [`HIGHLIGHT_SELECT_ROWS`] that hold what is typed, ignoring
 /// case, all five for an empty field, so Down opens the popup on one. The row
 /// confirmed is written into `input` with `InputState::replace_all`, as
-/// `Input::list` asks (gpui-component input/input.rs:398-399).
+/// `Input::list` asks (gpui-component input/input.rs:393-395).
 pub(crate) struct SuggestionListDelegate {
     input: Entity<InputState>,
     rows: Vec<&'static str>,
@@ -6024,9 +6614,13 @@ fn text_field(
             token_style.record(&mut input_info);
             input.token(|ctx, _, cx| {
                 let token = InputToken::new(ctx);
-                // A selected chip keeps upstream's selection.
-                match geometry(cx, native_theme_gpui::geometry::input_token) {
-                    Some(Ok(style)) if !ctx.is_selected() => token.refine_style(&style),
+                let style = if ctx.is_selected() {
+                    geometry(cx, native_theme_gpui::geometry::input_token_selected)
+                } else {
+                    geometry(cx, native_theme_gpui::geometry::input_token)
+                };
+                match style {
+                    Some(Ok(style)) => token.refine_style(&style),
                     _ => token,
                 }
             })
@@ -6085,12 +6679,12 @@ fn text_field(
                 None => {}
             }
             // The platform's fill for the state the field is built in,
-            // after upstream's (input/input.rs:800, then :808), on the
+            // after upstream's (input/input.rs:981, then :992), on the
             // field itself where the connector's field does not frame it.
             refined(input, fill.and_then(Result::ok).as_ref())
         }
         // Through the caller's style, which Input applies after its own
-        // height and line height (input/input.rs:935-939, then :958).
+        // height and line height (input/input.rs:969-973, then :992).
         InputField::HeightOnly => native_info(
             input,
             cx,
@@ -6106,7 +6700,7 @@ fn text_field(
 
 /// The "surface" line of a refined field `widgets::TextField` does not
 /// frame, though `geometry::input_fill` applies.
-const NO_INPUT_SURFACE: &str = "none: native_theme_gpui::widgets::TextField frames the field only with the widgets feature, where geometry::input applies and input.field states its fill, its stroke and its corners in a form gpui can take; the field takes geometry::input_fill's refinement over upstream's fill, after it (input/input.rs, Input::render), and keeps upstream's edge colour";
+const NO_INPUT_SURFACE: &str = "none: native_theme_gpui::widgets::TextField frames the field only with the widgets feature, where geometry::input applies and input.field states its fill, its stroke and its corners in a form gpui can take; the field takes geometry::input_fill's refinement over upstream's fill, after it (input/input.rs, Input::render), and enabled keeps upstream's edge colour, disabled taking the one the refinement carries";
 
 /// The "surface" line of a text area `widgets::TextField::area` does not
 /// frame under an installed 0.8.0 theme.
@@ -6395,10 +6989,10 @@ pub(crate) fn input_groups(
             copy_icon.note("the Copy button shows its label alone"),
         );
     // One refinement, recorded once, for both single-line groups; the
-    // textarea group keeps upstream's frame. Without its padding: the frame
-    // is not the Input, which sits inside it and keeps its own padding
-    // (input/group.rs, render_control), so the frame padded as well would
-    // inset the field twice.
+    // textarea group keeps upstream's frame but for its fill. Without its
+    // padding: the frame is not the Input, which sits inside it and keeps
+    // its own padding (input/group.rs, render_control), so the frame padded
+    // as well would inset the field twice.
     let mut frame = native_info(
         StyleRefinement::default(),
         cx,
@@ -6407,8 +7001,20 @@ pub(crate) fn input_groups(
         &mut groups_info,
     );
     frame.padding = StyleRefinement::default().padding;
+    // The field's own fill: upstream's group has none in a light theme
+    // (input/group.rs, `GroupAppearance::new`), so that one whose theme draws
+    // its fields by their fill, with a line 0 wide (adwaita), showed no frame.
+    let fill = resolved(cx).and_then(|r| {
+        native_theme_gpui::fill_of(&r.input.field(WidgetState::NONE), "input.field(NONE).fill")
+            .ok()
+            .flatten()
+    });
+    let frame = match fill {
+        Some(fill) => frame.bg(fill),
+        None => frame,
+    };
     // `InputGroupButton::new` is a ghost button that upstream repaints,
-    // inside a group, with a hover of `theme.muted` (`input/group.rs:556-595`):
+    // inside a group, with a hover of `theme.muted` (`input/group.rs:573-630`):
     // a grey that under Breeze is barely distinguishable from the field,
     // while every button around it hovers blue. A custom variant makes
     // upstream skip that repaint: the 0.8.0 flat button's, edged in its
@@ -6440,6 +7046,13 @@ pub(crate) fn input_groups(
             show_message(Severity::Success, "Copied", value, window, cx);
         }
     });
+    // Upstream fills a group in a dark theme alone, with its border's colour
+    // at 0.3 (input/group.rs, GroupAppearance::new).
+    let textarea_fill =
+        resolved(cx).and_then(|r| drawn_fill(&r.text_area.field(WidgetState::NONE)));
+    if textarea_fill.is_some() {
+        groups_info = groups_info.config("textarea group's fill", "text_area.field(NONE).fill");
+    }
     with_gap(v_flex(), gap)
         .w(width)
         .child(
@@ -6468,7 +7081,8 @@ pub(crate) fn input_groups(
                     InputGroupAddon::new("input-group-textarea-addon")
                         .align(InputGroupAddonAlignment::BlockEnd)
                         .child(InputGroupText::new().child("Markdown supported")),
-                ),
+                )
+                .when_some(textarea_fill, |group, fill| group.bg(fill)),
         )
         .info(ui, id, groups_info)
         .debug_selector(move || id.into())
@@ -6673,7 +7287,7 @@ const RADIO_GROUP_GAP: Rems = rems(0.75);
 /// `RadioGroup::child` takes `impl Into<Radio>`, so a `&str` child would
 /// build a `Radio` with no refinement; built here instead, each row carries
 /// the platform's label gap and font. The group sets each one's place,
-/// disabled and checked (`radio.rs:424-428`), not its style.
+/// disabled and checked (gpui-component `radio.rs:413-417`), not its style.
 pub(crate) fn radio_group(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -6697,7 +7311,8 @@ pub(crate) fn radio_group(
                     .checked(selected == Some(ix))
                     .on_change(move |_, window, cx| on_click(&ix, window, cx))
             }))
-            .info(ui, id, group_info);
+            .info(ui, id, group_info)
+            .debug_selector(move || id.into());
     }
     let mut group_info = info::inputs::radio_group(cx.theme(), labels, selected);
     // One refinement, recorded once, for every Radio of the group.
@@ -6717,6 +7332,7 @@ pub(crate) fn radio_group(
         .selected_index(selected)
         .on_click(on_click)
         .info(ui, id, group_info)
+        .debug_selector(move || id.into())
 }
 
 /// A column of Radios reading `labels`, `gap` apart, each refined by
@@ -6750,32 +7366,26 @@ pub(crate) fn radio_column(
         // round one.
         return gpui_base::RadioGroup::new(id)
             .axis(Axis::Vertical)
-            .child(
-                with_gap(v_flex(), gap)
-                    .items_start()
-                    .children(labels.iter().enumerate().map(|(ix, &label)| {
-                        let on_click = on_click.clone();
-                        let checked = selected == Some(ix);
-                        let item = format!("{id}-{ix}");
-                        widgets::Radio::new((id, ix))
-                            .label(label)
-                            .checked(checked)
-                            .set_position(ix.saturating_add(1), total)
-                            .on_change(move |_, window, cx| on_click(&ix, window, cx))
-                            .when_some(elements::part_observer(ui, &item), |radio, observer| {
-                                radio.on_part_bounds(observer)
-                            })
-                            .info(
-                                ui,
-                                SharedString::from(item),
-                                info::inputs::native_radio_column(
-                                    r,
-                                    &[label],
-                                    checked.then_some(0),
-                                ),
-                            )
-                    })),
-            )
+            .child(with_gap(v_flex(), gap).items_start_dir(cx).children(
+                labels.iter().enumerate().map(|(ix, &label)| {
+                    let on_click = on_click.clone();
+                    let checked = selected == Some(ix);
+                    let item = format!("{id}-{ix}");
+                    widgets::Radio::new((id, ix))
+                        .label(label)
+                        .checked(checked)
+                        .set_position(ix.saturating_add(1), total)
+                        .on_change(move |_, window, cx| on_click(&ix, window, cx))
+                        .when_some(elements::part_observer(ui, &item), |radio, observer| {
+                            radio.on_part_bounds(observer)
+                        })
+                        .info(
+                            ui,
+                            SharedString::from(item),
+                            info::inputs::native_radio_column(r, &[label], checked.then_some(0)),
+                        )
+                }),
+            ))
             .info(ui, id, group_info)
             .debug_selector(move || id.into());
     }
@@ -6792,7 +7402,7 @@ pub(crate) fn radio_column(
     }
     let on_click = Rc::new(on_click);
     with_gap(v_flex(), gap)
-        .items_start()
+        .items_start_dir(cx)
         .children(labels.iter().enumerate().map(|(ix, &label)| {
             let on_click = on_click.clone();
             Radio::new((id, ix))
@@ -6912,6 +7522,33 @@ pub(crate) fn slider(
         .debug_selector(move || id.into())
 }
 
+/// A disabled `Slider` over `state`, `width` wide, which a screen reader
+/// names `label`.
+pub(crate) fn disabled_slider(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    label: &'static str,
+    state: &Entity<SliderState>,
+    width: Pixels,
+) -> Stateful<Div> {
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx) {
+        return widgets::Slider::new(state)
+            .accessibility_label(label)
+            .disabled(true)
+            .w(width)
+            .info(ui, id, info::disabled::native_slider(r))
+            .debug_selector(move || id.into());
+    }
+    Slider::new(state)
+        .accessibility_label(label)
+        .disabled(true)
+        .w(width)
+        .info(ui, id, info::disabled::slider(cx.theme()))
+        .debug_selector(move || id.into())
+}
+
 /// A `Rating` at `value`, its stars at `geometry::icon_size_small`: they are
 /// inline icons, and `Rating` has no geometry builder of its own. A disabled
 /// one takes no `on_click`.
@@ -7012,7 +7649,7 @@ fn select_drawn(
                 .searchable(highlight)
                 .highlight_matches(highlight)
                 .w(width)
-                .when_some(elements::frame_observer(ui, id), |d, observer| {
+                .when_some(elements::framed_part_observer(ui, id), |d, observer| {
                     d.on_part_bounds(observer)
                 }),
         ),
@@ -7136,7 +7773,6 @@ pub(crate) fn editable_select(
 
 /// What a drop-down trigger that is not disabled is drawn with under the
 /// installed 0.8.0 theme ([`combo_fill`], [`combo_surface`]).
-#[cfg(not(feature = "widgets"))]
 pub(crate) struct ComboLook {
     /// `geometry::combo_box_fill`'s fill, `combo_box.field(NONE).fill`.
     background: Hsla,
@@ -7158,7 +7794,6 @@ pub(crate) struct ComboLook {
     margin: [f32; 4],
 }
 
-#[cfg(not(feature = "widgets"))]
 impl ComboLook {
     /// The edge [`combo_surface`] draws under the trigger, which then has
     /// none of its own ([`combo_fill`]): at rest `combo_box.field(NONE)`'s,
@@ -7173,7 +7808,6 @@ impl ComboLook {
 
 /// The [`ComboLook`] `r` states, or the home it leaves without a value gpui
 /// can take, which the trigger then keeps upstream's fill and edge for.
-#[cfg(not(feature = "widgets"))]
 pub(crate) fn combo_look(r: &native_theme::ResolvedTheme) -> Result<ComboLook, &'static str> {
     // The builder sets an enabled trigger's fill alone, the one read below
     // (geometry::field_fill); it applies where the theme states every home
@@ -7217,10 +7851,9 @@ pub(crate) fn combo_look(r: &native_theme::ResolvedTheme) -> Result<ComboLook, &
 /// trigger paints `input_background()` and `input` first and refines itself
 /// with the caller's style after (select.rs, `Select::render`; combobox.rs,
 /// `Combobox::render`), so these land over them.
-#[cfg(not(feature = "widgets"))]
 fn combo_fill(cx: &App) -> Option<StyleRefinement> {
     // Upstream's own `transparent` token, which the trigger starts its edge
-    // with (select.rs:566).
+    // with (gpui-component select.rs:675).
     let none = cx.theme().transparent;
     let look = resolved(cx).and_then(|r| combo_look(r).ok())?;
     let fill = StyleRefinement::default().bg(none);
@@ -7237,9 +7870,9 @@ fn combo_fill(cx: &App) -> Option<StyleRefinement> {
 /// can be laid over it as the connector lays its layers
 /// (`native_theme_gpui::layer_over`), rounded as the trigger is
 /// (`combo_box.field(NONE)`'s corners, `geometry::select`). Upstream's
-/// trigger sets no hover (select.rs:558-576; combobox.rs:1027-1044) and
-/// neither `Select` nor `Combobox` is an `InteractiveElement`
-/// (select.rs:843), so the hover fill is this element's, a child before the
+/// trigger sets no hover (gpui-component select.rs:666-688,
+/// combobox.rs:1084-1104) and neither `Select` nor `Combobox` is an
+/// `InteractiveElement` (select.rs:989), so the hover fill is this element's, a child before the
 /// trigger laid absolutely under its frame: inside the margin
 /// `geometry::select` lays round it (kde-more.md K250, K254). Without a
 /// 0.8.0 theme that states the [`ComboLook`] it is a plain box.
@@ -7252,11 +7885,10 @@ fn combo_fill(cx: &App) -> Option<StyleRefinement> {
 /// The edge is a child before the trigger, laid absolutely under it, as
 /// wide as `combo_box.field(NONE)`'s stroke, with only a hover style of the
 /// surface's group: gpui paints a later child over an earlier one, so the
-/// focused trigger's own edge in upstream's `ring` (select.rs:576-578)
+/// focused trigger's own edge in upstream's `ring` (select.rs:686-688)
 /// stays over it, and an element that only has a group-hover style gets a
 /// `Normal` hitbox, which leaves the trigger's mouse handling as it is
 /// (gpui-pre 0.3.12 `window.rs:891-894`; `elements/div.rs:2460-2468`).
-#[cfg(not(feature = "widgets"))]
 ///
 /// The trigger takes no width of its own: its frame fills the surface less
 /// the margin, as a box of an automatic width fills its block. The surface
@@ -7310,7 +7942,6 @@ fn combo_surface(cx: &App, trigger: impl IntoElement) -> Div {
 
 /// The group [`combo_surface`] names its surface by, whose hover the edge
 /// drawn under the trigger listens to.
-#[cfg(not(feature = "widgets"))]
 const COMBO_HOVER_GROUP: &str = "showcase-combo-hover";
 
 /// The group a menu row names itself by, whose hover and press its outline
@@ -7377,6 +8008,21 @@ pub(crate) fn speech_waveform(
         .debug_selector(move || id.into())
 }
 
+/// The `SpeechButton` that starts and stops `state`'s session, upstream's
+/// own: it builds its ghost Button, its icon and its indicator itself, so no
+/// geometry builder reaches it.
+pub(crate) fn speech_button(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    state: &Entity<SpeechState>,
+) -> Stateful<Div> {
+    let capturing = state.read(cx).status().is_capturing();
+    SpeechButton::new(state)
+        .info(ui, id, info::inputs::speech_button(cx.theme(), capturing))
+        .debug_selector(move || id.into())
+}
+
 /// The stop button for `state` while it captures, as `SpeechIndicator`'s doc
 /// asks a caller to build one (speech/indicator.rs:52-58): a selected Ghost
 /// Button -- built with `toolkit::variants::ghost_button`, as the toolbar's are, so
@@ -7400,8 +8046,9 @@ pub(crate) fn speech_indicator(
     keyboard_focused: bool,
 ) -> Stateful<Div> {
     let stated = resolved(cx).and_then(info::inputs::StopSquare::of);
-    let mut indicator_info = info::inputs::speech_indicator(cx.theme(), stated, keyboard_focused);
-    let square = stated.map(|s| (px(s.side), px(s.radius.max(0.))));
+    let mut indicator_info =
+        info::inputs::speech_indicator(cx.theme(), resolved(cx), stated, keyboard_focused);
+    let square = stated.map(|s| (px(s.width), px(s.side), px(s.radius.max(0.))));
     let glyph = if keyboard_focused {
         None
     } else {
@@ -7420,8 +8067,8 @@ pub(crate) fn speech_indicator(
     // The name keeps upstream's side padding and may widen the square; the
     // indicator fills it, with none.
     let button = match (square, keyboard_focused) {
-        (Some((side, radius)), false) => button.p_0().size(side).rounded(radius),
-        (Some((side, radius)), true) => button.h(side).min_w(side).rounded(radius),
+        (Some((width, side, radius)), false) => button.p_0().w(width).h(side).rounded(radius),
+        (Some((width, side, radius)), true) => button.h(side).min_w(width).rounded(radius),
         (None, false) => button.p_0().size_8(),
         (None, true) => button.min_w_8(),
     };
@@ -7505,7 +8152,15 @@ pub(crate) fn calendar(
     id: &'static str,
     state: &Entity<CalendarState>,
 ) -> Stateful<Div> {
-    Calendar::new(state).info(ui, id, info::inputs::calendar(cx.theme()))
+    let mut calendar_info = info::inputs::calendar(cx.theme(), resolved(cx));
+    native_info(
+        Calendar::new(state),
+        cx,
+        native_theme_gpui::geometry::calendar,
+        "calendar",
+        &mut calendar_info,
+    )
+    .info(ui, id, calendar_info)
 }
 
 // ---------------------------------------------------------------------------
@@ -7534,7 +8189,101 @@ pub(crate) fn description_list(
         )
 }
 
-/// The bordered `DataTable` over `state`, striped where
+/// What the theme gives a `DataTable`: its Size
+/// (`native_theme_gpui::geometry::data_table_size`), its text's style
+/// (`geometry::table`) and, where the theme states one, its header row's
+/// height (`geometry::list_header_height`).
+struct DataTableLook {
+    size: Size,
+    style: Option<StyleRefinement>,
+    header: Option<Pixels>,
+}
+
+impl DataTableLook {
+    /// The installed theme's, each builder's geometry line added to
+    /// `table_info`.
+    fn of(cx: &App, table_info: &mut WidgetInfo) -> Self {
+        use native_theme_gpui::geometry;
+        let size = info::native_value(cx, geometry::data_table_size, "data_table_size", table_info);
+        let style = info::native_value(cx, geometry::table, "table", table_info);
+        let header = match value(cx, geometry::list_header_height) {
+            Some(Ok(Some(height))) => {
+                *table_info = std::mem::take(table_info).geometry("list_header_height");
+                Some(height)
+            }
+            Some(Err(unstated)) => {
+                *table_info = std::mem::take(table_info).unmapped("list_header_height", unstated);
+                None
+            }
+            Some(Ok(None)) | None => None,
+        };
+        Self {
+            size: size.unwrap_or_default(),
+            style,
+            header,
+        }
+    }
+
+    /// gpui-component's `DataTable` over `state` in this Size and with this
+    /// header height, striped where `support::data_table_stripes` says.
+    fn table<D: TableDelegate>(&self, cx: &App, state: &Entity<TableState<D>>) -> DataTable<D> {
+        DataTable::new(state)
+            .with_size(self.size)
+            .when_some(self.header, DataTable::header_row_height)
+            .stripe(crate::support::data_table_stripes(cx))
+    }
+}
+
+/// Whether a `DataTable` no frame of the connector's holds draws
+/// gpui-component's line and round corners: as
+/// `geometry::data_table_bordered` says, its geometry line added to
+/// `table_info`; gpui-component's default, that it does, with no native
+/// theme.
+#[cfg(not(feature = "widgets"))]
+fn table_bordered(cx: &App, table_info: &mut WidgetInfo) -> bool {
+    use native_theme_gpui::geometry;
+    info::native_value(
+        cx,
+        geometry::data_table_bordered,
+        "data_table_bordered",
+        table_info,
+    )
+    .unwrap_or(true)
+}
+
+/// The connector's frame round `table`, a `DataTable` over `state` without
+/// gpui-component's line and focus ring, and its scroll bars, `height` tall:
+/// `widgets::ViewFrame`. The bars are on the table's own handles, in place
+/// of gpui-base's, which the table lays in a 16px box (table/state.rs,
+/// TableState): `widgets::ScrollBars`.
+#[cfg(feature = "widgets")]
+fn framed_table<D: TableDelegate>(
+    cx: &App,
+    id: &'static str,
+    state: &Entity<TableState<D>>,
+    height: Pixels,
+    table: impl IntoElement,
+) -> Stateful<Div> {
+    let focus = state.focus_handle(cx);
+    let state = state.read(cx);
+    let barred = widgets::ScrollBars::new(format!("{id}-scroll-bars"), table)
+        .vertical(&state.vertical_scroll_handle)
+        .horizontal(&state.horizontal_scroll_handle)
+        .of_view(&focus);
+    div()
+        .id(SharedString::from(format!("{id}-bars")))
+        .h(height)
+        .debug_selector(move || format!("{id}-bars"))
+        .child(
+            widgets::ViewFrame::new(SharedString::from(format!("{id}-view")))
+                .of_view(&focus)
+                .when_some(crate::support::page_ground(cx), widgets::ViewFrame::ground)
+                .size_full()
+                .child(div().flex_1().min_h_0().w_full().child(barred)),
+        )
+}
+
+/// The Data page's `DataTable` over `state`, striped where
 /// `support::data_table_stripes` says, `height` tall, its header
 /// row `native_theme_gpui::geometry::list_header_height` tall where the theme states one
 /// and its body rows' height otherwise. Its rows report themselves through
@@ -7560,56 +8309,20 @@ pub(crate) fn data_table(
         matches!(header, Some(Ok(Some(_)))),
         resolved(cx),
     );
-    let size = info::native_value(
-        cx,
-        native_theme_gpui::geometry::data_table_size,
-        "data_table_size",
-        &mut table_info,
-    );
-    let style = info::native_value(
-        cx,
-        native_theme_gpui::geometry::table,
-        "table",
-        &mut table_info,
-    );
-    let header = match header {
-        Some(Ok(Some(height))) => {
-            table_info = table_info.geometry("list_header_height");
-            Some(height)
-        }
-        Some(Err(unstated)) => {
-            table_info = table_info.unmapped("list_header_height", unstated);
-            None
-        }
-        Some(Ok(None)) | None => None,
-    };
-    let table = DataTable::new(state)
-        .with_size(size.unwrap_or_default())
-        .when_some(header, DataTable::header_row_height)
-        .stripe(crate::support::data_table_stripes(cx));
-    // The connector's frame round the table and its scroll bars, in place
-    // of gpui-component's line and focus ring: `widgets::ViewFrame`. The
-    // bars are on the table's own handles, in place of gpui-base's, which
-    // the table lays in a 16px box (table/state.rs, TableState):
-    // `widgets::ScrollBars`. The table is in one `widgets::TableLayer`, its
-    // header's separators over gpui-component's resize lines, in its place
-    // in the room (`widgets::TablePlace`): a box as wide as its columns, at
-    // the room's left left to right, the header's empty area beside it; the
-    // table keeps component's border where no frame holds it.
+    let look = DataTableLook::of(cx, &mut table_info);
+    let table = look.table(cx, state);
+    let style = look.style;
+    // The table is in one `widgets::TableLayer`, its header's separators
+    // over gpui-component's resize lines, in its place in the room
+    // (`widgets::TablePlace`): a box as wide as its columns, at the room's
+    // left left to right, the header's empty area beside it; the table keeps
+    // component's border where no frame holds it.
     #[cfg(feature = "widgets")]
     {
         use gpui_component::FocusableExt as _;
-        let (vertical, horizontal) = {
-            let state = state.read(cx);
-            (
-                state.vertical_scroll_handle.clone(),
-                state.horizontal_scroll_handle.clone(),
-            )
-        };
         let framed = info::data::framed_view(resolved(cx)).is_some();
-        let focus = state.focus_handle(cx);
         let table = table.focus_ring(!framed).scrollbar_visible(false, false);
-        let parts = widgets::TableParts::of(cx, size.unwrap_or_default()).header_row_height(header);
+        let parts = widgets::TableParts::of(cx, look.size).header_row_height(look.header);
         let ui = ui.clone();
         let placed = widgets::TablePlace::new(state, &parts, table, cx)
             .bordered(!framed)
@@ -7619,32 +8332,23 @@ pub(crate) fn data_table(
                     .debug_selector(move || id.into())
                     .into_any_element()
             });
-        let barred = widgets::ScrollBars::new(
-            format!("{id}-scroll-bars"),
-            widgets::TableLayer::new(placed),
-        )
-        .vertical(&vertical)
-        .horizontal(&horizontal)
-        .of_view(&focus);
-        div()
-            .id(SharedString::from(format!("{id}-bars")))
-            .h(height)
-            .debug_selector(move || format!("{id}-bars"))
-            .child(
-                widgets::ViewFrame::new(SharedString::from(format!("{id}-view")))
-                    .of_view(&focus)
-                    .when_some(crate::support::page_ground(cx), widgets::ViewFrame::ground)
-                    .size_full()
-                    .child(div().flex_1().min_h_0().w_full().child(barred)),
-            )
+        // Tagged for the tests, the room its scroll bars leave the table.
+        let room = div()
+            .size_full()
+            .debug_selector(move || format!("{id}-room"))
+            .child(widgets::TableLayer::new(placed));
+        framed_table(cx, id, state, height, room)
     }
     #[cfg(not(feature = "widgets"))]
-    refined(
-        table.bordered(true).info(ui, id, table_info),
-        style.as_ref(),
-    )
-    .h(height)
-    .debug_selector(move || id.into())
+    {
+        let bordered = table_bordered(cx, &mut table_info);
+        refined(
+            table.bordered(bordered).info(ui, id, table_info),
+            style.as_ref(),
+        )
+        .h(height)
+        .debug_selector(move || id.into())
+    }
 }
 
 /// The state of one of the `DataTable`'s own rows, as the table's events
@@ -7654,14 +8358,14 @@ pub(crate) fn data_table(
 /// reports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct BodyRow {
-    /// An odd row of a striped table (table/state.rs:3059).
+    /// An odd row of a striped table (table/state.rs:4273).
     pub striped: bool,
     /// The last of the delegate's rows.
     pub last: bool,
     /// The table's selected row.
     pub selected: bool,
     /// The table is selecting rows, so it paints its selected row as one
-    /// (table/state.rs:818, 3140); a column selection keeps the selected row but
+    /// (table/state.rs:4274-4276); a column selection keeps the selected row but
     /// not its fill.
     pub selection_shown: bool,
     pub right_clicked: bool,
@@ -7759,11 +8463,24 @@ impl<E: ChildElement + 'static> RenderOnce for Reported<E> {
     }
 }
 
+/// What a [`table`] has beyond its header and its body.
+pub(crate) enum TableMore {
+    /// A `TableFooter` reading `foot` and a `TableCaption` reading `caption`
+    /// below it.
+    Ends {
+        foot: [&'static str; 2],
+        caption: &'static str,
+    },
+    /// Nothing: it stands in for the showcase's own table, as the installed
+    /// theme states no value gpui can take at the home given
+    /// ([`files_table`]), which its info names.
+    StandIn(Option<&'static str>),
+}
+
 /// A declarative `Table` named `label`, refined by `native_theme_gpui::geometry::table`:
-/// a header reading `head` above a body row for each of `rows`. The header
-/// and every body row report themselves; where it stands in for the
-/// showcase's own table, `unthemed` is the home the installed theme states
-/// no value gpui can take at ([`files_table`]), which its info names.
+/// a header reading `head` above a body row for each of `rows`, and what
+/// `more` adds. The header, every body row, the footer and the caption
+/// report themselves.
 pub(crate) fn table(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -7771,11 +8488,11 @@ pub(crate) fn table(
     label: &'static str,
     head: [&'static str; 2],
     rows: &[[&'static str; 2]],
-    unthemed: Option<&'static str>,
+    more: TableMore,
 ) -> Stateful<Div> {
     let t = cx.theme();
     let mut table_info = info::data::table(t, rows.len());
-    if let Some(home) = unthemed {
+    if let TableMore::StandIn(Some(home)) = more {
         table_info = table_info.instance(
             "drawn by",
             format!("gpui-component's own Table: the theme states no value gpui can take at {home}, which the showcase's own table needs (0.8.0 spec §10, rule 0)"),
@@ -7806,7 +8523,25 @@ pub(crate) fn table(
                 info::data::table_row(t, ix == 0, &cells.join(", ")),
             ))
         });
-    table.child(header).child(body).info(ui, id, table_info)
+    let table = table.child(header).child(body);
+    let table = match more {
+        TableMore::StandIn(_) => table,
+        TableMore::Ends { foot, caption } => table
+            .child(Reported::new(
+                TableFooter::new()
+                    .child(TableRow::new().children(foot.map(|c| TableCell::new().child(c)))),
+                ui,
+                format!("{id}-footer"),
+                info::data::table_footer(t, &foot.join(", ")),
+            ))
+            .child(Reported::new(
+                TableCaption::new().child(caption),
+                ui,
+                format!("{id}-caption"),
+                info::data::table_caption(t, caption),
+            )),
+    };
+    table.info(ui, id, table_info)
 }
 
 /// One `Pagination` of the Data page. `id` is its info's id and its debug
@@ -7903,7 +8638,7 @@ pub(crate) fn list(
 ) -> Stateful<Div> {
     let mut list_info = info::data::list(state.read(cx).delegate().items.len(), resolved(cx));
     let focus = state.focus_handle(cx);
-    let rows = list_with_bars(id, state, cx);
+    let rows = list_with_bars(ui, id, state, cx);
     framed_rows(
         cx,
         id,
@@ -7913,7 +8648,7 @@ pub(crate) fn list(
         &mut list_info,
     )
     .info(ui, id, list_info)
-    .self_start()
+    .self_start_dir(cx)
     .debug_selector(move || selector.into())
 }
 
@@ -7983,7 +8718,7 @@ pub(crate) fn check_list(
         .w(CHECK_LIST_WIDTH)
         .child(view)
         .info(ui, id, info::data::check_list(CHECK_ROWS.len(), r))
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -8035,7 +8770,7 @@ pub(crate) fn check_list(
         .w(CHECK_LIST_WIDTH)
         .children(rows)
         .info(ui, id, info::data::check_list(CHECK_ROWS.len(), r))
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -8087,10 +8822,12 @@ fn framed_rows(
 }
 
 /// The connector's scroll bars for a text area or the code editor, lying
-/// over the editor's viewport as gpui-base's own do, through gpui-base's
-/// `set_scrollbar_renderer` (input/base/state.rs, InputBaseState), the bars
-/// of the view that takes the focus by `focus`; without the `widgets`
-/// feature none, which keeps gpui-base's.
+/// over the editor's viewport at the side it places them, as gpui-base's own
+/// do, through gpui-base's `set_scrollbar_renderer` (input/base/state.rs,
+/// InputBaseState), the bars of the view that takes the focus by `focus`;
+/// without the `widgets` feature none, which keeps gpui-base's. That side is
+/// the right in either direction: placed at the left, gpui-base moves the
+/// text off the bar's width while there is no bar too.
 #[cfg(feature = "widgets")]
 pub(crate) fn editor_scroll_bar(
     focus: gpui::FocusHandle,
@@ -8101,7 +8838,11 @@ pub(crate) fn editor_scroll_bar(
             context.axis(),
             gpui_base::ScrollbarAxis::Vertical | gpui_base::ScrollbarAxis::Both
         )
-        .then(|| ScrollBar::vertical(&context).of_view(&focus));
+        .then(|| {
+            ScrollBar::vertical(&context)
+                .placement(context.placement())
+                .of_view(&focus)
+        });
         let horizontal = matches!(
             context.axis(),
             gpui_base::ScrollbarAxis::Horizontal | gpui_base::ScrollbarAxis::Both
@@ -8134,8 +8875,11 @@ pub(crate) fn editor_scroll_bar(
 /// disabled row, keeps the current row and makes none current where none
 /// is, as it gives the List the focus. All of it where the theme states a
 /// Qt item view (`support::qt_list`); elsewhere the List takes its keys.
+/// The bar and its handle are recorded where they are elements of the list
+/// (`elements::part_observer`).
 #[cfg(feature = "widgets")]
 fn list_with_bars(
+    ui: &Entity<InfoRegistry>,
     id: &'static str,
     state: &Entity<ListState<SampleListDelegate>>,
     cx: &App,
@@ -8149,6 +8893,10 @@ fn list_with_bars(
     )
     .vertical(&handle)
     .of_view(&state.focus_handle(cx));
+    let bars = match elements::part_observer(ui, id) {
+        Some(observer) => bars.on_part_bounds(observer),
+        None => bars,
+    };
     if !crate::support::qt_list(cx) {
         return div().size_full().child(bars).into_any_element();
     }
@@ -8269,6 +9017,7 @@ fn list_with_bars(
 /// The `List` over `state`, with gpui-base's scroll bar.
 #[cfg(not(feature = "widgets"))]
 fn list_with_bars(
+    _: &Entity<InfoRegistry>,
     _: &'static str,
     state: &Entity<ListState<SampleListDelegate>>,
     _: &App,
@@ -8447,9 +9196,9 @@ const LIST_ROW_GROUP: &str = "list-row";
 /// The colour a List or Tree row under the pointer letters its label in:
 /// `list.item_label(HOVER).color`, where a rule states it for `HOVER`, with
 /// its config line recorded in `row_info`. The ListItem's own hover sets its
-/// fill alone, inside render (list/list_item.rs:231), so the label takes the
+/// fill alone, inside render (list/list_item.rs:243), so the label takes the
 /// colour from the row's group hover (`row_label`). `None` on a selected
-/// row, which does not hover (:228-229), and where no native theme is
+/// row, which does not hover (:240-241), and where no native theme is
 /// installed.
 fn list_hover_text(cx: &App, selected: bool, row_info: &mut WidgetInfo) -> Option<Hsla> {
     let hover_text = (!selected)
@@ -8579,7 +9328,8 @@ fn probed_label(label: Stateful<Div>, ui: &Entity<InfoRegistry>, id: &str) -> St
 /// `scrollbar.track(NONE; orientation=Vertical).min_size[0]`, where the
 /// theme's scrollbar is not an overlay (`native_theme_gpui::geometry::scrollbar_gutter`'s
 /// width); `None` for an overlay, where the theme states no groove width, or
-/// before `apply` ran.
+/// before `apply` ran. At the right in either layout direction: gpui-base
+/// lays its vertical bar there.
 fn list_gutter(cx: &App) -> Option<Pixels> {
     value(cx, |r| {
         (!r.scrollbar.overlay_mode)
@@ -8625,7 +9375,8 @@ pub(crate) fn list_inner_radius(r: &native_theme::ResolvedTheme) -> Option<Pixel
 /// pointer fills. The content keeps `list.row(NONE)`'s stated padding from
 /// the rectangle, so on a side with a margin the box is padded by that
 /// padding less the margin, and it is that much lower than
-/// `list.row(NONE).min_size[1]`, which `geometry::list_item` gives it.
+/// `list.row(NONE).min_size[1]`, which `geometry::list_item` gives it. Its
+/// sides are physical, as [`padded`]'s are.
 struct RowBox {
     margin: [Option<f32>; 4],
     padding: [Option<f32>; 4],
@@ -8697,6 +9448,16 @@ impl RowBox {
     }
 }
 
+/// Whether `r` states a shape of its own for a selected row's highlight,
+/// corners or a margin ([`RowBox`]): each row of a run of selected ones then
+/// stands apart, and `ListItem::selected_neighbors`, which draws the run as
+/// one block, would square the stated corners (list/list_item.rs,
+/// `RenderOnce for ListItem`).
+pub(crate) fn selected_row_shaped(r: &native_theme::ResolvedTheme) -> bool {
+    let row = RowBox::of(r, true);
+    row.corners.is_some() || row.margin.iter().any(Option::is_some)
+}
+
 #[cfg(feature = "widgets")]
 impl ListRow {
     /// The row as `native_theme_gpui::widgets::ListRow` draws it under the
@@ -8728,11 +9489,12 @@ impl ListRow {
             elements::list_row_text(self.prefix, self.ix)
                 .map(|listed| elements::record(&self.ui, listed)),
         );
-        let label = h_flex().child(text);
+        let label = h_row(cx).child(text);
         #[cfg(test)]
         let label = label.child(crate::elements::label_probe(&self.ui, id.clone()));
         let mut row = native_theme_gpui::widgets::ListRow::new(SharedString::from(id.clone()))
             .alternate(alternate)
+            .striped(alternates)
             .view_focused(!self.unfocused)
             .current(self.current)
             .selected(self.selected)
@@ -8859,7 +9621,7 @@ impl ListRow {
                 elements::list_row_text(self.prefix, self.ix)
                     .map(|listed| elements::record(&self.ui, listed)),
             );
-            let label = row_label(h_flex().child(text), hover_text);
+            let label = row_label(h_row(cx).child(text), hover_text);
             #[cfg(test)]
             let label = probed_label(label, &self.ui, &id);
             label
@@ -8891,14 +9653,21 @@ pub(crate) fn tree(
     cx: &App,
     id: &'static str,
     state: &Entity<TreeState>,
-    width: Pixels,
-    height: Pixels,
+    [width, height]: [Pixels; 2],
+    icons: TreeIcons,
 ) -> Stateful<Div> {
     let mut tree_info = info::data::tree(resolved(cx));
     let rows = ui.clone();
     let focus = state.focus_handle(cx);
-    let tree = Tree::new(state, move |ix, entry, selected, _window, cx| {
-        tree_row(&rows, cx, ix, entry.item().label.clone(), selected)
+    let view = focus.clone();
+    let places = tree_places(state, cx);
+    let tree = Tree::new(state, move |ix, entry, selected, window, cx| {
+        let id = format!("data-tree-row-{ix}");
+        let focused = window.is_window_active() && view.contains_focused(window, cx);
+        let label = entry.item().label.clone();
+        let icon = Some(icons.of(entry));
+        let place = places.get(ix).copied();
+        tree_row(&rows, cx, id, label, (selected, focused, place), icon)
     });
     framed_rows(
         cx,
@@ -8909,32 +9678,186 @@ pub(crate) fn tree(
         &mut tree_info,
     )
     .info(ui, id, tree_info)
-    .self_start()
+    .self_start_dir(cx)
     .debug_selector(|| TREE_DEMO.into())
 }
 
-/// Row `ix` of the Tree, reading `label`, `selected` or not: a `ListItem`
-/// refined by `geometry::list_item` and laid out as a List's row is
-/// (`list_row_item`, `row_label`).
+/// Where a Tree's row stands in its tree, which the connector's row lays its
+/// indentation and its arrow by; nothing without the `widgets` feature.
+#[cfg(feature = "widgets")]
+type TreeAt = widgets::TreePlace;
+#[cfg(not(feature = "widgets"))]
+type TreeAt = ();
+
+/// The places of `state`'s rows, in their order.
+#[cfg(feature = "widgets")]
+fn tree_places(state: &Entity<TreeState>, cx: &App) -> Vec<TreeAt> {
+    TreeAt::all(state.read(cx))
+}
+
+/// None: no row is drawn by one.
+#[cfg(not(feature = "widgets"))]
+fn tree_places(_: &Entity<TreeState>, _: &App) -> Vec<TreeAt> {
+    Vec::new()
+}
+
+/// The Tree's row `id`, reading `label`, `selected` or not, in a Tree with
+/// the focus or not, standing in it at the place given (`kit_row`).
 ///
-/// `Tree::new` takes a closure that returns the `ListItem` itself and wraps
-/// it in a box of its own (tree.rs:42-45, 98-104), so nothing can be put
-/// around the row. Its info target is its suffix instead: `ListItem` puts
-/// the suffix straight into its root, which is `relative()`
-/// (list/list_item.rs:199, 233), so an absolute box there covers the
-/// item's box, and reaching out by the highlight's margin ([`RowBox`])
-/// the row's rectangle. It takes no pointer from the row: an ordinary hitbox blocks
-/// nothing under it.
+/// The Tree marks a row right-clicked only after its closure built it
+/// (tree.rs, `RenderOnce for Tree`), and gives the closure no way to learn
+/// it, so unlike a List row's this label and outline cannot leave out a
+/// right-clicked row, which does not hover. With the `widgets` feature the
+/// row is the connector's own ([`native_tree_row`]), whose hovered fill,
+/// outline and label colour belong together on such a row too.
+///
+/// `icon` stands before the label, and is left out where the chosen icon
+/// theme has none.
 fn tree_row(
     ui: &Entity<InfoRegistry>,
     cx: &App,
-    ix: usize,
+    id: String,
     label: SharedString,
-    selected: bool,
+    (selected, focused, place): (bool, bool, Option<TreeAt>),
+    icon: Option<&SampleIcon>,
 ) -> ListItem {
-    let id = format!("data-tree-row-{ix}");
+    let noted = |row_info: WidgetInfo| match icon {
+        Some(icon) => row_info.instance("icon", icon.note("the row shows its label alone")),
+        None => row_info.instance("icon", "none: this sample's rows are their labels alone"),
+    };
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx) {
+        let row_info = info::data::native_tree_row(r, &label, selected, !focused, list_gutter(cx));
+        return native_tree_row(
+            ui,
+            cx,
+            id,
+            noted(row_info),
+            label,
+            (selected, focused, place),
+            icon.and_then(SampleIcon::glyph),
+        );
+    }
+    #[cfg(not(feature = "widgets"))]
+    let _ = (focused, place);
     let styled = applies(cx, native_theme_gpui::geometry::list_item);
-    let mut row_info = info::data::tree_row(cx.theme(), &label, selected, styled, list_gutter(cx));
+    let row_info = info::data::tree_row(cx.theme(), &label, selected, styled, list_gutter(cx));
+    let state = ListRowState::of(selected, false);
+    let gap = value(cx, |r| r.list.icon_text_gap).flatten().map(px);
+    let size = value(cx, |r| r.list.icon_size)
+        .flatten()
+        .map(|side| Size::Size(px(side)));
+    let drawn = icon.and_then(|icon| icon.glyph_at(size.as_ref()));
+    let row_info = if drawn.is_some() {
+        info::data::tree_row_icon(row_info, resolved(cx))
+    } else {
+        row_info
+    };
+    let [icon_place, label_place] = ["icon", "label"].map(|part| format!("{id}-{part}"));
+    let content = h_row(cx)
+        // The space a ListItem lays between its own parts
+        // (list/list_item.rs, `ListItem::render`), as the connector's row
+        // keeps where the theme states none.
+        .gap_x_1()
+        .when_some(gap, |row, gap| row.gap_x(gap))
+        .children(drawn.map(|drawn| {
+            div()
+                .flex_none()
+                .debug_selector(move || icon_place)
+                .child(drawn)
+        }))
+        .child(div().debug_selector(move || label_place).child(label));
+    kit_row(ui, cx, id, noted(row_info), content, state)
+}
+
+/// The icons of the Tree's rows, of the chosen icon theme: a closed folder's,
+/// an open one's and a file's.
+pub(crate) struct TreeIcons {
+    pub folder: SampleIcon,
+    pub open: SampleIcon,
+    pub file: SampleIcon,
+}
+
+impl TreeIcons {
+    /// The icon of `entry`.
+    fn of(&self, entry: &gpui_component::tree::TreeEntry) -> &SampleIcon {
+        match (entry.is_folder(), entry.is_expanded()) {
+            (true, true) => &self.open,
+            (true, false) => &self.folder,
+            (false, _) => &self.file,
+        }
+    }
+}
+
+/// A Tree row as `native_theme_gpui::widgets::ListRow` draws it under the
+/// installed theme, in the `ListItem` the Tree takes (`ListItem::from`),
+/// clear of the scrollbar the Tree lays over its rows, with its info target
+/// in the item's suffix as [`kit_row`]'s is.
+#[cfg(feature = "widgets")]
+fn native_tree_row(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: String,
+    row_info: WidgetInfo,
+    label: SharedString,
+    (selected, focused, place): (bool, bool, Option<TreeAt>),
+    icon: Option<Glyph>,
+) -> ListItem {
+    let label = h_row(cx).child(label);
+    #[cfg(test)]
+    let label = label.child(crate::elements::label_probe(ui, id.clone()));
+    let row = native_theme_gpui::widgets::ListRow::new(SharedString::from(id.clone()))
+        .selected(selected)
+        .view_focused(focused)
+        .child(label);
+    let row = match icon {
+        Some(Glyph::Svg(icon)) => row.icon(*icon),
+        Some(raster @ Glyph::Raster(..)) => row.icon(raster.into_any_element()),
+        None => row,
+    };
+    let row = match place {
+        Some(place) => row.tree(place),
+        None => row,
+    };
+    let ui = ui.clone();
+    ListItem::from(row)
+        .when_some(list_gutter(cx), |item, gutter| item.mr(gutter))
+        .suffix(move |_window, _cx| {
+            let id = id.clone();
+            div()
+                .info(&ui, SharedString::from(id.clone()), row_info.clone())
+                .absolute()
+                .inset_0()
+                .debug_selector(move || id)
+        })
+}
+
+/// The row `id` of gpui-component's own Tree or List, holding `label`,
+/// marked `state`, which reports `row_info`: a `ListItem` refined by
+/// `geometry::list_item` and laid out as a List's row is (`list_row_item`,
+/// `row_label`).
+///
+/// `Tree::new` takes a closure that returns the `ListItem` itself and wraps
+/// it in a box of its own (gpui-component tree.rs:42-45, 116-125), so nothing
+/// can be put around the row. Its info target is its suffix instead:
+/// `ListItem` puts the suffix straight into its root, which is `relative()`
+/// (list/list_item.rs:212, 269), so an absolute box there covers the
+/// item's box, and reaching out by the highlight's margin ([`RowBox`])
+/// the row's rectangle. It takes no pointer from the row: an ordinary hitbox blocks
+/// nothing under it.
+fn kit_row(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: String,
+    mut row_info: WidgetInfo,
+    label: impl IntoElement,
+    state: ListRowState,
+) -> ListItem {
+    let selected = matches!(
+        state,
+        ListRowState::Selected | ListRowState::SelectedRightClicked
+    );
+    let hovers = state == ListRowState::Idle;
     // As a List row's: a selected row's text in
     // `list.item_label(SELECTED).color`, a hovered one's in
     // `list.item_label(HOVER).color`.
@@ -8948,12 +9871,8 @@ fn tree_row(
     } else {
         None
     };
-    // The Tree marks a row right-clicked only after this closure built it
-    // (tree.rs, `RenderOnce for Tree`), and gives the closure no way to
-    // learn it, so unlike a List row's this label and outline cannot leave
-    // out a right-clicked row, which does not hover.
-    let hover_text = list_hover_text(cx, selected, &mut row_info);
-    let edge = list_hover_edge(cx, !selected, &mut row_info);
+    let hover_text = list_hover_text(cx, !hovers, &mut row_info);
+    let edge = list_hover_edge(cx, hovers, &mut row_info);
     let row_box = value(cx, |r| RowBox::of(r, selected));
     let corners = row_box.as_ref().and_then(|b| b.corners).map(px);
     let [mt, mr, mb, ml] = row_box.as_ref().map_or([None; 4], |b| b.margin);
@@ -9008,6 +9927,59 @@ pub(crate) fn avatar(
     let name = name.into();
     let avatar_info = info::data::avatar(&name);
     Avatar::new().name(name).info(ui, id.into(), avatar_info)
+}
+
+/// What an Avatar of the Data page shows beside its name.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AvatarKind {
+    /// A picture half as high again as it is wide.
+    Picture,
+    /// A picture that is not there.
+    FailedPicture,
+    /// The initials alone, [`AVATAR_OWN_SIZE`] on a side.
+    OwnSize,
+}
+
+/// The side of the Avatar of a size of its own (`Size::Size`): the
+/// showcase's own, between upstream's Small and Medium.
+pub(crate) const AVATAR_OWN_SIZE: Pixels = px(36.);
+
+/// The picture of [`AvatarKind::Picture`]: a head over shoulders in the
+/// theme's primary colours, its top and bottom sixths striped off in the
+/// muted one, which the crop to the middle square leaves out.
+fn avatar_picture(t: &gpui_component::theme::Theme) -> std::sync::Arc<gpui::Image> {
+    let css = |colour: Hsla| {
+        let c = gpui::Rgba::from(colour);
+        let [r, g, b] = [c.r, c.g, c.b].map(|channel| (channel * 255.).round());
+        format!("rgb({r},{g},{b})")
+    };
+    let [ground, figure, band] = [t.primary, t.primary_foreground, t.muted].map(css);
+    let svg = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="180" viewBox="0 0 120 180"><rect width="120" height="180" fill="{band}"/><rect y="30" width="120" height="120" fill="{ground}"/><circle cx="60" cy="78" r="22" fill="{figure}"/><ellipse cx="60" cy="150" rx="42" ry="38" fill="{figure}"/></svg>"#
+    );
+    std::sync::Arc::new(gpui::Image::from_bytes(
+        gpui::ImageFormat::Svg,
+        svg.into_bytes(),
+    ))
+}
+
+/// An `Avatar` named `name`, as `kind` says.
+pub(crate) fn avatar_of(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    name: &'static str,
+    kind: AvatarKind,
+) -> Stateful<Div> {
+    let t = cx.theme();
+    let avatar = Avatar::new().name(name);
+    match kind {
+        AvatarKind::Picture => avatar.src(avatar_picture(t)),
+        AvatarKind::FailedPicture => avatar.src("no-such-picture.png"),
+        AvatarKind::OwnSize => avatar.with_size(AVATAR_OWN_SIZE),
+    }
+    .info(ui, id, info::data::avatar_of(t, name, kind))
+    .debug_selector(move || id.into())
 }
 
 /// An `AvatarGroup` of Avatars named `names`, showing `limit` of them.
@@ -9167,9 +10139,10 @@ pub(crate) fn message_scroller(
         .debug_selector(move || id.into())
 }
 
-/// The Default Button reading `label`, refined by `geometry::button`, that
-/// hands `on_click` its click; under a native theme the theme-drawn
-/// Standard `widgets::Button`. `about` is its info's "click" line.
+/// The platform's standard Button ([`ButtonKind::Bordered`]) reading
+/// `label`, refined by `geometry::button`, that hands `on_click` its click;
+/// under a native theme the theme-drawn Standard `widgets::Button`. `about`
+/// is its info's "click" line.
 pub(crate) fn action_button(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -9178,22 +10151,39 @@ pub(crate) fn action_button(
     about: &'static str,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
+    action_button_of(ui, cx, ButtonKind::Bordered, id, label, about, on_click)
+}
+
+/// [`action_button`] of `kind`.
+fn action_button_of(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    kind: ButtonKind,
+    id: &'static str,
+    label: &'static str,
+    about: &'static str,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
     #[cfg(feature = "widgets")]
-    if let Some(r) = resolved(cx) {
+    if let (Some(r), Some(variant)) = (resolved(cx), kind.native()) {
         let drawn_as = info::buttons::NativeButton {
-            query: native_theme::ButtonQuery::default(),
+            query: native_theme::ButtonQuery::from(variant),
             toolbar: false,
             icon: false,
             loading: false,
         };
-        let button = widgets::Button::new(id).label(label).on_click(on_click);
+        let button = widgets::Button::new(id)
+            .label(label)
+            .variant(variant)
+            .on_click(on_click);
         return theme_drawn_button(ui, r, id, button, drawn_as, |info| {
             info.instance("click", about)
         });
     }
+    let kind = kind.built(cx);
     let mut button_info = info::buttons::button(
         cx.theme(),
-        ButtonKind::Default,
+        kind,
         ButtonState::Idle,
         false,
         false,
@@ -9201,20 +10191,15 @@ pub(crate) fn action_button(
         button_theme(cx),
     )
     .instance("click", about);
-    let button = labelled(
-        ui,
+    let button = native_info(
+        kind.apply(Button::new(id), cx),
         cx,
-        native_info(
-            Button::new(id),
-            cx,
-            native_theme_gpui::geometry::button,
-            "button",
-            &mut button_info,
-        ),
-        id,
-        label,
-    )
-    .on_click(on_click);
+        native_theme_gpui::geometry::button,
+        "button",
+        &mut button_info,
+    );
+    let button = kind.at_rest(button, cx, &mut button_info);
+    let button = labelled(ui, cx, button, id, label).on_click(on_click);
     // `InfoExt::info` by path: `ButtonVariants::info` picks the Info variant.
     InfoExt::info(button, ui, id, button_info).debug_selector(move || id.into())
 }
@@ -9237,6 +10222,17 @@ pub(crate) fn attachment(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     spec: DemoAttachment,
+    on_click: Option<impl Fn(&ClickEvent, &mut Window, &mut App) + 'static>,
+) -> Stateful<Div> {
+    attachment_with(ui, cx, spec, None, on_click)
+}
+
+/// [`attachment`] with `actions` at its end.
+fn attachment_with(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    spec: DemoAttachment,
+    actions: Option<AttachmentActions>,
     on_click: Option<impl Fn(&ClickEvent, &mut Window, &mut App) + 'static>,
 ) -> Stateful<Div> {
     let DemoAttachment {
@@ -9264,6 +10260,16 @@ pub(crate) fn attachment(
                 .title(AttachmentTitle::new(file).status(status))
                 .description(AttachmentDescription::new(description).status(status)),
         );
+    let card = match actions {
+        Some(actions) => {
+            card_info = card_info.instance(
+                "actions",
+                "an AttachmentActions slot at the card's end, 0.25rem between its buttons (gpui-component/attachment.rs, RenderOnce for AttachmentActions); each button reports itself",
+            );
+            card.actions(actions)
+        }
+        None => card,
+    };
     // The whole card is the click target, so the status it is in is the
     // status a click advances.
     let card = match on_click {
@@ -9414,7 +10420,15 @@ pub(crate) fn progress_with_value(
             id,
             about.config(
                 "percent",
-                "progress_bar.label, progress_bar.label_gap after the groove and progress_bar.label_end_inset before the bar's end, in room for \"100%\"",
+                match r.progress_bar.label_layout {
+                    Some(native_theme::ProgressLabelLayout::GtkProgressBar) => {
+                        "progress_bar.label, progress_bar.label_gap above the groove, from the bar's start"
+                    }
+                    Some(native_theme::ProgressLabelLayout::QProgressBar) => {
+                        "progress_bar.label, progress_bar.label_gap after the groove and progress_bar.label_end_inset before the bar's end, in room for \"100%\""
+                    }
+                    _ => "none: the theme states no progress_bar.label_layout",
+                },
             ),
         )
         .debug_selector(move || id.into())
@@ -9503,6 +10517,11 @@ pub(crate) fn progress_circle(
             "spinner_size",
             &mut circle_info,
         ) {
+            // The circle draws a `Size::Size` at 0.75 of it and refines
+            // itself with its style last (progress/progress_circle.rs,
+            // `RenderOnce for ProgressCircle`), so the style gives it the
+            // whole diameter.
+            Some(Size::Size(diameter)) => gpui::Styled::size(circle.loading(true), diameter),
             Some(size) => circle.loading(true).with_size(size),
             None => circle.loading(true),
         },
@@ -9629,7 +10648,7 @@ pub(crate) fn skeleton(
         skeleton
     };
     let skeleton = match width {
-        Some(width) => skeleton.w(px(width)),
+        Some(width) => skeleton.w(px(width)).narrow_dir(cx),
         None => skeleton,
     };
     skeleton
@@ -9711,6 +10730,8 @@ pub(crate) fn empty(
         "icon_size_large",
     );
     let drawn = icon.glyph_at(large.value());
+    // The frame's least side: the icon's, where that is a size in pixels.
+    let least = size_px(large.value().copied()).filter(|_| icon.shown());
     let mut empty_info =
         info::feedback::empty(cx.theme(), title, description, icon, large.value().copied());
     if icon.shown() {
@@ -9722,6 +10743,9 @@ pub(crate) fn empty(
                 .media(
                     EmptyMedia::new()
                         .with_variant(EmptyMediaVariant::Icon)
+                        // Upstream's frame is 2 rem, less than the icon
+                        // where the text is small.
+                        .when_some(least, |media, side| media.min_w(side).min_h(side))
                         // An empty state's icon is the large one; `EmptyMedia`
                         // takes it as a plain child, so the size survives.
                         .children(drawn),
@@ -9956,14 +10980,18 @@ pub(crate) fn badge(
         label,
     );
     let badge = match count {
-        Some(count) => Badge::new().count(count),
+        // The fill it has by default, named, so that the Badge letters its
+        // count in black or white, whichever reads better on it; on its own
+        // default it letters white (badge.rs, `Badge::content_color`).
+        Some(count) => Badge::new().count(count).color(cx.theme().red),
         None => Badge::new().dot(),
     };
     badge
         .child(target)
         .info(ui, id, badge_info)
         .when_some(next, |badge, gap| {
-            badge.mr(px(f32::from(overhang) + f32::from(gap.unwrap_or_default())))
+            let room = f32::from(overhang) + f32::from(gap.unwrap_or_default());
+            badge.me(px(room), cx)
         })
         .debug_selector(move || id.into())
 }
@@ -10086,7 +11114,7 @@ pub(crate) fn tooltip_button(
 /// itself, reading `text`.
 ///
 /// `Button::tooltip` takes a string and builds the tooltip itself
-/// (`button/button.rs:428`), so the only way to a refined one is to build
+/// (`button/button.rs:430`), so the only way to a refined one is to build
 /// it: that is what `geometry::tooltip` documents, and the one place the
 /// platform's tooltip padding, radius and text colour reach the popup. The
 /// width is the content element's, through `Tooltip::element`; without a
@@ -10149,17 +11177,51 @@ pub(crate) fn built_tooltip_button(
         "tooltip_content",
         &mut tooltip_info,
     );
+    let listed = elements::bubble_of(id).map(|ids| (ui.clone(), ids));
     InfoExt::info(button, ui, id, tooltip_info)
         .debug_selector(move || id.into())
         .tooltip(move |window, cx| {
-            let content = content.clone();
+            let (content, frame, listed) = (content.clone(), style.clone(), listed.clone());
             refined(
-                Tooltip::element(move |_window, _cx| refined(div().child(text), content.as_ref())),
+                Tooltip::element(move |window, _cx| {
+                    refined(div().child(text), content.as_ref()).when_some(
+                        listed.as_ref(),
+                        |content, (ui, [bubble, text])| {
+                            content.child(elements::record(ui, text)).child(
+                                bubble_box(frame.as_ref(), window.rem_size())
+                                    .child(elements::record(ui, bubble)),
+                            )
+                        },
+                    )
+                }),
                 style.as_ref(),
             )
             .build(window, cx)
         })
         .when_some(delay, |button, delay| button.tooltip_show_delay(delay))
+}
+
+/// A box over the whole bubble of a `Tooltip` refined by `style`, laid out
+/// from inside its content element, which the bubble holds within its
+/// padding and its edge and nothing else beside (gpui-component tooltip.rs,
+/// `Tooltip::render`, without a key binding): out over both, each
+/// upstream's where `style` states none. `rem` is the window's rem.
+fn bubble_box(style: Option<&StyleRefinement>, rem: Pixels) -> Div {
+    let mut upstream = refined(div().border_1().py_0p5().px_2(), style);
+    let frame = gpui::Style::default().refined(upstream.style().clone());
+    let edge = frame.border_widths.to_pixels(rem);
+    // No padding of the theme's is a fraction of its parent's size, which
+    // the content does not know.
+    let padding = frame
+        .padding
+        .to_pixels(gpui::size(px(0.).into(), px(0.).into()), rem);
+    let out = |edge: Pixels, padding: Pixels| px(-(edge.as_f32() + padding.as_f32()));
+    div()
+        .absolute()
+        .top(out(edge.top, padding.top))
+        .right(out(edge.right, padding.right))
+        .bottom(out(edge.bottom, padding.bottom))
+        .left(out(edge.left, padding.left))
 }
 
 /// A notification's first line: the line height of its title and message,
@@ -10233,6 +11295,54 @@ pub(crate) fn notification_button(
         if widgets::PartFrame::new(&r.popover.panel, "popover.panel").is_ok() {
             button_info = info::feedback::drawn_toast(cx.theme(), r, severity, label, message);
         }
+        return widgets::Button::new(id)
+            .label(label)
+            .on_click(push)
+            .info(ui, id, button_info.instance("trigger", THEME_DRAWN_TRIGGER))
+            .debug_selector(move || id.into());
+    }
+    let button = labelled(
+        ui,
+        cx,
+        native_info(
+            Button::new(id),
+            cx,
+            native_theme_gpui::geometry::button,
+            "button",
+            &mut button_info,
+        ),
+        id,
+        label,
+    )
+    .on_click(push);
+    InfoExt::info(button, ui, id, button_info).debug_selector(move || id.into())
+}
+
+/// A Default Button reading `label`, refined by `geometry::button` (the
+/// theme-drawn Standard Button under a native theme), whose click pushes an
+/// Info `Notification` titled "Info" reading `message` that the user cannot
+/// dismiss: `Notification::closable(false)` draws no close button and
+/// ignores a middle click, and its autohide takes it away (notification.rs,
+/// `Notification::closable`). gpui-component's own notification in every
+/// build, as the connector's `widgets::show_toast` has no such variant. It
+/// reports through the Button, as [`notification_button`] does.
+pub(crate) fn unclosable_notification_button(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    label: &'static str,
+    message: &'static str,
+) -> Stateful<Div> {
+    let push = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+        let notification = gpui_component::notification::Notification::info(message)
+            .title(Severity::Info.name())
+            .autohide(true)
+            .closable(false);
+        window.push_notification(notification, cx);
+    };
+    let mut button_info = info::feedback::unclosable_notification(cx.theme(), label, message);
+    #[cfg(feature = "widgets")]
+    if resolved(cx).is_some() {
         return widgets::Button::new(id)
             .label(label)
             .on_click(push)
@@ -10359,7 +11469,7 @@ pub(crate) fn live_region(
     } else {
         format!("Counted {count}")
     };
-    with_gap(h_flex(), gap)
+    with_gap(h_row(cx), gap)
         .items_center()
         .child(count_button(ui, cx, on_count))
         .child(
@@ -10386,6 +11496,8 @@ pub(crate) enum LabelKind {
     /// With the given secondary text after it.
     Secondary(&'static str),
     Masked,
+    /// One that joins the window's text selection (`Label::selectable`).
+    Selectable,
 }
 
 impl LabelKind {
@@ -10394,6 +11506,7 @@ impl LabelKind {
             Self::Plain => "plain",
             Self::Secondary(_) => "with secondary",
             Self::Masked => "masked",
+            Self::Selectable => "selectable",
         }
     }
 }
@@ -10411,6 +11524,7 @@ pub(crate) fn gallery_label(
         LabelKind::Plain => label,
         LabelKind::Secondary(secondary) => label.secondary(secondary),
         LabelKind::Masked => label.masked(true),
+        LabelKind::Selectable => label.selectable(true),
     };
     label
         .info(
@@ -10418,7 +11532,7 @@ pub(crate) fn gallery_label(
             id,
             info::text::gallery_label(cx.theme(), resolved(cx), kind, text),
         )
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -10447,7 +11561,7 @@ pub(crate) fn body_label(
     };
     label
         .info(ui, id, label_info)
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -10507,66 +11621,7 @@ pub(crate) fn sized_label(
             id,
             info::text::sized_label(cx.theme(), resolved(cx), size),
         )
-        .self_start()
-        .debug_selector(move || id.into())
-}
-
-/// The showcase's own heading ladder, H1 to H6.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum HeadingLevel {
-    H1,
-    H2,
-    H3,
-    H4,
-    H5,
-    H6,
-}
-
-impl HeadingLevel {
-    pub(crate) fn name(self) -> &'static str {
-        match self {
-            Self::H1 => "H1",
-            Self::H2 => "H2",
-            Self::H3 => "H3",
-            Self::H4 => "H4",
-            Self::H5 => "H5",
-            Self::H6 => "H6",
-        }
-    }
-    pub(crate) fn rems(self) -> f32 {
-        match self {
-            Self::H1 => 1.875,
-            Self::H2 => 1.5,
-            Self::H3 => 1.25,
-            Self::H4 => 1.125,
-            Self::H5 => 1.0,
-            Self::H6 => 0.875,
-        }
-    }
-    /// The weight, and the name of its `FontWeight` constant.
-    pub(crate) fn weight(self) -> (FontWeight, &'static str) {
-        match self {
-            Self::H1 | Self::H2 => (FontWeight::BOLD, "BOLD"),
-            Self::H3 | Self::H4 => (FontWeight::SEMIBOLD, "SEMIBOLD"),
-            Self::H5 | Self::H6 => (FontWeight::MEDIUM, "MEDIUM"),
-        }
-    }
-}
-
-/// Plain text reading `text` at heading `level`.
-pub(crate) fn heading_level(
-    ui: &Entity<InfoRegistry>,
-    cx: &App,
-    id: &'static str,
-    level: HeadingLevel,
-    text: &'static str,
-) -> Stateful<Div> {
-    div()
-        .text_size(rems(level.rems()))
-        .font_weight(level.weight().0)
-        .child(text)
-        .info(ui, id, info::typography::heading_level(cx.theme(), level))
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -10625,7 +11680,7 @@ pub(crate) fn weight_sample(
         .font_weight(weight.weight().0)
         .child(weight.name())
         .info(ui, id, info::typography::weight(cx.theme(), weight))
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -10667,7 +11722,7 @@ pub(crate) fn decoration_sample(
     sample
         .child(text)
         .info(ui, id, info::typography::decoration(cx.theme(), decoration))
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -10682,7 +11737,7 @@ pub(crate) fn muted_text(
         .text_color(cx.theme().muted_foreground)
         .child(text)
         .info(ui, id, info::typography::muted_text(cx.theme()))
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -10700,7 +11755,7 @@ pub(crate) fn mono_text(
             id,
             info::typography::mono_text(cx.theme(), resolved(cx)),
         )
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -10761,13 +11816,14 @@ pub(crate) fn text_in(
     Some(label)
 }
 
-/// A `Link` reading `text` that opens `href`.
+/// A `Link` reading `text` that opens `href`, or, `disabled`, does not.
 pub(crate) fn link(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: &'static str,
     text: &'static str,
     href: &'static str,
+    disabled: bool,
 ) -> Stateful<Div> {
     // Under a native theme, the connector's theme-drawn link: its states'
     // texts and underlines and its focus ring are the theme's there.
@@ -10775,12 +11831,17 @@ pub(crate) fn link(
     if let Some((r, look)) =
         resolved(cx).and_then(|r| widgets::LinkLook::of(r).ok().map(|look| (r, look)))
     {
-        let link_info = info::typography::native_link(r, &look)
-            .instance("text", text)
-            .instance("target", href);
+        let link_info = if disabled {
+            info::disabled::native_link(r, &look)
+        } else {
+            info::typography::native_link(r, &look)
+        }
+        .instance("text", text)
+        .instance("target", href);
         return widgets::Link::new(id)
             .child(text)
             .href(href)
+            .disabled(disabled)
             .info(ui, id, link_info)
             .debug_selector(move || id.into());
     }
@@ -10796,11 +11857,16 @@ pub(crate) fn link(
         })
     })
     .flatten();
-    let mut link_info = info::typography::link(cx.theme(), refined.map(|(u, _)| u))
-        .instance("text", text)
-        .instance("target", href);
+    let underline = refined.map(|(u, _)| u);
+    let mut link_info = if disabled {
+        info::disabled::link(cx.theme(), underline)
+    } else {
+        info::typography::link(cx.theme(), underline)
+    }
+    .instance("text", text)
+    .instance("target", href);
     native_info(
-        Link::new(id).child(text).href(href),
+        Link::new(id).child(text).href(href).disabled(disabled),
         cx,
         native_theme_gpui::geometry::link,
         "link",
@@ -10856,9 +11922,33 @@ pub(crate) fn editor(
     state: &Entity<EditorState>,
     height: Pixels,
 ) -> Stateful<Div> {
+    let editor_info = info::code::editor_language(info::typography::editor(cx.theme()), cx.theme());
+    editor_with(ui, cx, id, state, height, editor_info)
+}
+
+/// The `Editor` over the state of `editor::diagnosed_state`, `height` tall.
+pub(crate) fn diagnosed_editor(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    state: &Entity<EditorState>,
+    height: Pixels,
+) -> Stateful<Div> {
+    let editor_info = info::code::diagnosed(info::typography::editor(cx.theme()));
+    editor_with(ui, cx, id, state, height, editor_info)
+}
+
+/// [`editor`] reporting `editor_info`.
+fn editor_with(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    state: &Entity<EditorState>,
+    height: Pixels,
+    mut editor_info: WidgetInfo,
+) -> Stateful<Div> {
     // Refined by `native_theme_gpui::geometry::editor`, the platform's line height, where
     // a 0.8.0 theme is installed, the info then given the builder's line.
-    let mut editor_info = info::typography::editor(cx.theme());
     let editor = native_info(
         Editor::new(state),
         cx,
@@ -10911,7 +12001,8 @@ pub(crate) fn markdown(
             .as_ref()
             .is_some_and(|quote| quote.text.color.is_some()),
     };
-    let mut info = info::typography::markdown(cx.theme(), resolved(cx), refined);
+    let html = source == crate::support::MARKDOWN_HTML_SAMPLE;
+    let mut info = info::typography::markdown(cx.theme(), resolved(cx), refined, html);
     for (name, built) in [
         ("inline_code", code.is_some()),
         ("blockquote", quote.is_some()),
@@ -10965,6 +12056,8 @@ pub(crate) fn diff(
     let diff = native_theme_gpui::widgets::diff_sized(diff).into_any_element();
     let sized = cfg!(feature = "widgets");
     diff.info(ui, id, info::typography::diff(cx.theme(), sized))
+        // Code, which reads left to right in either layout direction.
+        .text_left()
         .debug_selector(move || id.into())
 }
 
@@ -10996,7 +12089,11 @@ pub(crate) fn spacing_box(
     gap: Option<Pixels>,
     children: impl IntoIterator<Item = AnyElement>,
 ) -> Stateful<Div> {
-    let box_info = info::layout::spacing_box(cx.theme(), kind, padding, gap);
+    let gap_text = match kind {
+        SpacingBox::Window => crate::support::section_gap_text(cx),
+        SpacingBox::Container => crate::support::layout_value(gap),
+    };
+    let box_info = info::layout::spacing_box(cx.theme(), kind, padding, gap_text);
     let (frame, box_info) = match kind {
         SpacingBox::Window => {
             let box_info = if padding.is_some() {
@@ -11022,7 +12119,7 @@ pub(crate) fn spacing_box(
             } else {
                 box_info
             };
-            (h_flex(), box_info)
+            (h_row(cx), box_info)
         }
     };
     with_padding(with_gap(frame.demo_frame(cx), gap), padding)
@@ -11171,7 +12268,7 @@ pub(crate) fn separator(
 ) -> Stateful<Div> {
     // The plain line under a 0.8.0 theme is the connector's: its thickness
     // is `separator.thickness`, which gpui-component's literal 1px line does
-    // not take (separator.rs:78-82).
+    // not take (gpui-component separator.rs:114-119).
     #[cfg(feature = "widgets")]
     if kind == SeparatorKind::Horizontal
         && let Some(look) = resolved(cx).and_then(|r| widgets::SeparatorLook::of(r).ok())
@@ -11201,10 +12298,10 @@ pub(crate) fn separator(
         .when_some(line, |separator, line| separator.color(line))
         .info(ui, id, info::layout::separator(cx.theme(), kind, native))
         // A horizontal Separator's box is as tall as its label and no
-        // taller: the line is an absolute child (separator.rs:79-84). The
-        // padding leaves something to point at. A vertical one is as tall
-        // as its row: its box is `h_full` of the box that reports it
-        // (separator.rs:28), which stretches to the row.
+        // taller: the line is an absolute child (gpui-component
+        // separator.rs:114-119). The padding leaves something to point at. A
+        // vertical one is as tall as its row: its box is `h_full` of the box
+        // that reports it (:65), which stretches to the row.
         .map(|separator| match kind {
             SeparatorKind::Vertical => separator.self_stretch(),
             _ => separator.py(SEPARATOR_SAMPLE_ROOM),
@@ -11283,6 +12380,24 @@ pub(crate) fn group_box(
             padded(content_style, sides, Some(margin), Some(margin))
         }
         _ => content_style,
+    };
+    // The Outline variant is its line: the card's fill, its shadow and a
+    // line 0 wide would draw it as the others, under adwaita.
+    let content_style = if kind == GroupBoxKind::Outline {
+        let lined = native.is_some_and(info::layout::card_lined);
+        StyleRefinement {
+            background: None,
+            box_shadow: None,
+            border_widths: if lined {
+                content_style.border_widths.clone()
+            } else {
+                Default::default()
+            },
+            border_color: content_style.border_color.filter(|_| lined),
+            ..content_style
+        }
+    } else {
+        content_style
     };
     GroupBox::new()
         .with_variant(kind.variant())
@@ -11495,12 +12610,19 @@ pub(crate) fn accordion(
         "accordion_hover",
         &mut accordion_info,
     );
+    let content_style = native_info(
+        StyleRefinement::default(),
+        cx,
+        native_theme_gpui::geometry::accordion_content,
+        "accordion_content",
+        &mut accordion_info,
+    );
     items
         .into_iter()
         .zip(open)
         .fold(
             // The edge colour lands on the Accordion's card and on each
-            // item's line (accordion.rs:116-122, :406-410).
+            // item's line (gpui-component accordion.rs:117-123, :440-446).
             native_info(
                 Accordion::new(id),
                 cx,
@@ -11515,6 +12637,7 @@ pub(crate) fn accordion(
                 accordion.item(|item| {
                     let item = refined(item, edge.as_ref())
                         .title_style(title_style.clone())
+                        .content_style(content_style.clone())
                         .title(title)
                         .open(open)
                         .child(label(ui, cx, answer_id, answer));
@@ -11800,7 +12923,7 @@ pub(crate) fn carousel(
         .child(CarouselPrevious::new(state))
         .child(CarouselNext::new(state))
         .info(ui, id, info::layout::carousel(t, cx.reduce_motion()))
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -11848,8 +12971,8 @@ pub(crate) fn stepper(
     };
     let mut stepper_info =
         info::layout::stepper(cx.theme(), kind, step, STEPPER_STEPS.len(), &labelled);
-    // The indicator is a circle (stepper/trigger.rs:133-138) around the
-    // icon it is given, which keeps its size (`:153-154`): the installed
+    // The indicator is a circle (stepper/trigger.rs:142-147) around the
+    // icon it is given, which keeps its size (`:162-163`): the installed
     // 0.8.0 theme's `icons.sizes.small`, where it states one.
     let size = if labelled.iter().any(|(_, icon)| icon.shown()) {
         info::native_value(
@@ -11868,12 +12991,11 @@ pub(crate) fn stepper(
     stepper
         .selected_index(step)
         .items(STEPPER_STEPS.iter().enumerate().map(|(ix, (text, _))| {
-            let item = StepperItem::new().child(label(
-                ui,
-                cx,
-                format!("{id}-step-{}", ix.saturating_add(1)),
-                *text,
-            ));
+            let item = StepperItem::new().child(
+                label(ui, cx, format!("{id}-step-{}", ix.saturating_add(1)), *text)
+                    // Where the step lays its icon, across the two alike.
+                    .self_start(),
+            );
             let icon = labelled.get(ix).and_then(|(_, icon)| icon.sized(size));
             match icon {
                 Some(icon) => item.icon(icon),
@@ -11907,7 +13029,7 @@ pub(crate) fn breadcrumb(
             }))
             .child(current.label())
             .info(ui, id, crumbs_info)
-            .self_start()
+            .self_start_dir(cx)
             .debug_selector(move || id.into());
     }
     Breadcrumb::new()
@@ -11918,7 +13040,7 @@ pub(crate) fn breadcrumb(
         }))
         .child(BreadcrumbItem::new(current.label()))
         .info(ui, id, info::layout::breadcrumb(cx.theme(), pages, current))
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -12151,7 +13273,7 @@ pub(crate) fn grid_layout_sample(
             )
         }))
         .info(ui, id, info::layout::grid_layout(cx.theme()))
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -12190,7 +13312,7 @@ impl Overlay {
     pub(crate) fn button_kind(self) -> ButtonKind {
         match self {
             Self::AlertDialog => ButtonKind::Danger,
-            Self::Dialog | Self::Sheet(_) => ButtonKind::Default,
+            Self::Dialog | Self::Sheet(_) => ButtonKind::Bordered,
         }
     }
 }
@@ -12201,9 +13323,15 @@ impl Overlay {
 pub(crate) const SAMPLE_MENU: ([&str; 3], &str, &str) =
     (["Cut", "Copy", "Paste"], "Select All", "Delete");
 
-/// `menu` holding `SAMPLE_MENU`, each item running `gpui::NoAction`.
-fn sample_menu(menu: PopupMenu) -> PopupMenu {
+/// The row after `SAMPLE_MENU`'s second part that opens a submenu, and the
+/// submenu's one item, in the words of egui's showcase.
+pub(crate) const SAMPLE_SUBMENU: (&str, &str) = ("A submenu", "A submenu item");
+
+/// `menu` holding `SAMPLE_MENU` and `SAMPLE_SUBMENU`, each item running
+/// `gpui::NoAction`.
+fn sample_menu(menu: PopupMenu, window: &mut Window, cx: &mut Context<PopupMenu>) -> PopupMenu {
     let (first, last, danger) = SAMPLE_MENU;
+    let (submenu, item) = SAMPLE_SUBMENU;
     first
         .iter()
         .fold(menu, |menu, &label| {
@@ -12211,6 +13339,9 @@ fn sample_menu(menu: PopupMenu) -> PopupMenu {
         })
         .separator()
         .menu(last, Box::new(gpui::NoAction))
+        .submenu(submenu, window, cx, move |menu, _, _| {
+            menu.menu(item, Box::new(gpui::NoAction))
+        })
         .separator()
         .item(
             PopupMenuItem::new(danger)
@@ -12220,7 +13351,10 @@ fn sample_menu(menu: PopupMenu) -> PopupMenu {
 }
 
 /// A Button of the variant `overlay` asks for, refined by `geometry::button`,
-/// reading `label`; a click runs `on_click`, which opens `overlay`.
+/// reading `label`; a click runs `on_click`, which opens `overlay`. The
+/// AlertDialog's is the connector's destructive button, whose fill and label
+/// the theme states: a Danger Button is filled with `ThemeColor`'s one
+/// `button_danger`.
 pub(crate) fn overlay_button(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -12229,8 +13363,25 @@ pub(crate) fn overlay_button(
     overlay: Overlay,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let mut button_info = info::overlays::trigger(cx.theme(), overlay, button_theme(cx));
-    let kind = overlay.button_kind();
+    #[cfg(feature = "widgets")]
+    if let (Some(r), Overlay::AlertDialog) = (resolved(cx), overlay) {
+        let variant = native_theme::ButtonVariant::Destructive;
+        let drawn_as = info::buttons::NativeButton {
+            query: native_theme::ButtonQuery::from(variant),
+            toolbar: false,
+            icon: false,
+            loading: false,
+        };
+        let button = widgets::Button::new(id)
+            .label(label)
+            .variant(variant)
+            .on_click(on_click);
+        return theme_drawn_button(ui, r, id, button, drawn_as, |info| {
+            info.instance("opens", info::overlays::ALERT_TRIGGER_OPENS)
+        });
+    }
+    let kind = overlay.button_kind().built(cx);
+    let mut button_info = info::overlays::trigger(cx.theme(), overlay, kind, button_theme(cx));
     let button = native_info(
         kind.apply(Button::new(id), cx),
         cx,
@@ -12283,15 +13434,8 @@ pub(crate) fn confirm_dialog(
         StyleRefinement::default(),
         description.record(&mut dialog_info).as_ref(),
     );
-    let size = info::built(
-        cx,
-        native_theme_gpui::geometry::icon_size_dialog,
-        "icon_size_dialog",
-    );
-    let drawn = icon.glyph_at(size.value());
-    if icon.shown() {
-        let _ = size.record(&mut dialog_info);
-    }
+    let size = message_icon_size(cx, icon.shown(), &mut dialog_info);
+    let drawn = icon.glyph_at(size.as_ref());
     if icon.shown() && gap.is_some() {
         dialog_info = dialog_info.geometry("widget_gap");
     }
@@ -12319,7 +13463,7 @@ pub(crate) fn confirm_dialog(
             // In a row, so the Button's info is as wide as the Button:
             // DialogClose puts its trigger in a block, which would stretch
             // it across the footer (gpui-base dialog.rs, DialogClose).
-            h_flex().justify_end().child(
+            h_row(cx).justify_flex_end().child(
                 InfoExt::info(
                     labelled(&ui, cx, button.refine_style(&close_style), "close", "Close"),
                     &ui,
@@ -12341,9 +13485,9 @@ pub(crate) fn confirm_dialog(
     dialog
         .title(title)
         .footer(footer)
-        .content(move |content, _window, _cx| {
+        .content(move |content, _window, cx| {
             content.child(
-                with_gap(h_flex(), gap)
+                with_gap(h_row(cx), gap)
                     .items_start()
                     .children(drawn.clone())
                     .child(
@@ -12396,7 +13540,7 @@ pub(crate) fn alert_dialog(
         alert
     };
     // An AlertDialog has no `max_w` of its own; `Styled::max_w` lands on the
-    // surface through the refinement (dialog/dialog.rs:848).
+    // surface through the refinement (dialog/dialog.rs:918).
     let alert = match value(cx, native_theme_gpui::geometry::dialog_max_width) {
         Some(Ok(Some(width))) => {
             alert_info = alert_info.geometry("dialog_max_width");
@@ -12404,15 +13548,9 @@ pub(crate) fn alert_dialog(
         }
         _ => alert,
     };
-    let size = info::built(
-        cx,
-        native_theme_gpui::geometry::icon_size_dialog,
-        "icon_size_dialog",
-    );
-    let drawn = icon.glyph_at(size.value());
-    if drawn.is_some() {
-        let _ = size.record(&mut alert_info);
-    }
+    let size = message_icon_size(cx, icon.shown(), &mut alert_info);
+    let drawn = icon.glyph_at(size.as_ref());
+    let footer = alert_footer(ui, cx, &mut alert_info);
     let alert = match drawn {
         Some(drawn) => alert.icon(
             drawn
@@ -12422,16 +13560,15 @@ pub(crate) fn alert_dialog(
         None => alert,
     };
     alert
-        .title(
-            "Discard changes?"
-                .info(ui, "overlays-alert-dialog-title", alert_info.clone())
-                .debug_selector(|| "overlays-alert-dialog-title".into()),
-        )
+        // Plain text: upstream names the dialog to a screen reader from a
+        // title that is no element (dialog/dialog.rs, `plain_text`).
+        .title("Discard changes?")
         .description(
             "The edits made since the last save will be lost."
                 .info(ui, "overlays-alert-dialog-description", alert_info)
                 .debug_selector(|| "overlays-alert-dialog-description".into()),
         )
+        // What Escape and Enter run, whichever buttons the footer holds.
         .button_props(
             DialogButtonProps::default()
                 .ok_text("Discard")
@@ -12439,6 +13576,91 @@ pub(crate) fn alert_dialog(
                 .cancel_text("Keep")
                 .show_cancel(true),
         )
+        .footer(footer)
+}
+
+/// The AlertDialog's footer: upstream's `DialogFooter`, refined by
+/// `geometry::dialog_footer`, over the page's own Buttons, Keep and Discard,
+/// as high and as wide as the theme's. Each runs the action upstream's own
+/// button runs, and as that one from a focus node of its own inside the
+/// dialog, wherever the focus is (dialog/dispatch_anchor.rs,
+/// `DialogDispatchAnchor`).
+fn alert_footer(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    alert_info: &mut WidgetInfo,
+) -> gpui_component::dialog::DialogFooter {
+    let [keep, discard] = [cx.focus_handle(), cx.focus_handle()];
+    let anchor = |handle: &gpui::FocusHandle| div().absolute().size_0().track_focus(handle);
+    let (keep_anchor, discard_anchor) = (anchor(&keep), anchor(&discard));
+    native_info(
+        gpui_component::dialog::DialogFooter::new(),
+        cx,
+        native_theme_gpui::geometry::dialog_footer,
+        "dialog_footer",
+        alert_info,
+    )
+    .child(
+        action_button(
+            ui,
+            cx,
+            ALERT_KEEP,
+            "Keep",
+            "cancels: dispatches Cancel, as Escape does",
+            move |_, window, cx| keep.dispatch_action(&gpui_base::actions::Cancel, window, cx),
+        )
+        .child(keep_anchor),
+    )
+    .child(
+        action_button_of(
+            ui,
+            cx,
+            ButtonKind::Danger,
+            ALERT_DISCARD,
+            "Discard",
+            "confirms: dispatches Confirm, which runs AlertDialog::on_ok and closes the alert",
+            move |_, window, cx| {
+                let confirm = gpui_base::actions::Confirm { secondary: false };
+                discard.dispatch_action(&confirm, window, cx);
+            },
+        )
+        .child(discard_anchor),
+    )
+}
+
+/// The debug selectors of the AlertDialog's two Buttons.
+pub(crate) const ALERT_KEEP: &str = "overlays-alert-dialog-keep";
+pub(crate) const ALERT_DISCARD: &str = "overlays-alert-dialog-discard";
+
+/// The size of the icon beside a dialog's message: `dialog.icon`'s where the
+/// installed 0.8.0 theme states it, else its icon sizes' dialog size
+/// (`geometry::icon_size_dialog`), which is that of the icons in a dialog's
+/// window and not of its message (KDE's are 64 and 32). Recorded in
+/// `dialog_info` where the icon is `shown`.
+fn message_icon_size(cx: &App, shown: bool, dialog_info: &mut WidgetInfo) -> Option<Size> {
+    let stated = resolved(cx)
+        .map(|r| &r.dialog.icon)
+        .filter(|icon| icon.stated.contains(native_theme::IconStated::SIZE))
+        .map(|icon| icon.size);
+    if let Some(size) = stated {
+        if shown {
+            *dialog_info = std::mem::take(dialog_info).config(
+                "icon size",
+                format!("dialog.icon.size, {}px", info::px_text(size)),
+            );
+        }
+        return Some(Size::Size(px(size)));
+    }
+    let size = info::built(
+        cx,
+        native_theme_gpui::geometry::icon_size_dialog,
+        "icon_size_dialog",
+    );
+    let value = size.value().copied();
+    if shown {
+        let _ = size.record(dialog_info);
+    }
+    value
 }
 
 /// The Overlays page's Dialog as the connector's: `dialog`, titled, holding
@@ -12464,24 +13686,17 @@ pub(crate) fn confirm_dialog(
             icon,
         ),
     };
-    let size = info::built(
-        cx,
-        native_theme_gpui::geometry::icon_size_dialog,
-        "icon_size_dialog",
-    );
-    let glyph = icon.glyph_at(size.value());
-    if icon.shown() {
-        let _ = size.record(&mut body_info);
-    }
+    let size = message_icon_size(cx, icon.shown(), &mut body_info);
+    let glyph = icon.glyph_at(size.as_ref());
     dialog
         .title("Confirm Action")
         .buttons(
             widgets::DialogButton::new("OK"),
             widgets::DialogButton::new("Cancel"),
         )
-        .child(
+        .text(
             with_gap(
-                h_flex(),
+                h_row(cx),
                 metric(cx, native_theme_gpui::geometry::widget_gap),
             )
             .items_start()
@@ -12539,7 +13754,7 @@ pub(crate) fn role_dialog(
                 widgets::DialogButton::new("Cancel").icon("dialog-cancel"),
             ),
         ])
-        .child(
+        .text(
             div()
                 .child("Help and Apply keep the dialog open.")
                 .info(ui, OVERLAYS_ROLE_DIALOG_CONTENT, body_info)
@@ -12596,9 +13811,10 @@ pub(crate) fn sheet(
 }
 
 /// The installed 0.8.0 theme where `native_theme_gpui::geometry::popover` applies to it:
-/// one that states every value the builder reads. What a Popover's and a
-/// HoverCard's info is given as the theme that refines it; under any other
-/// theme the surface keeps upstream's (0.8.0 spec §10, rule 0).
+/// one that states every value the builder reads. What a HoverCard's info,
+/// and gpui-component's Popover's, is given as the theme that refines it;
+/// under any other theme the surface keeps upstream's (0.8.0 spec §10,
+/// rule 0).
 fn popover_theme(cx: &App) -> Option<&native_theme::ResolvedTheme> {
     resolved(cx).filter(|_| applies(cx, native_theme_gpui::geometry::popover))
 }
@@ -12607,17 +13823,23 @@ fn popover_theme(cx: &App) -> Option<&native_theme::ResolvedTheme> {
 /// as the model states no popover width.
 const POPOVER_WIDTH: Pixels = px(200.);
 
-/// A `Popover` refined by `geometry::popover`, opened by a Default Button
-/// refined by `geometry::button`, holding a title over a muted line, `gap`
-/// apart. The trigger and the content report the Popover: the surface
-/// around the content is upstream's.
+/// The page's popover, opened by a Default Button refined by
+/// `geometry::button`, holding a title over a muted line, `gap` apart:
+/// `widgets::Popover`, which draws the theme's panel and its arrow, or
+/// without `widgets` gpui-component's, refined by `geometry::popover`. The
+/// trigger and the content report the Popover: the surface around the
+/// content is the popover's own.
 pub(crate) fn popover(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: &'static str,
     gap: Option<Pixels>,
 ) -> Stateful<Div> {
-    let mut popover_info = info::overlays::popover(cx.theme(), popover_theme(cx));
+    #[cfg(feature = "widgets")]
+    let theme = resolved(cx);
+    #[cfg(not(feature = "widgets"))]
+    let theme = popover_theme(cx);
+    let mut popover_info = info::overlays::popover(cx.theme(), theme);
     let trigger = labelled(
         ui,
         cx,
@@ -12631,14 +13853,17 @@ pub(crate) fn popover(
         "overlays-popover-trigger",
         "Click for Popover",
     );
+    #[cfg(feature = "widgets")]
+    let popover = widgets::Popover::new(id);
+    #[cfg(not(feature = "widgets"))]
     let popover = native_info(
         Popover::new(id),
         cx,
         native_theme_gpui::geometry::popover,
         "popover",
         &mut popover_info,
-    )
-    .trigger(trigger);
+    );
+    let popover = popover.trigger(trigger);
     if gap.is_some() {
         popover_info = popover_info.geometry("widget_gap");
     }
@@ -12673,7 +13898,7 @@ const HOVER_CARD_WIDTH: Pixels = px(260.);
 /// `toolkit::variants::ghost_button` and refined by `geometry::button`, holding a
 /// title over a muted line, `gap` apart. The card pads itself, with the
 /// platform's popover padding where `geometry::popover` applies and upstream's
-/// otherwise (popover.rs:322), so the content adds none. The trigger and the
+/// otherwise (gpui-component popover.rs:322), so the content adds none. The trigger and the
 /// content report the HoverCard.
 pub(crate) fn hover_card(
     ui: &Entity<InfoRegistry>,
@@ -12752,23 +13977,25 @@ pub(crate) fn context_menu_area(
                 .native_context_menu(sample_rows)
                 .id("overlays-context-menu-state");
             #[cfg(not(feature = "widgets"))]
-            let area = area.context_menu(|menu, _window, _cx| sample_menu(menu));
+            let area = area.context_menu(sample_menu);
             area
         })
         .info(ui, id, info::overlays::context_menu(t, resolved(cx)))
         .debug_selector(move || id.into())
 }
 
-/// `SAMPLE_MENU`'s rows as `widgets::Menu` builds them, each running
-/// `gpui::NoAction`, the last a danger row.
+/// The rows of `SAMPLE_MENU` and `SAMPLE_SUBMENU` as `widgets::Menu` builds
+/// them, each item running `gpui::NoAction`, the last a danger row.
 #[cfg(feature = "widgets")]
 fn sample_rows(b: widgets::MenuBuilder) -> widgets::MenuBuilder {
     let (first, last, danger) = SAMPLE_MENU;
+    let (submenu, item) = SAMPLE_SUBMENU;
     first
         .iter()
         .fold(b, |b, &label| b.action(label, Box::new(gpui::NoAction)))
         .separator()
         .action(last, Box::new(gpui::NoAction))
+        .submenu(submenu, move |b| b.action(item, Box::new(gpui::NoAction)))
         .separator()
         .item(
             widgets::MenuItem::new(danger)
@@ -12800,7 +14027,7 @@ pub(crate) fn dropdown_menu(
         id,
         label,
     )
-    .dropdown_menu(|menu, _window, _cx| sample_menu(menu))
+    .dropdown_menu(sample_menu)
     .info(ui, id, menu_info)
     .debug_selector(move || id.into())
 }
@@ -13234,7 +14461,7 @@ pub(crate) fn menu_rows(
                 .id("row")
                 .relative()
                 .group(MENU_ROW_GROUP)
-                .flex()
+                .flex_row_dir(cx)
                 .items_center()
                 .when_some(radius, |row, radius| row.rounded(radius))
                 .hover(move |this| this.bg(hover_bg).text_color(hover_text))
@@ -13390,7 +14617,7 @@ pub(crate) const SANKEY_LINKS: [(usize, usize, f64); 4] =
 
 /// The height of every chart on the Charts page but the PieChart: the
 /// showcase's own, as the model states no chart size.
-const CHART_HEIGHT: Pixels = px(220.);
+pub(crate) const CHART_HEIGHT: Pixels = px(220.);
 
 /// The PieChart's square box: the showcase's own, as the model states no
 /// chart size.
@@ -13472,6 +14699,7 @@ pub(crate) fn pie_chart(ui: &Entity<InfoRegistry>, cx: &App, id: &'static str) -
         .pad_angle(PIE_PAD_ANGLE)
         .info(ui, id, info::charts::pie_chart(t))
         .size(PIE_SIZE)
+        .narrow_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -13662,21 +14890,18 @@ pub(crate) fn role_icon(
 }
 
 /// A cell of the gpui-component Icons grid: the icon the set gives the
-/// IconName `cell.label` names, found by the connector's table, or, where
-/// `by_role` (SF Symbols and Segoe Fluent), by `role` where one maps to it.
+/// IconName `cell.label` names, found by the connector's table.
 /// A recoloured icon is painted in `fg`.
 pub(crate) fn gpui_icon(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: impl Into<SharedString>,
     cell: IconCell<'_>,
-    role: Option<&str>,
-    by_role: bool,
     fg: Hsla,
 ) -> Stateful<Div> {
     let id: SharedString = id.into();
     let drawn = cell.art.drawn();
-    let info = info::icons::gpui_icon(cx.theme(), cell.label, role, by_role, cell.set, drawn, fg);
+    let info = info::icons::gpui_icon(cx.theme(), cell.label, cell.set, drawn, fg);
     icon_cell(cx, cell.art, cell.label)
         .info(ui, id.clone(), info)
         .debug_selector(move || id.to_string())
@@ -14093,7 +15318,7 @@ pub(crate) fn swatch(
     let label = SharedString::from(format!("{} {}", value.field, as_rgba(value.value)));
     // The fill is the datum this swatch exists to show; everything around it
     // is `frame`, the box every other demonstration sits in.
-    h_flex()
+    h_row(cx)
         .gap(crate::pages::SWATCH_LABEL_GAP)
         .items_center()
         .child(refined(
@@ -14450,6 +15675,7 @@ fn checked_button(
             None,
             button_theme(cx),
         ),
+        cx.theme(),
         button_theme(cx),
     );
     let button = native_info(
@@ -14630,7 +15856,8 @@ pub(crate) struct IconButton<'a> {
 /// (`Showcase::role_chrome_icon`), at `toolbar.button_icon(NONE).size`, the icon
 /// recording its bounds as the element `listed_icon`. Where the set has no
 /// icon for the role the button shows `name` instead -- never another set's
-/// icon. A button given `on_click` is a switch (the edit-mode one,
+/// icon; a disabled one shows an icon whose one colour is its own in the
+/// button's (`ChromeIcon::disabled`). A button given `on_click` is a switch (the edit-mode one,
 /// `Showcase::basic_edit`): while `selected` it is shown selected and refined
 /// by `geometry::toolbar_button_checked` after its other refinements. A
 /// `disabled` one is gpui-component's disabled Button, refined by
@@ -14657,6 +15884,11 @@ pub(crate) fn icon_button(
         WidgetState::CHECKED
     } else {
         WidgetState::NONE
+    };
+    let off = disabled.then(|| (drawn.0.clone().disabled(), drawn.1.clone()));
+    let drawn = match &off {
+        Some(off) => off,
+        None => drawn,
     };
     let icon = role_glyph_of(drawn);
     // Under a native theme, the theme-drawn toolbar Button: its body, label
@@ -14704,7 +15936,7 @@ pub(crate) fn icon_button(
                 info.instance(
                     "icon colour",
                     format!(
-                        "pixels, or an SVG in several colours, drawn as an image (gpui::img), {}",
+                        "its own, drawn as an image (gpui::img), {}",
                         info::chrome::RASTER_ICON_COLOUR
                     ),
                 )
@@ -14764,7 +15996,7 @@ pub(crate) fn icon_button(
         button_info = button_info.instance(
             "icon colour",
             format!(
-                "pixels, or an SVG in several colours, drawn as an image (gpui::img), {}",
+                "its own, drawn as an image (gpui::img), {}",
                 info::chrome::RASTER_ICON_COLOUR
             ),
         );
@@ -14861,20 +16093,22 @@ pub(crate) fn icon_button(
     InfoExt::info(button, ui, id, button_info).debug_selector(move || id.into())
 }
 
-/// A line of text of the Basic page's Typography group.
+/// A line of text of the Basic page's Typography group or of the Typography
+/// page's text roles.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum TypeRole {
     Caption,
     Body,
     SectionHeading,
     DialogTitle,
+    Display,
     Monospace,
 }
 
 /// The text style `role` is set in, of `typography`, and its home:
 /// `typography.caption`, `headline` (the platform's section heading, as
-/// [`heading_role`] reads it) or `title1` (0.7.2's
-/// `text_scale.dialog_title`), each laid over `body`, property by property
+/// [`heading_role`] reads it), `title1` (0.7.2's
+/// `text_scale.dialog_title`) or `display`, each laid over `body`, property by property
 /// (0.8.0 spec §4, `Typography::over_body`), and `body` where the theme states no
 /// such slot; `body` or `monospace` as they are (`monospace` is never laid
 /// over `body`).
@@ -14888,6 +16122,7 @@ pub(crate) fn type_style(
         TypeRole::Caption => (typography.caption.as_ref(), "typography.caption"),
         TypeRole::SectionHeading => (typography.headline.as_ref(), "typography.headline"),
         TypeRole::DialogTitle => (typography.title1.as_ref(), "typography.title1"),
+        TypeRole::Display => (typography.display.as_ref(), "typography.display"),
     };
     let home = if slot.is_some() {
         home
@@ -14955,7 +16190,10 @@ pub(crate) fn type_line(
     let mut label = Label::new(text);
     if let Some(look) = look {
         let over_body = match look.home {
-            "typography.caption" | "typography.headline" | "typography.title1" => {
+            "typography.caption"
+            | "typography.headline"
+            | "typography.title1"
+            | "typography.display" => {
                 " laid over typography.body, each property it leaves unstated the body's (0.8.0 spec §4, Typography::over_body)"
             }
             _ => "",
@@ -14979,7 +16217,7 @@ pub(crate) fn type_line(
     }
     label
         .info(ui, id, label_info)
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -14991,7 +16229,7 @@ fn role_glyph_of(drawn: &(ChromeIcon, Option<IconName>)) -> Option<Glyph> {
     match drawn {
         (ChromeIcon::Builtin(_), Some(icon)) => Some(Glyph::svg(Icon::new(icon.clone()))),
         (ChromeIcon::Loaded(_, bytes), _) => Some(Glyph::svg(Icon::default().data(bytes))),
-        (ChromeIcon::Raster(name, raster), _) => Some(Glyph::Raster(name, raster.0.clone(), None)),
+        (ChromeIcon::Raster(name, raster), _) => Some(Glyph::Raster(name, raster.clone(), None)),
         _ => None,
     }
 }
@@ -15148,7 +16386,8 @@ impl HeadState {
 /// theme whose `list.grid_shown` is `Some(false)` shows no grid
 /// ([`GRID_HIDDEN`]): 0 for a body row's lines, and for the header's where
 /// it states neither their width nor `list.header_separator(NONE).fill`,
-/// so that they would be the grid's own.
+/// so that they would be the grid's own. A theme that states that fill as
+/// none has no line between the sections ([`SEPARATOR_UNFILLED`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct TableLineWidths {
     /// Each body row's lines: `list.grid_width` (kde-more.md K818).
@@ -15165,6 +16404,11 @@ pub(crate) struct TableLineWidths {
 /// `list.grid_shown`, `Some(false)`, leaves out.
 pub(crate) const GRID_HIDDEN: &str = "list.grid_shown";
 
+/// The home [`TableLineWidths`] names for a header's line the theme states
+/// as none: GNOME's border between two titles is transparent
+/// (measured/gnome-rows.md GN-91.3).
+pub(crate) const SEPARATOR_UNFILLED: &str = "list.header_separator(NONE).fill";
+
 impl TableLineWidths {
     /// `r`'s widths, its header at `head`.
     pub(crate) fn of(r: &native_theme::ResolvedTheme, head: HeadState) -> Self {
@@ -15176,14 +16420,15 @@ impl TableLineWidths {
         };
         let header = bottom_line_width(&l.header(table_query(head.state())))
             .map(|width| (width, header_home));
-        let section = l.header_separator(WidgetState::NONE).min_size[0]
-            .map(|width| (width, "list.header_separator(NONE).min_size[0]"));
+        let separator = l.header_separator(WidgetState::NONE);
+        let separated = separator.stated.contains(native_theme::PartStated::FILL);
+        let unfilled = (separated && matches!(separator.fill, native_theme::Paint::None))
+            .then_some((0.0, SEPARATOR_UNFILLED));
+        let section = unfilled
+            .or(separator.min_size[0]
+                .map(|width| (width, "list.header_separator(NONE).min_size[0]")));
         let hidden = (l.grid_shown == Some(false)).then_some((0.0, GRID_HIDDEN));
-        let separated = l
-            .header_separator(WidgetState::NONE)
-            .stated
-            .contains(native_theme::PartStated::FILL);
-        let head_own = hidden.filter(|_| !separated).unwrap_or(own);
+        let head_own = unfilled.or(hidden.filter(|_| !separated)).unwrap_or(own);
         Self {
             grid: hidden
                 .unwrap_or_else(|| l.grid_width.map_or(own, |width| (width, "list.grid_width"))),
@@ -15308,7 +16553,8 @@ struct TableLook<'a> {
     /// `native_theme_gpui::geometry::list`: `list.container(NONE)`'s fill, edge and
     /// corners on the frame, and its padding on the sides it states.
     frame: StyleRefinement,
-    /// The frame's inner radius ([`list_inner_radius`]).
+    /// The frame's inner radius ([`list_inner_radius`]), none where the
+    /// theme states none, as macOS, whose frame is square then.
     inner: Pixels,
     /// The padding sides a table's cell states (`list.row` of
     /// `ListVariant::Table`, [`table_query`]), which pad each cell over
@@ -15363,8 +16609,8 @@ struct TableLook<'a> {
     /// none round a hovered row.
     hover_edge: Option<(Hsla, Pixels)>,
     /// Whether the pointer lights the cell under it alone, as KDE's table
-    /// does (kde-more.md K217), where the theme states `list.interaction`;
-    /// elsewhere the row, which a click selects.
+    /// does (kde-more.md K217), where the theme states `list.interaction`
+    /// `QtItemView`; elsewhere the row, which a click selects.
     lights_cells: bool,
     /// The selected row's fill and text ([`selection_pair`]).
     selected: (Hsla, Hsla),
@@ -15407,7 +16653,7 @@ impl<'a> TableLook<'a> {
         Ok(Self {
             typography: &r.typography,
             frame,
-            inner: list_inner_radius(r).ok_or("list.container(NONE).corners")?,
+            inner: list_inner_radius(r).unwrap_or_default(),
             padding,
             row_height: cell.min_size[1].map(px),
             grid_shown: l.grid_shown == Some(true),
@@ -15450,7 +16696,7 @@ impl<'a> TableLook<'a> {
                         px(width),
                     ))
                 }),
-            lights_cells: l.interaction.is_some(),
+            lights_cells: l.interaction == Some(native_theme::ListInteraction::QtItemView),
             selected: selection_pair(r, window_active)?,
             header_label,
             item_label,
@@ -15495,10 +16741,10 @@ impl<'a> TableLook<'a> {
 /// (platform-facts §2.15: the last section has none of its own, and the
 /// two half-width columns leave no space after it); the whole framed and
 /// filled by `native_theme_gpui::geometry::list`, inset by
-/// `list.container(NONE).padding`. The header, its two cells and every
-/// row report themselves. Without a 0.8.0 theme, or where it leaves a home
-/// the look needs without a value gpui can take, the Data page's
-/// declarative `Table`.
+/// `list.container(NONE).padding`. The header, its two cells, their titles'
+/// text boxes and every row report themselves. Without a 0.8.0 theme, or
+/// where it leaves a home the look needs without a value gpui can take, the
+/// Data page's declarative `Table`.
 pub(crate) fn files_table(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -15519,7 +16765,8 @@ pub(crate) fn files_table(
         unthemed => {
             let [(first, _), (second, _)] = head;
             let home = unthemed.and_then(|(_, look)| look.err());
-            return table(ui, cx, id, "Files", [first, second], rows, home);
+            let more = TableMore::StandIn(home);
+            return table(ui, cx, id, "Files", [first, second], rows, more);
         }
     };
     let own = Size::default().table_cell_padding();
@@ -15532,6 +16779,12 @@ pub(crate) fn files_table(
     // rectangle (gpui-pre 0.3.12 src/window.rs:2453-2461, ContentMask), so a
     // square fill would show past the curve there.
     let inner = look.inner;
+    // The column at each side of the table.
+    let [at_left, at_right]: [usize; 2] = if LayoutDirection::global(cx).is_rtl() {
+        [1, 0]
+    } else {
+        [0, 1]
+    };
     let row =
         |spec: TableLine<'_>| {
             let (cell_id, sections) = (spec.cell_id, spec.sections);
@@ -15542,7 +16795,7 @@ pub(crate) fn files_table(
                         .relative()
                         .w(relative(0.5))
                         .h_full()
-                        .flex()
+                        .flex_row_dir(cx)
                         .items_center()
                         .pt(own.top)
                         .pr(own.right)
@@ -15551,13 +16804,16 @@ pub(crate) fn files_table(
                         .refine_style(&look.padding)
                         .map(|cell| match spec.align {
                             Some(native_theme::TitleAlign::Center) => cell.justify_center(),
-                            Some(native_theme::TitleAlign::End) => cell.justify_end(),
+                            Some(native_theme::TitleAlign::End) => cell.justify_flex_end(),
                             _ => cell,
                         })
                         .children(
                             text_in(look.typography, spec.font, spec.font_home, content).map(
                                 |text| {
-                                    text.debug_selector(move || format!("{id}-{cell_id}-{ix}-text"))
+                                    let title = listed.and_then(elements::table_title_text);
+                                    text.relative()
+                                        .children(title.map(|title| elements::record(ui, title)))
+                                        .debug_selector(move || format!("{id}-{cell_id}-{ix}-text"))
                                 },
                             ),
                         )
@@ -15565,11 +16821,17 @@ pub(crate) fn files_table(
                             (ix == 0 || spec.after_last) && spec.down_width > px(0.),
                             |cell| {
                                 cell.child(
-                                    div().absolute().top_0().bottom_0().right_0().flex().child(
-                                        widgets::Separator::vertical()
-                                            .thickness(spec.down_width)
-                                            .bg(spec.line),
-                                    ),
+                                    div()
+                                        .absolute()
+                                        .top_0()
+                                        .bottom_0()
+                                        .inset_e(px(0.), cx)
+                                        .flex()
+                                        .child(
+                                            widgets::Separator::vertical()
+                                                .thickness(spec.down_width)
+                                                .bg(spec.line),
+                                        ),
                                 )
                             },
                         )
@@ -15578,12 +16840,12 @@ pub(crate) fn files_table(
                             let round = lit.lower_corners;
                             let outline = lit.edge.map(|(edge, width)| {
                                 hover_edge(cx, edge, width, TABLE_CELL_GROUP)
-                                    .when(ix == 0, |b| b.rounded_bl(round))
-                                    .when(ix == 1, |b| b.rounded_br(round))
+                                    .when(ix == at_left, |b| b.rounded_bl(round))
+                                    .when(ix == at_right, |b| b.rounded_br(round))
                             });
                             cell.group(TABLE_CELL_GROUP)
-                                .when(ix == 0, |cell| cell.rounded_bl(round))
-                                .when(ix == 1, |cell| cell.rounded_br(round))
+                                .when(ix == at_left, |cell| cell.rounded_bl(round))
+                                .when(ix == at_right, |cell| cell.rounded_br(round))
                                 .hover(move |s| {
                                     let s = s.bg(lit.fill);
                                     match lit.text {
@@ -15598,8 +16860,8 @@ pub(crate) fn files_table(
                         // fills one; where it meets the frame its fill is
                         // rounded as the header's is.
                         .when_some(sections, |cell, fills| {
-                            cell.when(ix == 0, |cell| cell.rounded_tl(inner))
-                                .when(ix == 1, |cell| cell.rounded_tr(inner))
+                            cell.when(ix == at_left, |cell| cell.rounded_tl(inner))
+                                .when(ix == at_right, |cell| cell.rounded_tr(inner))
                                 .when_some(fills.hover, |cell, fill| {
                                     cell.hover(move |s| s.bg(fill))
                                 })
@@ -15610,7 +16872,7 @@ pub(crate) fn files_table(
                         })
                 },
             );
-            h_flex()
+            h_row(cx)
                 .relative()
                 .w_full()
                 .when_some(spec.height, |row, height| row.h(height))
@@ -15737,6 +16999,6 @@ pub(crate) fn files_table(
             id,
             info::data::native_table_frame(r, rows.len()).geometry("list"),
         )
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }

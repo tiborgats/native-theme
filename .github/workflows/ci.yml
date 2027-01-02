@@ -492,6 +492,10 @@ jobs:
       # With `native` and `watch`, so `on_theme_change` and the showcase's
       # `watch` code build on macOS and Windows too.
       - run: cargo build -p native-theme-gpui --example showcase-gpui --features gpui-fast,native,watch
+      # The connector's icon tests, on the same features: a symbol and a
+      # glyph are drawn on macOS and Windows alone, so the tests that the
+      # system has each one the connector's tables name run only here.
+      - run: cargo test -p native-theme-gpui --lib --features gpui-fast,native,watch icons::
 
   # The showcase-parity comparator's static modes, as scripts/check_release.sh
   # runs them: --check-list validates docs/showcase-elements.toml and the
