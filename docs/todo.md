@@ -102,6 +102,12 @@ not look for one.
       application running its main run loop, and see that the callback
       fires (`native-theme/src/watch/macos.rs` `registrations`).
       *2027-01-01 (0.8.4's close-out):* waits for a Mac run.
+      *2027-01-02:* the run is built: the test target `macos_settings`, which `scripts/check_macos_settings.sh`
+      and the CI's macOS leg with `watch` run. It changes the accent and the scroll bars by `defaults`, puts them
+      back, and prints which notification came on which center; it has not run yet. Browsers listen on the
+      default center: Firefox for both (nsLookAndFeel.mm), Chromium for the first (theme_helper_mac.mm), WebKit
+      for the second (WebProcessPoolCocoa.mm), read on their main branches. Left: its first run, whose lines
+      decide; what System Settings itself sends it cannot tell.
 - [ ] [measure 0.8.4] (backlog 331) **iced on macOS: the watcher started from iced's executor
       thread.** The iced connector's `theme_changes()` (feature `watch`)
       calls `native_theme::watch::on_theme_change` inside its subscription's
@@ -119,6 +125,8 @@ not look for one.
       accent in System Settings, and see the showcase follow (the CI macOS
       leg or the maintainer).
       *2027-01-01 (0.8.4's close-out):* waits for a Mac run, the same one as the entry above.
+      *2027-01-02:* the trial above registers its observers on another thread than the main one, as iced's
+      executor does; where its run shows the watcher's callback, a registration off the main thread is enough.
 
 ### Presets: a spinner stroke width platform-facts does not give
 

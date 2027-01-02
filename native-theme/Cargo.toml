@@ -92,6 +92,15 @@ system-icons = [
 # Private, for the connectors' tests: `reader_cases`, the readers' test
 # cases and the KDE reader's fixtures as themes. Not part of the API.
 __reader-cases = ["serde", "kde", "portal"]
+# Private, for the crate's `macos_settings` test: `watch::watch_each`, and the
+# AppKit classes of its run loop. Not part of the API.
+__watch-trial = [
+    "macos",
+    "watch",
+    "objc2-app-kit?/NSApplication",
+    "objc2-app-kit?/NSResponder",
+    "objc2-app-kit?/NSRunningApplication",
+]
 
 [dependencies]
 fontdb = { version = "0.23", optional = true, default-features = false, features = ["fs", "fontconfig", "memmap"] }
@@ -221,3 +230,11 @@ required-features = ["palettes", "serde"]
 [[test]]
 name = "text_width"
 required-features = ["text-width", "system-fonts"]
+
+# Settings of the running Mac changed while the watcher's observers listen: AppKit
+# hands them on through the main thread's run loop, which cargo's own harness
+# does not leave to a test.
+[[test]]
+name = "macos_settings"
+harness = false
+required-features = ["__watch-trial"]

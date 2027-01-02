@@ -80,6 +80,10 @@ mod readerless;
 #[cfg(all(feature = "watch", feature = "macos", target_os = "macos"))]
 mod macos;
 
+#[cfg(all(feature = "__watch-trial", target_os = "macos"))]
+#[doc(hidden)]
+pub use macos::watch_each;
+
 #[cfg(all(feature = "watch", feature = "windows", target_os = "windows"))]
 mod windows;
 

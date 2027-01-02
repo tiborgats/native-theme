@@ -251,6 +251,12 @@ jobs:
         if: matrix.flags == '--features windows,watch,system-icons,toml'
         shell: bash
         run: bash scripts/check_windows_settings.sh ${{ matrix.flags }}
+      # The same of a Mac's accent and scroll bars: a trial, whose lines tell
+      # which notification came on which center. The condition names the one
+      # macOS leg with `watch`.
+      - name: Settings changed while a program watches (macOS)
+        if: matrix.flags == '--features macos,watch,system-icons,toml'
+        run: bash scripts/check_macos_settings.sh ${{ matrix.flags }}
       # Both connectors enable `system-icons` by default, and its icon code
       # imports the platform crates, so it must build alone on each platform.
       - name: Check system-icons alone

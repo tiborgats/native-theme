@@ -13,9 +13,10 @@
 //! - `NSSystemColorsDidChangeNotification` (the colours, the accent among
 //!   them) and `NSPreferredScrollerStyleDidChangeNotification` on the
 //!   process's default `NSNotificationCenter`. Apple's pages for them name
-//!   no center, so the default one is an inference, the conventional center
-//!   for AppKit's own notifications; no test sees a real AppKit post, so it
-//!   stays unverified until checked on a Mac (`docs/todo.md`).
+//!   no center; Firefox listens for both there (`nsLookAndFeel.mm`), Chromium
+//!   for the first (`theme_helper_mac.mm`) and WebKit for the second
+//!   (`WebProcessPoolCocoa.mm`). `tests/macos_settings.rs` finds out on a Mac
+//!   which come there, and has not run yet (`docs/todo.md`).
 //! - `NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification` on
 //!   `NSWorkspace`'s `notificationCenter`, the one center it is posted on
 //!   (<https://developer.apple.com/documentation/appkit/nsworkspace/accessibilitydisplayoptionsdidchangenotification>).
@@ -63,7 +64,8 @@ enum Center {
     /// The default `NSDistributedNotificationCenter`, delivering at once.
     Distributed,
     /// The process's default `NSNotificationCenter`; for AppKit's colour
-    /// and scroller notifications an inference, as Apple names no center.
+    /// and scroller notifications the one browsers listen on, as Apple names
+    /// no center.
     Local,
     /// `NSWorkspace`'s `notificationCenter`.
     Workspace,
@@ -344,6 +346,44 @@ pub(crate) fn watch_macos(
     Ok(super::ThemeSubscription::from_platform_shutdown(Box::new(
         move || drop(guard),
     )))
+}
+
+/// Listens on every center for every notification of [`registrations`], and on
+/// the distributed one for `distributed`'s, each by an observer of its own, and
+/// calls `came` with the notification and the center it came on: what
+/// `tests/macos_settings.rs` finds the centers out with.
+#[cfg(feature = "__watch-trial")]
+#[doc(hidden)]
+pub fn watch_each(
+    distributed: &[&'static str],
+    came: impl Fn(&'static str, &'static str) + Clone + Send + 'static,
+) -> super::ThemeSubscription {
+    let on_every_center = [
+        (Center::Distributed, "the distributed center"),
+        (Center::Local, "the process's default center"),
+        (Center::Workspace, "the workspace's center"),
+    ]
+    .into_iter()
+    .flat_map(|(center, place)| {
+        registrations().map(|known| (Registration { center, ..known }, place))
+    });
+    let more = distributed.iter().map(|&name| {
+        let center = Center::Distributed;
+        let registration = Registration {
+            name_id: name,
+            center,
+            name: NSString::from_str(name),
+        };
+        (registration, "the distributed center")
+    });
+    let guards: Vec<ObserverGuard> = on_every_center
+        .chain(more)
+        .map(|(registration, place)| {
+            let (came, name) = (came.clone(), registration.name_id);
+            observe(&[registration], move |_| came(name, place))
+        })
+        .collect();
+    super::ThemeSubscription::from_platform_shutdown(Box::new(move || drop(guards)))
 }
 
 #[cfg(test)]
