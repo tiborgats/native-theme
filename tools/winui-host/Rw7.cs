@@ -51,6 +51,8 @@
 //   motions          (Rw7Motion.cs) a ProgressBar's value, a Flyout, a
 //                    CalendarDatePicker's calendar and a ToolTip frame by
 //                    frame, from before the change: time, place, opacity
+// The trials that type run again when the host's window loses the front
+// (InFront, Rw8.cs); plan rw8 runs some of these cases again.
 // At a display scale above 100 % the host's window is enlarged to the work
 // area first (W-105: 800 x 600 device px hold 387 x 264 at 200 %).
 using System.Globalization;
@@ -82,15 +84,15 @@ public partial class App
     private async Task Rw7Passes()
     {
         await Rw7Case("glyphs", () => InRoomyWindow("glyphs", GlyphsCase));
-        await Rw7Case("combo_keys", ComboKeysCase);
+        await Rw7Case("combo_keys", () => ComboKeysCase(false, true));
         await Rw7Case("list_keys", ListKeysCase);
         await Rw7Case("sidebar_keys", SidebarKeysCase);
         await Rw7Case("dialog_keys", DialogKeysCase);
-        await Rw7Case("ring_return", RingReturnCase);
+        await Rw7Case("ring_return", () => RingReturnCase(new[] { "tab", "click" }, new[] { "activate", "title_bar", "alt_tab" }));
         await Rw7Case("context_press", ContextPressCase);
         await Rw7Case("wheel_lines", WheelLinesCase);
         await Rw7Case("title_bar_maximized", TitleBarMaximizedCase);
-        await Rw7Case("calendar_keys", CalendarKeysCase);
+        await Rw7Case("calendar_keys", () => CalendarKeysCase(null));
         await Rw7Case("theme_times", ThemeTimesCase);
         await Rw7Case("motions", MotionsCase);
     }
@@ -116,7 +118,11 @@ public partial class App
                 uint wanted = dark;
                 int set = NativeRw.DwmSetWindowAttribute(hwnd, NativeRw.DWMWA_USE_IMMERSIVE_DARK_MODE, ref wanted, sizeof(uint));
                 section.Str($"{scheme}.set", set == 0 ? "ok" : $"error 0x{set:X8}");
-                window.Activate();
+                if (!await BringToFront())
+                {
+                    CaseError(section, "title_bar_maximized", $"{scheme}: the host's window did not come to the front");
+                    continue;
+                }
                 await Task.Delay(SettleMilliseconds);
                 ReadMaximized(section, $"{scheme}_active", hwnd, presenter);
                 Window other = new() { Title = "native-theme other window", Content = new Grid() };
@@ -201,6 +207,17 @@ public partial class App
         ["space"] = () => NativeRw7.Press(NativeProbe.VK_SPACE),
         ["f4"] = () => NativeRw7.Press(NativeRw7.VK_F4),
         ["tab"] = () => NativeRw7.Press(NativeProbe.VK_TAB),
+        ["enter_down"] = () => NativeRw7.Key(NativeRw7.VK_RETURN, true),
+        ["enter_up"] = () => NativeRw7.Key(NativeRw7.VK_RETURN, false),
+        ["space_down"] = () => NativeRw7.Key(NativeProbe.VK_SPACE, true),
+        ["space_up"] = () => NativeRw7.Key(NativeProbe.VK_SPACE, false),
+        ["up"] = () => NativeRw7.Press(NativeRw7.VK_UP),
+        ["left"] = () => NativeRw7.Press(NativeRw7.VK_LEFT),
+        ["right"] = () => NativeRw7.Press(NativeRw7.VK_RIGHT),
+        ["home"] = () => NativeRw7.Press(NativeRw7.VK_HOME),
+        ["end"] = () => NativeRw7.Press(NativeRw7.VK_END),
+        ["page_up"] = () => NativeRw7.Press(NativeRw7.VK_PRIOR),
+        ["page_down"] = () => NativeRw7.Press(NativeRw7.VK_NEXT),
         ["letter_b"] = () => NativeRw7.Press(NativeRw7.VK_B),
         ["shift_tab"] = () => NativeRw7.Press(NativeProbe.VK_TAB, NativeRw7.VK_SHIFT),
         ["alt_up"] = () => NativeRw7.Press(NativeRw7.VK_UP, NativeProbe.VK_MENU),
@@ -217,14 +234,17 @@ public partial class App
     };
 
     // Presses each key in turn, 400 ms apart (within the 1000 ms of a word),
-    // and records `state` before the first and after each.
-    private static async Task TypeSteps(Toml.Section section, string key, IEnumerable<string> steps, Func<string> state)
+    // and records `state` before the first and after each; the host's window in
+    // front before and after each key, else the trial ends (InFront).
+    private async Task TypeSteps(Toml.Section section, string key, IEnumerable<string> steps, Func<string> state)
     {
         List<string> rows = new() { "start: " + state() };
         foreach (string step in steps)
         {
+            RequireFront("before " + step);
             Rw7Keys[step]();
             await Task.Delay(400);
+            RequireFront("after " + step);
             rows.Add($"{step}: {state()}");
         }
         section.StrArray(key, rows);
@@ -239,6 +259,9 @@ public partial class App
         {
             TextBox box => $" text '{box.Text}' selected '{box.SelectedText}'",
             ContentControl { Content: string content } => $" '{content}'",
+            MenuFlyoutItem item => $" '{item.Text}'",
+            MenuFlyoutSubItem item => $" '{item.Text}'",
+            MenuBarItem item => $" '{item.Title}'",
             _ => "",
         };
         return (focused?.GetType().Name ?? "none") + name + text;
@@ -253,62 +276,8 @@ public partial class App
 
     private async Task GlyphsCase()
     {
-        Toml.Section fonts = Probe("rw", "glyphs_outline");
-        fonts.Str("symbol_theme_font_family", Try(() => Resources.TryGetValue("SymbolThemeFontFamily", out object? found) && found is FontFamily family ? family.Source : "not found"));
-        fonts.Str("columns", "points: x, y (down) at an em of 1000 from the line's top left, GDI+'s type byte (0 start, 1 line, 3 cubic Bezier; 128 added at a figure's end)");
-        foreach ((string key, string family) in new[] { ("fluent", "Segoe Fluent Icons"), ("mdl2", "Segoe MDL2 Assets") })
-        {
-            foreach ((string name, string glyph) in MenuGlyphs)
-            {
-                try
-                {
-                    GlyphOutline(fonts, $"{key}.{name}", family, glyph);
-                }
-                catch (Exception e)
-                {
-                    fonts.Str($"{key}.{name}.error", e.Message);
-                }
-            }
-        }
-
-        Toml.Section icons = Probe("rw", "glyphs_icons");
-        StackPanel rows = new() { Background = new SolidColorBrush(Colors.White), Spacing = 8, Padding = new Thickness(8) };
-        List<(string Key, FontIcon Icon)> shown = new();
-        foreach ((string name, string glyph) in MenuGlyphs)
-        {
-            StackPanel row = new() { Orientation = Orientation.Horizontal, Spacing = 16 };
-            foreach (int size in new[] { 12, 24, 96 })
-            {
-                FontIcon icon = new() { Glyph = glyph, FontSize = size, Foreground = new SolidColorBrush(Colors.Black) };
-                row.Children.Add(icon);
-                shown.Add(($"{name}.{size}", icon));
-            }
-            rows.Children.Add(row);
-        }
-        Grid host = ProbeHost(rows, 8);
-        try
-        {
-            MovePointer(0, 0);
-            await Task.Delay(SettleMilliseconds);
-            using System.Drawing.Bitmap shot = Grab();
-            foreach ((string key, FontIcon icon) in shown)
-            {
-                Element(icons, key + ".box", icon, rows);
-                icons.Str(key + ".font_family", icon.FontFamily.Source);
-                RectInt32 area = Grow(Device(icon), 2);
-                InkBox(icons, key + ".ink", shot, area);
-                if (icon.FontSize <= 24)
-                {
-                    PixelGrid(icons, key + ".pixels", shot, area);
-                }
-            }
-            SaveShot(icons, "png", shot, "rw", "glyphs_icons", Device(rows), 0);
-        }
-        finally
-        {
-            root!.Children.Remove(host);
-            await Task.Delay(500);
-        }
+        GlyphOutlines("glyphs_outline", MenuGlyphs);
+        await GlyphIcons("glyphs_icons", MenuGlyphs, 12, 24, 96);
 
         Toml.Section drawn = Probe("rw", "glyphs_menu");
         ToggleMenuFlyoutItem toggle = new() { Text = "Toggle", IsChecked = true };
@@ -355,6 +324,69 @@ public partial class App
         finally
         {
             await CloseFlyout(flyout);
+        }
+    }
+
+    private void GlyphOutlines(string table, (string Name, string Glyph)[] glyphs)
+    {
+        Toml.Section fonts = Probe("rw", table);
+        fonts.Str("symbol_theme_font_family", Try(() => Resources.TryGetValue("SymbolThemeFontFamily", out object? found) && found is FontFamily family ? family.Source : "not found"));
+        fonts.Str("columns", "points: x, y (down) at an em of 1000 from the line's top left, GDI+'s type byte (0 start, 1 line, 3 cubic Bezier; 128 added at a figure's end)");
+        foreach ((string key, string family) in new[] { ("fluent", "Segoe Fluent Icons"), ("mdl2", "Segoe MDL2 Assets") })
+        {
+            foreach ((string name, string glyph) in glyphs)
+            {
+                try
+                {
+                    GlyphOutline(fonts, $"{key}.{name}", family, glyph);
+                }
+                catch (Exception e)
+                {
+                    fonts.Str($"{key}.{name}.error", e.Message);
+                }
+            }
+        }
+    }
+
+    private async Task GlyphIcons(string table, (string Name, string Glyph)[] glyphs, params int[] sizes)
+    {
+        Toml.Section icons = Probe("rw", table);
+        StackPanel rows = new() { Background = new SolidColorBrush(Colors.White), Spacing = 8, Padding = new Thickness(8) };
+        List<(string Key, FontIcon Icon)> shown = new();
+        foreach ((string name, string glyph) in glyphs)
+        {
+            StackPanel row = new() { Orientation = Orientation.Horizontal, Spacing = 16 };
+            foreach (int size in sizes)
+            {
+                FontIcon icon = new() { Glyph = glyph, FontSize = size, Foreground = new SolidColorBrush(Colors.Black) };
+                row.Children.Add(icon);
+                shown.Add(($"{name}.{size}", icon));
+            }
+            rows.Children.Add(row);
+        }
+        Grid host = ProbeHost(rows, 8);
+        try
+        {
+            MovePointer(0, 0);
+            await Task.Delay(SettleMilliseconds);
+            using System.Drawing.Bitmap shot = Grab();
+            foreach ((string key, FontIcon icon) in shown)
+            {
+                Element(icons, key + ".box", icon, rows);
+                icons.Str(key + ".font_family", icon.FontFamily.Source);
+                RectInt32 area = Grow(Device(icon), 2);
+                InkBox(icons, key + ".ink", shot, area);
+                if (icon.FontSize <= 24)
+                {
+                    PixelGrid(icons, key + ".pixels", shot, area);
+                }
+            }
+            SaveShot(icons, "png", shot, "rw", table, Device(rows), 0);
+        }
+        finally
+        {
+            root!.Children.Remove(host);
+            await Task.Delay(500);
         }
     }
 
@@ -415,9 +447,9 @@ public partial class App
 
     // ── E103 to E109: the keys ───────────────────────────────────────────────
 
-    private async Task ComboKeysCase()
+    private async Task ComboKeysCase(params bool[] kinds)
     {
-        foreach (bool editable in new[] { false, true })
+        foreach (bool editable in kinds)
         {
             Button before = new() { Content = "Before" };
             ComboBox combo = new() { Width = 200, IsEditable = editable };
@@ -445,7 +477,7 @@ public partial class App
                         ("f4", 0, new[] { "down", "f4" }),
                         ("alt_up", 0, new[] { "down", "alt_up" }),
                         ("alt_down", 0, new[] { "down", "alt_down" }),
-                        ("tab", 0, new[] { "down", "tab" }),
+                        ("tab", 0, new[] { "down", "tab", "tab" }),
                         ("enter", 0, new[] { "down", "enter" }),
                         ("escape", 0, new[] { "down", "escape" }),
                         ("letter_f4", 0, new[] { "letter_b", "f4" }),
@@ -471,20 +503,24 @@ public partial class App
                 foreach ((string name, int start, string[] steps) in trials)
                 {
                     Toml.Section section = Probe("rw", $"combo_keys_{kind}_{name}");
-                    combo.IsDropDownOpen = false;
-                    await WaitFor(() => OpenPopups().Count == 0, EventTimeoutMilliseconds);
-                    combo.SelectedIndex = start;
-                    sink.Focus(FocusState.Programmatic);
-                    // Longer than a typed word lasts.
-                    await Task.Delay(1200);
-                    section.Bool("focused", combo.Focus(FocusState.Keyboard));
-                    await Task.Delay(300);
-                    Rw7Keys["f4"]();
-                    section.Bool("opened", await WaitFor(() => combo.IsDropDownOpen && OpenPopups().Count > 0, 2000));
-                    await Task.Delay(800);
-                    await TypeSteps(section, "steps", steps, () =>
-                        $"open {combo.IsDropDownOpen}; selected {combo.SelectedIndex}; focused {FocusedText()}{(combo.IsEditable ? $"; text '{combo.Text}'" : "")}");
-                    WindowShot(section, $"combo_keys_{kind}_{name}");
+                    await InFront(section, async () =>
+                    {
+                        combo.IsDropDownOpen = false;
+                        await WaitFor(() => OpenPopups().Count == 0, EventTimeoutMilliseconds);
+                        combo.SelectedIndex = start;
+                        sink.Focus(FocusState.Programmatic);
+                        // Longer than a typed word lasts.
+                        await Task.Delay(1200);
+                        section.Bool("focused", combo.Focus(FocusState.Keyboard));
+                        await Task.Delay(300);
+                        RequireFront("before the opening f4");
+                        Rw7Keys["f4"]();
+                        section.Bool("opened", await WaitFor(() => combo.IsDropDownOpen && OpenPopups().Count > 0, 2000));
+                        await Task.Delay(800);
+                        await TypeSteps(section, "steps", steps, () =>
+                            $"open {combo.IsDropDownOpen}; selected {combo.SelectedIndex}; focused {FocusedText()}{(combo.IsEditable ? $"; text '{combo.Text}'" : "")}");
+                        WindowShot(section, $"combo_keys_{kind}_{name}");
+                    });
                 }
                 combo.IsDropDownOpen = false;
             }
@@ -517,38 +553,41 @@ public partial class App
             ("shift_moves", false, 1, false, new[] { "tab", "shift_down", "shift_up", "shift_end", "shift_home", "shift_page_down", "shift_page_up", "ctrl_down", "ctrl_shift_up", "shift_down", "shift_space" }),
         })
         {
-            Button before = new() { Content = "Before" };
-            ListView list = new() { Width = 200, Height = 220 };
-            foreach (string item in new[] { "Row 0", "Row 1", "Row 2", "Row 3", "Row 4" })
+            Toml.Section section = Probe("rw", "list_keys_" + name);
+            await InFront(section, async () =>
             {
-                list.Items.Add(new ListViewItem { Content = item, IsEnabled = !(firstDisabled && list.Items.Count == 0) });
-            }
-            Button sink = new() { Content = "Sink" };
-            StackPanel column = new() { Spacing = 16, HorizontalAlignment = HorizontalAlignment.Left };
-            column.Children.Add(before);
-            column.Children.Add(list);
-            column.Children.Add(sink);
-            Grid host = ProbeHost(column, 24);
-            try
-            {
-                MovePointer(0, 0);
-                list.SelectedIndex = start;
-                await Task.Delay(SettleMilliseconds);
-                Toml.Section section = Probe("rw", "list_keys_" + name);
-                section.Str("selection_mode", list.SelectionMode.ToString());
-                section.Bool("single_selection_follows_focus", list.SingleSelectionFollowsFocus);
-                section.Str("tab_navigation", list.TabNavigation.ToString());
-                (fromSink ? sink : before).Focus(FocusState.Programmatic);
-                await Task.Delay(400);
-                await TypeSteps(section, "steps", steps, () =>
-                    $"selected {list.SelectedIndex} (count {Try(() => list.SelectedItems.Count.ToString(CultureInfo.InvariantCulture))}); focused {FocusedText()}");
-                WindowShot(section, "list_keys_" + name);
-            }
-            finally
-            {
-                root!.Children.Remove(host);
-                await Task.Delay(500);
-            }
+                Button before = new() { Content = "Before" };
+                ListView list = new() { Width = 200, Height = 220 };
+                foreach (string item in new[] { "Row 0", "Row 1", "Row 2", "Row 3", "Row 4" })
+                {
+                    list.Items.Add(new ListViewItem { Content = item, IsEnabled = !(firstDisabled && list.Items.Count == 0) });
+                }
+                Button sink = new() { Content = "Sink" };
+                StackPanel column = new() { Spacing = 16, HorizontalAlignment = HorizontalAlignment.Left };
+                column.Children.Add(before);
+                column.Children.Add(list);
+                column.Children.Add(sink);
+                Grid host = ProbeHost(column, 24);
+                try
+                {
+                    MovePointer(0, 0);
+                    list.SelectedIndex = start;
+                    await Task.Delay(SettleMilliseconds);
+                    section.Str("selection_mode", list.SelectionMode.ToString());
+                    section.Bool("single_selection_follows_focus", list.SingleSelectionFollowsFocus);
+                    section.Str("tab_navigation", list.TabNavigation.ToString());
+                    (fromSink ? sink : before).Focus(FocusState.Programmatic);
+                    await Task.Delay(400);
+                    await TypeSteps(section, "steps", steps, () =>
+                        $"selected {list.SelectedIndex} (count {Try(() => list.SelectedItems.Count.ToString(CultureInfo.InvariantCulture))}); focused {FocusedText()}");
+                    WindowShot(section, "list_keys_" + name);
+                }
+                finally
+                {
+                    root!.Children.Remove(host);
+                    await Task.Delay(500);
+                }
+            });
         }
     }
 
@@ -558,60 +597,63 @@ public partial class App
         {
             ("tab", false, false, new[] { "tab", "tab", "tab" }),
             ("shift_tab", false, true, new[] { "shift_tab", "shift_tab", "shift_tab" }),
-            ("open_parent_shift_tab", true, true, new[] { "shift_tab", "shift_tab", "shift_tab" }),
+            ("open_parent_shift_tab", true, true, new[] { "shift_tab", "shift_tab", "shift_tab", "shift_tab", "shift_tab", "shift_tab" }),
             ("focused_before", false, false, new[] { "tab", "down", "tab", "shift_tab", "shift_tab" }),
         })
         {
-            Button before = new() { Content = "Before" };
-            NavigationView side = new()
+            Toml.Section section = Probe("rw", "sidebar_keys_" + name);
+            await InFront(section, async () =>
             {
-                Width = 480,
-                Height = 300,
-                PaneDisplayMode = NavigationViewPaneDisplayMode.Left,
-                OpenPaneLength = 200,
-                IsSettingsVisible = false,
-                IsPaneToggleButtonVisible = false,
-                IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
-            };
-            foreach (string item in new[] { "Menu 0", "Menu 1", "Menu 2" })
-            {
-                NavigationViewItem entry = new() { Content = item };
-                if (parentLast && item == "Menu 2")
+                Button before = new() { Content = "Before" };
+                NavigationView side = new()
                 {
-                    entry.MenuItems.Add(new NavigationViewItem { Content = "Child 0" });
-                    entry.MenuItems.Add(new NavigationViewItem { Content = "Child 1" });
-                    entry.IsExpanded = true;
+                    Width = 480,
+                    Height = 300,
+                    PaneDisplayMode = NavigationViewPaneDisplayMode.Left,
+                    OpenPaneLength = 200,
+                    IsSettingsVisible = false,
+                    IsPaneToggleButtonVisible = false,
+                    IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
+                };
+                foreach (string item in new[] { "Menu 0", "Menu 1", "Menu 2" })
+                {
+                    NavigationViewItem entry = new() { Content = item };
+                    if (parentLast && item == "Menu 2")
+                    {
+                        entry.MenuItems.Add(new NavigationViewItem { Content = "Child 0" });
+                        entry.MenuItems.Add(new NavigationViewItem { Content = "Child 1" });
+                        entry.IsExpanded = true;
+                    }
+                    side.MenuItems.Add(entry);
                 }
-                side.MenuItems.Add(entry);
-            }
-            foreach (string item in new[] { "Footer 0", "Footer 1" })
-            {
-                side.FooterMenuItems.Add(new NavigationViewItem { Content = item });
-            }
-            Button sink = new() { Content = "Sink" };
-            StackPanel column = new() { Spacing = 16, HorizontalAlignment = HorizontalAlignment.Left };
-            column.Children.Add(before);
-            column.Children.Add(side);
-            column.Children.Add(sink);
-            Grid host = ProbeHost(column, 24);
-            try
-            {
-                MovePointer(0, 0);
-                await Task.Delay(SettleMilliseconds);
-                Toml.Section section = Probe("rw", "sidebar_keys_" + name);
-                section.Str("selection_follows_focus", side.SelectionFollowsFocus.ToString());
-                section.Str("display_mode", side.DisplayMode.ToString());
-                (fromSink ? sink : before).Focus(FocusState.Programmatic);
-                await Task.Delay(400);
-                await TypeSteps(section, "steps", steps, () =>
-                    $"selected {(side.SelectedItem as NavigationViewItem)?.Content?.ToString() ?? "none"}; focused {FocusedText()}");
-                WindowShot(section, "sidebar_keys_" + name);
-            }
-            finally
-            {
-                root!.Children.Remove(host);
-                await Task.Delay(500);
-            }
+                foreach (string item in new[] { "Footer 0", "Footer 1" })
+                {
+                    side.FooterMenuItems.Add(new NavigationViewItem { Content = item });
+                }
+                Button sink = new() { Content = "Sink" };
+                StackPanel column = new() { Spacing = 16, HorizontalAlignment = HorizontalAlignment.Left };
+                column.Children.Add(before);
+                column.Children.Add(side);
+                column.Children.Add(sink);
+                Grid host = ProbeHost(column, 24);
+                try
+                {
+                    MovePointer(0, 0);
+                    await Task.Delay(SettleMilliseconds);
+                    section.Str("selection_follows_focus", side.SelectionFollowsFocus.ToString());
+                    section.Str("display_mode", side.DisplayMode.ToString());
+                    (fromSink ? sink : before).Focus(FocusState.Programmatic);
+                    await Task.Delay(400);
+                    await TypeSteps(section, "steps", steps, () =>
+                        $"selected {(side.SelectedItem as NavigationViewItem)?.Content?.ToString() ?? "none"}; focused {FocusedText()}");
+                    WindowShot(section, "sidebar_keys_" + name);
+                }
+                finally
+                {
+                    root!.Children.Remove(host);
+                    await Task.Delay(500);
+                }
+            });
         }
     }
 
@@ -638,218 +680,249 @@ public partial class App
         {
             foreach ((string key, byte vk) in new[] { ("enter", NativeRw7.VK_RETURN), ("escape", NativeProbe.VK_ESCAPE) })
             {
-                Control control = create();
-                StackPanel panel = new() { HorizontalAlignment = HorizontalAlignment.Left };
-                panel.Children.Add(control);
-                ContentDialog dialog = new()
-                {
-                    XamlRoot = root!.XamlRoot,
-                    Title = "Dialog",
-                    Content = panel,
-                    PrimaryButtonText = "Primary",
-                    CloseButtonText = "Close",
-                    DefaultButton = ContentDialogButton.Primary,
-                };
-                List<string> events = new();
-                TaskCompletionSource opened = new();
-                dialog.Opened += (_, _) => opened.TrySetResult();
-                dialog.PrimaryButtonClick += (_, _) => events.Add("PrimaryButtonClick");
-                dialog.CloseButtonClick += (_, _) => events.Add("CloseButtonClick");
-                dialog.Closing += (_, e) => events.Add($"Closing, result {e.Result}");
-                // The panel lies between the field and the dialog's own key
-                // handler (its template's LayoutRoot); the dialog outside it.
-                foreach ((string where, UIElement element) in new (string, UIElement)[] { ("panel", panel), ("dialog", dialog) })
-                {
-                    element.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, e) => events.Add($"KeyDown {e.Key} at the {where}, handled {e.Handled}, from {e.OriginalSource?.GetType().Name ?? "none"}")), true);
-                    element.AddHandler(UIElement.KeyUpEvent, new KeyEventHandler((_, e) => events.Add($"KeyUp {e.Key} at the {where}, handled {e.Handled}, from {e.OriginalSource?.GetType().Name ?? "none"}")), true);
-                }
                 Toml.Section section = Probe("rw", $"dialog_keys_{name}_{key}");
-                MovePointer(0, 0);
-                Task<ContentDialogResult> shown = dialog.ShowAsync().AsTask();
-                try
+                await InFront(section, async () =>
                 {
-                    section.Bool("opened_event", await WithTimeout(opened.Task, EventTimeoutMilliseconds));
-                    await Task.Delay(SettleMilliseconds);
-                    TextBox? field = control as TextBox ?? Descendants(control).OfType<TextBox>().FirstOrDefault();
-                    string State()
+                    Control control = create();
+                    StackPanel panel = new() { HorizontalAlignment = HorizontalAlignment.Left };
+                    panel.Children.Add(control);
+                    ContentDialog dialog = new()
                     {
-                        string result = shown.IsCompletedSuccessfully ? $"closed, result {shown.Result}" : shown.IsCompleted ? "failed" : "open";
-                        string value = control switch
-                        {
-                            NumberBox number => $"value {Number(number.Value)}; text '{number.Text}'",
-                            ComboBox combo => $"selected {combo.SelectedIndex}; text '{combo.Text}'; list open {combo.IsDropDownOpen}",
-                            _ => "",
-                        };
-                        return $"dialog {result}; {value}; field '{field?.Text ?? "none"}'; focused {FocusedText()}";
+                        XamlRoot = root!.XamlRoot,
+                        Title = "Dialog",
+                        Content = panel,
+                        PrimaryButtonText = "Primary",
+                        CloseButtonText = "Close",
+                        DefaultButton = ContentDialogButton.Primary,
+                    };
+                    List<string> events = new();
+                    TaskCompletionSource opened = new();
+                    dialog.Opened += (_, _) => opened.TrySetResult();
+                    dialog.PrimaryButtonClick += (_, _) => events.Add("PrimaryButtonClick");
+                    dialog.CloseButtonClick += (_, _) => events.Add("CloseButtonClick");
+                    dialog.Closing += (_, e) => events.Add($"Closing, result {e.Result}");
+                    // The panel lies between the field and the dialog's own key
+                    // handler (its template's LayoutRoot); the dialog outside it.
+                    foreach ((string where, UIElement element) in new (string, UIElement)[] { ("panel", panel), ("dialog", dialog) })
+                    {
+                        element.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, e) => events.Add($"KeyDown {e.Key} at the {where}, handled {e.Handled}, from {e.OriginalSource?.GetType().Name ?? "none"}")), true);
+                        element.AddHandler(UIElement.KeyUpEvent, new KeyEventHandler((_, e) => events.Add($"KeyUp {e.Key} at the {where}, handled {e.Handled}, from {e.OriginalSource?.GetType().Name ?? "none"}")), true);
                     }
-                    section.Bool("focused", (field ?? control).Focus(FocusState.Keyboard));
-                    await Task.Delay(400);
-                    section.Str("before_typing", State());
-                    NativeRw7.Press(typed);
-                    await Task.Delay(1200);
-                    section.Str("typed", State());
-                    events.Clear();
-                    NativeRw7.Key(vk, true);
+                    MovePointer(0, 0);
+                    Task<ContentDialogResult> shown = dialog.ShowAsync().AsTask();
                     try
                     {
-                        await Task.Delay(800);
-                        section.Str("after_down", State());
-                        section.StrArray("events_at_down", events);
-                        using System.Drawing.Bitmap shot = Grab();
-                        SaveShot(section, "png", shot, "rw", $"dialog_keys_{name}_{key}", WindowDevice(), 0);
+                        section.Bool("opened_event", await WithTimeout(opened.Task, EventTimeoutMilliseconds));
+                        await Task.Delay(SettleMilliseconds);
+                        TextBox? field = control as TextBox ?? Descendants(control).OfType<TextBox>().FirstOrDefault();
+                        string State()
+                        {
+                            string result = shown.IsCompletedSuccessfully ? $"closed, result {shown.Result}" : shown.IsCompleted ? "failed" : "open";
+                            string value = control switch
+                            {
+                                NumberBox number => $"value {Number(number.Value)}; text '{number.Text}'",
+                                ComboBox combo => $"selected {combo.SelectedIndex}; text '{combo.Text}'; list open {combo.IsDropDownOpen}",
+                                _ => "",
+                            };
+                            return $"dialog {result}; {value}; field '{field?.Text ?? "none"}'; focused {FocusedText()}";
+                        }
+                        section.Bool("focused", (field ?? control).Focus(FocusState.Keyboard));
+                        await Task.Delay(400);
+                        section.Str("before_typing", State());
+                        RequireFront("before the typed key");
+                        NativeRw7.Press(typed);
+                        await Task.Delay(1200);
+                        section.Str("typed", State());
                         events.Clear();
+                        RequireFront("before " + key);
+                        NativeRw7.Key(vk, true);
+                        try
+                        {
+                            await Task.Delay(800);
+                            section.Str("after_down", State());
+                            section.StrArray("events_at_down", events);
+                            using System.Drawing.Bitmap shot = Grab();
+                            SaveShot(section, "png", shot, "rw", $"dialog_keys_{name}_{key}", WindowDevice(), 0);
+                            events.Clear();
+                        }
+                        finally
+                        {
+                            NativeRw7.Key(vk, false);
+                        }
+                        await Task.Delay(800);
+                        RequireFront("after " + key);
+                        section.Str("after_up", State());
+                        section.StrArray("events_at_up", events);
                     }
                     finally
                     {
-                        NativeRw7.Key(vk, false);
+                        if (!shown.IsCompleted)
+                        {
+                            dialog.Hide();
+                            await WithTimeout(shown, EventTimeoutMilliseconds);
+                        }
+                        await Task.Delay(800);
                     }
-                    await Task.Delay(800);
-                    section.Str("after_up", State());
-                    section.StrArray("events_at_up", events);
-                }
-                finally
-                {
-                    if (!shown.IsCompleted)
-                    {
-                        dialog.Hide();
-                        await WithTimeout(shown, EventTimeoutMilliseconds);
-                    }
-                    await Task.Delay(800);
-                }
+                });
             }
         }
     }
 
     // ── a key held on a CalendarDatePicker ──────────────────────────────────
 
-    private async Task CalendarKeysCase()
+    // `focusDay`: none, the picker has the focus and is closed; else the
+    // calendar is open and this day of January 2027 has it.
+    private async Task CalendarKeysCase(int? focusDay)
     {
         foreach ((string key, byte vk) in new[] { ("enter", NativeRw7.VK_RETURN), ("space", NativeProbe.VK_SPACE) })
         {
-            Toml.Section section = Probe("rw", "calendar_keys_" + key);
+            string caseName = "calendar_keys_" + (focusDay is int number ? $"day_{number.ToString(CultureInfo.InvariantCulture)}_" : "") + key;
+            Toml.Section section = Probe("rw", caseName);
             if (!NativeRw7.GetKeyRepeat(out uint delayStep, out uint speed))
             {
                 section.Str("error", "the keyboard's repeat was not read (SPI_GETKEYBOARDDELAY, SPI_GETKEYBOARDSPEED)");
                 errors.Add("calendar_keys: the keyboard's repeat was not read");
                 return;
             }
-            // Delay 0 to 3: 250 ms to 1 s; speed 0 to 31: 2.5 to 30 repeats a
-            // second (SystemParametersInfo's documentation, both about).
-            double wait = 250.0 * (delayStep + 1);
-            double interval = 1000 / (2.5 + speed * 27.5 / 31);
-            section.Int("keyboard_delay", delayStep);
-            section.Int("keyboard_speed", speed);
-            section.Num("first_repeat_after_ms", wait);
-            section.Num("repeat_interval_ms", interval);
+            await InFront(section, async () =>
+            {
+                // Delay 0 to 3: 250 ms to 1 s; speed 0 to 31: 2.5 to 30 repeats a
+                // second (SystemParametersInfo's documentation, both about).
+                double wait = 250.0 * (delayStep + 1);
+                double interval = 1000 / (2.5 + speed * 27.5 / 31);
+                section.Int("keyboard_delay", delayStep);
+                section.Int("keyboard_speed", speed);
+                section.Num("first_repeat_after_ms", wait);
+                section.Num("repeat_interval_ms", interval);
 
-            Button before = new() { Content = "Before" };
-            CalendarDatePicker picker = new()
-            {
-                Width = 200,
-                Date = new DateTimeOffset(new DateTime(2027, 1, 13, 12, 0, 0, DateTimeKind.Local)),
-            };
-            StackPanel column = new() { Spacing = 16, HorizontalAlignment = HorizontalAlignment.Left };
-            column.Children.Add(before);
-            column.Children.Add(picker);
-            Grid host = ProbeHost(column, 40);
-            System.Diagnostics.Stopwatch clock = new();
-            List<string> events = new();
-            void Event(string text) => events.Add($"{clock.Elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture)} ms {text}");
-            static string Day(DateTimeOffset? date) => date is DateTimeOffset day ? day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "none";
-            // The calendar lies in a popup, whose keys do not come to the
-            // picker: each has a handler of its own.
-            void Keys(UIElement element, string where)
-            {
-                element.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, e) => Event($"KeyDown {e.Key} at the {where}, a repeat {e.KeyStatus.WasKeyDown}, handled {e.Handled}, from {e.OriginalSource?.GetType().Name ?? "none"}")), true);
-                element.AddHandler(UIElement.KeyUpEvent, new KeyEventHandler((_, e) => Event($"KeyUp {e.Key} at the {where}, handled {e.Handled}, from {e.OriginalSource?.GetType().Name ?? "none"}")), true);
-            }
-            bool calendarFound = false;
-            Keys(picker, "picker");
-            picker.DateChanged += (_, e) => Event($"DateChanged {Day(e.OldDate)} -> {Day(e.NewDate)}");
-            picker.Closed += (_, _) => Event("Closed");
-            picker.Opened += (_, _) =>
-            {
-                Event("Opened");
-                CalendarView? calendar = OpenPopups().Select(popup => popup.Child).OfType<UIElement>()
-                    .SelectMany(child => Descendants(child)).OfType<CalendarView>().FirstOrDefault();
-                if (calendar is not null && !calendarFound)
+                Button before = new() { Content = "Before" };
+                CalendarDatePicker picker = new()
                 {
-                    calendarFound = true;
-                    Keys(calendar, "calendar");
+                    Width = 200,
+                    Date = new DateTimeOffset(new DateTime(2027, 1, 13, 12, 0, 0, DateTimeKind.Local)),
+                };
+                StackPanel column = new() { Spacing = 16, HorizontalAlignment = HorizontalAlignment.Left };
+                column.Children.Add(before);
+                column.Children.Add(picker);
+                Grid host = ProbeHost(column, 40);
+                System.Diagnostics.Stopwatch clock = new();
+                List<string> events = new();
+                void Event(string text) => events.Add($"{clock.Elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture)} ms {text}");
+                static string Day(DateTimeOffset? date) => date is DateTimeOffset day ? day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "none";
+                // The calendar lies in a popup, whose keys do not come to the
+                // picker: each has a handler of its own.
+                void Keys(UIElement element, string where)
+                {
+                    element.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, e) => Event($"KeyDown {e.Key} at the {where}, a repeat {e.KeyStatus.WasKeyDown}, handled {e.Handled}, from {e.OriginalSource?.GetType().Name ?? "none"}")), true);
+                    element.AddHandler(UIElement.KeyUpEvent, new KeyEventHandler((_, e) => Event($"KeyUp {e.Key} at the {where}, handled {e.Handled}, from {e.OriginalSource?.GetType().Name ?? "none"}")), true);
                 }
-            };
-            string State()
-            {
-                string focused = FocusManager.GetFocusedElement(root!.XamlRoot) is CalendarViewDayItem day ? $"CalendarViewDayItem {Day(day.Date)}" : FocusedText();
-                return $"open {picker.IsCalendarOpen}; date {Day(picker.Date)}; focused {focused}";
-            }
-            bool down = false;
-            try
-            {
-                MovePointer(0, 0);
-                await Task.Delay(SettleMilliseconds);
-                section.Bool("focused", picker.Focus(FocusState.Keyboard));
-                await Task.Delay(400);
-                section.Bool("host_is_foreground", NativeRw.GetForegroundWindow() == WinRT.Interop.WindowNative.GetWindowHandle(window));
-                int presses = 0;
-                string? last = null;
-                List<string> rows = new() { "start: " + State() };
-                down = true;
-                clock.Start();
-                // Off the UI thread, so that the repeats keep their time.
-                Task held = Task.Run(() =>
+                bool calendarFound = false;
+                Keys(picker, "picker");
+                picker.DateChanged += (_, e) => Event($"DateChanged {Day(e.OldDate)} -> {Day(e.NewDate)}");
+                picker.Closed += (_, _) => Event("Closed");
+                picker.Opened += (_, _) =>
                 {
-                    double next = 0;
-                    while (clock.Elapsed.TotalMilliseconds < 1500)
+                    Event("Opened");
+                    CalendarView? calendar = OpenPopups().Select(popup => popup.Child).OfType<UIElement>()
+                        .SelectMany(child => Descendants(child)).OfType<CalendarView>().FirstOrDefault();
+                    if (calendar is not null && !calendarFound)
                     {
-                        if (clock.Elapsed.TotalMilliseconds >= next)
+                        calendarFound = true;
+                        Keys(calendar, "calendar");
+                    }
+                };
+                string State()
+                {
+                    string focused = FocusManager.GetFocusedElement(root!.XamlRoot) is CalendarViewDayItem day ? $"CalendarViewDayItem {Day(day.Date)}" : FocusedText();
+                    return $"open {picker.IsCalendarOpen}; date {Day(picker.Date)}; focused {focused}";
+                }
+                bool down = false;
+                try
+                {
+                    MovePointer(0, 0);
+                    await Task.Delay(SettleMilliseconds);
+                    section.Bool("focused", picker.Focus(FocusState.Keyboard));
+                    await Task.Delay(400);
+                    if (focusDay is int day)
+                    {
+                        picker.IsCalendarOpen = true;
+                        await WaitFor(() => calendarFound, 3000);
+                        await Task.Delay(SettleMilliseconds);
+                        string wanted = Day(new DateTimeOffset(new DateTime(2027, 1, day, 12, 0, 0, DateTimeKind.Local)));
+                        CalendarViewDayItem? cell = OpenPopups().Select(popup => popup.Child).OfType<UIElement>()
+                            .SelectMany(child => Descendants(child)).OfType<CalendarViewDayItem>().FirstOrDefault(item => Day(item.Date) == wanted);
+                        bool onDay = cell is not null && cell.Focus(FocusState.Keyboard);
+                        await Task.Delay(400);
+                        if (!onDay || FocusManager.GetFocusedElement(root!.XamlRoot) is not CalendarViewDayItem current || Day(current.Date) != wanted)
                         {
-                            NativeRw7.Key(vk, true);
-                            next = Interlocked.Increment(ref presses) == 1 ? wait : next + interval;
+                            CaseError(section, caseName, cell is null ? $"no cell for {wanted} in the open calendar" : $"the cell of {wanted} did not take the focus: {State()}");
+                            return;
                         }
-                        Thread.Sleep(1);
+                        events.Clear();
                     }
-                });
-                while (!held.IsCompleted)
-                {
-                    string now = $"press {Volatile.Read(ref presses).ToString(CultureInfo.InvariantCulture)}: {State()}";
-                    if (now != last)
+                    section.Bool("host_is_foreground", NativeRw.GetForegroundWindow() == WinRT.Interop.WindowNative.GetWindowHandle(window));
+                    RequireFront("before " + key);
+                    int presses = 0;
+                    string? last = null;
+                    List<string> rows = new() { "start: " + State() };
+                    down = true;
+                    clock.Start();
+                    // Off the UI thread, so that the repeats keep their time.
+                    Task held = Task.Run(() =>
                     {
-                        rows.Add($"{clock.Elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture)} ms {now}");
-                        last = now;
+                        double next = 0;
+                        while (clock.Elapsed.TotalMilliseconds < 1500)
+                        {
+                            if (clock.Elapsed.TotalMilliseconds >= next)
+                            {
+                                NativeRw7.Key(vk, true);
+                                next = Interlocked.Increment(ref presses) == 1 ? wait : next + interval;
+                            }
+                            Thread.Sleep(1);
+                        }
+                    });
+                    while (!held.IsCompleted)
+                    {
+                        string now = $"press {Volatile.Read(ref presses).ToString(CultureInfo.InvariantCulture)}: {State()}";
+                        if (now != last)
+                        {
+                            rows.Add($"{clock.Elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture)} ms {now}");
+                            last = now;
+                        }
+                        await Task.Delay(5);
                     }
-                    await Task.Delay(5);
-                }
-                await held;
-                rows.Add($"{clock.Elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture)} ms before the release: {State()}");
-                Event("released");
-                NativeRw7.Key(vk, false);
-                down = false;
-                await Task.Delay(1000);
-                rows.Add($"released: {State()}");
-                Signed(section, "presses", presses);
-                section.Bool("calendar_handler", calendarFound);
-                section.StrArray("steps", rows);
-                section.StrArray("events", events);
-                WindowShot(section, "calendar_keys_" + key);
-            }
-            finally
-            {
-                if (down)
-                {
+                    await held;
+                    rows.Add($"{clock.Elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture)} ms before the release: {State()}");
+                    Event("released");
                     NativeRw7.Key(vk, false);
+                    down = false;
+                    await Task.Delay(1000);
+                    RequireFront("after " + key);
+                    rows.Add($"released: {State()}");
+                    Signed(section, "presses", presses);
+                    section.Bool("calendar_handler", calendarFound);
+                    section.StrArray("steps", rows);
+                    section.StrArray("events", events);
+                    WindowShot(section, caseName);
                 }
-                picker.IsCalendarOpen = false;
-                await WaitFor(() => OpenPopups().Count == 0, EventTimeoutMilliseconds);
-                root!.Children.Remove(host);
-                await Task.Delay(500);
-            }
+                finally
+                {
+                    if (down)
+                    {
+                        NativeRw7.Key(vk, false);
+                    }
+                    picker.IsCalendarOpen = false;
+                    await WaitFor(() => OpenPopups().Count == 0, EventTimeoutMilliseconds);
+                    root!.Children.Remove(host);
+                    await Task.Delay(500);
+                }
+            });
         }
     }
 
     // ── RW7 ──────────────────────────────────────────────────────────────
 
-    private async Task RingReturnCase()
+    private async Task RingReturnCase(string[] ways, string[] returns)
     {
         Button before = new() { Content = "Before" };
         Button target = new() { Content = "Target" };
@@ -868,9 +941,9 @@ public partial class App
             await Task.Delay(800);
             using System.Drawing.Bitmap unfocused = Grab();
             RectInt32 area = Grow(Device(target), Px(16));
-            foreach (string how in new[] { "tab", "click" })
+            foreach (string how in ways)
             {
-                foreach (string back in new[] { "activate", "title_bar", "alt_tab" })
+                foreach (string back in returns)
                 {
                     Toml.Section section = Probe("rw", $"ring_return_{how}_{back}");
                     void Read(string when)
@@ -882,61 +955,66 @@ public partial class App
                         DiffBox(section, $"{when}.ring", shot, unfocused, area);
                         SaveShot(section, $"{when}.png", shot, "rw", $"ring_return_{how}_{back}_{when}", area, 0);
                     }
-                    if (how == "tab")
+                    await InFront(section, async () =>
                     {
-                        before.Focus(FocusState.Programmatic);
-                        await Task.Delay(400);
-                        Rw7Keys["tab"]();
-                    }
-                    else
-                    {
-                        PointAt(Centre(Device(target)));
-                        await Task.Delay(400);
-                        NativeMotion.MouseButton(true);
-                        await Task.Delay(100);
-                        NativeMotion.MouseButton(false);
-                        await Task.Delay(200);
-                        MovePointer(0, 0);
-                    }
-                    await Task.Delay(1000);
-                    Read("focused");
-
-                    Window other = new() { Title = "native-theme other window", Content = new Grid() };
-                    other.AppWindow.MoveAndResize(new RectInt32(560, 480, 400, 240));
-                    try
-                    {
-                        other.Activate();
-                        await Task.Delay(SettleMilliseconds);
-                        Read("away");
-                        switch (back)
+                        if (how == "tab")
                         {
-                            case "activate":
-                                window!.Activate();
-                                break;
-                            case "title_bar":
-                                RectInt32 frame = WindowDevice();
-                                PointAt(frame.X + Px(300), frame.Y + Px(14));
-                                await Task.Delay(300);
-                                NativeMotion.MouseButton(true);
-                                await Task.Delay(60);
-                                NativeMotion.MouseButton(false);
-                                await Task.Delay(200);
-                                MovePointer(0, 0);
-                                break;
-                            case "alt_tab":
-                                NativeRw7.Press(NativeProbe.VK_TAB, NativeProbe.VK_MENU);
-                                break;
+                            before.Focus(FocusState.Programmatic);
+                            await Task.Delay(400);
+                            RequireFront("before tab");
+                            Rw7Keys["tab"]();
                         }
-                        await Task.Delay(SettleMilliseconds);
-                        Read("back");
-                    }
-                    finally
-                    {
-                        other.Close();
-                        window!.Activate();
-                        window.AppWindow.MoveInZOrderAtTop();
-                        await Task.Delay(SettleMilliseconds);
-                    }
+                        else
+                        {
+                            PointAt(Centre(Device(target)));
+                            await Task.Delay(400);
+                            NativeMotion.MouseButton(true);
+                            await Task.Delay(100);
+                            NativeMotion.MouseButton(false);
+                            await Task.Delay(200);
+                            MovePointer(0, 0);
+                        }
+                        await Task.Delay(1000);
+                        RequireFront("with the button focused");
+                        Read("focused");
+
+                        Window other = new() { Title = "native-theme other window", Content = new Grid() };
+                        other.AppWindow.MoveAndResize(new RectInt32(560, 480, 400, 240));
+                        try
+                        {
+                            other.Activate();
+                            await Task.Delay(SettleMilliseconds);
+                            Read("away");
+                            switch (back)
+                            {
+                                case "activate":
+                                    window!.Activate();
+                                    break;
+                                case "title_bar":
+                                    RectInt32 frame = WindowDevice();
+                                    PointAt(frame.X + Px(300), frame.Y + Px(14));
+                                    await Task.Delay(300);
+                                    NativeMotion.MouseButton(true);
+                                    await Task.Delay(60);
+                                    NativeMotion.MouseButton(false);
+                                    await Task.Delay(200);
+                                    MovePointer(0, 0);
+                                    break;
+                                case "alt_tab":
+                                    NativeRw7.Press(NativeProbe.VK_TAB, NativeProbe.VK_MENU);
+                                    break;
+                            }
+                            await Task.Delay(SettleMilliseconds);
+                            Read("back");
+                        }
+                        finally
+                        {
+                            other.Close();
+                            window!.Activate();
+                            window.AppWindow.MoveInZOrderAtTop();
+                            await Task.Delay(SettleMilliseconds);
+                        }
+                    });
                 }
             }
         }
@@ -1158,7 +1236,9 @@ internal static class NativeRw7
     public const byte VK_NEXT = 0x22;
     public const byte VK_END = 0x23;
     public const byte VK_HOME = 0x24;
+    public const byte VK_LEFT = 0x25;
     public const byte VK_UP = 0x26;
+    public const byte VK_RIGHT = 0x27;
     public const byte VK_7 = 0x37;
     public const byte VK_B = 0x42;
     public const byte VK_F4 = 0x73;
