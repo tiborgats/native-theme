@@ -14,6 +14,7 @@ use objc2_foundation::{NSIndexSet, NSPoint, NSRect, NSSize};
 use toml::{Table, Value};
 
 use super::controls::{CONTROLS_ORIGIN, close};
+use super::interaction::keys::direction_text;
 use super::interaction::quartz_in;
 use super::last::{Folder, Parts, arrived, grab, looks, picture};
 use super::remaining::appearance;
@@ -89,25 +90,32 @@ fn tree(
     outline.addTableColumn(&column);
     ffi::set_outline_column(&outline, &column);
     outline.setHeaderView(None);
-    let middle =
+    let mirrored =
+        pass.app.userInterfaceLayoutDirection() == NSUserInterfaceLayoutDirection::RightToLeft;
+    let mut margins =
         NSAutoresizingMaskOptions::ViewMinYMargin | NSAutoresizingMaskOptions::ViewMaxYMargin;
+    if mirrored {
+        margins |= NSAutoresizingMaskOptions::ViewMinXMargin;
+    }
+    let from_leading = |view: &NSView, x: f64| {
+        let width = view.frame().size.width;
+        let x = if mirrored { TREE.width - x - width } else { x };
+        view.setFrameOrigin(NSPoint::new(x, 0.0));
+        view.setAutoresizingMask(margins);
+    };
     let node = |title: &str, children: &[usize]| -> Result<ffi::OutlineNode, String> {
         let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(TREE.width, CELL_HEIGHT));
         let cell = NSTableCellView::initWithFrame(NSTableCellView::alloc(mtm), frame);
         let label = NSTextField::labelWithString(&ns(title), mtm);
         label.sizeToFit();
-        label.setAutoresizingMask(middle);
         if image {
             let view = NSImageView::imageViewWithImage(&*symbol_image()?, mtm);
-            view.setFrame(NSRect::new(
-                NSPoint::new(0.0, 0.0),
-                NSSize::new(IMAGE, IMAGE),
-            ));
-            view.setAutoresizingMask(middle);
+            view.setFrameSize(NSSize::new(IMAGE, IMAGE));
+            from_leading(&view, 0.0);
             cell.addSubview(&view);
             ffi::set_image_view(&cell, &view);
-            label.setFrameOrigin(NSPoint::new(IMAGE, 0.0));
         }
+        from_leading(&label, if image { IMAGE } else { 0.0 });
         cell.addSubview(&label);
         ffi::set_text_field(&cell, &label);
         Ok(ffi::OutlineNode {
@@ -127,6 +135,7 @@ fn tree(
     content.addSubview(&scroll);
     outline.reloadData();
     scroll.tile();
+    outline.sizeLastColumnToFit();
     Ok(Tree {
         name,
         scroll,
@@ -223,6 +232,13 @@ fn open_folders(pass: &Pass<'_>, window: &NSWindow, trees: &[Tree]) -> Result<()
     Ok(())
 }
 
+pub(super) fn holds(r: NSRect, p: NSPoint) -> bool {
+    p.x >= r.origin.x
+        && p.x < r.origin.x + r.size.width
+        && p.y >= r.origin.y
+        && p.y < r.origin.y + r.size.height
+}
+
 /// The middle of the arrow of `row`, on whole points, in Quartz's points.
 fn arrow(pass: &Pass<'_>, tree: &Tree, row: usize) -> Result<NSPoint, String> {
     let row = isize::try_from(row).map_err(|e| e.to_string())?;
@@ -234,6 +250,9 @@ fn arrow(pass: &Pass<'_>, tree: &Tree, row: usize) -> Result<NSPoint, String> {
         r.origin.x + r.size.width / 2.0,
         r.origin.y + r.size.height / 2.0,
     );
+    if !holds(tree.outline.visibleRect(), middle) {
+        return Err(format!("{}: row {row}'s arrow is not in view", tree.name));
+    }
     let at = quartz_in(pass, &tree.outline, middle);
     Ok(NSPoint::new(at.x.floor(), at.y.floor()))
 }
@@ -268,10 +287,8 @@ fn tree_reads(tree: &Tree) -> Table {
     );
     out::put(
         &mut t,
-        "right_to_left",
-        out::boolean(
-            o.userInterfaceLayoutDirection() == NSUserInterfaceLayoutDirection::RightToLeft,
-        ),
+        "layout_direction",
+        direction_text(o.userInterfaceLayoutDirection()),
     );
     out::put(
         &mut t,
@@ -446,14 +463,20 @@ pub(super) fn tree_table(pass: &Pass<'_>) -> Table {
         }
         Err(reason) => parts.add("trees", Err(reason)),
     }
-    parts.into_table(format!(
-        "a titled window ({} x {} pt content from {}) of four view-based NSOutlineViews without a header, each in a scroll view of {} x {} pt (name, source list, image, origin: {TREES:?}): NSTableViewStylePlain or SourceList, each cell an NSTableCellView with a text field and, in the _image ones, before it an image view of {IMAGE} pt (a system symbol) as its imageView; both are placed at the cell's left end side by side with no gap, so a place read back that is not so is AppKit's own layout. Items and children: {ITEMS:?}, roots {ROOTS:?}; every folder opened (expandItem:expandChildren:), then Folder E closed by a posted arrow key: row {OPEN_ROW} is an open folder, row {CLOSED_ROW} a closed one. Per appearance, per tree: its reads and its rows' rects in the outline view's coordinates (flipped); views: the window's views with their frames, the arrows' buttons among them; then the states, each a capture of the window (<state>.png) and, where named -2x, the outline view drawn into a bitmap of 2 pixels a point (cacheDisplayInRect:toBitmapImageRep:, offscreen, not a 2x display: what a visual effect view draws is not in it): rest; selected-<open or closed>-unfocused, that folder's row selected in each tree and no first responder, and -focused-<tree>, that tree the first responder; pointer-<open or closed>-<tree>: the cursor on that arrow, the tree's place on the screen at one pixel a point; held-<open or closed>-<tree>: row {CLOSED_ROW}'s arrow pressed, captured while the button is held, closed and, once the release opened it, open; disabled and disabled-selected (the open folder's row): setEnabled: NO",
+    let mut t = parts.into_table(format!(
+        "a titled window ({} x {} pt content from {}) of four view-based NSOutlineViews without a header, each in a scroll view of {} x {} pt (name, source list, image, origin: {TREES:?}): NSTableViewStylePlain or SourceList, each cell an NSTableCellView with a text field and, in the _image ones, before it an image view of {IMAGE} pt (a system symbol) as its imageView; both are placed at the cell's leading end side by side with no gap, so a place read back that is not so is AppKit's own layout. Items and children: {ITEMS:?}, roots {ROOTS:?}; every folder opened (expandItem:expandChildren:), then Folder E closed by a posted arrow key: row {OPEN_ROW} is an open folder, row {CLOSED_ROW} a closed one. Per appearance, per tree: its reads and its rows' rects in the outline view's coordinates (flipped); views: the window's views with their frames, the arrows' buttons among them; then the states, each a capture of the window (<state>.png) and, where named -2x, the outline view drawn into a bitmap of 2 pixels a point (cacheDisplayInRect:toBitmapImageRep:, offscreen, not a 2x display: what a visual effect view draws is not in it): rest; selected-<open or closed>-unfocused, that folder's row selected in each tree and no first responder, and -focused-<tree>, that tree the first responder; pointer-<open or closed>-<tree>: the cursor on that arrow, the tree's place on the screen at one pixel a point; held-<open or closed>-<tree>: row {CLOSED_ROW}'s arrow pressed, captured while the button is held, closed and, once the release opened it, open; disabled and disabled-selected (the open folder's row): setEnabled: NO",
         CONTENT.width,
         CONTENT.height,
         point_text(CONTROLS_ORIGIN),
         TREE.width,
         TREE.height,
-    ))
+    ));
+    out::put(
+        &mut t,
+        "application_layout_direction",
+        direction_text(pass.app.userInterfaceLayoutDirection()),
+    );
+    t
 }
 
 // ── A folder opening and closing ────────────────────────────────────────────

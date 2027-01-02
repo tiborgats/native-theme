@@ -38,6 +38,7 @@ use super::{
     first_responder, list_in, pump_for, pump_with, quartz_in, range_value, row_point, watchdog,
 };
 use crate::macos::buttons::controls::remaining::segmented;
+use crate::macos::buttons::tree::holds;
 use crate::macos::buttons::{Parking, Pass, park_text};
 use crate::macos::layer::hex;
 use crate::macos::shots;
@@ -1323,7 +1324,9 @@ fn highlighted(menu: &NSMenu) -> Value {
     )
 }
 
-fn direction_text(direction: NSUserInterfaceLayoutDirection) -> Value {
+pub(in crate::macos::buttons) fn direction_text(
+    direction: NSUserInterfaceLayoutDirection,
+) -> Value {
     out::text(
         if direction == NSUserInterfaceLayoutDirection::RightToLeft {
             "right to left"
@@ -1610,6 +1613,7 @@ impl Subject {
                     NSTableViewStyle::Plain
                 };
                 let outline = tree_in(pass, content, Some(style), true);
+                outline.sizeLastColumnToFit();
                 let list: &NSTableView = &outline;
                 subject.control = view(list);
                 subject.list = Some(list.retain());
@@ -1695,7 +1699,7 @@ impl Subject {
     }
 
     /// The Quartz point of the part `place` of the control, `None` where the
-    /// control has no such part or `place` is none.
+    /// control has no such part, a tree does not show it or `place` is none.
     fn part(&self, pass: &Pass<'_>, place: Place) -> Option<NSPoint> {
         match place {
             Place::Header(column) => {
@@ -1718,7 +1722,7 @@ impl Subject {
             Place::Arrow | Place::Along(_) | Place::Below(_) => {
                 let outline = self.outline.as_ref()?;
                 let at = arrow_point(outline, place)?;
-                Some(quartz_in(pass, outline, at))
+                holds(outline.visibleRect(), at).then(|| quartz_in(pass, outline, at))
             }
             Place::Row(_) | Place::Item(_) | Place::Control | Place::Beside => None,
         }
@@ -2515,7 +2519,7 @@ impl Script {
                 .places
                 .iter()
                 .find_map(|(place, at)| (*place == part).then_some(*at))
-                .ok_or_else(|| format!("the control has no {part:?}")),
+                .ok_or_else(|| format!("the control shows no {part:?}")),
         }
     }
 

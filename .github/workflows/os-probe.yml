@@ -25,7 +25,7 @@ on:
         required: false
         default: ""
       passes:
-        description: "The probe job's passes, comma-separated without spaces (probe, button, symbols, sdk-headers, button-focus, focus-transition, button-contrast, button-accent, button-not-key, button-inactive, button-key-not-main, button-main-not-key, button-inactive-contrast, probe-rt-off, probe-contrast, probe-tinting-off, probe-rt-tinting-off, probe-accent, probe-contrast-accent, button-focus-accent, reads, reads-accent, reads-rtl, events, motion, motion-reduce-motion-off, colors, colors-highlight-red, probe-not-key, app-bundle, controls, controls-accent, menus, dialogs, text, focus-rings, window, interaction, menus-contrast, dialogs-contrast, text-contrast, controls-contrast, menus-reduce-motion-off, dialogs-reduce-motion-off, menus-rt-on, dialogs-rt-on, window-rt-on, window-desktop2, accents, settings, events-rt-on, window-contrast, remaining, show-borders, keys); empty runs every pass, each pass of each image a job of its own. The image's settings and wallpaper are recorded always"
+        description: "The probe job's passes, comma-separated without spaces (probe, button, symbols, sdk-headers, button-focus, focus-transition, button-contrast, button-accent, button-not-key, button-inactive, button-key-not-main, button-main-not-key, button-inactive-contrast, probe-rt-off, probe-contrast, probe-tinting-off, probe-rt-tinting-off, probe-accent, probe-contrast-accent, button-focus-accent, reads, reads-accent, reads-rtl, events, motion, motion-reduce-motion-off, colors, colors-highlight-red, probe-not-key, app-bundle, controls, controls-accent, menus, dialogs, text, focus-rings, window, interaction, menus-contrast, dialogs-contrast, text-contrast, controls-contrast, menus-reduce-motion-off, dialogs-reduce-motion-off, menus-rt-on, dialogs-rt-on, window-rt-on, window-desktop2, accents, settings, events-rt-on, window-contrast, remaining, show-borders, keys, last); empty runs every pass, each pass of each image a job of its own. The image's settings and wallpaper are recorded always"
         required: false
         default: ""
       images:
@@ -91,7 +91,7 @@ jobs:
                    "controls-contrast", "menus-reduce-motion-off", "dialogs-reduce-motion-off",
                    "menus-rt-on", "dialogs-rt-on", "window-rt-on", "window-desktop2",
                    "accents", "settings", "events-rt-on", "window-contrast", "remaining",
-                   "show-borders", "keys"]
+                   "show-borders", "keys", "last"]
           asked = [p for p in os.environ["PASSES"].split(",") if p] or every
           unknown = [p for p in asked if p not in every]
           if unknown:
@@ -1168,7 +1168,7 @@ jobs:
       # its own, given 1800 s and a second try (the first's output is kept as
       # <case>-attempt-1/), and none stops the next; after 5 hours the rest is
       # left out, and the step ends after 5 and a half, so that the job's own
-      # 6 cost no artifact. `remaining` and `keys` end with the probe's unit tests. settings.txt records
+      # 6 cost no artifact. `remaining`, `keys` and `last` end with the probe's unit tests. settings.txt records
       # every write, read-back, press and exit status, and the step's result
       # says at its end whether any failed.
       # `keys` runs the cases of the keys and presses of AppKit's own list,
@@ -1176,8 +1176,18 @@ jobs:
       # keys/ltr/<case>/, and the menu's once more right to left into keys/rtl/
       # (by the process's own arguments, as the reads-rtl pass; no setting is
       # changed for it); each must read the layout direction its folder names.
-      - name: Run the remaining cases, the keys cases, or the controls under Show borders (macOS)
-        if: runner.os == 'macOS' && (matrix.pass == 'remaining' || matrix.pass == 'show-borders' || matrix.pass == 'keys')
+      # `last` runs what was left after them, each state of the settings a
+      # folder: still/ (Reduce Transparency off, as every other), ltr/ and
+      # rtl/ (the trees and the presses on them), full-keyboard/
+      # (AppleKeyboardUIMode 2: the focused controls' keys, a tab view reached
+      # by Tab), motion/ (Reduce Motion off: a folder's opening and closing,
+      # recorded, cut into frames by the step after this one), differentiate/
+      # (Differentiate Without Color on: the switch) and, on macOS 15 alone,
+      # accent-<name>/ (Increase Contrast on: one sheet under every accent, the
+      # multicolour one a second time at the end). Each setting is put back as
+      # the image had it before the next is written.
+      - name: Run the remaining, the keys or the last cases, or the controls under Show borders (macOS)
+        if: runner.os == 'macOS' && (matrix.pass == 'remaining' || matrix.pass == 'show-borders' || matrix.pass == 'keys' || matrix.pass == 'last')
         continue-on-error: true
         timeout-minutes: 330
         run: |
@@ -1277,6 +1287,27 @@ jobs:
               *) say "$1 is not restored: the image's is $image" ;;
             esac
           }
+          # write_global <key> <number or absent>, and restore_global <key>.
+          write_global() {
+            if [ "$2" = absent ]; then defaults delete -g "$1" 2>/dev/null; else defaults write -g "$1" -int "$2"; fi
+            say "write -g $1 $2: exit $?"
+            back="$(defaults read -g "$1" 2>/dev/null || echo absent)"
+            say "read back $1: $back"
+            if [ "$back" != "$2" ]; then fail "$1 reads back '$back', not '$2'"; return 1; fi
+          }
+          restore_global() {
+            image="$(cat "$RUNNER_TEMP/universalaccess/$1" 2>/dev/null || echo 'not recorded')"
+            case "$image" in
+              absent|[0-9]*|-[0-9]*) write_global "$1" "$image" ;;
+              *) say "$1 is not restored: the image's is $image" ;;
+            esac
+          }
+          # reads <state> <case> <line>: the case's process must have read it.
+          reads() {
+            if ! grep -qxF "$3" "$root/$1/$2/probe.toml"; then
+              fail "$1/$2: the probe does not read $3: $(grep "^${3%% *} = " "$root/$1/$2/probe.toml" | sort -u | tr '\n' ' ')"
+            fi
+          }
           # unit_tests: the probe's own, those of the cases' own helpers among
           # them, which build for macOS alone.
           unit_tests() {
@@ -1311,6 +1342,52 @@ jobs:
             extra="-AppleLanguages (he) -AppleTextDirection YES -NSForceRightToLeftWritingDirection YES"
             say "rtl: the probe's arguments: $extra"
             run_case rtl keys-menu
+            unit_tests
+          elif [ "$pass" = last ]; then
+            for case in last-toolbar last-alerts last-tables last-tooltips last-spinners last-calendar last-zoomed last-knobs last-scrollers; do
+              run_case still "$case"
+            done
+            for case in last-tree keys-columns keys-arrow; do run_case ltr "$case"; done
+            extra="-AppleLanguages (he) -AppleTextDirection YES -NSForceRightToLeftWritingDirection YES"
+            say "rtl: the probe's arguments: $extra"
+            for case in last-tree keys-arrow; do run_case rtl "$case"; done
+            extra=""
+            if write_global AppleKeyboardUIMode 2; then
+              for case in keys-controls last-tab-focus; do run_case full-keyboard "$case"; done
+            fi
+            restore_global AppleKeyboardUIMode
+            if write_bool reduceMotion false 0; then
+              run_case motion last-tree-motion
+              reads motion last-tree-motion "accessibilityDisplayShouldReduceMotion = false"
+            fi
+            restore reduceMotion
+            # The settings' record of the image does not hold this one.
+            { defaults read $ua differentiateWithoutColor 2>/dev/null || echo absent; } > "$RUNNER_TEMP/universalaccess/differentiateWithoutColor"
+            say "image's differentiateWithoutColor: $(cat "$RUNNER_TEMP/universalaccess/differentiateWithoutColor")"
+            if write_bool differentiateWithoutColor true 1; then
+              run_case differentiate last-knobs
+              reads differentiate last-knobs "accessibilityDisplayShouldDifferentiateWithoutColor = true"
+            fi
+            restore differentiateWithoutColor
+            case "$(sw_vers -productVersion)" in
+              15*)
+                if write_bool increaseContrast true 1 && write_bool reduceTransparency false 0; then
+                  want_contrast=true
+                  for entry in multicolour:absent graphite:-1 red:0 orange:1 yellow:2 green:3 blue:4 purple:5 pink:6 multicolour-again:absent; do
+                    name="${entry%%:*}"
+                    value="${entry#*:}"
+                    write_global AppleAccentColor "$value" || continue
+                    run_case "accent-$name" last-accents
+                    if [ "$value" = absent ]; then line='AppleAccentColor = "absent (objectForKey: is nil)"'; else line="AppleAccentColor = $value.0"; fi
+                    reads "accent-$name" last-accents "$line"
+                  done
+                  want_contrast=false
+                fi
+                restore_global AppleAccentColor
+                restore increaseContrast
+                ;;
+              *) say "the accents under Increase Contrast are macOS 15's alone: left out" ;;
+            esac
             unit_tests
           else
             # set-switch.applescript <id> <0, 1 or nothing>: the front
@@ -1469,16 +1546,18 @@ jobs:
           say "the step's result: $failed"
           exit $failed
       # The dialogs passes' sheet recordings (run C) are cut the same way,
-      # from os-probe-out/<pass>/, whatever the pass's step did.
+      # from os-probe-out/<pass>/, whatever the pass's step did, and the last
+      # pass's trees from their case's folder.
       - name: Cut the motion and events recordings into frames (macOS)
         if: >-
           always() && runner.os == 'macOS' && (matrix.pass == 'motion' || matrix.pass == 'motion-reduce-motion-off'
-          || matrix.pass == 'events' || startsWith(matrix.pass, 'dialogs'))
+          || matrix.pass == 'events' || matrix.pass == 'last' || startsWith(matrix.pass, 'dialogs'))
         continue-on-error: true
         run: |
           set +e
           case "${{ matrix.pass }}" in
             dialogs*) out="os-probe-out/${{ matrix.pass }}" ;;
+            last) out="os-probe-out/last/motion/last-tree-motion" ;;
             *) out="os-probe-out/button-pass-${{ matrix.pass }}" ;;
           esac
           log="$out/ffmpeg.txt"
