@@ -50,10 +50,9 @@ const EVERY_PADDING: PartStated = PartStated::PADDING_TOP
     .union(PartStated::PADDING_BOTTOM)
     .union(PartStated::PADDING_LEFT);
 
-/// The last button of a tool bar ends 12 before the window on macOS 15, 8 on macOS 26 and 27
-/// (MAC-60.60); from right to left that is the left end. The room at the other end is 6, an
-/// expanded window's, and 8, which is above and below the buttons too; two bodies stand 8 apart on
-/// all three (MAC-61.11).
+/// A tool bar's buttons begin 6 after an expanded window does and end 6 before it on macOS 15, 8
+/// and 8 on macOS 26 and 27 (MAC-60.60), which are above and below the buttons too; two bodies
+/// stand 8 apart on all three (MAC-61.11).
 #[test]
 fn a_tool_bar_ends_before_the_window_does() {
     for (preset, scheme) in every_scheme() {
@@ -66,7 +65,7 @@ fn a_tool_bar_ends_before_the_window_does() {
             bar.padding
         };
         let (start, end, above) = if preset == Preset::MacosMonterey {
-            (6.0, 12.0, 0.0)
+            (6.0, 6.0, 0.0)
         } else {
             (8.0, 8.0, 8.0)
         };
@@ -3124,7 +3123,7 @@ fn the_pop_up_button_s_chevron_lies_on_the_accent_square_up_to_macos_15() {
             [13.0, 16.0, 20.0, 28.0]
         };
         // Each square's side and, as its column is 16 and ends 2 from the edge, its room before it,
-        // so that a smaller one ends there too.
+        // so that every one ends there.
         for ((size, height), (side, before)) in [
             ControlSize::Mini,
             ControlSize::Small,
@@ -3133,7 +3132,7 @@ fn the_pop_up_button_s_chevron_lies_on_the_accent_square_up_to_macos_15() {
         ]
         .into_iter()
         .zip(heights)
-        .zip([(9.0, 7.0), (12.0, 4.0), (16.0, 0.0), (24.0, 0.0)])
+        .zip([(9.0, 7.0), (12.0, 4.0), (16.0, 0.0), (24.0, -8.0)])
         {
             let field = combo.field(sized(size));
             assert_eq!(field.min_size[1], Some(height), "{preset:?} {size:?}");
@@ -8453,6 +8452,11 @@ fn a_source_list_s_accents_drop_under_another() {
             let icon = sidebar.item_icon(unfocused).color;
             assert_eq!(icon, sidebar.item_label(unfocused).color, "{at}");
         }
+        // nor was the calendar's ground read there, nor the numbers of another month
+        let calendar = &contrast.calendar;
+        assert!(calendar.container.stated.is_empty(), "{at}");
+        let other = CalendarQuery::new(none).variant(CalendarDay::OtherMonth);
+        assert_eq!(calendar.day_label(other), calendar.day_label(none), "{at}");
         // macOS 26's icon is no accent's; its text without the focus is
         let tahoe = preset == Preset::MacosTahoe;
         let rest = |theme: &ResolvedTheme| theme.sidebar.item_icon(none).color;
@@ -8623,6 +8627,10 @@ fn the_rooms_are_the_ones_read() {
         let header = expander.header(none);
         assert_eq!(header.padding, Edges::symmetric(4.0, 0.0), "{preset:?}");
         assert_eq!(expander.content_indent, Some(0.0), "{preset:?}");
+        let title = expander
+            .arrow_gap
+            .map(|gap| header.padding.left + expander.arrow(none).size + gap);
+        assert_eq!(title, Some(12.0), "{preset:?}");
         // 5 and 25 from the arrow to the ring's outer edge, the line 4 wide
         let want = FocusIndicator {
             offset: 1.0,

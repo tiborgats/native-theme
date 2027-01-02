@@ -173,8 +173,9 @@ pub struct SidebarWidget {
     /// line and the icon, plus this, and the item's padding comes on top;
     /// `None` where no source states it (the larger of the two alone).
     pub icon_room: Option<f32>,
-    /// The height of a section's heading, its text centred in it, in logical
-    /// pixels; `None` where no source states it (the toolkit's own).
+    /// The least height of a section's heading, its text centred in it, in
+    /// logical pixels: a higher line of text makes it as high as the line.
+    /// `None` where no source states it (the toolkit's own).
     pub section_header_height: Option<f32>,
     /// The room above a section's heading that stands after other rows, in
     /// logical pixels; `None` where no source states it (the toolkit's own).

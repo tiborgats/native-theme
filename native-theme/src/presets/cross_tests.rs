@@ -557,6 +557,33 @@ fn each_desktop_states_its_tree() {
     }
 }
 
+/// The height of a side bar section's heading, the room above it and its text's distance from the
+/// side: KDE's text, 18 high, stands 12 from the top and 4 from the bottom of 34 (kde-more.md
+/// K1298), Windows' in the middle of 40 (windows-rows.md W-66), macOS' in 19 (macos-rows.md
+/// MAC-61.10); no other preset has a row.
+#[test]
+fn a_side_bar_s_heading_has_its_place() {
+    for (preset, theme) in every_theme() {
+        let sidebar = &theme.sidebar;
+        let want = match preset {
+            Preset::KdeBreeze => {
+                let text = sidebar.section_header(WidgetState::NONE).line_height;
+                assert_eq!((26.0 - text) / 2.0, 4.0);
+                [Some(26.0), Some(8.0), Some(10.0)]
+            }
+            Preset::Windows11 => [Some(40.0), None, Some(16.0)],
+            _ if MACOS.contains(&preset) => [Some(19.0), Some(13.0), Some(16.0)],
+            _ => [None; 3],
+        };
+        let place = [
+            sidebar.section_header_height,
+            sidebar.section_header_room_above,
+            sidebar.section_header_inset,
+        ];
+        assert_eq!(place, want, "{preset:?}");
+    }
+}
+
 /// The first level's arrow stands from the other side of the row right to left, on Windows 4
 /// (windows.md E150, E155) and on macOS 14.
 #[test]

@@ -692,7 +692,6 @@ properties = [
   "combo_box.max_rows",
   "dialog.title_close_gap",
   "input.{caret_typing,step_button}",
-  "list.icon_inset",
   "menu.trailing_padding_without_shortcuts",
   "slider.tick_length_above_only",
   "spinner.{icon_sizes,max_diameter}",
@@ -863,7 +862,6 @@ properties = [
   "dialog.close_button",
   "input.wheel_steps",
   "menu.shortcut_gap",
-  "sidebar.icon_inset",
   "spinner.stroke_scales",
   "status_bar.item_gap",
   "timings.{spin_repeat_delay_ms,spin_repeat_interval_ms}",
@@ -1685,6 +1683,18 @@ row = "measured/macos-rows.md MAC-61.13"
 reason = "a dot's distance is from the bar, stated on the bar's side for a lying and an upright slider; on the others nothing is beside it"
 
 [[reason]]
+presets = ["windows-11"]
+properties = ["list.icon_inset"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "no row of this platform names it"
+
+[[reason]]
+presets = ["macos-monterey"]
+properties = ["{list,sidebar}.icon_inset"]
+row = "measured/macos-rows.md MAC-61.8"
+reason = "an image's box stands at the row's own padding, 18 from the side"
+
+[[reason]]
 presets = ["macos-tahoe", "macos-golden-gate"]
 properties = ["button.icon_inset"]
 row = "measured/macos-rows.md MAC-61.1"
@@ -2185,9 +2195,21 @@ reason = "the overlay of a date field is off by default, and no capture shows it
 
 [[reason]]
 presets = ["kde-breeze", "adwaita", "windows-11"]
-properties = ["sidebar.{section_header_height,section_header_room_above,section_header_inset}", "button.icon_inset"]
+properties = ["button.icon_inset"]
 row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
-reason = "no row of this platform reads a room of its own for it: a heading has an item's, an image a title's"
+reason = "no row of this platform reads a room of its own for an image: it has a title's"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["sidebar.{section_header_height,section_header_room_above,section_header_inset}"]
+row = "measured/gnome-rows.md GN-50"
+reason = "the row reads the heading's font, not its place"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["sidebar.section_header_room_above"]
+row = "measured/windows-rows.md W-66"
+reason = "the heading was read after a separator alone, whose 8 are the separator's"
 
 [[reason]]
 presets = ["kde-breeze"]

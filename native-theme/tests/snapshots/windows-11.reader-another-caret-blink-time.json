@@ -4715,9 +4715,9 @@
     "icon_inset": 12.0,
     "icon_text_gap": 16.0,
     "icon_room": null,
-    "section_header_height": null,
+    "section_header_height": 40.0,
     "section_header_room_above": null,
-    "section_header_inset": null,
+    "section_header_inset": 16.0,
     "interaction": "win_ui_navigation_view",
     "selects_at_press": null,
     "container": {

@@ -4640,7 +4640,7 @@
         "fill": "#036706",
         "padding": {
           "top": 0.0,
-          "right": 12.0,
+          "right": 6.0,
           "bottom": 0.0,
           "left": 6.0
         },
@@ -5494,7 +5494,7 @@
               "top": 0.0,
               "right": 0.0,
               "bottom": 0.0,
-              "left": 0.0
+              "left": -8.0
             },
             "min_size": [
               24.0,
@@ -5913,7 +5913,7 @@
   "expander": {
     "origin": "native",
     "arrow_side": "leading",
-    "arrow_gap": 6.0,
+    "arrow_gap": 3.0,
     "content_indent": 0.0,
     "frame_enabled": false,
     "arrow_shape": {
@@ -6724,9 +6724,7 @@
     "popup_exit_transition": null,
     "popup_date_actions": null,
     "interaction": null,
-    "container": {
-      "fill": "#ffffff"
-    },
+    "container": {},
     "day": {
       "base": {
         "corners": 3.0,
@@ -6766,16 +6764,6 @@
           ],
           "day_label": {
             "color": "#016502"
-          }
-        },
-        {
-          "not_states": [
-            "disabled",
-            "selected"
-          ],
-          "variant": "other_month",
-          "day_label": {
-            "color": "#00000042"
           }
         }
       ]

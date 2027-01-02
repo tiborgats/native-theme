@@ -263,7 +263,8 @@ pub struct ButtonWidget {
     pub icon_text_gap: f32,
     /// The distance from the body's edge to the icon's box where the icon
     /// leads the label or stands alone, counted as the body's padding is, in
-    /// logical pixels: the body's own padding stays at every other side.
+    /// logical pixels: at the leading side, and at both sides where the icon
+    /// stands alone; the body's own padding stays at every other side.
     /// `None` where no source states it (the icon stands at the padding).
     pub icon_inset: Option<f32>,
     /// The opacity of the disabled button; `None` where no source states it.

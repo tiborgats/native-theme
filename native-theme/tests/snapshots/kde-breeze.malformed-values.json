@@ -6337,9 +6337,9 @@
     "icon_inset": 4.0,
     "icon_text_gap": 7.0,
     "icon_room": 2.0,
-    "section_header_height": null,
-    "section_header_room_above": null,
-    "section_header_inset": null,
+    "section_header_height": 26.0,
+    "section_header_room_above": 8.0,
+    "section_header_inset": 10.0,
     "interaction": "k_page_view",
     "selects_at_press": null,
     "container": {

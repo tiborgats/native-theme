@@ -728,10 +728,10 @@ struct HeldSquare {
 /// selection's.
 #[derive(Clone, Copy)]
 struct CalendarColors {
-    /// Its ground.
-    ground: Color,
+    /// Its ground; `None` where it was not read, as for the other two.
+    ground: Option<Color>,
     /// The number of a day of another month.
-    other_month: Color,
+    other_month: Option<Color>,
     /// Today's number, measured on the default accent; `None` where another
     /// is laid over ([`drop_accent_measurements`]).
     today: Option<Color>,
@@ -740,15 +740,24 @@ struct CalendarColors {
 // `calendar.container.fill`, `calendar.day_label`, the same on all three (measured,
 // measured/macos-rows.md MAC-61.15)
 const LIGHT_CALENDAR: CalendarColors = CalendarColors {
-    ground: srgb8(0xffff_ffff),
-    other_month: srgb8(0x0000_0042),
+    ground: Some(srgb8(0xffff_ffff)),
+    other_month: Some(srgb8(0x0000_0042)),
     today: Some(srgb8(0x0060_e5ff)),
 };
 const DARK_CALENDAR: CalendarColors = CalendarColors {
-    ground: srgb8(0xffff_ff0d),
-    other_month: srgb8(0xffff_ff3f),
+    ground: Some(srgb8(0xffff_ff0d)),
+    other_month: Some(srgb8(0xffff_ff3f)),
     today: Some(srgb8(0x26a0_ffff)),
 };
+
+impl CalendarColors {
+    /// None of them: a look the calendar was not read in.
+    const NONE: Self = Self {
+        ground: None,
+        other_month: None,
+        today: None,
+    };
+}
 
 /// A shadow in the two layers it was fitted in.
 type Shadow = [ShadowLayer; 2];
@@ -4035,13 +4044,11 @@ const MONTEREY: Generation = Generation {
     // `toolbar.border.padding.top`, `toolbar.border.padding.bottom`: platform-facts.md (§2.13): 0,
     // the bar centres its items in its stated height (macos.md 86)
     toolbar_padding_vertical: 0.0,
-    // `toolbar.bar.padding.left`: 6, an expanded window's, whose bar stands under its title bar
-    // (measured, measured/macos-rows.md MAC-61.11); a unified one's, 18 after the window's last
-    // button, belongs to the title bar
+    // `toolbar.bar.padding.left`, `toolbar.bar.padding.right`: 6, an expanded window's, whose bar
+    // stands under its title bar (measured, measured/macos-rows.md MAC-61.11); a unified one's, 18
+    // after the window's last button and 12 before its end, belong to the title bar
     toolbar_padding_start: 6.0,
-    // `toolbar.bar.padding.right`: the last button's body ends 12 before the window does (measured,
-    // measured/macos-rows.md MAC-60.60)
-    toolbar_padding_end: 12.0,
+    toolbar_padding_end: 6.0,
     // `switch.track_width`: platform-facts.md (§2.21): NSSwitch intrinsicContentSize 38 x 22 (probe)
     switch_track_width: 38.0,
     // `switch.track_height`: NSSwitch intrinsicContentSize 38 x 22 (probe; macos.md 87)
@@ -5219,11 +5226,14 @@ const COMBO_EDIT_BUTTON_SIZE: [f32; 2] = [24.0, 19.0];
 const COMBO_EDIT_BUTTON_MARGIN: Edges = Edges::new(2.0, 4.0, 3.0, 0.0);
 const COMBO_EDIT_BUTTON_RADIUS: f32 = 4.5;
 
-/// A SwiftUI `DisclosureGroup`: its header's height, its chevron of 5 x 9
-/// and the space from it to the title (macos.md 97, 98).
+/// A SwiftUI `DisclosureGroup`: its header's height and its chevron of 5 x 9
+/// (macos.md 97, 98).
 const EXPANDER_HEADER_HEIGHT: f32 = 24.0;
 const EXPANDER_ARROW_SIZE: f32 = 9.0;
-const EXPANDER_ARROW_GAP: f32 = 6.0;
+
+/// The space from the chevron's square of 9 to the title, which begins 12
+/// from the header's start: 3 (measured, measured/macos-rows.md MAC-61.14).
+const EXPANDER_ARROW_GAP: f32 = 3.0;
 
 /// The room above and below a disclosure group's title, 4, with none beside
 /// it; the focus ring round its arrow, 25 beyond the arrow at the sides and 5
@@ -6055,8 +6065,8 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, ctx: &ThemeContext, expli
             SourceInk::OfAccent(_) => own,
         });
     }
-    c.calendar.ground = p.view_bg;
-    c.calendar.other_month = text.with_alpha(c.calendar.other_month.a);
+    c.calendar.ground = c.calendar.ground.map(|_| p.view_bg);
+    c.calendar.other_month = c.calendar.other_month.map(|own| text.with_alpha(own.a));
     c.tooltip_foreground = Some(p.foreground);
     c.muted = p.foreground_muted;
     c.tree_arrow = None;
@@ -6915,9 +6925,9 @@ fn button(
         // `button.disabled_opacity`: platform-facts.md (§2.3, §2.1.6)
         Some(roles.disabled_opacity),
     );
+    button.icon_inset = g.button_icon_inset;
     // `button.interaction`, `button.takes_tab`: no press gives the focus, and Tab gives it with Full
     // Keyboard Access on alone (measured, measured/macos-rows.md F2F-1.1, F2F-1.2, F2F-2.1)
-    button.icon_inset = g.button_icon_inset;
     button.interaction = Some(ButtonInteraction::NsButton);
     button.takes_tab = Some(full_keyboard_access(system));
     button
@@ -9664,10 +9674,9 @@ fn combo_box(
 /// ([`AccentPaints::arrow_square`]), where the generation draws one, at the
 /// trailing end, in each control size; disabled, none (measured, macos.md
 /// 112, measured/macos-rows.md MAC-CTL-3.1). The column it stands in is the
-/// regular one's ([`COMBO_ARROW_SIZE`]); a smaller square ends where the
-/// column does (MAC-RDS-1.3), so it stands that much off its middle. The
-/// large one, wider than the column, stands round its middle: the model has
-/// no column per control size.
+/// regular one's ([`COMBO_ARROW_SIZE`]), and every square ends where the
+/// column does (MAC-RDS-1.3): a smaller one begins that much after it, the
+/// large one that much before it, by a margin below 0.
 fn arrow_button(
     g: &Generation,
     paints: &AccentPaints,
@@ -9678,7 +9687,7 @@ fn arrow_button(
     };
     arrow_square(square, paint, |side| {
         physical_edges(
-            Edges::new(0.0, 0.0, 0.0, (COMBO_ARROW_SIZE - side).max(0.0)),
+            Edges::new(0.0, 0.0, 0.0, COMBO_ARROW_SIZE - side),
             direction,
         )
     })
@@ -10119,7 +10128,9 @@ fn calendar(c: &SchemeColors, roles: &ColorRoles) -> CalendarWidget {
         None,
     );
     calendar.weekday_label = text(c.muted);
-    calendar.container.apply(&fill(c.calendar.ground));
+    if let Some(ground) = c.calendar.ground {
+        calendar.container.apply(&fill(ground));
+    }
     let chosen = WidgetState::SELECTED.union(WidgetState::UNFOCUSED_VIEW);
     // `calendar.day.fill`: the chosen one's, a list's chosen row's without the focus
     // (measured, measured/macos-rows.md MAC-61.15)
@@ -10143,9 +10154,11 @@ fn calendar(c: &SchemeColors, roles: &ColorRoles) -> CalendarWidget {
             [at_rest(), RuleSelector::on(chosen)],
             [TextProp::Color(c.foreground)],
         )
-        .rule(
-            at_rest().matcher(Some(CalendarDay::OtherMonth)),
-            [TextProp::Color(c.calendar.other_month)],
+        .rules(
+            c.calendar
+                .other_month
+                .map(|_| at_rest().matcher(Some(CalendarDay::OtherMonth))),
+            c.calendar.other_month.map(TextProp::Color),
         )
         .rules(
             c.calendar.today.into_iter().flat_map(|_| {
@@ -10247,7 +10260,8 @@ fn expander(
         round: true,
     });
     // `expander.arrow_focus`: the usual ring, its inner edge square, round the arrow alone
-    // (measured, measured/macos-rows.md MAC-61.14)
+    // (measured, measured/macos-rows.md MAC-61.14); 59 wide round our square of 9, where AppKit's
+    // is 58 round a view of 8 x 9
     let mut ring = control_ring(g, roles, motion);
     ring.offset = EXPANDER_ARROW_RING_OFFSET;
     ring.offset_sides = Some(EXPANDER_ARROW_RING_SIDES);

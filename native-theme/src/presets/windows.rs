@@ -1962,6 +1962,10 @@ const SIDEBAR_ICON_TEXT_GAP: f32 = 16.0;
 const SIDEBAR_ITEM_PADDING: Edges = Edges::new(0.0, 22.0, 0.0, 12.0);
 // a section's header: 14 SemiBold (windows.md W-23)
 const SIDEBAR_HEADER_WEIGHT: u16 = 600;
+// its height and its text's distance from the pane's side (windows.md E14, windows-rows.md W-66); it
+// was read after a separator alone, so no room above it
+const SIDEBAR_HEADER_HEIGHT: f32 = 40.0;
+const SIDEBAR_HEADER_INSET: f32 = 16.0;
 
 // `toolbar.bar_height`: platform-facts.md (§2.13): WinUI3 CommandBar compact (default) mode,
 // AppBarThemeCompactHeight = 48
@@ -6700,6 +6704,8 @@ fn sidebar(
         Some(SIDEBAR_ITEM_GAP),
     );
     sidebar.width = Some(SIDEBAR_WIDTH);
+    sidebar.section_header_height = Some(SIDEBAR_HEADER_HEIGHT);
+    sidebar.section_header_inset = Some(SIDEBAR_HEADER_INSET);
     sidebar.icon_inset = Some(SIDEBAR_ICON_INSET);
     sidebar.icon_text_gap = Some(SIDEBAR_ICON_TEXT_GAP);
     // NavigationViewSelectionIndicatorForeground (NavigationView_themeresources.xaml at

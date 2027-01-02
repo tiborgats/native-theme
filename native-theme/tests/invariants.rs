@@ -69,8 +69,9 @@ const SIGNED: &[&str] = &[
 ];
 
 /// The parts whose padding and margin may be negative (KDE spec §2,
-/// "Negative ones"; a tab whose box reaches over its neighbours).
-const SIGNED_PADDING: &[&str] = &["combo_box.list.", "tab.tab."];
+/// "Negative ones"; a tab whose box reaches over its neighbours; a large
+/// pop-up button's square on macOS 15, wider than its column).
+const SIGNED_PADDING: &[&str] = &["combo_box.list.", "combo_box.arrow_button.", "tab.tab."];
 
 /// The one side of a group box title's distances that may be negative: a
 /// title above the frame reaches over it (`GroupBoxWidget`).

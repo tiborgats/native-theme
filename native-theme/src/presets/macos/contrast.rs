@@ -57,15 +57,12 @@ const fn light(normal: SchemeColors) -> SchemeColors {
         // `tree.arrow`: its strongest pixel, on all three (measured, measured/macos-rows.md
         // MAC-60.71)
         tree_arrow: Some(srgb8(0x6c6c_6cff)),
-        // the source list, the held arrow of an editable combo box and the calendar's today were
-        // read on the normal level alone, most of them on its accent
+        // the source list, the held arrow of an editable combo box and the calendar's own colours
+        // were read on the normal level alone, most of them on its accent
         sidebar_selected: None,
         source_list: SourceList::NONE,
         combo_edit_held: None,
-        calendar: CalendarColors {
-            today: None,
-            ..normal.calendar
-        },
+        calendar: CalendarColors::NONE,
         ..normal
     }
 }
@@ -87,10 +84,7 @@ const fn dark(normal: SchemeColors) -> SchemeColors {
         sidebar_selected: None,
         source_list: SourceList::NONE,
         combo_edit_held: None,
-        calendar: CalendarColors {
-            today: None,
-            ..normal.calendar
-        },
+        calendar: CalendarColors::NONE,
         // `controlBackgroundColor`, `textBackgroundColor` (probe-ic, `darkAqua`;
         // measured/macos-rows.md TEXTC-1.2)
         surface: srgb8(0x2020_20ff),

@@ -5183,7 +5183,7 @@
   "expander": {
     "origin": "native",
     "arrow_side": "leading",
-    "arrow_gap": 6.0,
+    "arrow_gap": 3.0,
     "content_indent": 0.0,
     "frame_enabled": false,
     "arrow_shape": {

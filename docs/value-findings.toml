@@ -38906,8 +38906,8 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "expander.arrow_gap"
-value = 6.0
-source = "macos.md 98"
+value = 3.0
+source = "measured/macos-rows.md MAC-61.14: the title's origin 12 from the header's start, after an arrow's square of 9"
 
 [[entry]]
 row = "macOS 98"
@@ -38915,8 +38915,8 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "expander.arrow_gap"
-value = 6.0
-source = "macos.md 98"
+value = 3.0
+source = "measured/macos-rows.md MAC-61.14: the title's origin 12 from the header's start, after an arrow's square of 9"
 
 [[entry]]
 row = "macOS 98"
@@ -38924,8 +38924,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "expander.arrow_gap"
-value = 6.0
-source = "macos.md 98"
+value = 3.0
+source = "measured/macos-rows.md MAC-61.14: the title's origin 12 from the header's start, after an arrow's square of 9"
 
 [[entry]]
 row = "macOS 98"
@@ -38933,8 +38933,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "expander.arrow_gap"
-value = 6.0
-source = "macos.md 98"
+value = 3.0
+source = "measured/macos-rows.md MAC-61.14: the title's origin 12 from the header's start, after an arrow's square of 9"
 
 [[entry]]
 row = "macOS 47"
@@ -94827,8 +94827,8 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "toolbar.bar(NONE).padding.right"
-value = 12.0
-source = "measured/macos-rows.md MAC-60.60: the last button's body ends at 888 of 900"
+value = 6.0
+source = "measured/macos-rows.md MAC-61.11: an expanded window's, whose bar stands under the title bar; a unified one's is 12 (MAC-60.60)"
 
 [[entry]]
 row = "macOS 86"
@@ -94836,8 +94836,8 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "toolbar.bar(NONE).padding.right"
-value = 12.0
-source = "measured/macos-rows.md MAC-60.60: the last button's body ends at 888 of 900"
+value = 6.0
+source = "measured/macos-rows.md MAC-61.11: an expanded window's, whose bar stands under the title bar; a unified one's is 12 (MAC-60.60)"
 
 [[entry]]
 row = "macOS 86"

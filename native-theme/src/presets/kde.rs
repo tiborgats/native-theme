@@ -5267,6 +5267,15 @@ const SIDEBAR_SECTION_ALPHA: f32 = 0.75;
 // `sidebar.section_header` weight: kde-more.md K1298 (measured): 700, at the general font's 10 pt
 const SIDEBAR_SECTION_WEIGHT: u16 = 700;
 
+/// The room above a side bar section's heading, its height and its text's
+/// distance from the side bar's side.
+// `sidebar.section_header_room_above`, `section_header_height`, `section_header_inset`:
+// kde-more.md K1298 (measured): 34 high, the text 18 high, 12 from the top, 4 from the bottom and 10
+// from the left: in the middle of its lower 26, with 8 above them
+const SIDEBAR_SECTION_ROOM_ABOVE: f32 = 8.0;
+const SIDEBAR_SECTION_HEIGHT: f32 = 26.0;
+const SIDEBAR_SECTION_INSET: f32 = 10.0;
+
 /// A segment's least height: none.
 // `segmented_control.segment` least height: kde-more.md K28: "No fixed least height", the content
 // + 12 as tall as the row gives (`Layout.fillHeight` in SegmentedButton.qml at kirigami-addons
@@ -14686,6 +14695,9 @@ fn sidebar(
         Some(SIDEBAR_ITEM_GAP),
     );
     sidebar.width = Some(SidebarWidth::Fixed(SIDEBAR_WIDTH));
+    sidebar.section_header_height = Some(SIDEBAR_SECTION_HEIGHT);
+    sidebar.section_header_room_above = Some(SIDEBAR_SECTION_ROOM_ABOVE);
+    sidebar.section_header_inset = Some(SIDEBAR_SECTION_INSET);
     sidebar.icon_inset = Some(SIDEBAR_ICON_INSET);
     // `sidebar.icon_text_gap`, `sidebar.icon_room`: kde-more.md K167 (measured 2026-12-15): the text
     // from x 28 after the icon's 5 to 20, rows of 26 with the 16 px icon, the list's (K154)
@@ -15721,7 +15733,9 @@ fn expander(
             // a `KCollapsibleGroupBox` takes the focus by Tab alone (`Qt::TabFocus`), and a
             // collapsed one clips the line away (kcollapsiblegroupbox.cpp `KCollapsibleGroupBox`,
             // `paintEvent` at kwidgetsaddons v6.33.0; breezestyle.cpp `drawCheckBoxLabelControl`
-            // at breeze v6.8.4; `kde-measure/design-run-8/` `m4_expander.py`)
+            // at breeze v6.8.4; `kde-measure/design-run-8/` `m4_expander.py`); it is drawn for the
+            // focus itself, not by the frame of K949 and K961, and no row reads it after a press or
+            // after its window was made active again, so neither is stated
             PartProp::Focus(Some(Arc::new(FocusIndicator::new(
                 FocusKind::Underline,
                 Stroke::uniform(EXPANDER_FOCUS_LINE_WIDTH, c.accent),

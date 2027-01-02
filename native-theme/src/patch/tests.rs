@@ -1910,9 +1910,11 @@ fn a_patch_states_the_combo_box_edit_focus() {
     );
 }
 
-/// The six data macOS alone states (macos-rows.md MAC-61.1, 61.9, 61.10, 61.14): a patch states each
-/// of them elsewhere, a length that is no number and a ring of no finite offset are refused, and
-/// `spacing_scale` scales the rooms, not the heading's height, as no other height.
+/// Three data macOS alone states and a heading's place, which KDE states too and Windows but for the
+/// room above it (macos-rows.md MAC-61.1, 61.9, 61.10, 61.14, kde-more.md K1298, windows-rows.md
+/// W-66): a patch states each of them on adwaita, which has none, a length that is no number and a
+/// ring of no finite offset are refused, and `spacing_scale` scales the rooms, not the heading's
+/// height, as no other height.
 #[test]
 fn a_patch_states_the_data_macos_alone_states() {
     let data = |theme: &ResolvedTheme| {
@@ -1936,11 +1938,13 @@ fn a_patch_states_the_data_macos_alone_states() {
             Preset::MacosTahoe | Preset::MacosGoldenGate => {
                 (Some(600), [None, rooms[0], rooms[1], rooms[2]], true)
             }
+            Preset::KdeBreeze => (None, [None, Some(8.0), Some(10.0), Some(26.0)], false),
+            Preset::Windows11 => (None, [None, None, Some(16.0), Some(40.0)], false),
             _ => (None, [None; 4], false),
         };
         assert_eq!(stated, want, "{preset:?}");
     }
-    let windows = |length: f32, offset| {
+    let adwaita = |length: f32, offset| {
         let ring = FocusIndicator::new(
             FocusKind::Ring,
             Stroke::uniform(1.0, RED),
@@ -1961,7 +1965,7 @@ fn a_patch_states_the_data_macos_alone_states() {
                 )
                 .expander(ExpanderPatch::new().arrow_focus(ring)),
         );
-        let theme = Theme::preset(Preset::Windows11).with_patch(stated);
+        let theme = Theme::preset(Preset::Adwaita).with_patch(stated);
         data(
             &theme
                 .with_patch(ThemePatch::new().spacing_scale(SCALE))
@@ -1970,10 +1974,10 @@ fn a_patch_states_the_data_macos_alone_states() {
     };
     let room = Some(4.0 * SCALE);
     assert_eq!(
-        windows(4.0, 1.0),
+        adwaita(4.0, 1.0),
         (Some(700), [room, room, room, Some(4.0)], true)
     );
-    assert_eq!(windows(f32::NAN, f32::NAN), (Some(700), [None; 4], false));
+    assert_eq!(adwaita(f32::NAN, f32::NAN), (Some(700), [None; 4], false));
 }
 
 /// A patch of a combo box's `field` focus and of its list's margin states neither
